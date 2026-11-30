@@ -1,6 +1,12 @@
 # Estado actual de Calori
 
-## Liquid Glass · Coach 3A en revisión
+## Liquid Glass · Coach 3B en revisión
+
+El compositor reúne escritura, foto y dictado. Las consultas breves comparten fila con los controles y los borradores extensos ganan ancho. El dictado distingue permiso, grabación, finalización y transcripción. Una toma interrumpida libera el micrófono y permite volver a grabar. El borrador sin enviar vuelve al navegar entre pestañas de la misma cuenta y fecha.
+
+La revisión usa servicios sintéticos y parte del merge de Coach 3A, `e3d51bc3`. [Exploración, diagnóstico de audio, pruebas y recorrido personal](evidence/liquid-glass-coach-3b/README.md)
+
+## Liquid Glass · Coach 3A integrado
 
 La bienvenida da prioridad a la observación calculada para la cuenta, su evidencia y las preguntas completas. Durante una conversación, la observación se pliega y las respuestas ordinarias se leen en una columna editorial. El historial muestra la fecha consultada y permite regresar a hoy mediante teclado. La confirmación de registros y objetivos sigue su recorrido existente.
 

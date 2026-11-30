@@ -191,6 +191,26 @@ test('API preserves MAX_MESSAGES and transcribe never forwards coach context', a
   }
 });
 
+test('audio transcription rejects incomplete and unavailable provider responses before a successful explicit retry', async t => {
+  const oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'mock';
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldKey;
+  });
+  const envelope = text => Response.json({ candidates: [{ content: { parts: [{ text }] } }] });
+  const replies = [envelope('{"transcript":""}'), envelope('{'), new Response(null, { status: 503 }),
+    envelope('{"transcript":"Texto de prueba"}')];
+  const provider = t.mock.method(globalThis, 'fetch', async () => replies.shift());
+  const body = JSON.stringify({ mode: 'transcribe', attachment: { kind: 'audio', mimeType: 'audio/mp4', data: 'YQ==' } });
+  for (const [index, status] of [502, 502, 503, 200].entries()) {
+    const response = await handler.fetch(new Request('http://localhost/api/ai/chat', { method: 'POST', body }));
+    assert.equal(response.status, status);
+    const data = await response.json();
+    assert.equal(data.transcript, status === 200 ? 'Texto de prueba' : undefined);
+    assert.equal(provider.mock.callCount(), index + 1);
+  }
+});
+
 test('client adds coachContext only to chat, never transcription', async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];

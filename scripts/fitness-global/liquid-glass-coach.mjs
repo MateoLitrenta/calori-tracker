@@ -13,9 +13,9 @@ const iteration2 = process.argv.includes('--iteration-2');
 const iterationFinal = process.argv.includes('--iteration-final');
 const profileAdjustment = process.argv.includes('--glass-profile');
 const navLift = process.argv.includes('--glass-nav-lift');
-const coach3a = process.argv.includes('--coach-3a');
-assert.ok(!(iteration2 || iterationFinal || profileAdjustment || navLift || coach3a) || !before, 'Usá el candidato para el recorrido de esta iteración');
-const output = coach3a ? path.join(repo, 'docs/evidence/liquid-glass-coach-3a') : navLift ? path.join(repo, 'docs/evidence/liquid-glass-home/ajuste-altura-nav') : path.join(repo, 'docs/evidence/liquid-glass-navigation', profileAdjustment ? 'ajuste-perfil'
+const coachStage = ['coach-3a', 'coach-3b'].find(stage => process.argv.includes('--' + stage));
+assert.ok(!(iteration2 || iterationFinal || profileAdjustment || navLift || coachStage) || !before, 'Usá el candidato para el recorrido de esta iteración');
+const output = coachStage ? path.join(repo, 'docs/evidence/liquid-glass-' + coachStage) : navLift ? path.join(repo, 'docs/evidence/liquid-glass-home/ajuste-altura-nav') : path.join(repo, 'docs/evidence/liquid-glass-navigation', profileAdjustment ? 'ajuste-perfil'
   : iterationFinal ? 'iteracion-final' : iteration2 ? 'iteracion-2' : before ? 'before' : 'after');
 await mkdir(output, { recursive: true });
 
@@ -119,7 +119,7 @@ async function run(theme) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   const shot = async name => {
-    if (engine !== 'chromium' || iteration2 || iterationFinal || profileAdjustment || navLift || coach3a) return;
+    if (engine !== 'chromium' || iteration2 || iterationFinal || profileAdjustment || navLift || coachStage) return;
     const file = 'coach-' + name + '-' + theme + '.jpg';
     await page.screenshot({ path: path.join(output, file), quality: 87 });
     shots.push(file);
@@ -130,8 +130,8 @@ async function run(theme) {
     if (profileAdjustment || navLift) {
       assert.equal(await page.evaluate(() => window.__homeQA.phase), navLift ? 'liquid-glass-nav-lift-after' : 'liquid-glass-profile-after');
     }
-    if (coach3a) {
-      assert.equal(await page.evaluate(() => window.__homeQA.phase), 'liquid-glass-coach-3a-after');
+    if (coachStage) {
+      assert.equal(await page.evaluate(() => window.__homeQA.phase), 'liquid-glass-' + coachStage + '-after');
       await page.evaluate(() => document.documentElement.style.setProperty('--glass-nav-safe-bottom', '24px'));
     }
     await page.evaluate(() => {
@@ -188,7 +188,7 @@ async function run(theme) {
     }
     await viewport(page);
     await readNavigation(page, 'Coach');
-    const afterKeyboard = navLift || coach3a ? await page.evaluate(() => {
+    const afterKeyboard = navLift || coachStage ? await page.evaluate(() => {
       const shell = document.querySelector('.app-shell-coach');
       const main = shell.querySelector('.app-main');
       const capsule = shell.querySelector('.bottom-nav-track').getBoundingClientRect();
@@ -210,7 +210,7 @@ async function run(theme) {
       assert.ok(afterKeyboard.bottomGap >= 18 && afterKeyboard.clearance >= 1 && afterKeyboard.feedbackGap >= 1,
         JSON.stringify(afterKeyboard));
       assert.ok(afterKeyboard.reserved >= afterKeyboard.capsuleHeight + afterKeyboard.bottomGap + 1, JSON.stringify(afterKeyboard));
-      if (coach3a) assert.ok(afterKeyboard.bottomGap >= 42);
+      if (coachStage) assert.ok(afterKeyboard.bottomGap >= 42);
     }
     assert.deepEqual(await editor(page).inputValue(), draft);
     assert.ok(await editor(page).evaluate(el => el === document.activeElement));
@@ -244,7 +244,7 @@ async function run(theme) {
     }
     assert.equal(await mealCalories.inputValue(), '235');
     assert.equal(await page.evaluate(() => window.__homeQA.writes.length), 0);
-    if (coach3a) {
+    if (coachStage) {
       assert.ok(await button(page, 'Nueva conversación').isDisabled());
       await button(proposal(page), 'Confirmar').evaluate(el => {
         el.addEventListener('click', () => {
@@ -264,7 +264,7 @@ async function run(theme) {
     const receipt = page.locator('.chat-saved').getByText('Guardado confirmado', { exact: true });
     await receipt.waitFor();
     let receiptAnchor;
-    if (coach3a) {
+    if (coachStage) {
       await frames(page);
       receiptAnchor = await page.evaluate(() => {
         const reader = document.querySelector('.chat-messages'), start = window.__homeQA.confirmAnchor;
