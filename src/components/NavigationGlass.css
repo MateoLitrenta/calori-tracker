@@ -110,6 +110,63 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth:
 
 .app-sidebar nav { position: relative; }
 
+/* Footer controls sit on the sidebar's existing glass, with a shorter edge light. */
+.app-sidebar :is(.appearance-trigger, .sidebar-signout) {
+  --utility-surface: var(--fit-soft);
+  border: 1px solid var(--glass-nav-rim);
+  background: radial-gradient(ellipse 82% 4px at 28% 0%, var(--glass-nav-glint), transparent),
+    color-mix(in srgb, var(--utility-surface) 58%, transparent);
+  box-shadow: 0 1px 2px var(--glass-nav-contact);
+  transition: color var(--motion-control) var(--motion-ease-control),
+    box-shadow var(--motion-control) var(--motion-ease-control);
+}
+.app-sidebar .appearance-trigger {
+  border-radius: 50%;
+  color: var(--fit-accent);
+}
+.app-sidebar .appearance-picker {
+  bottom: calc(100% + 6px);
+  margin-top: 0;
+  width: max-content;
+  min-width: 9rem;
+  max-width: calc(100vw - 2rem);
+  padding: 3px;
+  border-color: var(--glass-nav-rim);
+  border-radius: calc(var(--glass-nav-sidebar-radius) - var(--glass-nav-sidebar-inset));
+  box-shadow: inset 0 1px 0 var(--glass-nav-glint), var(--glass-nav-shadow);
+}
+.app-sidebar .appearance-picker button {
+  border-radius: calc(var(--glass-nav-sidebar-radius) - var(--glass-nav-sidebar-inset) - 4px);
+}
+.app-sidebar .appearance-picker button[aria-pressed="true"] {
+  background: var(--fit-soft);
+  color: var(--fit-ink);
+}
+.app-sidebar .appearance-picker button[aria-pressed="true"]::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--fit-accent);
+}
+.app-sidebar .sidebar-signout {
+  border-radius: calc(var(--glass-nav-sidebar-radius) - var(--glass-nav-sidebar-inset));
+  color: var(--fit-quiet);
+}
+.app-sidebar .sidebar-signout svg { flex: none; color: var(--fit-danger); }
+@media (hover: hover) {
+  .app-sidebar .appearance-trigger:hover { --utility-surface: var(--fit-board); }
+  .app-sidebar .sidebar-signout:hover { --utility-surface: var(--fit-danger-soft); color: var(--fit-danger); }
+}
+.app-sidebar :is(.appearance-trigger, .sidebar-signout):active,
+.app-sidebar .appearance-trigger[aria-expanded="true"] {
+  background-color: var(--fit-soft);
+  box-shadow: inset 0 1px 3px var(--glass-nav-contact);
+}
+.app-sidebar .appearance-picker button:focus-visible { outline-offset: -2px; }
+
 .bottom-nav-indicator, .sidebar-nav-indicator {
   border: 1px solid var(--glass-nav-selected-edge);
   background: var(--fit-board);
@@ -195,6 +252,11 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth:
 }
 
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .app-sidebar :is(.appearance-trigger, .sidebar-signout, .appearance-picker) {
+    border-color: var(--fit-control-line);
+    background: var(--fit-surface);
+    box-shadow: none;
+  }
   .bottom-nav-track, .app-sidebar {
     border-color: var(--fit-control-line);
     background: var(--fit-surface);
@@ -205,6 +267,12 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth:
 }
 
 @media (forced-colors: active) {
+  .app-sidebar :is(.appearance-trigger, .sidebar-signout, .appearance-picker) {
+    background: Canvas;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+  .app-sidebar .appearance-picker button[aria-pressed="true"]::after { background: Highlight; forced-color-adjust: none; }
   .bottom-nav-track, .app-sidebar {
     border-color: ButtonText;
     background: Canvas;

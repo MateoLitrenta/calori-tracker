@@ -8,6 +8,7 @@ import { useAppStore } from './hooks/useAppStore';
 import toast, { Toaster } from 'react-hot-toast';
 import LandingPage from './components/LandingPage';
 import Onboarding from './components/Onboarding';
+import SignOutButton from './components/SignOutButton';
 import { followCoachViewport } from './lib/coachViewport';
 import { resolveEntryRoute } from './utils/entryRoute';
 import type { EntryRoute } from './utils/entryRoute';
@@ -42,7 +43,6 @@ function App() {
   const [homeContext, setHomeContext] = useState<{ ownerId: string; value: HomeViewState } | null>(null);
   const [homeEntry, setHomeEntry] = useState<{ ownerId: string | null; active: boolean }>({ ownerId: null, active: false });
   const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [entryError, setEntryError] = useState('');
   const [path, setPath] = useState(() => window.location.pathname.replace(/\/$/, '') || '/');
   const mainRef = useRef<HTMLElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
@@ -158,11 +158,7 @@ function App() {
       <div className="auth-entry-card w-full max-w-sm text-center">
         <p role="alert">No pudimos cargar tu perfil.</p>
         <button type="button" className="auth-primary w-full mt-6 p-3" onClick={() => window.location.reload()}>Reintentar</button>
-        <button type="button" className="auth-secondary p-3 min-h-11" onClick={() => {
-          setEntryError('');
-          void signOut().catch(() => setEntryError('No pudimos cerrar la sesión. Intentá de nuevo.'));
-        }}>Cerrar sesión</button>
-        {entryError && <p role="alert" className="auth-error">{entryError}</p>}
+        <SignOutButton key={user.id} className="auth-secondary p-3 min-h-11" signOut={signOut}>Cerrar sesión</SignOutButton>
       </div>
     </main>;
   }

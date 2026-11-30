@@ -1,23 +1,43 @@
 .home-variants:is(.fitness-home, .fitness-entry-portal) {
-  --home-glass-radius: var(--glass-nav-sidebar-radius);
-  --home-glass-control-radius: calc(var(--home-glass-radius) - var(--space-compact));
-  --home-glass-control-edge: color-mix(in srgb, var(--fit-control-line) 90%, var(--fit-ink));
   --home-plate-edge: var(--fit-rule);
 }
 html.dark .home-variants:is(.fitness-home, .fitness-entry-portal) {
   --home-plate-edge: color-mix(in srgb, var(--fit-rule) 62%, var(--fit-surface));
 }
-/* Home sheets and receipts sit above the journal, including body portals. The
-   existing page, field and header roles pick up one elevated opaque palette. */
-html.dark :where([data-entry-glass], [role='dialog']:has(> .home-date-picker),
-    dialog[data-record-delete], dialog[data-draft-context='home'], .meal-saved) {
-  --fit-page: #202725;
-  --fit-surface: #29312e;
-  --fit-board: #303834;
-}
 .home-variants.fitness-home {
   --home-glass-gutter: 0px;
   padding: 0; gap: 0; width: 100%; max-width: var(--content-max);
+}
+/* Both selection indicators move beneath the labels. The track remains visible
+   through the amber body, with one grazing reflection along its upper edge. */
+.fitness-home :is(.home-week-indicator, .ah-view-switch .segmented-control-indicator) {
+  background: var(--fit-orange);
+  border: 1px solid var(--fit-accent);
+}
+@supports (background: color-mix(in srgb, white, transparent)) {
+  .fitness-home :is(.home-week-indicator, .ah-view-switch .segmented-control-indicator) {
+    border-color: color-mix(in srgb, var(--fit-accent) 64%, transparent);
+    background: radial-gradient(ellipse 72% 7px at 26% 0%, var(--glass-nav-tint-glint), transparent),
+      linear-gradient(155deg, color-mix(in srgb, var(--fit-orange) 96%, transparent),
+        color-mix(in srgb, var(--fit-orange) 78%, transparent));
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .fitness-home :is(.home-week-indicator, .ah-view-switch .segmented-control-indicator) {
+    background: var(--fit-orange);
+    border-color: var(--fit-accent);
+  }
+}
+@media (forced-colors: active) {
+  .fitness-home :is(.home-week-indicator, .ah-view-switch .segmented-control-indicator) {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .fitness-home :is(.home-week-days, .ah-view-switch) > button[aria-pressed='true'] {
+    --fit-on-orange: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 .fitness-home .home-history { padding: 18px 0; margin-top: 8px; border-top: 1px solid var(--fit-rule); }
 .fitness-home .daily-logs-heading h4:focus-visible { outline-color: var(--fit-focus); }

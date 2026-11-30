@@ -1,5 +1,11 @@
 # Estado actual de Calori
 
+## Liquid Glass · Inicio 2E.5 en Draft
+
+La fecha del calendario superior y el selector Semana/Mes/Año comparten una selección ámbar con un único contorno. El lateral conserva los destinos y reúne Tema visual y Cerrar sesión como controles secundarios. La salida manual desde lateral, Perfil, onboarding y recuperación de perfil pide confirmación. Cancelar devuelve el foco al disparador. Un fallo mantiene la cuenta abierta y ofrece el reintento en el mismo diálogo.
+
+[Comparativas ampliadas, validación y recorrido de revisión](evidence/liquid-glass-home-2e-v5/README.md)
+
 ## Liquid Glass · Inicio 2E.4 en Draft
 
 El ajuste final de Inicio concentra la luz en los bordes de los controles en Oscuro. El selector de escala, «Hoy» y la navegación comparten el mismo acabado neutro. El mes seleccionado en Año toma un tinte ligero que permite leer sus marcas sobre la misma base que sus vecinos. Las superficies de lectura y los formularios conservan fondos sólidos.

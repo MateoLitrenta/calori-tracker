@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import React from 'react';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import postcss from 'postcss';
@@ -50,7 +52,7 @@ const imports = {
     .map(name => [`./components/${name}`, stub(`export default function ${name}() { return null; }`)])),
 };
 
-async function moduleURL(path) {
+async function moduleURL(path, resolutions = imports) {
   const source = (await readFile(new URL(path, import.meta.url), 'utf8'))
     .replace(/import ['"][^'"]+\.css['"];?/g, '')
     .replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
@@ -58,10 +60,14 @@ async function moduleURL(path) {
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
   } }).outputText.replace(/from ["']([^"']+)["']/g,
-    (_, specifier) => `from ${JSON.stringify(imports[specifier] || import.meta.resolve(specifier))}`);
+    (_, specifier) => `from ${JSON.stringify(resolutions[specifier] || import.meta.resolve(specifier))}`);
   return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 }
 const loadModule = async path => import(await moduleURL(path));
+const dialogURL = await moduleURL('../src/components/ConfirmationDialog.tsx', {});
+imports['./components/SignOutButton'] = imports['./SignOutButton'] =
+  await moduleURL('../src/components/SignOutButton.tsx', { './ConfirmationDialog': dialogURL });
+const { default: SignOutButton } = await import(imports['./SignOutButton']);
 imports['./SelectionIndicator'] = await moduleURL('../src/components/SelectionIndicator.tsx');
 imports['./SegmentedControl'] = await moduleURL('../src/components/SegmentedControl.tsx');
 const { default: SegmentedControl } = await import(imports['./SegmentedControl']);
@@ -456,89 +462,148 @@ test('reduced-motion landing content stays visible even with a pending reveal cl
   assert.equal(declarations.transform, 'none');
 });
 
-function profileDialog(view) {
-  const tree = view.render();
-  const element = node(tree, item => item.type === 'dialog');
-  const dialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
-  element.props.ref.current = dialog;
-  node(element, item => item.type === 'button' && item.props.children === 'Cancelar').props.ref.current = { focus() {} };
-  return { dialog, element, open: () => node(view.render(), item => item.type === 'button' &&
-    item.props.children?.includes('Cerrar sesión')).props.onClick(),
-    buttons: () => nodes(node(view.render(), item => item.type === 'dialog'), item => item.type === 'button') };
+// Render the actual trigger returned by the screen and its portal with React DOM.
+// JSDOM implements neither showModal nor the browser's Escape default action.
+async function renderSignOut(t, element) {
+  const dom = new JSDOM('<main></main>', { url: 'https://calori.test/app' });
+  const previous = { window: globalThis.window, document: globalThis.document, act: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const prototype = dom.window.HTMLDialogElement.prototype;
+  prototype.showModal = function () { this.open = true; };
+  prototype.close = function () { this.open = false; };
+  const root = createRoot(document.querySelector('main'));
+  const render = next => act(async () => root.render(next));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    dom.window.close();
+    globalThis.window = previous.window;
+    globalThis.document = previous.document;
+    globalThis.IS_REACT_ACT_ENVIRONMENT = previous.act;
+  });
+  await render(element);
+  return {
+    render, trigger: () => document.querySelector('main button'), dialog: () => document.querySelector('dialog[open]'),
+    buttons: () => [...document.querySelectorAll('dialog[open] button')], click: button => act(async () => button.click()),
+    escape: () => act(async () => {
+      const cancel = new dom.window.Event('cancel', { cancelable: true });
+      assert.equal(document.querySelector('dialog[open]').dispatchEvent(cancel), false);
+    }),
+  };
 }
 
-test('profile sign-out opens an accessible confirmation and cancel does not sign out', () => {
-  let calls = 0;
-  globalThis.__entryHarness.profileStore = {
-    user: { id: 'user-a' }, activeProfile: profile, signOut: () => { calls++; },
-  };
-  const confirmation = profileDialog(mount(ProfileView, {}));
-  confirmation.open();
-  assert.equal(confirmation.dialog.open, true);
-  assert.equal(calls, 0);
-  assert.equal(confirmation.element.props.role, 'dialog');
-  assert.equal(confirmation.element.props['aria-modal'], 'true');
-  assert.match(markup(confirmation.element), /¿Cerrar sesión\?/);
-  assert.match(markup(confirmation.element), /Vas a salir de tu cuenta en este dispositivo\./);
-  confirmation.buttons()[0].props.onClick();
-  assert.equal(confirmation.dialog.open, false);
-  assert.equal(calls, 0);
-});
+function signOutFrom(component, props = {}) {
+  return node(mount(component, props).render(), element => element.type === SignOutButton);
+}
 
-test('profile confirmation signs out once and disables actions and dismissal while pending', async () => {
-  let finish;
-  let calls = 0;
-  globalThis.__entryHarness.profileStore = {
-    user: { id: 'user-a', email: 'ana@example.com' }, activeProfile: profile,
-    signOut: () => { calls++; return new Promise(resolve => { finish = resolve; }); },
-  };
-  const view = mount(ProfileView, {});
-  const confirmation = profileDialog(view);
-  const initial = view.render();
+for (const [source, component] of [['profile', ProfileView], ['sidebar', Sidebar], ['onboarding', Onboarding]]) {
+  test(source + ' sign-out opens a named dialog; Cancel and Escape restore the trigger without a request', async t => {
+    let calls = 0;
+    const signOut = async () => { calls++; };
+    globalThis.__entryHarness.profileStore = { user: { id: 'user-a' }, activeProfile: profile, signOut };
+    const view = await renderSignOut(t, signOutFrom(component, { profile, onSignOut: signOut }));
+    for (const dismiss of ['button', 'Escape']) {
+      await view.click(view.trigger());
+      const dialog = view.dialog();
+      assert.equal(dialog.getAttribute('role'), 'dialog');
+      assert.equal(dialog.getAttribute('aria-modal'), 'true');
+      assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, '¿Cerrar sesión?');
+      assert.equal(document.getElementById(dialog.getAttribute('aria-describedby')).textContent,
+        'Podrás volver a iniciar sesión cuando quieras. Tus registros guardados se conservarán.');
+      assert.equal(view.buttons()[0].textContent, 'Cancelar');
+      assert.equal(document.activeElement, view.buttons()[0]);
+      assert.equal(calls, 0);
+      if (dismiss === 'button') await view.click(view.buttons()[0]);
+      else await view.escape();
+      assert.equal(view.dialog(), null);
+      assert.equal(document.activeElement, view.trigger());
+      assert.equal(calls, 0);
+    }
+    await view.click(view.trigger());
+    await view.click(view.buttons()[1]);
+    assert.equal(calls, 1);
+    assert.equal(view.dialog(), null);
+  });
+}
+
+test('profile confirmation signs out once and disables actions and dismissal while pending', async t => {
+  let finish, calls = 0;
+  globalThis.__entryHarness.profileStore = { user: { id: 'user-a' }, activeProfile: profile,
+    signOut: () => { calls++; return new Promise(resolve => { finish = resolve; }); } };
+  const initial = mount(ProfileView, {}).render();
   assert.ok(markup(initial).indexOf('Cuenta y seguridad') < markup(initial).indexOf('Gestión de datos'));
-  confirmation.open();
-  assert.equal(calls, 0);
-  const pending = confirmation.buttons()[1].props.onClick();
-  const [cancelButton, busyButton] = confirmation.buttons();
-  assert.equal(cancelButton.props.disabled, true);
-  assert.equal(busyButton.props.disabled, true);
-  assert.equal(busyButton.props['aria-busy'], true);
-  assert.equal(busyButton.props.children, 'Cerrando sesión…');
-  const busyDialog = node(view.render(), item => item.type === 'dialog');
-  let prevented = false;
-  busyDialog.props.onCancel({ preventDefault() { prevented = true; } });
-  assert.equal(prevented, true);
-  busyDialog.props.onClick({ target: confirmation.dialog, currentTarget: confirmation.dialog });
-  assert.equal(confirmation.dialog.open, true);
-  await busyButton.props.onClick();
+  const view = await renderSignOut(t, node(initial, item => item.type === SignOutButton));
+  await view.click(view.trigger());
+  const [cancel, confirm] = view.buttons();
+  await act(async () => { confirm.click(); confirm.click(); });
   assert.equal(calls, 1);
-  finish();
-  await pending;
-  assert.equal(confirmation.dialog.open, false);
-  assert.equal(confirmation.buttons()[1].props.disabled, false);
+  assert.ok(cancel.disabled && confirm.disabled);
+  assert.equal(confirm.getAttribute('aria-busy'), 'true');
+  assert.equal(confirm.textContent, 'Cerrando sesión…');
+  await view.escape();
+  await view.click(view.dialog());
+  assert.ok(view.dialog());
+  assert.equal(calls, 1);
+  await act(async () => finish());
+  assert.equal(view.dialog(), null);
+  assert.equal(view.trigger().disabled, false);
+  assert.equal(window.location.pathname, '/app');
 });
 
-test('failed profile sign-out shows an error and allows retry without changing profile data', async () => {
-  const errors = [];
-  globalThis.__entryHarness.toast.error = message => errors.push(message);
-  const store = {
-    user: { id: 'user-a' }, activeProfile: profile,
-    signOut: async () => { throw new Error('Offline'); },
-  };
+test('failed profile sign-out reports the error in place and retries without changing profile data', async t => {
+  let calls = 0;
+  const store = { user: { id: 'user-a' }, activeProfile: profile,
+    signOut: async () => { if (++calls === 1) throw new Error('Offline'); } };
   globalThis.__entryHarness.profileStore = store;
-  const view = mount(ProfileView, {});
-  const confirmation = profileDialog(view);
-  confirmation.open();
-  await confirmation.buttons()[1].props.onClick();
-  assert.deepEqual(errors, ['No pudimos cerrar la sesión. Intentá nuevamente.']);
-  assert.equal(confirmation.buttons()[1].props.disabled, false);
-  assert.equal(confirmation.dialog.open, false);
+  const view = await renderSignOut(t, signOutFrom(ProfileView));
+  await view.click(view.trigger());
+  await view.click(view.buttons()[1]);
+  assert.equal(view.dialog().querySelector('[role=alert]').textContent, 'No pudimos cerrar la sesión. Intentá nuevamente.');
+  assert.equal(view.buttons()[1].disabled, false);
+  assert.equal(document.activeElement, view.buttons()[1]);
   assert.equal(store.activeProfile, profile);
   assert.equal(store.user.id, 'user-a');
-  store.signOut = async () => {};
-  confirmation.open();
-  await confirmation.buttons()[1].props.onClick();
-  assert.equal(confirmation.dialog.open, false);
+  assert.equal(window.location.pathname, '/app');
+  await view.click(view.buttons()[1]);
+  assert.equal(view.dialog(), null);
+  assert.equal(calls, 2);
+});
+
+test('changing account drops an in-flight confirmation, and expiring the next session dismisses it without signing out', async t => {
+  let reject, newRequests = 0;
+  globalThis.__entryHarness.profileStore = { user: { id: 'user-a' }, activeProfile: profile,
+    signOut: () => new Promise((_, fail) => { reject = fail; }) };
+  const view = await renderSignOut(t, signOutFrom(Sidebar));
+  await view.click(view.trigger());
+  await view.click(view.buttons()[1]);
+  globalThis.__entryHarness.profileStore = { user: { id: 'user-b' }, activeProfile: { ...profile, user_id: 'user-b' },
+    signOut: async () => { newRequests++; } };
+  await view.render(signOutFrom(Sidebar));
+  assert.equal(view.dialog(), null);
+  await view.click(view.trigger());
+  await act(async () => reject(new Error('Old session')));
+  assert.equal(view.dialog().querySelector('[role=alert]'), null);
+  assert.equal(document.activeElement, view.buttons()[0]);
+  await view.render(null);
+  assert.equal(view.dialog(), null);
+  assert.equal(newRequests, 0);
+});
+
+test('the session confirmation describes an unsaved profile draft and cancel preserves its value', async t => {
+  globalThis.__entryHarness.profileStore = { user: { id: 'user-a' }, activeProfile: profile,
+    signOut: () => assert.fail('cancel must preserve the session') };
+  const view = mount(ProfileView, {});
+  node(view.render(), element => element.type === 'button' && markup(element).includes('Editar perfil')).props.onClick();
+  const name = () => node(view.render(), element => element.type === 'input' && element.props.type === 'text');
+  name().props.onChange({ target: { value: 'Borrador sintético' } });
+  const confirmation = await renderSignOut(t, node(view.render(), element => element.type === SignOutButton));
+  await confirmation.click(confirmation.trigger());
+  const described = confirmation.dialog().getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id).textContent);
+  assert.deepEqual(described, ['Podrás volver a iniciar sesión cuando quieras. Tus registros guardados se conservarán.',
+    'Se perderán los cambios sin guardar.']);
+  await confirmation.click(confirmation.buttons()[0]);
+  assert.equal(name().props.value, 'Borrador sintético');
 });
 
 test('profile derives the displayed weight from each refreshed record snapshot while editing the base weight', async () => {
@@ -836,10 +901,11 @@ test('Home uses the ready profile and existing record writer supplied by App wit
   assert.doesNotMatch(markup(home), /Cargando perfil/);
 });
 
-test('App distinguishes public loading, authenticated skeleton, ready views, onboarding and real profile errors', async () => {
+test('App distinguishes public loading, authenticated skeleton, ready views, onboarding and real profile errors', async t => {
   const previousWindow = globalThis.window;
   let retries = 0;
   let signedOut = 0;
+  let errorButton;
   globalThis.window = { location: { pathname: '/app', reload() { retries++; } } };
   try {
     const store = { user: null, activeProfile: null, loading: true, updateRecord: async () => true, signOut: async () => { signedOut++; } };
@@ -863,9 +929,10 @@ test('App distinguishes public loading, authenticated skeleton, ready views, onb
     const error = view.render();
     assert.match(markup(error), /No pudimos cargar tu perfil/);
     node(error, element => element.type === 'button' && element.props.children === 'Reintentar').props.onClick();
-    await node(error, element => element.type === 'button' && element.props.children === 'Cerrar sesión').props.onClick();
+    errorButton = node(error, element => element.type === SignOutButton);
+    assert.equal(errorButton.props.signOut, store.signOut);
     assert.equal(retries, 1);
-    assert.equal(signedOut, 1);
+    assert.equal(signedOut, 0);
     store.activeProfile = { ...profile, onboarding_completed: false };
     assert.equal(view.render().props.children[1].type.name, 'Onboarding');
     store.activeProfile = { ...profile, onboarding_completed: true };
@@ -876,6 +943,11 @@ test('App distinguishes public loading, authenticated skeleton, ready views, onb
     store.activeProfile = { ...store.activeProfile, user_id: 'someone-else' };
     assert.match(markup(view.render()), /No pudimos cargar tu perfil/);
   } finally { globalThis.window = previousWindow; }
+  const confirmation = await renderSignOut(t, errorButton);
+  await confirmation.click(confirmation.trigger());
+  assert.equal(signedOut, 0);
+  await confirmation.click(confirmation.buttons()[1]);
+  assert.equal(signedOut, 1);
 });
 
 test('App preserves independent tab scroll before view paint, excludes Coach and makes repeated tab taps a no-op', () => {

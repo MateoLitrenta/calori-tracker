@@ -13,8 +13,8 @@ const iteration = process.argv.find(value => value.startsWith('--iteration='))?.
 const resultsPath = process.argv.find(value => value.startsWith('--results='))?.slice('--results='.length);
 const referencePath = process.argv.find(value => value.startsWith('--reference='))?.slice('--reference='.length);
 assert.ok(['all', 'capturas', 'matriz', 'cadencia', 'balances', 'geometria320'].includes(section));
-assert.ok(!iteration || ['production', 'first', 'second', 'third', 'fourth'].includes(iteration));
-const materialStudy = iteration === 'fourth';
+assert.ok(!iteration || ['production', 'first', 'second', 'third', 'fourth', 'fifth'].includes(iteration));
+const materialStudy = iteration === 'fourth' || iteration === 'fifth';
 const optical = iteration === 'third' || materialStudy;
 const opticalBaseline = iteration === 'second' && before;
 if (iteration && !materialStudy) assert.equal(before, opticalBaseline || !['second', 'third'].includes(iteration));
@@ -47,7 +47,7 @@ async function settle(page) {
 async function ready(page, width, height) {
   await page.setViewportSize({ width, height });
   await page.locator('.home-variants').waitFor({ timeout: 90_000 });
-  const phase = materialStudy ? 'liquid-glass-home-2e-v4-' + (before ? 'before' : 'after')
+  const phase = materialStudy ? 'liquid-glass-home-2e-' + (iteration === 'fifth' ? 'v5-' : 'v4-') + (before ? 'before' : 'after')
     : optical || opticalBaseline ? 'liquid-glass-home-2e-v3-' + iteration : iteration
     ? 'liquid-glass-home-2e-v2-' + iteration : 'liquid-glass-home-2e-' + (before ? 'before' : 'after');
   assert.equal(await page.evaluate(() => window.__homeQA.phase), phase);
@@ -316,7 +316,7 @@ async function measureMatrix(browser, previous) {
           // typography, padding, semantics and content must remain identical.
           const geometryAndContent = rows => rows.map(([tag, role, width, height, , , , radius, , font, padding, label]) =>
             [tag, role, width, height, radius, font, padding, label]);
-          if (materialStudy && theme === 'dark') {
+          if (iteration === 'fourth' && theme === 'dark') {
             assert.deepEqual(geometryAndContent(result.home), geometryAndContent(expected), 'Cambió la geometría de Inicio a ' + width);
           } else {
             assert.deepEqual(result.home, expected, 'Cambió Inicio o la navegación a ' + width + ' px en ' + theme);
