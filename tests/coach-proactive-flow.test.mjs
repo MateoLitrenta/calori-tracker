@@ -31,19 +31,24 @@ const imports = {
   '../services/coachGoals': stub('export const confirmCoachGoal = () => { throw Error("No goal writes in this harness"); };'),
   'react-hot-toast': stub('export default { error() {}, success() {} };'),
 };
-const source = (await readFile(new URL('../src/components/ChatView.tsx', import.meta.url), 'utf8'))
-  .replace(/import ['"][^'"]+\.css['"];?/g, '')
-  .replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
-    names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'));
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,
-  jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
-  .replace(/from ["']([^"']+)["']/g, (_, specifier) => {
-    const target = imports[specifier] ?? (specifier.startsWith('../')
-      ? new URL(`../src/${specifier.slice(3)}${specifier.endsWith('.ts') ? '' : '.ts'}`, import.meta.url).href
-      : import.meta.resolve(specifier));
-    return `from ${JSON.stringify(target)}`;
-  });
-const { default: ChatView } = await import(stub(compiled));
+async function componentModule(component) {
+  const file = new URL(`../src/components/${component}.tsx`, import.meta.url);
+  const source = (await readFile(file, 'utf8'))
+    .replace(/import ['"][^'"]+\.css['"];?/g, '')
+    .replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
+      names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'));
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,
+    jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
+    .replace(/from ["']([^"']+)["']/g, (_, specifier) => {
+      const target = imports[specifier] ?? (specifier.startsWith('../')
+        ? new URL(specifier.endsWith('.ts') ? specifier : specifier + '.ts', file).href
+        : import.meta.resolve(specifier));
+      return `from ${JSON.stringify(target)}`;
+    });
+  return stub(compiled);
+}
+imports['./CoachRecordContent'] = await componentModule('CoachRecordContent');
+const { default: ChatView } = await import(await componentModule('ChatView'));
 const today = formatDateStr(new Date());
 const dates = coachDates(today);
 const own = '00000000-0000-0000-0000-000000000001';
