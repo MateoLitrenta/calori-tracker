@@ -24,6 +24,10 @@ export interface PendingCoachRecord {
   actions: DataAction[];
   registerAgain: number[];
   commit: ActionCommitDraft;
+  // UI state within this account's pending operation. Only messages are serialized.
+  queryPhoto?: Blob;
+  editedEntries?: number[];
+  failureMessageId?: string;
 }
 
 interface ConversationState {

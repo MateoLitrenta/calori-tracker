@@ -1,6 +1,9 @@
 import './CoachFitness.css';
 import './CoachConversation.css';
 import './CoachComposer.css';
+import './CoachRecords.css';
+import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
+import { proposalFieldHint, recordDate } from '../lib/coachRecordPresentation';
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSyncExternalStore, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUp, Camera, CaretDown, ChartLineUp, Check, CheckCircle, ClockCounterClockwise, ImageSquare, Lightbulb, Microphone, Plus, Target, X } from '@phosphor-icons/react';
@@ -32,25 +35,6 @@ import { microphoneError, recordCoachDictation, type CoachDictation } from '../l
 import { generateAIResponse, transcribeAudio, validActions, isValidDateStr, type MediaAttachment, type DataAction } from '../services/aiService';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
-
-function ProposedEntrySummary({ action }: { action: DataAction }) {
-  const p = action.payload;
-  return <>
-    <p className="chat-proposal-kind">{action.type === 'add_meal' ? String(p.type) : 'Ejercicio'}</p>
-    <h4 className="chat-proposal-name">{String(action.type === 'add_meal' ? p.name || 'Comida por completar' : p.activity)}</h4>
-    <dl className="chat-proposal-metrics">
-      <div><dt>Energía</dt><dd>{formatCalories(p.calories as number)} <span>kcal</span></dd></div>
-      <div><dt>Hora</dt><dd><time dateTime={String(p.time)}>{String(p.time)}</time> <span>hs</span></dd></div>
-      {action.type === 'add_workout' && <div><dt>Duración</dt><dd>{(p.duration as number).toLocaleString('es-AR', { maximumFractionDigits: 20 })} <span>min</span></dd></div>}
-    </dl>
-    {action.estimated && <p className="chat-proposal-estimate">Propuesta con estimaciones</p>}
-    {typeof p.details === 'string' && p.details.trim() && <p className="chat-proposal-notes whitespace-pre-wrap">{p.details}</p>}
-    {(p.distance !== undefined || (typeof p.pace === 'string' && p.pace)) && <dl className="chat-proposal-extra">
-      {p.distance !== undefined && <div><dt>Distancia</dt><dd>{(p.distance as number).toLocaleString('es-AR', { maximumFractionDigits: 20 })} km</dd></div>}
-      {typeof p.pace === 'string' && p.pace && <div><dt>Ritmo</dt><dd>{p.pace} min/km</dd></div>}
-    </dl>}
-  </>;
-}
 
 function readHistory(key: string): Message[] {
   try {
@@ -590,7 +574,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const editProposal = (index: number, field: string, value: string | number | undefined) => {
     if (conversation.isBusy()) return;
     setPending(prev => prev && ({ ...prev, actions: prev.actions.map((action, i) =>
-      i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action) }));
+      i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
+      editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
   const appendReply = (text: string, recordedActions: RecordedCoachAction[] = []) => {
@@ -598,6 +583,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (mounted.current) rememberReplyAnchor(id);
     setMessages(prev => [...prev, { id, role: 'bot', text,
       ...(recordedActions.length ? { recordedActions } : {}) }]);
+    return id;
   };
 
   const describeAction = (a: DataAction) => {
@@ -610,9 +596,6 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       case 'set_weight': return `${p.weight} kg de peso de hoy`;
     }
   };
-
-  const describeDate = (actionDate: string) =>
-    new Date(`${actionDate}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
 
   const newActionDraft = (actions: DataAction[], actionDate: string): ActionCommitDraft => {
     const profile = conversation.getProfile();
@@ -677,7 +660,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!await updateRecord(actionDate, record, { feedback: 'contextual', onFailure: failure => { failureMessage = failure.message; } })) {
       throw new Error(failureMessage || 'No se pudo completar el guardado. Revisá los registros de esa fecha antes de reintentar.');
     }
-    if (conversation.isCurrent(token)) appendReply(`Registrado ${actionDate === currentToday ? 'hoy' : `el ${describeDate(actionDate)}`}: ${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
+    if (conversation.isCurrent(token)) appendReply(`Registrado ${actionDate === currentToday ? 'hoy' : `el ${recordDate(actionDate)}`}: ${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
   };
 
   const confirmActions = async () => {
@@ -691,6 +674,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       setIsEditingProposal(true);
       return;
     }
+    confirmationViewport.current?.rememberFocus();
     const token = conversation.begin('record');
     if (!token) return;
     let confirmed = false;
@@ -698,7 +682,10 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       await applyActions(token, proposal.actions, proposal.dateStr, proposal.commit, included);
       confirmed = true;
     } catch (error) {
-      if (conversation.isCurrent(token)) appendReply(error instanceof Error ? error.message : 'No se pudo guardar.');
+      if (conversation.isCurrent(token)) {
+        const failureMessageId = appendReply(error instanceof Error ? error.message : 'No se pudo guardar.');
+        setPending(current => current && { ...current, failureMessageId });
+      }
     } finally {
       conversation.finish(token, confirmed ? { pending: null, isEditingProposal: false } : {});
     }
@@ -820,7 +807,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   useLayoutEffect(() => {
     if (!pending) confirmationViewport.current?.commit(messages.at(-1)?.id);
-  }, [messages, pending]);
+    else if (pending.failureMessageId && !isConfirming) confirmationViewport.current?.retryFocus();
+  }, [messages, pending, isConfirming]);
 
   useEffect(() => {
     const container = messagesScrollRef.current;
@@ -1004,7 +992,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         const proposalDate = proposals[0].payload.dateStr as string;
         if (proposals.every(action => action.payload.dateStr === proposalDate)) {
           setIsEditingProposal(proposals.some(action => action.type === 'add_meal' && !String(action.payload.name).trim()));
-          setPending({ dateStr: proposalDate, actions: proposals, registerAgain: [], commit: newActionDraft(proposals, proposalDate) });
+          setPending({ dateStr: proposalDate, actions: proposals, registerAgain: [], commit: newActionDraft(proposals, proposalDate),
+            ...(proposals.length === 1 && proposals[0].type === 'add_meal' && submittedDraft?.image ? { queryPhoto: submittedDraft.image } : {}) });
         } else {
           appendReply('Indicame una fecha por vez para confirmar esos registros.');
         }
@@ -1307,11 +1296,12 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         {pendingGoal && <CoachGoalConfirmation proposal={pendingGoal} busy={isTyping || isPastConversation}
           onConfirm={() => { void confirmGoal(); }} onDismiss={() => { if (!conversation.isBusy()) setPendingGoal(null); }} />}
         {pending && (
-          <div className="chat-confirmation order-last" role="region" aria-label="Propuesta de registros para revisar" aria-busy={isConfirming}>
+          <div className="chat-confirmation chat-record-proposal order-last" role="region" aria-label="Propuesta de registros para revisar"
+            aria-busy={isConfirming} aria-describedby={pending.failureMessageId ? 'coach-error-' + pending.failureMessageId : undefined}>
             <div className="chat-proposal-heading">
-              <p className="chat-proposal-state" role="status">{isConfirming ? 'Confirmando el guardado…' : 'Propuesta pendiente'}</p>
-              <h3>{pending.actions.length === 1 ? 'Revisá tu registro' : 'Revisá tus registros'}</h3>
-              <p className="chat-proposal-date">{describeDate(pending.dateStr)}</p>
+              <h3 className="chat-proposal-state"><span role="status">{isConfirming ? 'Confirmando el guardado…'
+                : pending.failureMessageId ? 'Guardado pendiente de reintento' : isEditingProposal ? 'Edición de la propuesta' : 'Propuesta pendiente'}</span></h3>
+              <time className="chat-proposal-date" dateTime={pending.dateStr}>{recordDate(pending.dateStr)}</time>
             </div>
             {repeatedActions.some(Boolean) && <p className="chat-proposal-replay-notice" aria-live="polite">
               {actionsToSave.length === 1 ? 'Se guardará 1 registro nuevo.' : actionsToSave.length
@@ -1330,6 +1320,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     {action.type === 'add_meal' ? 'Registrar otra comida igual' : 'Registrar otro ejercicio igual'}
                   </label>
                 </div>}
+                {pending.queryPhoto && <ProposalPhoto photo={pending.queryPhoto} />}
                 {isEditingProposal ? (
                   <div className="chat-proposal-edit grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {(action.type === 'add_meal'
@@ -1342,23 +1333,21 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                         { field: 'time', label: 'Hora', type: 'time' },
                         { field: 'distance', label: 'Distancia (km, opcional)', type: 'number' },
                         { field: 'pace', label: 'Ritmo (min/km, opcional)', type: 'text' }]
-                    ).map(({ field, label, type }) => (
-                      <label key={field} className={`flex flex-col gap-1${field === 'name' ? ' sm:col-span-2' : ''}`}>
+                    ).map(({ field, label, type }) => {
+                      const hint = proposalFieldHint(field, action.payload[field]);
+                      const hintId = `coach-${action.type}-${field}-${index}-hint`;
+                      return <label key={field} className={`flex flex-col gap-1${field === 'name' ? ' sm:col-span-2' : ''}`}>
                         {label}
                         <input type={type} value={String(action.payload[field] ?? '')} disabled={isTyping || isPastConversation}
-                          min={type === 'number' ? '0.01' : undefined} step={type === 'number' ? 'any' : undefined}
+                          min={type === 'number' ? '0' : undefined} step={type === 'number' ? 'any' : undefined}
                           placeholder={field === 'name' ? 'Ej. milanesa con papas' : undefined}
-                          aria-invalid={field === 'name' && !String(action.payload.name ?? '').trim() ? true : undefined}
-                          aria-describedby={field === 'name' && !String(action.payload.name ?? '').trim() ? `coach-meal-name-${index}-hint` : undefined}
+                          aria-invalid={hint ? true : undefined} aria-describedby={hint ? hintId : undefined}
                           onChange={e => editProposal(index, field, type === 'number'
                             ? (e.target.value === '' ? undefined : Number(e.target.value)) : e.target.value)}
                           className="chat-field" />
-                        {field === 'name' && !String(action.payload.name ?? '').trim() && <span
-                          id={`coach-meal-name-${index}-hint`} className="chat-proposal-name-hint">
-                          Completá el nombre con los alimentos o bebidas que registraste.
-                        </span>}
-                      </label>
-                    ))}
+                        {hint && <span id={hintId} className="chat-proposal-name-hint">{hint}</span>}
+                      </label>;
+                    })}
                     {action.type === 'add_meal' && (
                       <label className="flex flex-col gap-1">
                         Tipo
@@ -1375,13 +1364,11 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     </label>
                   </div>
                 ) : (
-                  <ProposedEntrySummary action={action} />
+                  <ProposedEntrySummary action={action} reviewed={!!pending.editedEntries?.includes(index)} />
                 )}
               </div>
             ))}
-            <p className="chat-proposal-footnote">{isConfirming ? 'Esperando la confirmación del guardado.'
-              : isPastConversation ? 'El guardado no está confirmado. Esta conversación es de solo lectura.'
-                : 'Confirmá para guardar los registros seleccionados.'}</p>
+            {isPastConversation && <p className="chat-proposal-footnote">El guardado no está confirmado. Esta conversación es de solo lectura.</p>}
             <div className="chat-proposal-actions" onPointerDown={event => {
               const reader = messagesScrollRef.current;
               const shell = reader?.closest<HTMLElement>('.app-shell-coach');
@@ -1394,13 +1381,16 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             }}>
               <button type="button" disabled={isTyping || isPastConversation || !actionsToSave.length} onClick={confirmActions}
                 className="chat-proposal-confirm">Confirmar</button>
-              <button type="button" disabled={isTyping || isPastConversation} onClick={() => setIsEditingProposal(true)}
-                className="chat-secondary">Editar</button>
+              <button type="button" disabled={isTyping || isPastConversation} onClick={() => {
+                const invalid = messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]');
+                if (isEditingProposal && invalid) { invalid.focus(); return; }
+                setIsEditingProposal(!isEditingProposal);
+              }} className="chat-secondary">{isEditingProposal && !isPastConversation ? 'Revisar cambios' : 'Editar'}</button>
               <button type="button" disabled={isTyping} onClick={() => {
                 if (conversation.isBusy()) return;
                 conversation.update({ pending: null, isEditingProposal: false }); appendReply('Registro cancelado.');
               }}
-                className="chat-secondary">Cancelar</button>
+                className="chat-secondary chat-proposal-discard">Cancelar</button>
             </div>
           </div>
         )}
@@ -1431,12 +1421,13 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             'chat-message flex gap-3 min-w-0 max-w-[95%] md:max-w-[80%]', `chat-message-${msg.role}`,
             msg.role === 'user' ? 'ml-auto flex-row-reverse' : 'mr-auto',
             saved && 'chat-message-receipt', structured && 'chat-message-structured',
-            editorial && 'chat-message-editorial', !initialMessageIds.has(msg.id) && 'chat-message-new',
+            editorial && 'chat-message-editorial', msg.id === pending?.failureMessageId && 'chat-record-failure', !initialMessageIds.has(msg.id) && 'chat-message-new',
           ].filter(Boolean).join(' ');
           return (
-            <div key={msg.id} data-coach-message-id={msg.id} role="group" aria-label={msg.role === 'user' ? 'Vos' : 'Coach'}
+            <div key={msg.id} id={msg.id === pending?.failureMessageId ? 'coach-error-' + msg.id : undefined} data-coach-message-id={msg.id}
+              tabIndex={saved ? -1 : undefined} role="group" aria-label={msg.role === 'user' ? 'Vos' : 'Coach'}
               className={messageClass}>
-              {editorial ? <span className="chat-byline" aria-hidden="true">Coach</span> : (
+              {saved ? null : editorial ? <span className="chat-byline" aria-hidden="true">Coach</span> : (
                 <div className="chat-message-avatar flex-shrink-0 w-8 h-8 flex items-center justify-center">
                   {msg.role === 'user' ? (
                     <UserAvatar userId={userId} path={activeProfile?.user_id === userId ? activeProfile.avatar_path : null}
@@ -1460,8 +1451,19 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 <div className={`chat-bubble ${msg.role === 'bot' && saved ? 'chat-saved' : ''} ${msg.role === 'user' ? 'chat-user' : ''}`}>
                   {msg.role === 'bot' ? (
                     <div className="chat-markdown">
-                      {msg.recordedActions?.length ? <p className="chat-save-status"><CheckCircle size={16} aria-hidden="true" />Guardado confirmado</p> : null}
-                      <ReactMarkdown>{msg.text}</ReactMarkdown>
+                      {msg.recordedActions?.length ? <>
+                        <div className="chat-receipt-heading">
+                          <p className="chat-save-status"><CheckCircle size={18} aria-hidden="true" />Guardado confirmado</p>
+                          <time dateTime={msg.recordedActions[0].dateStr}>{recordDate(msg.recordedActions[0].dateStr)}</time>
+                        </div>
+                        <ReceiptSummary text={msg.text} receipts={msg.recordedActions}
+                          records={activeProfile?.user_id === userId ? activeProfile.records : undefined} />
+                        <div className="chat-receipt-links">
+                          {msg.recordedActions.map((receipt, index, group) => <ReceiptRecord key={receipt.type + receipt.dateStr + receipt.entryId}
+                            receipt={receipt} records={activeProfile?.user_id === userId ? activeProfile.records : undefined}
+                            position={index + 1} count={group.length} />)}
+                        </div>
+                      </> : <ReactMarkdown>{msg.text}</ReactMarkdown>}
                     </div>
                   ) : (
                     msg.text

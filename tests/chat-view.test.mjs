@@ -16,13 +16,20 @@ const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 const profile = { id: 'profile-a', user_id: 'user-a', name: 'Ana', age: 32,
   sex: 'Femenino', height: 167.5, weight: 63.2, activity: 'Moderado', goal: 'Mantenimiento', records: {} };
 globalThis.__chatViewHarness = { profile };
-const insightSource = await readFile(new URL('../src/components/CoachInsightCard.tsx', import.meta.url), 'utf8');
-const insightCode = ts.transpileModule(insightSource, { compilerOptions: {
-  module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
-} }).outputText.replace(/from ["']([^"']+)["']/g, (_, name) => 'from ' + JSON.stringify(
-  name === '../utils/helpers' ? new URL('../src/utils/helpers.ts', import.meta.url).href : import.meta.resolve(name)));
+const withoutIcons = source => source.replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
+  names.split(',').map(name => name.trim()).filter(Boolean).map(name => `const ${name} = () => null;`).join('\n'));
+async function presentationComponent(component) {
+  const file = new URL(`../src/components/${component}.tsx`, import.meta.url);
+  const source = withoutIcons(await readFile(file, 'utf8'));
+  const compiled = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
+  } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => 'from ' + JSON.stringify(
+    specifier.startsWith('.') ? new URL(specifier + '.ts', file).href : import.meta.resolve(specifier)));
+  return 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
+}
 const imports = {
-  './CoachInsightCard': 'data:text/javascript;base64,' + Buffer.from(insightCode).toString('base64'),
+  './CoachInsightCard': await presentationComponent('CoachInsightCard'),
+  './CoachRecordContent': await presentationComponent('CoachRecordContent'),
   './CoachGoalConfirmation': stub('export default () => null;'),
   './CoachGoalsPanel': stub('export default () => null;'),
   './CoachGoalCard': stub('export const CoachGoalCards = () => null;'),
@@ -46,10 +53,8 @@ const imports = {
   './UserAvatar': stub('export default () => null;'),
   'react-hot-toast': stub('export default { error(message) { globalThis.__chatViewHarness.reportError?.(message); }, success() {} };'),
 };
-const source = (await readFile(new URL('../src/components/ChatView.tsx', import.meta.url), 'utf8'))
-  .replace(/import ['"][^'"]+\.css['"];?/g, '')
-  .replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
-    names.split(',').map(name => name.trim()).filter(Boolean).map(name => `const ${name} = () => null;`).join('\n'));
+const source = withoutIcons(await readFile(new URL('../src/components/ChatView.tsx', import.meta.url), 'utf8'))
+  .replace(/import ['"][^'"]+\.css['"];?/g, '');
 const code = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
 } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
