@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, lazy, Suspense, type ReactNode } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense, type ReactNode } from 'react';
 import Sidebar from './components/Sidebar';
 import BottomNav from './components/BottomNav';
 import type { Tab } from './components/BottomNav';
@@ -13,7 +13,7 @@ import { followCoachViewport } from './lib/coachViewport';
 import { resolveEntryRoute } from './utils/entryRoute';
 import type { EntryRoute } from './utils/entryRoute';
 import type { HomeViewState } from './components/HomeView';
-import type { CoachComposerDraft } from './components/ChatView';
+import type { CoachComposerDraft, CoachDraftAccess } from './components/ChatView';
 import './DesktopExperience.css';
 import './FitnessSystem.css';
 import './components/NavigationGlass.css';
@@ -52,6 +52,16 @@ function App() {
   const profileBeforeLeave = useRef<((leave: () => void) => void) | null>(null);
   const coachReadingPositions = useRef(new Map<string, number>());
   const coachComposerDraft = useRef<CoachComposerDraft | null>(null);
+  const composerDraft = useMemo<CoachDraftAccess>(() => ({
+    take() {
+      const draft = coachComposerDraft.current;
+      coachComposerDraft.current = null;
+      return draft;
+    },
+    save(draft, policy) {
+      if (policy !== 'if-empty' || !coachComposerDraft.current) coachComposerDraft.current = draft;
+    },
+  }), []);
   const userId = user?.id ?? null;
   const profileReady = !!user && activeProfile?.user_id === user.id;
   const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed);
@@ -205,7 +215,7 @@ function App() {
                     viewState={homeContext?.ownerId === user.id ? homeContext.value : undefined}
                     onViewStateChange={value => setHomeContext({ ownerId: user.id, value })}
                     onEntryActiveChange={reportEntryActivity} />}
-                  {activeTab === 'chat' && <ChatView scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={coachComposerDraft} />}
+                  {activeTab === 'chat' && <ChatView scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={composerDraft} />}
                   {activeTab === 'charts' && <ChartsView />}
                   {activeTab === 'profile' && <ProfileView key={user.id} beforeLeave={profileBeforeLeave} />}
                 </RestoreTabScroll>

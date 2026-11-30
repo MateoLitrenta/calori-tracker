@@ -208,6 +208,11 @@ export interface CoachComposerDraft {
   scrollTop: number;
 }
 
+export interface CoachDraftAccess {
+  take(): CoachComposerDraft | null;
+  save(draft: CoachComposerDraft, policy?: 'if-empty'): void;
+}
+
 function DictationClock({ startedAt }: { startedAt: number }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -222,7 +227,7 @@ function DictationClock({ startedAt }: { startedAt: number }) {
 export default function ChatView({ scrollContainer, readingPositions, composerDraft }: {
   scrollContainer: RefObject<HTMLElement | null>;
   readingPositions?: RefObject<Map<string, number>>;
-  composerDraft?: RefObject<CoachComposerDraft | null>;
+  composerDraft?: CoachDraftAccess;
 }) {
   const { user, activeProfile, avatarRevision, updateRecord, coachConversations } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
@@ -279,7 +284,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   dateStr: string; today: string; onSelectDate: (date: string) => void;
   scrollContainer: RefObject<HTMLElement | null>;
   readingPositions?: RefObject<Map<string, number>>;
-  composerDraft?: RefObject<CoachComposerDraft | null>;
+  composerDraft?: CoachDraftAccess;
   goals: CoachGoalsResource;
 }) {
   const storageKey = `calori:assistant:messages:${userId}:${dateStr}`;
@@ -736,12 +741,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     restoredSelection.current = draft;
     setInputValue(draft.text);
     if (draft.image) showDraftPhoto(draft.image);
-  }, [showDraftPhoto]);
+  }, [setInputValue, showDraftPhoto]);
 
   useLayoutEffect(() => {
     if (!composerDraft || isPastConversation || operation) return;
-    const saved = composerDraft.current;
-    composerDraft.current = null;
+    const saved = composerDraft.take();
     if (saved?.key === storageKey && !textInputRef.current?.value && !draftPhoto.current) restoreComposer(saved);
   }, [composerDraft, isPastConversation, operation, restoreComposer, storageKey]);
 
@@ -752,8 +756,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     // owns its own object URL, and the date/account key guards restoration.
     return () => {
       if (field.value || draftPhoto.current) {
-        composerDraft.current = { key: storageKey, text: field.value, image: draftPhoto.current,
-          start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection, scrollTop: field.scrollTop };
+        composerDraft.save({ key: storageKey, text: field.value, image: draftPhoto.current,
+          start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection, scrollTop: field.scrollTop });
       }
     };
   }, [composerDraft, isPastConversation, storageKey]);
@@ -1011,7 +1015,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       // Offer a draft retry only before that boundary.
       if (!receivedResponse && submittedDraft && dateStr === formatDateStr(new Date())) {
         if (mounted.current) restoreComposer(submittedDraft);
-        else if (composerDraft && !composerDraft.current) composerDraft.current = submittedDraft;
+        else composerDraft?.save(submittedDraft, 'if-empty');
       }
       const errorMessage = error instanceof Error && error.message
         ? error.message
