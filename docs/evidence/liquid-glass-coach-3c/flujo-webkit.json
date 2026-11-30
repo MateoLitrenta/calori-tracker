@@ -1,0 +1,58 @@
+{
+  "engine": "webkit",
+  "version": "26.0",
+  "cases": [
+    {
+      "theme": "light",
+      "incomingReader": 180,
+      "confirmedReader": 180,
+      "windowErrors": [],
+      "confirmAttempts": 1,
+      "writes": [
+        "failed",
+        "confirmed"
+      ],
+      "confirmedNames": 2,
+      "readback": {
+        "twins": 2,
+        "idsDistinct": true,
+        "confirmedTime": "13:15",
+        "earlierTime": "12:15",
+        "targetMatched": true,
+        "earlierErrorVisible": true,
+        "priorReceiptRemainsAfterDeletion": true,
+        "expandShift": 0,
+        "gapBefore": 2,
+        "gapAfter": 2
+      },
+      "switchedAccountReceipts": 0,
+      "externalRequests": 0
+    },
+    {
+      "theme": "dark",
+      "incomingReader": 180,
+      "confirmedReader": 180,
+      "windowErrors": [],
+      "confirmAttempts": 1,
+      "writes": [
+        "failed",
+        "confirmed"
+      ],
+      "confirmedNames": 2,
+      "readback": {
+        "twins": 2,
+        "idsDistinct": true,
+        "confirmedTime": "13:15",
+        "earlierTime": "12:15",
+        "targetMatched": true,
+        "earlierErrorVisible": true,
+        "priorReceiptRemainsAfterDeletion": true,
+        "expandShift": 0,
+        "gapBefore": 2,
+        "gapAfter": 2
+      },
+      "switchedAccountReceipts": 0,
+      "externalRequests": 0
+    }
+  ]
+}

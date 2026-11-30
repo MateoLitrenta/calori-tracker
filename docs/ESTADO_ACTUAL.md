@@ -1,10 +1,14 @@
 # Estado actual de Calori
 
-## Liquid Glass · Coach 3B en revisión
+## Liquid Glass · Coach 3C en revisión
+
+Las propuestas de comidas y entrenamientos permiten leer los valores, revisar los cambios y confirmar desde una misma tarjeta. El recibo llega tras el guardado y permite abrir cada registro por cuenta, fecha, tipo e identificador. La revisión incluye un lote de comidas homónimas, fallos y reintentos, teclado y fotografías sintéticas. [Auditoría, comparativas y recorrido de Coach 3C](evidence/liquid-glass-coach-3c/README.md)
+
+## Liquid Glass · Coach 3B integrado
 
 El compositor reúne escritura, foto y dictado. Las consultas breves comparten fila con los controles y los borradores extensos ganan ancho. El dictado distingue permiso, grabación, finalización y transcripción. Una toma interrumpida libera el micrófono y permite volver a grabar. El borrador sin enviar vuelve al navegar entre pestañas de la misma cuenta y fecha.
 
-La revisión usa servicios sintéticos y parte del merge de Coach 3A, `e3d51bc3`. [Exploración, diagnóstico de audio, pruebas y recorrido personal](evidence/liquid-glass-coach-3b/README.md)
+La integración de 3B corresponde a `250c6d0d` (PR #113). La revisión usó servicios sintéticos y partió del merge de Coach 3A, `e3d51bc3`. [Exploración, diagnóstico de audio, pruebas y recorrido personal](evidence/liquid-glass-coach-3b/README.md)
 
 ## Liquid Glass · Coach 3A integrado
 
