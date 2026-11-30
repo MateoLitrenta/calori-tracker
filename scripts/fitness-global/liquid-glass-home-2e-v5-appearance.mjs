@@ -62,7 +62,8 @@ try {
     for (const theme of ['light', 'dark']) {
       const { context, page, errors } = await open(browser, width, theme, theme);
       try {
-        assert.equal(await page.evaluate(() => window.__homeQA.phase), 'liquid-glass-home-2e-v5-after');
+        const phase = process.argv.includes('--2f') ? 'liquid-glass-home-2f-after' : 'liquid-glass-home-2e-v5-after';
+        assert.equal(await page.evaluate(() => window.__homeQA.phase), phase);
         const readings = [];
         if (width >= 768) {
           const footer = page.locator('.sidebar-footer');

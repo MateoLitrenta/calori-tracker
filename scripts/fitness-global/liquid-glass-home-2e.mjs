@@ -13,8 +13,9 @@ const iteration = process.argv.find(value => value.startsWith('--iteration='))?.
 const resultsPath = process.argv.find(value => value.startsWith('--results='))?.slice('--results='.length);
 const referencePath = process.argv.find(value => value.startsWith('--reference='))?.slice('--reference='.length);
 assert.ok(['all', 'capturas', 'matriz', 'cadencia', 'balances', 'geometria320'].includes(section));
-assert.ok(!iteration || ['production', 'first', 'second', 'third', 'fourth', 'fifth'].includes(iteration));
-const materialStudy = iteration === 'fourth' || iteration === 'fifth';
+assert.ok(!iteration || ['production', 'first', 'second', 'third', 'fourth', 'fifth', '2f'].includes(iteration));
+const shapes = iteration === '2f';
+const materialStudy = iteration === 'fourth' || iteration === 'fifth' || shapes;
 const optical = iteration === 'third' || materialStudy;
 const opticalBaseline = iteration === 'second' && before;
 if (iteration && !materialStudy) assert.equal(before, opticalBaseline || !['second', 'third'].includes(iteration));
@@ -47,7 +48,8 @@ async function settle(page) {
 async function ready(page, width, height) {
   await page.setViewportSize({ width, height });
   await page.locator('.home-variants').waitFor({ timeout: 90_000 });
-  const phase = materialStudy ? 'liquid-glass-home-2e-' + (iteration === 'fifth' ? 'v5-' : 'v4-') + (before ? 'before' : 'after')
+  const phase = shapes ? 'liquid-glass-home-2f-' + (before ? 'before' : 'after')
+    : materialStudy ? 'liquid-glass-home-2e-' + (iteration === 'fifth' ? 'v5-' : 'v4-') + (before ? 'before' : 'after')
     : optical || opticalBaseline ? 'liquid-glass-home-2e-v3-' + iteration : iteration
     ? 'liquid-glass-home-2e-v2-' + iteration : 'liquid-glass-home-2e-' + (before ? 'before' : 'after');
   assert.equal(await page.evaluate(() => window.__homeQA.phase), phase);
@@ -316,7 +318,18 @@ async function measureMatrix(browser, previous) {
           // typography, padding, semantics and content must remain identical.
           const geometryAndContent = rows => rows.map(([tag, role, width, height, , , , radius, , font, padding, label]) =>
             [tag, role, width, height, radius, font, padding, label]);
-          if (iteration === 'fourth' && theme === 'dark') {
+          if (shapes) {
+            // Only the border radius of Home surfaces is part of 2F. The
+            // shared navigation keeps its complete 2E.5 fingerprint.
+            const surfaces = page.locator(home);
+            assert.equal(await surfaces.count(), expected.length);
+            for (const [index, current] of result.home.entries()) {
+              const homeSurface = await surfaces.nth(index).evaluate(el => !!el.closest('.fitness-home'));
+              const reference = [...expected[index]];
+              if (homeSurface) reference[7] = current[7];
+              assert.deepEqual(current, reference, 'Cambió el material, contenido o tamaño a ' + width + ' px');
+            }
+          } else if (iteration === 'fourth' && theme === 'dark') {
             assert.deepEqual(geometryAndContent(result.home), geometryAndContent(expected), 'Cambió la geometría de Inicio a ' + width);
           } else {
             assert.deepEqual(result.home, expected, 'Cambió Inicio o la navegación a ' + width + ' px en ' + theme);

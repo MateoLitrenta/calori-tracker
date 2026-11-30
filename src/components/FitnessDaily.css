@@ -13,9 +13,10 @@
 .home-variants.fitness-home .daily-panel .daily-summary { width: 100%; display: block; }
 /* Energy has one reading order at every width: balance, comparison, disclosure. */
 .home-variants.fitness-home .daily-panel .fitness-score {
+  --score-inline-inset: 16px;
   display: grid; grid-template-columns: minmax(0,1fr); align-items: start;
   row-gap: 12px; width: 100%; height: auto; min-height: 0; margin: 0;
-  padding: 14px 16px 4px; border: 0; border-radius: 0;
+  padding: 14px var(--score-inline-inset) 4px; border: 0; border-radius: 0;
   background: var(--fit-board); color: var(--fit-board-ink); box-shadow: none;
 }
 .home-variants.fitness-home .daily-panel[data-period='day'] > .daily-summary {
@@ -23,8 +24,9 @@
   margin-inline: var(--home-glass-gutter);
 }
 .home-variants.fitness-home .daily-panel[data-period='day'] .fitness-score {
-  padding-block-end: 8px;
-  border-radius: 0 0 var(--home-glass-radius) var(--home-glass-radius);
+  --score-bottom-inset: var(--space-small);
+  padding-block-end: var(--score-bottom-inset);
+  border-radius: 0 0 var(--shape-surface) var(--shape-surface);
   background: var(--fit-surface);
   box-shadow: inset 0 0 0 1px var(--home-plate-edge), inset 0 -2px 0 var(--glass-nav-edge-shade),
     0 1px 2px var(--glass-nav-contact), var(--glass-nav-shadow);
@@ -58,7 +60,7 @@
 }
 .fitness-score .energy-number > span, .fitness-channel dd > span { max-width: 100%; }
 .fitness-channel dd small { color: var(--fit-board-muted); font-size: .55em; }
-.fitness-channel .fitness-track { height: 4px; overflow: hidden; border-radius: var(--radius-pill); background: var(--fit-track); }
+.fitness-channel .fitness-track { height: 4px; overflow: hidden; border-radius: var(--shape-capsule); background: var(--fit-track); }
 .fitness-channel .fitness-track span { display: block; height: 100%; background: var(--fit-score); }
 .fitness-channel + .fitness-channel .fitness-track span { background: var(--fit-expenditure); }
 .home-variants.fitness-home .daily-panel .fitness-score[data-energy-state='partial'] .fitness-channel {
@@ -71,7 +73,14 @@
 .home-variants.fitness-home .daily-panel .fitness-breakdown > summary {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 12px;
   min-height: 44px; padding-block: 4px; color: var(--fit-board-ink); font-size: .8125rem; line-height: 1.35; font-weight: 600;
-  cursor: pointer; list-style: none; border-radius: 4px; text-align: start;
+  cursor: pointer; list-style: none; border-radius: var(--shape-small); text-align: start;
+}
+.fitness-home .daily-panel[data-period='day'] .fitness-breakdown:not([open]) > summary {
+  /* The closed disclosure follows the two lower corners of the balance. */
+  --score-corner-x: max(0px, calc(var(--shape-surface) - var(--score-inline-inset)));
+  --score-corner-y: max(0px, calc(var(--shape-surface) - var(--score-bottom-inset)));
+  border-end-start-radius: var(--score-corner-x) var(--score-corner-y);
+  border-end-end-radius: var(--score-corner-x) var(--score-corner-y);
 }
 .fitness-home .fitness-breakdown-label { display: inline-flex; align-items: center; gap: 3px; }
 .fitness-home .fitness-breakdown summary:hover .fitness-breakdown-label { text-decoration: underline; text-underline-offset: 3px; }
@@ -88,17 +97,18 @@
 .fitness-home .fitness-breakdown-values { margin: 7px 0; }
 .fitness-home .fitness-breakdown-values > div { display: flex; flex-wrap: wrap; justify-content: space-between; max-width: 380px; gap: 0 12px; }
 .fitness-home .fitness-breakdown-values dd { font-weight: 600; }
-.fitness-home .fitness-breakdown-body .fitness-balance-category { display: inline-block; margin: 8px 0 0; padding: 2px 7px; border: 1px solid var(--fit-control-line); border-radius: 4px; color: var(--fit-board-muted); }
+.fitness-home .fitness-breakdown-body .fitness-balance-category { display: inline-block; margin: 8px 0 0; padding: 2px 7px; border: 1px solid var(--fit-control-line); border-radius: var(--shape-small); color: var(--fit-board-muted); }
 .fitness-home .fitness-period-days { color: var(--fit-board-muted); font-size: var(--fit-caption); }
 .fitness-home .fitness-breakdown > summary:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: -2px; }
 
 @media (max-width: 359px) {
-  .home-variants.fitness-home .daily-panel .fitness-score { padding-inline: 13px; }
+  .home-variants.fitness-home .daily-panel .fitness-score { --score-inline-inset: 13px; }
 }
 @media (min-width: 1024px) {
   .home-variants.fitness-home .daily-panel .fitness-score {
+    --score-inline-inset: 22px;
     grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); align-items: end;
-    column-gap: clamp(24px,4vw,64px); padding: 12px 22px 4px; border-radius: 0 0 10px 10px;
+    column-gap: clamp(24px,4vw,64px); padding: 12px var(--score-inline-inset) 4px; border-radius: 0 0 var(--shape-small) var(--shape-small);
   }
 }
 
@@ -114,7 +124,7 @@
 }
 .home-variants.fitness-home .daily-panel .daily-quick-actions button {
   min-height: 48px; padding: 10px; border: 1px solid var(--fit-control-line);
-  border-radius: var(--home-glass-control-radius);
+  border-radius: var(--shape-capsule);
   background: var(--fit-surface); color: var(--fit-ink);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
   font-family: inherit; font-weight: 700; font-size: .9375rem; line-height: 1.3; overflow-wrap: anywhere;
@@ -160,7 +170,7 @@
 .habit-status::before, .habit-status > span { grid-area: 1 / 1; padding: 3px 6px; }
 .habit-status::before { content: 'Guardando…'; visibility: hidden; }
 .fitness-home .habit-status > span {
-  justify-self: end; border-radius: var(--home-glass-control-radius);
+  justify-self: end; border-radius: var(--shape-capsule);
   background: var(--fit-soft); box-shadow: inset 0 1px 0 var(--glass-nav-glint);
 }
 .fitness-home .habit-status > [data-state="saved"] { color: var(--fit-success); }
@@ -171,11 +181,13 @@
   gap: 4px; padding: 0; background: transparent; border: 0; border-radius: 0;
 }
 .home-variants.fitness-home .daily-panel .daily-habits > .habit-card {
+  --habit-block-inset: var(--space-small);
+  --habit-action-radius: max(0px, calc(var(--shape-card) - var(--habit-block-inset)));
   display: flex; flex-direction: var(--habit-direction, row); flex-wrap: wrap;
   align-items: center; justify-content: var(--habit-justify, center); gap: 4px 8px;
-  width: 100%; min-width: 0; height: auto; margin: 0; padding: 8px 6px;
+  width: 100%; min-width: 0; height: auto; margin: 0; padding: var(--habit-block-inset) 6px;
   border: 0;
-  border-radius: calc(var(--home-glass-radius) - var(--space-small));
+  border-radius: var(--shape-card);
   background: var(--fit-surface);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 0 0 1px var(--home-plate-edge),
     0 1px 2px var(--glass-nav-contact);
@@ -199,7 +211,7 @@
 .home-variants.fitness-home .daily-panel .daily-habits .habit-value {
   min-width: 44px; max-width: 100%; min-height: 44px; margin: 0; padding: 0; text-align: center;
   color: var(--fit-ink); border: 0; font: inherit;
-  border-radius: calc(var(--home-glass-control-radius) - var(--space-micro));
+  border-radius: var(--shape-small);
   overflow-wrap: anywhere;
 }
 .home-variants.fitness-home .daily-panel .daily-habits .habit-metric .habit-unit {
@@ -208,7 +220,7 @@
 }
 .home-variants.fitness-home .daily-panel .daily-habits .habit-metric input {
   min-width: 44px; min-height: 44px; max-width: 100%; border: 1px solid var(--fit-control-line);
-  border-radius: calc(var(--home-glass-control-radius) - var(--space-micro));
+  border-radius: var(--shape-small);
   padding: 4px 7px; background: var(--fit-page); color: var(--fit-ink); text-align: center; font: inherit;
 }
 .home-variants.fitness-home .daily-panel .daily-habits :is(.habit-controls,.habit-edit) { flex: 0 1 auto; }
@@ -218,7 +230,7 @@
 .home-variants.fitness-home .daily-panel .daily-habits :is(.habit-controls button,.habit-edit) {
   width: auto; min-width: 44px; max-width: 100%; min-height: 44px; padding: 4px 5px;
   border: 1px solid var(--fit-control-line);
-  border-radius: calc(var(--home-glass-control-radius) - var(--space-micro));
+  border-radius: var(--habit-action-radius, var(--shape-control));
   background: var(--fit-page);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint);
   color: var(--fit-ink); font-size: .8125rem; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere;
@@ -232,7 +244,7 @@
 .home-variants.fitness-home .daily-panel .daily-habits button:active:enabled { background: var(--fit-board); }
 .home-variants.fitness-home .daily-panel .daily-habits :is(button, input):focus-visible { outline-offset: -2px; }
 .home-variants.fitness-home .daily-panel .habit-feedback {
-  margin-top: 8px; border-radius: var(--home-glass-control-radius);
+  margin-top: 8px; border-radius: var(--shape-control);
   background: var(--fit-soft); color: var(--fit-ink);
 }
 @media (max-width: 767px) {
@@ -241,10 +253,13 @@
   }
 }
 .home-variants.fitness-home .daily-panel .daily-records {
+  --record-list-border: 1px;
+  --record-list-padding: var(--space-micro);
+  --record-row-radius: max(0px, calc(var(--shape-card) - var(--record-list-border) - var(--record-list-padding)));
   container: entry-list / inline-size; display: grid; grid-template-columns: minmax(0,1fr); gap: 0;
-  padding: 4px;
-  border: 1px solid var(--home-plate-edge);
-  border-radius: calc(var(--home-glass-control-radius) + 5px);
+  padding: var(--record-list-padding);
+  border: var(--record-list-border) solid var(--home-plate-edge);
+  border-radius: var(--shape-card);
   background: var(--fit-surface);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
 }
@@ -254,15 +269,24 @@
 .home-variants.fitness-home .daily-panel .daily-record-open {
   display: grid; grid-template-columns: 36px minmax(0,1fr) auto 14px; align-items: center; width: 100%;
   min-height: 66px; padding: 9px 8px; gap: 4px 10px;
-  border-radius: var(--home-glass-control-radius);
+  border-radius: 0;
   text-align: start; color: var(--fit-ink);
   transition: background-color var(--motion-fast) var(--motion-ease-control);
+}
+.fitness-home .daily-records > li:first-child .daily-record-open {
+  border-start-start-radius: var(--record-row-radius, var(--shape-control));
+  border-start-end-radius: var(--record-row-radius, var(--shape-control));
+}
+.fitness-home .daily-records > li:last-child .daily-record-open,
+.fitness-home .daily-records[data-expanded='false'] > li:nth-child(4) .daily-record-open {
+  border-end-start-radius: var(--record-row-radius, var(--shape-control));
+  border-end-end-radius: var(--record-row-radius, var(--shape-control));
 }
 .fitness-home .fitness-record-mark {
   display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
   width: 36px; height: 36px; overflow: hidden;
   background: var(--fit-soft);
-  border-radius: calc(var(--home-glass-control-radius) - var(--space-micro));
+  border-radius: var(--shape-small);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint);
   color: var(--fit-quiet);
 }
@@ -288,7 +312,7 @@
 .home-variants.fitness-home .daily-logs .daily-records-toggle {
   margin-block-start: 6px;
   border-color: var(--fit-control-line);
-  border-radius: var(--home-glass-control-radius);
+  border-radius: var(--shape-control);
   color: var(--fit-ink);
 }
 @media (max-width: 767px) {
@@ -297,7 +321,7 @@
   }
 }
 .home-variants.fitness-home .daily-panel .daily-logs-empty {
-  min-height: 0; margin: 0; padding: 14px 16px; border-radius: var(--home-glass-control-radius);
+  min-height: 0; margin: 0; padding: 14px 16px; border-radius: var(--shape-card);
   border: 1px solid var(--fit-rule); background: var(--fit-surface);
   color: var(--fit-quiet); font-size: .9375rem; line-height: 1.45; text-align: start;
 }
@@ -343,7 +367,7 @@
   background: radial-gradient(ellipse 92% 38px at 16% 0%, var(--glass-nav-reflection), transparent), var(--fit-surface);
   color: var(--fit-ink);
   border: 1px solid var(--fit-rule); border-inline-start: 4px solid var(--fit-orange);
-  border-radius: var(--home-glass-radius);
+  border-radius: var(--shape-surface);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), var(--glass-nav-shadow); text-align: start;
 }
 /* An acknowledged save takes precedence over a still-visible error from an earlier attempt. */
@@ -360,7 +384,7 @@
   min-height: var(--fit-target);
   max-width: 100%;
   border: 1px solid var(--home-glass-control-edge, var(--fit-control-line));
-  border-radius: var(--radius-pill);
+  border-radius: var(--shape-capsule);
   background: var(--fit-soft);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
 }

@@ -32,7 +32,7 @@ const recordErrorAppearance = {
     background: 'var(--fit-danger-soft)',
     color: 'var(--fit-danger)',
     border: '1px solid var(--fit-control-line)',
-    borderRadius: 'var(--glass-nav-sidebar-radius)',
+    borderRadius: 'var(--shape-surface)',
     boxShadow: 'inset 0 1px 0 var(--glass-nav-glint), var(--glass-nav-shadow)',
     overflowWrap: 'anywhere' as const,
   },
