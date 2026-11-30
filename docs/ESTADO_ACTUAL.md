@@ -1,6 +1,12 @@
 # Estado actual de Calori
 
-## Liquid Glass · Inicio 2E, segunda iteración en Draft
+## Liquid Glass · Inicio 2E, tercera iteración en Draft
+
+Semana y Mes vuelven a mostrar la intensidad del déficit y del superávit en la superficie de cada fecha. El contorno naranja permite seleccionar un día y seguir leyendo su balance. Año utiliza la posición y la altura de cada marca diaria para comparar meses y conserva las medias existentes. La revisión personal del #110 sigue pendiente.
+
+[Comparativas de las tres iteraciones, pruebas y recorrido de revisión](evidence/liquid-glass-home-2e-v3/README.md)
+
+## Liquid Glass · Inicio 2E, segunda iteración
 
 El #110 reúne los períodos y el detalle diario bajo «Tu actividad». Las fechas se leen en una cuadrícula continua con balances firmados. El vidrio se concentra en el selector, la navegación temporal y la fecha consultada. Año muestra los días realmente registrados de cada mes y el balance diario toma una superficie neutra.
 

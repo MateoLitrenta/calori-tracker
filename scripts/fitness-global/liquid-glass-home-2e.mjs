@@ -12,9 +12,11 @@ const section = process.argv.find(value => value.startsWith('--section='))?.spli
 const iteration = process.argv.find(value => value.startsWith('--iteration='))?.split('=')[1];
 const resultsPath = process.argv.find(value => value.startsWith('--results='))?.slice('--results='.length);
 const referencePath = process.argv.find(value => value.startsWith('--reference='))?.slice('--reference='.length);
-assert.ok(['all', 'capturas', 'matriz'].includes(section));
-assert.ok(!iteration || ['production', 'first', 'second'].includes(iteration));
-if (iteration) assert.equal(before, iteration !== 'second');
+assert.ok(['all', 'capturas', 'matriz', 'cadencia', 'balances'].includes(section));
+assert.ok(!iteration || ['production', 'first', 'second', 'third'].includes(iteration));
+const optical = iteration === 'third';
+const opticalBaseline = iteration === 'second' && before;
+if (iteration) assert.equal(before, opticalBaseline || !['second', 'third'].includes(iteration));
 const widths = [[320, 568], [375, 812], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900]];
 const views = ['Semana', 'Mes', 'Año'];
 const root = '[data-history-root]';
@@ -44,9 +46,9 @@ async function settle(page) {
 async function ready(page, width, height) {
   await page.setViewportSize({ width, height });
   await page.locator('.home-variants').waitFor({ timeout: 90_000 });
-  assert.equal(await page.evaluate(() => window.__homeQA.phase), iteration
-    ? 'liquid-glass-home-2e-v2-' + iteration
-    : 'liquid-glass-home-2e-' + (before ? 'before' : 'after'));
+  const phase = optical || opticalBaseline ? 'liquid-glass-home-2e-v3-' + iteration : iteration
+    ? 'liquid-glass-home-2e-v2-' + iteration : 'liquid-glass-home-2e-' + (before ? 'before' : 'after');
+  assert.equal(await page.evaluate(() => window.__homeQA.phase), phase);
   const toggle = page.locator('.home-history-toggle');
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
   await page.locator(root).waitFor();
@@ -113,6 +115,18 @@ async function measure(page) {
         label: node.getAttribute('aria-label') || node.textContent.trim(), size: [+(width.toFixed(1)), +(height.toFixed(1))] }] : [];
     });
     const clipped = [];
+    const splitSigns = [];
+    for (const balance of section.querySelectorAll('.ah-day-balance')) {
+      const text = balance.firstChild;
+      if (text?.nodeType !== Node.TEXT_NODE || !/^[+-]\d/.test(text.textContent)) continue;
+      const first = document.createRange(), digit = document.createRange();
+      first.setStart(text, 0);
+      first.setEnd(text, 1);
+      digit.setStart(text, 1);
+      digit.setEnd(text, 2);
+      if (Math.abs(first.getBoundingClientRect().top - digit.getBoundingClientRect().top) > 1)
+        splitSigns.push(text.textContent);
+    }
     for (const owner of section.querySelectorAll('button, summary, .ah-weekdays span, .ah-entries li, .ah-day-energy dd, .ah-habits dd, .ah-month-coverage')) {
       if (!visible(owner)) continue;
       const [left, right] = leftRight(owner);
@@ -131,6 +145,7 @@ async function measure(page) {
       overflow: Math.max(document.documentElement.scrollWidth - innerWidth, shell.scrollWidth - shell.clientWidth),
       localScroll: local ? Math.max(0, local.scrollWidth - local.clientWidth) : 0,
       sectionHeight: Math.round(section.getBoundingClientRect().height),
+      splitSigns,
       narrow,
       clipped,
     };
@@ -234,7 +249,7 @@ async function states(page) {
   assert.equal(await day(page, today).getAttribute('aria-current'), 'date');
   assert.equal(await day(page, '2026-11-14').isDisabled(), true);
   assert.match(await day(page, '2026-11-14').getAttribute('aria-label'), /Fecha futura.*1 comida/);
-  if (iteration === 'second') {
+  if (iteration === 'second' || optical) {
     const recordedFuture = day(page, '2026-11-14');
     const emptyFuture = day(page, '2026-11-15');
     assert.equal((await recordedFuture.locator('.ah-day-state--future').textContent()).trim(), 'Con datos');
@@ -291,7 +306,7 @@ async function measureMatrix(browser, previous) {
         const prior = previous?.rows.find(row => row.width === width && row.theme === theme);
         if (prior) {
           // The disclosure title is the only approved change outside the history root.
-          const expected = iteration ? prior.home.filter(item => item[0] !== 'BUTTON' || !item.at(-1).startsWith('Historial y tendencias')) : prior.home;
+          const expected = iteration && !optical ? prior.home.filter(item => item[0] !== 'BUTTON' || !item.at(-1).startsWith('Historial y tendencias')) : prior.home;
           assert.deepEqual(result.home, expected, 'Cambió Inicio o la navegación a ' + width + ' px en ' + theme);
         }
         await states(page);
@@ -330,6 +345,192 @@ async function measureMatrix(browser, previous) {
 
 function brokenLayout(mode) {
   return mode.overflow > 1 || mode.clipped.length > 0 || mode.narrow.length > 0 || !mode.tappable || mode.gap < 0;
+}
+
+// Measure the actual painted cell. Remove text and icons to isolate the surface
+// from the signed number, and sample its interior to exclude the orange rim.
+async function energyCoverage(page, cell, direction) {
+  const ink = await page.addStyleTag({ content: '.ah-day * { -webkit-text-fill-color: transparent !important; } .ah-day svg { visibility: hidden !important; }' });
+  let bitmap;
+  try { bitmap = (await cell.screenshot({ scale: 'css' })).toString('base64'); }
+  finally { await ink.evaluate(node => node.remove()); }
+  return page.evaluate(async ({ bitmap, direction }) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + bitmap;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const x = Math.ceil(canvas.width * .1), y = Math.ceil(canvas.height * .1);
+    const pixels = ctx.getImageData(x, y, canvas.width - x * 2, canvas.height - y * 2).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      const green = g - r >= 10 && g >= b;
+      const red = r - g >= 10 && g - b <= (r - g) * .6;
+      if (direction === 'deficit' ? green : red) count++;
+    }
+    const all = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let orange = 0;
+    for (let i = 0; i < all.length; i += 4) {
+      if (all[i] - all[i + 1] > 45 && all[i + 1] - all[i + 2] > 27) orange++;
+    }
+    return { energy: +(count / (pixels.length / 4)).toFixed(3), orange: +(orange / (all.length / 4)).toFixed(3) };
+  }, { bitmap, direction });
+}
+
+async function compareAnnualMonth(page, month) {
+  await view(page, 'Año').tap();
+  const monthButton = page.locator('.ah-month[data-month="' + month + '"]');
+  const marks = await monthButton.locator('.ah-month-days > span').evaluateAll(nodes =>
+    nodes.map(node => [node.dataset.state, node.dataset.balance ?? null]));
+  await monthButton.tap();
+  const days = await page.locator('.ah-day[data-date^="' + month + '-"]').evaluateAll(nodes => nodes.map(node => {
+    const state = node.dataset.completeness;
+    if (state === 'future' || state === 'empty') return [state, null];
+    return ['recorded', state === 'partial' ? 'partial' : node.dataset.balance];
+  }));
+  assert.deepEqual(marks, days, 'El mapa anual diverge de Mes en ' + month);
+  return { month, markedDays: marks.length, states: [...new Set(marks.map(([state, balance]) => balance ?? state))] };
+}
+
+async function cadence(browser) {
+  const { page, context, errors } = await open(browser, 375, 'dark', 'dark', undefined, { hasTouch: true });
+  try {
+    await ready(page, 375, 812);
+    const compareRuns = section === 'cadencia';
+    if (compareRuns) {
+      const { seedActivityScenario } = await import('./liquid-glass-home-2e-v3-fixtures.mjs');
+      await page.evaluate(seedActivityScenario, 'abundante');
+      await settle(page);
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const readings = [];
+    async function sample(label, control, expected) {
+      await control.scrollIntoViewIfNeeded();
+      await page.evaluate(selector => {
+        window.__activityCadence = new Promise(resolve => {
+          document.addEventListener('click', () => {
+            const start = performance.now(), gaps = [];
+            let last = start, visible = null;
+            function step() {
+              const now = performance.now();
+              if (visible === null && document.querySelector(selector)) visible = +(now - start).toFixed(1);
+              if (last !== start) gaps.push(now - last);
+              last = now;
+              if (now - start < 400) return requestAnimationFrame(step);
+              gaps.sort((a, b) => a - b);
+              const rounded = n => n === undefined ? null : +n.toFixed(1);
+              resolve({ visible, frames: gaps.length, p95: rounded(gaps[Math.ceil(gaps.length * .95) - 1]), max: rounded(gaps.at(-1)) });
+            }
+            requestAnimationFrame(step);
+          }, { once: true, capture: true });
+        });
+      }, expected);
+      await control.tap();
+      const timing = await page.evaluate(() => window.__activityCadence);
+      assert.notEqual(timing.visible, null, 'Contenido actualizado tras ' + label);
+      readings.push({ label, ...timing });
+    }
+    async function cycle() {
+      await sample('fecha', day(page, '2026-11-09'), '.ah-day[aria-pressed="true"][data-date="2026-11-09"]');
+      await sample('semana', view(page, 'Semana'), '.ah-calendar-surface--week');
+      await sample('año', view(page, 'Año'), '.ah-year');
+      await sample('abrir octubre', page.locator('.ah-month[data-month="2026-10"]'), '.ah-day[aria-pressed="true"][data-date^="2026-10"]');
+      await sample('mes anterior', page.locator(root).getByRole('button', { name: 'Mes anterior', exact: true }), '.ah-day[aria-pressed="true"][data-date^="2026-09"]');
+      await sample('hoy', page.locator('.ah-today'), '.ah-day[aria-pressed="true"][aria-current="date"]');
+    }
+    if (compareRuns) {
+      await cycle();
+      readings.length = 0; // Exclude the first render and compilation from the comparison.
+    }
+    for (let run = 0; run < (compareRuns ? 3 : 1); run++) await cycle();
+    verifyBrowserErrors(errors);
+    return readings;
+  } finally {
+    await context.close();
+  }
+}
+
+async function semanticReading(browser) {
+  const { seedActivityScenario } = await import('./liquid-glass-home-2e-v3-fixtures.mjs');
+  const results = [];
+  for (const theme of ['light', 'dark']) {
+    const { page, context, errors } = await open(browser, 375, theme, theme, undefined, { hasTouch: true });
+    try {
+      await ready(page, 375, 812);
+      await page.evaluate(seedActivityScenario, 'completo');
+      await view(page, 'Mes').tap();
+      const previousMonth = page.locator(root).getByRole('button', { name: 'Mes anterior', exact: true });
+      await previousMonth.tap();
+      await previousMonth.tap();
+      assert.match(await page.locator(heading).innerText(), /septiembre/i);
+      const balances = await page.locator('.ah-day[data-date^="2026-09"]').evaluateAll(cells =>
+        cells.map(cell => ({ date: cell.dataset.date, category: cell.dataset.balance, value: cell.querySelector('.ah-day-balance')?.textContent.trim() })));
+      assert.equal(balances.length, 30);
+      assert.equal(balances.filter(cell => cell.category.startsWith('deficit-')).length, 15);
+      assert.equal(balances.filter(cell => cell.category.startsWith('surplus-')).length, 15);
+      assert.equal(new Set(balances.map(cell => cell.category)).size, 6);
+      for (const name of ['Mes', 'Semana']) {
+        await view(page, 'Mes').tap();
+        await day(page, '2026-09-06').tap();
+        await view(page, name).tap();
+        assert.deepEqual((await measure(page)).splitSigns, [], 'Signo separado de su cifra en ' + name);
+        const readings = [];
+        for (const direction of ['deficit', 'surplus']) {
+          const { date, value } = balances.find(cell => cell.category === direction + '-high');
+          const other = direction === 'deficit' ? '2026-09-06' : '2026-09-05';
+          const cell = day(page, date);
+          await day(page, other).tap();
+          assert.equal(await cell.getAttribute('aria-pressed'), 'false');
+          assert.match(value.replace(/\D/g, ''), /^\d{4,}$/);
+          assert.ok(value.startsWith(direction === 'deficit' ? '-' : '+'));
+          const lines = await cell.locator('.ah-day-balance').evaluate(node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size;
+          });
+          assert.equal(lines, 1, 'El balance ' + value + ' ocupa más de una línea a tamaño normal');
+          const rest = await energyCoverage(page, cell, direction);
+          await cell.tap();
+          assert.equal(await cell.getAttribute('aria-pressed'), 'true');
+          assert.match(await cell.getAttribute('aria-label'), direction === 'deficit' ? /déficit/i : /superávit/i);
+          const selected = await energyCoverage(page, cell, direction);
+          const target = '.ah-day[data-date="' + date + '"]';
+          const selectedContrast = await contrast(page, cell, name + ' ' + theme + ' ' + direction, false,
+            { targets: target + ' .ah-day-balance, ' + target + ' .ah-day-number', scope: target });
+          const reading = JSON.stringify({ name, direction, theme, rest, selected });
+          assert.ok(rest.energy >= .12 && selected.energy >= .12, reading);
+          assert.ok(selected.orange > rest.orange + .01, 'El contorno seleccionado debe distinguirse del reposo ' + reading);
+          readings.push({ direction, value, rest, selected, selectedContrast });
+        }
+        await scaleText(page, true);
+        const enlarged = await measure(page);
+        assert.deepEqual(enlarged.clipped, []);
+        assert.deepEqual(enlarged.narrow, []);
+        assert.equal(enlarged.overflow, 0);
+        await scaleText(page, false);
+        assert.equal(await page.locator('.home-date-context time').getAttribute('datetime'), today);
+        results.push({ theme, name, days: balances.length, readings });
+        console.log('Balances con datos sintéticos', theme, name, JSON.stringify(readings));
+      }
+      const denseMonth = await compareAnnualMonth(page, '2026-09');
+      assert.equal(denseMonth.markedDays, 30);
+      assert.equal(denseMonth.states.length, 6);
+      await page.evaluate(seedActivityScenario, 'mixto');
+      await page.locator('.ah-today').tap();
+      const mixedMonth = await compareAnnualMonth(page, '2026-11');
+      for (const state of ['neutral', 'partial', 'empty', 'future']) assert.ok(mixedMonth.states.includes(state), state);
+      results.push({ theme, annual: [denseMonth, mixedMonth] });
+      assert.deepEqual(await page.evaluate(() => [window.__homeQA.writes.length, window.__homeQA.aiCalls.length, window.__homeQA.externalRequests]), [0, 0, 0]);
+      verifyBrowserErrors(errors);
+    } finally {
+      await context.close();
+    }
+  }
+  return results;
 }
 
 async function boundaries(browser) {
@@ -426,7 +627,7 @@ async function navigation(browser) {
   const { page, context, errors } = await open(browser, 375, 'light', 'light');
   try {
     await ready(page, 375, 812);
-    if (iteration === 'second') {
+    if (iteration === 'second' || optical) {
       const disclosure = page.getByRole('button', { name: 'Tu actividad', exact: true });
       const content = page.locator('.home-history-content');
       assert.equal(await disclosure.getAttribute('aria-controls'), await content.getAttribute('id'));
@@ -491,8 +692,14 @@ async function navigation(browser) {
 
 const browser = await launch();
 try {
-  if (engine === 'chrome' && section !== 'matriz') await compare(browser);
-  if (section !== 'capturas') {
+  if (engine === 'chrome' && ['all', 'capturas'].includes(section)) await compare(browser);
+  if (section === 'balances') console.log(JSON.stringify(await semanticReading(browser)));
+  if (section === 'cadencia') {
+    const result = { engine, version: browser.version(), cadence: await cadence(browser) };
+    if (resultsPath) await writeFile(resultsPath, JSON.stringify(result, null, 2) + '\n');
+    console.log(JSON.stringify(result));
+  }
+  if (['all', 'matriz'].includes(section)) {
     const previous = referencePath ? JSON.parse(await readFile(referencePath, 'utf8')) : null;
     const results = { engine, version: browser.version() };
     results.rows = await measureMatrix(browser, previous);
@@ -500,10 +707,17 @@ try {
     console.log('Calendario', JSON.stringify(results.boundaries));
     results.navigation = await navigation(browser);
     console.log('Navegación', JSON.stringify(results.navigation));
+    if (optical) {
+      results.semantic = await semanticReading(browser);
+      results.cadence = await cadence(browser);
+      console.log('Lectura de balances', JSON.stringify(results.semantic));
+    }
     if (resultsPath) await writeFile(resultsPath, JSON.stringify(results, null, 2) + '\n');
     if (!before) {
       for (const { width, theme, modes, contrast: samples } of results.rows) {
         assert.deepEqual(modes.filter(brokenLayout), [], width + ' ' + theme + ' · medidas de diseño');
+        if (optical) assert.deepEqual(modes.filter(mode => mode.zoom === 100).flatMap(mode => mode.splitSigns), [],
+          width + ' ' + theme + ' · signo separado de su cifra');
         assert.deepEqual(samples.flatMap(sample => sample.violations), [], width + ' ' + theme + ' · contraste');
       }
     }

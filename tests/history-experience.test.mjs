@@ -744,6 +744,34 @@ test('annual record lanes distinguish elapsed, recorded and future dates in cale
   assert.equal(view.saves.length, 0);
 });
 
+test('the year map preserves each dated balance and distinguishes partial, empty and future days', async t => {
+  const balances = [-1360, 1240, -380, 420, -180, 210, 0];
+  const dates = balances.map((_, index) => '2026-11-0' + (index + 1));
+  const initial = Object.fromEntries(dates.map((date, index) => [date, energyRecord(date, balances[index])]));
+  initial[partialDay] = record(partialDay, { steps: 4000 });
+  initial['2026-11-13'] = energyRecord('2026-11-13', 420);
+  const view = await mount(t, initial);
+  await view.scale('Año');
+  const month = document.querySelector('.ah-month[data-month="2026-11"]');
+  const marks = [...month.querySelector('.ah-month-days').children];
+  const categories = marks.slice(0, 7).map(mark => mark.dataset.balance);
+  assert.deepEqual(categories, balances.map(getBalanceCategory));
+  assert.equal(marks[7].dataset.balance, 'partial');
+  assert.equal(marks[8].dataset.state, 'empty');
+  assert.equal(marks[8].dataset.balance, undefined);
+  assert.equal(marks[12].dataset.state, 'future');
+  assert.equal(marks[12].dataset.balance, undefined);
+  assert.match(month.textContent, /Provisional/);
+  await view.click(month);
+  for (const [index, date] of dates.entries()) {
+    await view.selectDay(date);
+    assert.equal(view.day(date).dataset.balance, categories[index]);
+    assert.equal(view.detail().querySelector('.ah-day-energy').dataset.energy, categories[index]);
+  }
+  assert.equal(view.heading(), today);
+  assert.equal(view.saves.length, 0);
+});
+
 test('mobile activity heading toggles the calendar without resetting its selected period', async t => {
   const view = await mount(t, undefined, { width: 375 });
   const toggle = document.querySelector('h2.home-history-heading > .home-history-toggle');

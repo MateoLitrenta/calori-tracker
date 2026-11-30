@@ -3,10 +3,14 @@
   --ah-deficit: #407555;
   --ah-surplus: #a24f46;
   --ah-neutral: #647069;
+  --ah-green: #378464;
+  --ah-red: #b8574f;
+  --ah-green-ink: #174c37;
+  --ah-red-ink: #752f2c;
   --ah-selected-surface: color-mix(in srgb, var(--fit-orange) 18%, var(--fit-surface));
-  --ah-selected-line: color-mix(in srgb, var(--fit-accent) 64%, var(--fit-surface));
+  --ah-selected-line: #a34c16;
   --ah-sheet-rule: color-mix(in srgb, var(--fit-rule) 68%, transparent);
-  --ah-glass-surface: color-mix(in srgb, var(--fit-soft) 80%, var(--fit-surface));
+  --ah-glass-surface: color-mix(in srgb, var(--fit-soft) 78%, transparent);
   --ah-glass-radius: 100vmax;
   --fit-balance-deficit-low: color-mix(in srgb, var(--ah-deficit) 79%, var(--fit-surface));
   --fit-balance-deficit-medium: color-mix(in srgb, var(--ah-deficit) 90%, var(--fit-surface));
@@ -25,8 +29,24 @@ html.dark .activity-history-v2 {
   --ah-deficit: #9bc8aa;
   --ah-surplus: #dfa69c;
   --ah-neutral: #b0b8b3;
+  --ah-green: #78b195;
+  --ah-red: #d58d83;
+  --ah-green-ink: #d1f5dc;
+  --ah-red-ink: #ffe0d9;
   --ah-selected-surface: color-mix(in srgb, var(--fit-orange) 25%, var(--fit-surface));
-  --ah-selected-line: color-mix(in srgb, var(--fit-accent) 76%, var(--fit-surface));
+  --ah-selected-line: var(--fit-accent);
+}
+.activity-history-v2 :is([data-balance^='deficit-'], [data-energy^='deficit-']) {
+  --ah-tone: var(--ah-green);
+  --ah-tone-ink: var(--ah-green-ink);
+}
+.activity-history-v2 :is([data-balance^='surplus-'], [data-energy^='surplus-']) {
+  --ah-tone: var(--ah-red);
+  --ah-tone-ink: var(--ah-red-ink);
+}
+.activity-history-v2 :is([data-balance='neutral'], [data-energy='neutral']) {
+  --ah-tone: var(--ah-neutral);
+  --ah-tone-ink: var(--fit-ink);
 }
 .activity-history-v2 :is(button, summary) {
   -webkit-tap-highlight-color: transparent;
@@ -95,9 +115,18 @@ html.dark .activity-history-v2 {
   padding: 2px;
 }
 .ah-nav-actions .ah-today {
-  border-inline: 1px solid var(--ah-sheet-rule);
+  position: relative;
   border-radius: 0;
 }
+.ah-today::before, .ah-today::after {
+  content: '';
+  position: absolute;
+  inset-block: 30%;
+  width: 1px;
+  background: var(--glass-nav-rim);
+}
+.ah-today::before { inset-inline-start: 0; }
+.ah-today::after { inset-inline-end: 0; }
 .ah-nav-actions button:first-child { border-radius: var(--ah-glass-radius) 0 0 var(--ah-glass-radius); }
 .ah-nav-actions button:last-child { border-radius: 0 var(--ah-glass-radius) var(--ah-glass-radius) 0; }
 .ah-nav-actions button,
@@ -156,9 +185,7 @@ html.dark .activity-history-v2 {
   line-height: 2;
   overflow-wrap: anywhere;
 }
-.ah-week + .ah-week {
-  border-top: 1px solid var(--ah-sheet-rule);
-}
+.ah-week + .ah-week { margin-block-start: 1px; }
 .ah-day {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -168,8 +195,8 @@ html.dark .activity-history-v2 {
   position: relative;
   min-width: 44px;
   min-height: 56px;
-  padding: 5px 2px 10px;
-  border-radius: min(18px, var(--home-glass-control-radius));
+  padding: 7px 2px;
+  border-radius: clamp(10px, 2.8cqw, 15px);
   isolation: isolate;
   font-variant-numeric: tabular-nums;
   transition:
@@ -182,8 +209,8 @@ html.dark .activity-history-v2 {
   max-width: 100%;
   min-height: 1.18em;
   padding-inline: .18em;
-  font-family: var(--fit-face);
-  font-size: 1.375rem;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
   font-weight: 650;
   line-height: 1.15;
 }
@@ -192,7 +219,7 @@ html.dark .activity-history-v2 {
   row-gap: 4px;
 }
 .ah-calendar-surface--week .ah-day-number {
-  font-size: 1.625rem;
+  font-size: 1.25rem;
 }
 .ah-calendar-surface--week .ah-day-balance {
   font-weight: 700;
@@ -225,6 +252,7 @@ html.dark .activity-history-v2 {
 }
 .ah-day[data-outside='true'] .ah-day-number {
   font-weight: 550;
+  color: var(--fit-quiet);
 }
 .ah-day[aria-current='date'] .ah-day-number {
   color: var(--home-text);
@@ -246,10 +274,10 @@ html.dark .activity-history-v2 {
   inset: 2px 0;
   z-index: -1;
   pointer-events: none;
-  border: 1px solid var(--ah-selected-line);
+  border: 2px solid var(--ah-selected-line);
   border-radius: inherit;
-  background: linear-gradient(160deg, var(--glass-nav-reflection), transparent 55%), var(--ah-selected-surface);
-  box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 -1px 0 var(--glass-nav-edge-shade), 0 1px 3px var(--glass-nav-contact);
+  background: linear-gradient(to bottom, var(--glass-nav-reflection), transparent 38%);
+  box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 3px var(--glass-nav-contact);
   opacity: 0;
   transform: scale(.94);
   transition: opacity var(--motion-control) var(--motion-ease-control), transform var(--motion-control) var(--motion-ease-enter);
@@ -555,25 +583,36 @@ html.dark .activity-history-v2 {
 .ah-month-days {
   display: grid;
   grid-template-columns: repeat(31, minmax(0, 1fr));
+  align-items: center;
   gap: 1px;
   width: 100%;
-  margin-block: 3px 1px;
+  height: 22px;
+  margin-block: 1px;
 }
 .ah-month-days > span {
-  height: 6px;
-  border-radius: 2px;
+  height: 2px;
+  border-radius: 1px;
 }
 .ah-month-days > [data-state='empty'] {
-  background: color-mix(in srgb, var(--fit-rule) 78%, transparent);
+  background: var(--fit-rule);
 }
 .ah-month-days > [data-state='recorded'] {
-  background: var(--fit-quiet);
+  height: 5px;
+  background: var(--ah-tone, var(--fit-quiet));
+}
+.ah-month-days > [data-balance^='deficit-'] { transform: translateY(50%); }
+.ah-month-days > [data-balance^='surplus-'] { transform: translateY(-50%); }
+.ah-month-days > [data-balance$='-medium'] { height: 8px; }
+.ah-month-days > [data-balance$='-high'] { height: 11px; }
+.ah-month-days > [data-balance='partial'] {
+  height: 5px;
+  background: transparent;
+  border-block: 1px solid var(--fit-quiet);
 }
 .ah-month[data-activity='false'] .ah-month-days {
   gap: 0;
 }
 .ah-month[data-activity='false'] .ah-month-days > span {
-  height: 2px;
   border-radius: 0;
 }
 @container (max-width: 480px) {
@@ -704,16 +743,21 @@ html.dark .activity-history-v2 {
   }
 }
 
-/* Keep the balance mark independent from the selected date lens. */
+/* Pigment stays with the recorded day. The interactive rim paints above it. */
 .ah-day-fill {
   position: absolute;
-  inset: auto 0 5px;
-  width: min(17px, 44%);
-  height: 2px;
-  margin-inline: auto;
-  border-radius: 2px;
+  inset: 2px 0;
+  z-index: -2;
+  border-radius: inherit;
+  background: linear-gradient(160deg,
+    color-mix(in srgb, var(--ah-tone) var(--ah-light-tint, 12%), var(--fit-surface)),
+    color-mix(in srgb, var(--ah-tone) var(--ah-deep-tint, 24%), var(--fit-surface)));
   pointer-events: none;
 }
+.ah-day[data-balance$='-medium'] { --ah-light-tint: 18%; --ah-deep-tint: 34%; }
+.ah-day[data-balance$='-high'] { --ah-light-tint: 25%; --ah-deep-tint: 46%; }
+.ah-day[data-outside='true'] .ah-day-fill { opacity: .55; }
+.ah-day[aria-pressed='true'] .ah-day-fill { opacity: 1; }
 .ah-day[data-incomplete='true']::after {
   content: '';
   position: absolute;
@@ -738,14 +782,14 @@ html.dark .activity-history-v2 {
 }
 .ah-day-balance {
   max-width: 100%;
+  font-family: system-ui, sans-serif;
   font-size: .75rem;
   font-weight: 650;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  color: var(--fit-quiet);
+  color: var(--ah-tone-ink, var(--fit-quiet));
 }
-.ah-day[aria-pressed='true'] .ah-day-balance { color: var(--fit-ink); }
 .ah-day[data-completeness='partial'] .ah-day-balance {
   color: var(--fit-quiet);
   font-size: .6875rem;
@@ -929,7 +973,7 @@ html.dark .activity-history-v2 {
   gap: 12px;
   padding: clamp(14px, 2.8cqw, 22px);
   border-radius: var(--home-glass-control-radius);
-  background: color-mix(in srgb, var(--fit-surface) 62%, var(--fit-soft));
+  background: linear-gradient(125deg, color-mix(in srgb, var(--ah-tone, var(--fit-soft)) 10%, var(--fit-surface)), var(--fit-surface) 80%);
   box-shadow: inset 0 0 0 1px var(--ah-sheet-rule);
   color: var(--fit-ink);
 }
@@ -939,7 +983,10 @@ html.dark .activity-history-v2 {
   color: inherit;
 }
 .ah-day-energy .ah-balance-label { font-size: .8125rem; color: var(--fit-quiet); }
-.ah-day-energy .ah-balance-reading b { font: 700 clamp(2.5rem, 4.4cqi, 4rem)/.98 var(--fit-face); }
+.ah-day-energy .ah-balance-reading b {
+  font: 700 clamp(2.75rem, 4.8cqi, 4rem)/.98 var(--fit-face);
+  color: var(--ah-tone-ink, var(--fit-ink));
+}
 .ah-day-energy .ah-balance-reading small, .ah-day-channels small {
   color: var(--fit-quiet);
   font-family: system-ui, sans-serif;
@@ -952,7 +999,7 @@ html.dark .activity-history-v2 {
   gap: 8px 12px;
   margin: 0;
   padding-block-start: 10px;
-  border-top: 1px solid var(--ah-sheet-rule);
+  border-top: 1px solid color-mix(in srgb, var(--fit-rule) 55%, transparent);
 }
 .ah-day-channels dt { color: var(--fit-quiet); font-size: .8125rem; line-height: 1.4; }
 .ah-day-channels dd { margin: 2px 0 0; font: 650 1.35rem/1.15 var(--fit-face); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -972,7 +1019,7 @@ html.dark .activity-history-v2 {
   .ah-calendar-surface--month .ah-day:has(.ah-day-balance) .ah-day-marks { display: none; }
 }
 
-/* The plates remain opaque; the controls share the optical treatment of navigation. */
+/* A stationary reflection across each track lets the indicator move independently. */
 .home-variants.fitness-home .home-history .ah-detail {
   background: var(--fit-surface);
   border-radius: var(--home-glass-radius);
@@ -982,8 +1029,9 @@ html.dark .activity-history-v2 {
 .home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) {
   border: 1px solid var(--glass-nav-rim);
   border-radius: var(--ah-glass-radius);
-  background: linear-gradient(165deg, var(--glass-nav-reflection), transparent 55%), var(--ah-glass-surface);
-  box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 -1px 0 var(--glass-nav-edge-shade), 0 2px 5px var(--glass-nav-contact);
+  background: radial-gradient(ellipse 84% 16px at 22% 0%, var(--glass-nav-glint), transparent),
+    linear-gradient(to bottom, var(--glass-nav-reflection), transparent 52%), var(--ah-glass-surface);
+  box-shadow: inset 0 -1px 0 var(--glass-nav-edge-shade), 0 2px 4px var(--glass-nav-contact);
 }
 .home-variants.fitness-home .home-history .ah-view-switch :is(button, .segmented-control-indicator) {
   border-radius: var(--ah-glass-radius);
@@ -993,8 +1041,20 @@ html.dark .activity-history-v2 {
   font-size: .875rem;
 }
 .home-variants.fitness-home .home-history .ah-view-switch .segmented-control-indicator {
-  background: linear-gradient(166deg, var(--glass-nav-tint-glint), transparent 55%, color-mix(in srgb, var(--glass-nav-edge-shade) 62%, transparent)), var(--fit-orange);
-  box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 0 0 1px var(--fit-accent), 0 1px 3px var(--glass-nav-contact);
+  background: linear-gradient(155deg, var(--glass-nav-tint-glint), transparent 45%),
+    linear-gradient(160deg, color-mix(in srgb, var(--fit-orange) 88%, var(--fit-surface)), var(--fit-orange));
+  border: 1px solid var(--glass-nav-selected-edge);
+  box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 -1px 0 var(--glass-nav-edge-shade), 0 1px 3px var(--glass-nav-contact);
+}
+.home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) > button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--fit-ink) 7%, transparent);
+  box-shadow: inset 0 1px 2px var(--glass-nav-edge-shade);
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) {
+    background: var(--fit-surface);
+    border-color: var(--fit-control-line);
+  }
 }
 .home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) > button:focus-visible {
   outline-offset: -3px;

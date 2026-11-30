@@ -3,14 +3,19 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { before, open, repo, start } from './browser.mjs';
 
+import { seedActivityScenario } from './liquid-glass-home-2e-v3-fixtures.mjs';
+
 const iteration = process.argv.find(arg => arg.startsWith('--iteration='))?.split('=')[1];
-assert.ok(['production', 'first', 'second'].includes(iteration));
-assert.equal(before, iteration !== 'second');
-const output = path.join(repo, 'docs/evidence/liquid-glass-home-2e-v2', iteration);
+const cycle = process.argv.includes('--v3') ? 3 : 2;
+const final = cycle === 3 ? 'third' : 'second';
+const labels = { first: 'primera', second: 'segunda', third: 'tercera' };
+assert.ok((cycle === 3 ? Object.keys(labels) : ['production', 'first', 'second']).includes(iteration));
+assert.equal(before, iteration !== final);
+const output = path.join(repo, 'docs/evidence/liquid-glass-home-2e-v' + cycle, cycle === 3 ? labels[iteration] : iteration);
 const resultsPath = process.argv.find(arg => arg.startsWith('--results='))?.slice('--results='.length);
 const slice = process.argv.find(arg => arg.startsWith('--only='))?.slice('--only='.length);
 const scenarioFilter = process.argv.find(arg => arg.startsWith('--scenario='))?.slice('--scenario='.length);
-const scenarios = ['empty', 'sparse', 'dense'];
+const scenarios = cycle === 3 ? ['completo', 'mixto', 'nuevo', 'abundante'] : ['empty', 'sparse', 'dense'];
 assert.ok(!scenarioFilter || scenarios.includes(scenarioFilter));
 const root = '[data-history-root]';
 const view = (page, name) => page.locator('.ah-view-switch').getByRole('button', { name, exact: true });
@@ -24,7 +29,7 @@ const settle = page => page.evaluate(async () => {
 
 async function startActivity(page, width, height) {
   await page.setViewportSize({ width, height });
-  assert.equal(await page.evaluate(() => window.__homeQA.phase), 'liquid-glass-home-2e-v2-' + iteration);
+  assert.equal(await page.evaluate(() => window.__homeQA.phase), 'liquid-glass-home-2e-v' + cycle + '-' + iteration);
   const toggle = page.locator('.home-history-toggle');
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
   await page.locator(root).waitFor();
@@ -32,6 +37,11 @@ async function startActivity(page, width, height) {
 }
 
 async function seed(page, scenario) {
+  if (cycle === 3) {
+    await page.evaluate(seedActivityScenario, scenario);
+    await settle(page);
+    return;
+  }
   await page.evaluate(scenario => {
     const qa = window.__homeQA;
     const generation = qa.store.activeProfile.recordGeneration ?? '22222222-2222-4222-8222-222222222222';
@@ -82,6 +92,12 @@ async function seed(page, scenario) {
 async function choose(page, scenario) {
   await view(page, 'Mes').click();
   await page.locator('.ah-today').click();
+  if (scenario === 'completo') {
+    await period(page, 'Mes anterior').click();
+    await period(page, 'Mes anterior').click();
+    await cell(page, '2026-09-23').click();
+    assert.equal(await cell(page, '2026-09-23').getAttribute('aria-pressed'), 'true');
+  }
   if (scenario === 'dense') {
     await period(page, 'Mes anterior').click();
     await cell(page, '2026-10-30').click();
@@ -103,6 +119,38 @@ async function isolated(page, errors) {
   }), [0, 0, 0]);
 }
 
+async function captureV3(page, base, scenario, width) {
+  if (scenario === 'completo') {
+    const days = page.locator('.ah-day[data-date^="2026-09-"]');
+    const categories = ['deficit-low', 'surplus-low', 'deficit-medium', 'surplus-medium', 'deficit-high', 'surplus-high'];
+    const balances = [-180, 210, -380, 420, -1360, 1240];
+    const marks = await days.evaluateAll(nodes => nodes.map(node => [
+      node.dataset.balance, Number(node.querySelector('.ah-day-balance').textContent.replaceAll('.', '')),
+    ]));
+    assert.deepEqual(marks, Array.from({ length: 30 }, (_, index) => [categories[index % 6], balances[index % 6]]));
+  }
+  if (scenario === 'mixto') {
+    assert.equal(await cell(page, '2026-11-10').getAttribute('data-balance'), 'neutral');
+    assert.equal(await cell(page, '2026-11-11').getAttribute('data-completeness'), 'partial');
+    assert.equal(await cell(page, '2026-11-13').getAttribute('aria-current'), 'date');
+    assert.equal(await cell(page, '2026-11-13').getAttribute('aria-pressed'), 'true');
+    assert.ok(await cell(page, '2026-11-17').isDisabled());
+    assert.match(await cell(page, '2026-11-17').getAttribute('aria-label'), /comida/);
+  }
+  if (scenario !== 'abundante') await capture(page, base + '-mes');
+  if (scenario === 'completo' || scenario === 'mixto') {
+    await view(page, 'Semana').click();
+    await capture(page, base + '-semana');
+    if (scenario === 'completo') await capture(page, base + '-detalle', '.ah-detail');
+  }
+  if (scenario === 'nuevo' || scenario === 'abundante') {
+    await view(page, 'Año').click();
+    assert.equal(await page.locator('.ah-month[data-month]').count(), 12);
+    await capture(page, base + '-ano');
+    if (width === 375) await capture(page, base + '-ano-final', '[data-month="2026-09"]');
+  }
+}
+
 async function shots(browser) {
   for (const [width, height] of [[375, 812], [1440, 900]]) {
     for (const theme of ['light', 'dark']) {
@@ -114,6 +162,10 @@ async function shots(browser) {
           await seed(page, scenario);
           await choose(page, scenario);
           const base = [width, theme, scenario].join('-');
+          if (cycle === 3) {
+            await captureV3(page, base, scenario, width);
+            continue;
+          }
           if (scenario === 'dense') {
             const counts = await page.locator('.ah-day[data-date^="2026-10-"]').evaluateAll(nodes => nodes.reduce((count, node) => {
               const key = node.dataset.completeness;
@@ -154,8 +206,9 @@ async function record(browser, width, height, theme) {
   const video = page.video();
   try {
     await startActivity(page, width, height);
-    await seed(page, 'dense');
-    await choose(page, 'dense');
+    const scenario = cycle === 3 ? 'abundante' : 'dense';
+    await seed(page, scenario);
+    await choose(page, cycle === 3 ? 'completo' : scenario);
     await page.locator(root).evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const frames = [];
@@ -181,8 +234,8 @@ async function record(browser, width, height, theme) {
       frames.push({ label, frames: durations.length, p95Ms: Math.round(durations[Math.floor((durations.length - 1) * .95)]), maxMs: Math.round(durations.at(-1)) });
     };
     await page.waitForTimeout(450);
-    await act('Fecha anterior', () => cell(page, '2026-10-29').click());
-    await act('Fecha siguiente', () => cell(page, '2026-10-30').click());
+    await act('Fecha anterior', () => cell(page, cycle === 3 ? '2026-09-22' : '2026-10-29').click());
+    await act('Fecha siguiente', () => cell(page, cycle === 3 ? '2026-09-23' : '2026-10-30').click());
     await act('Mes siguiente', () => period(page, 'Mes siguiente').click());
     await act('Hoy', () => page.locator('.ah-today').click());
     await act('Semana por teclado', async () => {
@@ -208,7 +261,7 @@ const browser = await start();
 try {
   if (!process.argv.includes('--video-only')) await shots(browser);
   if (process.argv.includes('--video') || process.argv.includes('--video-only')) {
-    assert.equal(iteration, 'second');
+    assert.equal(iteration, final);
     const frames = [await record(browser, 375, 812, 'dark'), await record(browser, 1024, 768, 'light')];
     if (resultsPath) await writeFile(resultsPath, JSON.stringify(frames, null, 2) + '\n');
     console.log('Secuencias de vídeo', JSON.stringify(frames));

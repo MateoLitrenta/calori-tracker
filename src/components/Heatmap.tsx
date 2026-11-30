@@ -526,9 +526,8 @@ export default function Heatmap({
                     const key = year + '-' + String(index + 1).padStart(2, '0'),
                       monthDays = yearDates.filter((date) => date.startsWith(key)),
                       dates = monthDays.filter((date) => date <= today),
-                      recorded = new Set(dates.filter((date) => hasActivity(records[date]))),
-                      count = recorded.size,
                       monthInfo = getHistoryPeriod(records, dates, profile, today, weightAt),
+                      count = monthInfo.activityDays,
                       current = key === today.slice(0, 7),
                       future = key > today.slice(0, 7),
                       caption = current ? 'En curso' : null;
@@ -595,9 +594,13 @@ export default function Heatmap({
                           {caption && <span className="ah-month-caption">{caption}</span>}
                         </span>
                         <span className="ah-month-days" aria-hidden="true">
-                          {monthDays.map(date => (
-                            <span key={date} data-state={date > today ? 'future' : recorded.has(date) ? 'recorded' : 'empty'} />
-                          ))}
+                          {monthDays.map(date => {
+                            if (date > today || !hasActivity(records[date])) {
+                              return <span key={date} data-state={date > today ? 'future' : 'empty'} />;
+                            }
+                            const day = getHistoryDay(records[date], date, profile, today, weightAt(date));
+                            return <span key={date} data-state="recorded" data-balance={day.canColorBalance ? day.category : 'partial'} />;
+                          })}
                         </span>
                         {count > 0 && <span className="ah-month-coverage">{countLabel(count, 'día con registros', 'días con registros')}</span>}
                         {(future || count === 0) && (
@@ -714,7 +717,7 @@ export default function Heatmap({
                     <span><i className="ah-key-partial" aria-hidden="true" />Parcial</span>
                   </p>
                   {state.view === 'year' ? (
-                    <p className="ah-period-note">La tira de cada mes marca los días con registros.</p>
+                    <p className="ah-period-note">Cada marca es un día, de izquierda a derecha. El déficit baja y el superávit sube. En el centro, una marca sólida indica equilibrio y una doble indica registro parcial. La guía tenue indica días sin registros y se corta en las fechas futuras.</p>
                   ) : <div className="ah-key">
                     <span><i className="ah-key-selection" aria-hidden="true" />Día consultado</span>
                     <span><i className="ah-key-today" aria-hidden="true" />Hoy</span>
@@ -758,7 +761,7 @@ export default function Heatmap({
             </p>
           </div>
           {hasData && (
-            <div className="ah-day-energy">
+            <div className="ah-day-energy" data-energy={selectedInfo.category}>
               {selectedInfo.canColorBalance ? (
                 <BalanceReading value={selectedInfo.balance} category={selectedInfo.category}
                   label={selectedInfo.label + ' · Con comidas registradas'} />
