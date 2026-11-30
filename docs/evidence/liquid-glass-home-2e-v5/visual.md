@@ -39,7 +39,7 @@ Pasaron cuatro recorridos de referencia en Chrome y ocho del candidato, cuatro e
 
 Los videos recorren la selección del día y del período, el cambio de tema y la apertura del diálogo de salida. Se cancela con el botón y con Escape. El primer intento confirmado simula un fallo del servicio. Al reintentar, la sesión queda activa mientras el servicio espera y la aplicación muestra la portada cuando el servicio comunica el cierre. El recorrido de móvil usa el acceso de Perfil y el de escritorio, la barra lateral. [Video móvil](despues/375-interacciones.webm) · [Video de escritorio](despues/1440-interacciones.webm)
 
-El archivo móvil dura 45,40 s y el de escritorio 43,76 s, ambos en VP8 a 25 fps. El codificador de Playwright guarda 374 columnas del viewport impar de 375 px; los recortes PNG conservan la resolución de captura completa.
+El archivo móvil dura 10,24 s y el de escritorio 15,48 s, ambos en VP8 a 25 fps. En diez fotogramas decodificados por video se verificaron el arranque en LUN 30, la confirmación y la portada final. El codificador de Playwright guarda 374 columnas del viewport impar de 375 px; los recortes PNG conservan la resolución de captura completa.
 
 La prueba contrasta el número de solicitudes con la sesión y la ruta. Al abrir o cancelar son cero solicitudes y la ruta sigue en `/app`. Tras el fallo hay una y el usuario sigue autenticado. Mientras se procesa el reintento hay dos en total, las acciones quedan deshabilitadas y Escape conserva el diálogo. Al resolver el reintento aparece `/`. El foco inicial está en **Cancelar** y vuelve al disparador al salir del diálogo. [Error en móvil](despues/375-dark-fallo-y-reintento.jpg) · [Reintento en curso, escritorio](despues/1440-light-procesando.jpg)
 
@@ -52,10 +52,11 @@ node scripts/home-mobile/serve-qa.mjs --history-data --liquid-glass --glass-home
 node scripts/home-mobile/serve-qa.mjs --history-data --liquid-glass --glass-home-2e-v5=after --port=5194
 ```
 
-Ejecutar los recorridos secuencialmente. La grabación utiliza FFmpeg de Playwright. `PLAYWRIGHT_BROWSERS_PATH` puede apuntar al directorio que contiene WebKit y FFmpeg.
+Ejecutar los recorridos secuencialmente. La pasada de video se dedica a las interacciones y conserva las capturas de la pasada anterior. El runner detecta y retira una marca temporal de pregrabación, para que el video comience en el lunes seleccionado independientemente del tiempo de carga local. `PLAYWRIGHT_BROWSERS_PATH` puede apuntar al directorio que contiene WebKit y FFmpeg. Para recortar se usa el ejecutable `ffmpeg` del PATH o la ruta indicada en `QA_FFMPEG`.
 
 ```sh
 node scripts/fitness-global/liquid-glass-home-2e-v5-visual.mjs --before
+node scripts/fitness-global/liquid-glass-home-2e-v5-visual.mjs
 node scripts/fitness-global/liquid-glass-home-2e-v5-visual.mjs --video
 node scripts/fitness-global/liquid-glass-home-2e-v5-visual.mjs --webkit
 ```

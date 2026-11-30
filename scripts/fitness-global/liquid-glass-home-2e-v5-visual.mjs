@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { before, go, open, origin, repo, start } from './browser.mjs';
@@ -21,6 +22,47 @@ const signOutState = page => page.evaluate(() => ({
   calls:window.__homeQA.authEvents.length, session: Boolean(window.__homeQA.store.user), path:location.pathname,
 }));
 
+// A short, synthetic slate precedes the first interaction. Decode it so that a
+// slow font load or a fast host cannot put empty startup frames in the result.
+async function finishVideo(raw, output) {
+  const decoder = await browser.newPage();
+  try {
+    const start = await decoder.evaluate(async encoded => {
+      const film = document.createElement('video');
+      const once = event => new Promise((resolve, reject) => {
+        film.addEventListener(event, resolve, {once:true});
+        film.addEventListener('error', reject, {once:true});
+      });
+      const metadata = once('loadedmetadata');
+      film.src = 'data:video/webm;base64,' + encoded;
+      await metadata;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d', {willReadFrequently:true});
+      async function slateAt(time) {
+        const seek = once('seeked');
+        film.currentTime = time;
+        await seek;
+        ctx.drawImage(film, Math.floor(film.videoWidth / 2), Math.floor(film.videoHeight / 2), 1, 1, 0, 0, 1, 1);
+        const [r,g,b] = ctx.getImageData(0,0,1,1).data;
+        return r < 24 && g > 190 && b < 24;
+      }
+      let lastSlate = 0;
+      for (let t = .1; t < film.duration; t += .25) {
+        const slate = await slateAt(t);
+        if (slate) lastSlate = t;
+        if (lastSlate && !slate) {
+          for (let f = lastSlate + .04; f <= t + .04; f += .04) if (!(await slateAt(f))) return f + .04;
+        }
+      }
+      throw Error('No se encontró el inicio del recorrido en la grabación');
+    }, (await readFile(raw)).toString('base64'));
+    execFileSync(process.env.QA_FFMPEG || 'ffmpeg', ['-hide_banner','-v','error','-y','-ss',start.toFixed(2),'-i',raw,
+      '-an','-c:v','libvpx','-deadline','realtime','-cpu-used','5','-crf','10','-b:v','2400k',output]);
+    console.log('Video desde el primer estado útil', output, '· arranque recortado', start.toFixed(2), 's');
+  } finally { await decoder.close(); }
+}
+
 async function run(width, height, theme) {
   const desktop = width >= 768;
   const video = filming && !before && engine === 'chrome' && theme === 'dark';
@@ -29,12 +71,13 @@ async function run(width, height, theme) {
   const { page, context, errors } = await open(browser, 375, theme, theme, undefined, options);
   page.setDefaultTimeout(40000);
   const clip = page.video();
+  let verified = false;
   const prefix = width + '-' + theme + '-';
   const interact = control => desktop ? control.click() : control.tap();
   const pause = () => video ? page.waitForTimeout(440) : settle(page);
   async function frame(key, target, {maxWidth, padding = 12} = {}) {
     await settle(page);
-    if (engine !== 'chrome') return;
+    if (engine !== 'chrome' || video) return;
     if (!target) {
       await page.screenshot({path:path.join(directory, prefix + key + '.jpg'), quality:85, scale:'css', caret:'hide'});
       return;
@@ -76,6 +119,17 @@ async function run(width, height, theme) {
     await page.waitForTimeout(320);
     const monday = page.locator('.home-week-days [data-day="2026-11-30"]');
     assert.equal(await monday.getAttribute('aria-pressed'), 'true');
+    if (video) {
+      const slate = await page.evaluateHandle(() => {
+        const overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:lime;pointer-events:none';
+        document.body.append(overlay);
+        return overlay;
+      });
+      await page.waitForTimeout(750);
+      await slate.evaluate(node => node.remove());
+    }
+    await pause();
     await frame('lun-30', page.locator('.home-week-days'), {maxWidth:200});
     if (desktop) await pointerStates(monday, monday, 'lun-30');
     if (dayOnly) return;
@@ -181,12 +235,15 @@ async function run(width, height, theme) {
     }
     assert.deepEqual(await page.evaluate(() => [window.__homeQA.writes.length,window.__homeQA.aiCalls.length,window.__homeQA.externalRequests]), [0,0,0]);
     assert.deepEqual(errors, []);
+    verified = true;
     console.log(engine, prefix, phase, 'ok');
   } finally {
     await context.close();
     if (clip) {
-      await clip.saveAs(path.join(directory, width + '-interacciones.webm'));
+      const raw = path.join(repo, '../home-2e-v5-recording', width + '-completo.webm');
+      await clip.saveAs(raw);
       await clip.delete();
+      if (verified) await finishVideo(raw, path.join(directory, width + '-interacciones.webm'));
     }
   }
 }
@@ -196,6 +253,6 @@ try {
   const requestedWidth = process.argv.find(arg => arg.startsWith('--width='))?.slice(8);
   for (const [width,height] of [[375,812],[1440,900]]) {
     if (requestedWidth && Number(requestedWidth) !== width) continue;
-    for (const theme of ['light','dark']) await run(width,height,theme);
+    for (const theme of filming ? ['dark'] : ['light','dark']) await run(width,height,theme);
   }
 } finally { await browser.close(); }
