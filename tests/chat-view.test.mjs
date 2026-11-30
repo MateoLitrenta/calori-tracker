@@ -9,6 +9,7 @@ import { buildCoachContext } from '../src/utils/coachContext.ts';
 import { CoachConversationStore } from '../src/lib/coachConversation.ts';
 import apiHandler from '../api/ai/chat.ts';
 import { authorizedAIHandler } from './fixtures/ai-auth-mock.mjs';
+import { installDictationDevice, replaceDictationGlobal } from './fixtures/coach-dictation.mjs';
 const chatHandler = authorizedAIHandler(apiHandler);
 
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
@@ -40,9 +41,10 @@ const imports = {
     avatarRevision: 0, updateRecord: (...args) => globalThis.__chatViewHarness.updateRecord?.(...args) ?? true
   });`),
   '../services/aiService': stub(`export * from ${JSON.stringify(new URL('../src/services/aiService.ts', import.meta.url).href)};
-    export const generateAIResponse = (...args) => globalThis.__chatViewHarness.generateAIResponse(...args);`),
+    export const generateAIResponse = (...args) => globalThis.__chatViewHarness.generateAIResponse(...args);
+    export const transcribeAudio = (...args) => globalThis.__chatViewHarness.transcribeAudio(...args);`),
   './UserAvatar': stub('export default () => null;'),
-  'react-hot-toast': stub('export default { error() {}, success() {} };'),
+  'react-hot-toast': stub('export default { error(message) { globalThis.__chatViewHarness.reportError?.(message); }, success() {} };'),
 };
 const source = (await readFile(new URL('../src/components/ChatView.tsx', import.meta.url), 'utf8'))
   .replace(/import ['"][^'"]+\.css['"];?/g, '')
@@ -102,6 +104,189 @@ function conversation(messages = []) {
   return mount(outer.type, outer.props);
 }
 const render = (messages = []) => conversation(messages).render();
+
+function dictationFixture(t) {
+  const replace = (object, name, value) => replaceDictationGlobal(t, object, name, value);
+  replace(globalThis, 'window', {});
+  replace(globalThis, 'document', Object.assign(new EventTarget(), { visibilityState: 'visible', hidden: false }));
+  replace(globalThis, 'requestAnimationFrame', cb => { cb(); return 1; });
+  const { device, tracks, recorders } = installDictationDevice(t);
+  const transcripts = [], errors = [];
+  device.transcript = async () => 'Texto sintético';
+  replace(globalThis.__chatViewHarness, 'reportError', text => errors.push(text));
+  replace(globalThis.__chatViewHarness, 'transcribeAudio', attachment => {
+    transcripts.push(attachment);
+    return device.transcript();
+  });
+  const view = conversation();
+  const find = predicate => nodes(view.render(), predicate)[0];
+  const mic = () => find(el => el.props['aria-label'] === 'Iniciar dictado por voz');
+  const editor = () => find(el => el.type === 'textarea');
+  editor().props.onChange({ target: { value: 'Borrador sintético' } });
+  return { device, recorders, tracks, transcripts, errors, find, mic, editor };
+}
+
+test('dictation rejects an unsolicited stop with partial bytes and can immediately start again', async t => {
+  const { recorders, tracks, transcripts, errors, mic, editor } = dictationFixture(t);
+  await mic().props.onClick();
+  const first = recorders[0];
+  first.chunk();
+  first.state = 'inactive';
+  await first.onstop();
+  await new Promise(setImmediate);
+  assert.equal(transcripts.length, 0);
+  assert.equal(errors.length, 1);
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.equal(mic().props.disabled, false);
+  assert.equal(editor().props.value, 'Borrador sintético');
+});
+
+test('dictation releases after a recorder error even when an inactive device never dispatches stop', async t => {
+  const { recorders, tracks, transcripts, errors, mic } = dictationFixture(t);
+  await mic().props.onClick();
+  const first = recorders[0];
+  first.state = 'inactive';
+  first.onerror(new Event('error'));
+  try {
+    assert.equal(mic().props.disabled, false);
+    assert.equal(tracks[0].readyState, 'ended');
+    assert.equal(errors.length, 1);
+    assert.equal(transcripts.length, 0);
+  } finally { await first.onstop?.(); }
+});
+
+test('dictation releases a disconnected input once and ignores late events from the previous device', async t => {
+  const { recorders, tracks, transcripts, errors, mic, find } = dictationFixture(t);
+  await mic().props.onClick();
+  const previous = recorders[0];
+  previous.chunk();
+  const lateStop = previous.onstop;
+  tracks[0].readyState = 'ended';
+  tracks[0].dispatchEvent(new Event('ended'));
+  assert.equal(mic().props.disabled, false);
+  await mic().props.onClick();
+  await lateStop();
+  assert.equal(recorders.length, 2);
+  assert.equal(tracks[1].readyState, 'live');
+  assert.equal(mic().props.disabled, true);
+  assert.equal(errors.length, 1);
+  find(el => el.type === 'button' && el.props.children === 'Cancelar').props.onClick();
+  await new Promise(setImmediate);
+  assert.equal(tracks[1].readyState, 'ended');
+  assert.equal(transcripts.length, 0);
+});
+
+test('dictation chooses supported MP4, appends a single transcript on explicit finish and never sends the chat', async t => {
+  const { device, recorders, tracks, transcripts, mic, editor, find } = dictationFixture(t);
+  device.supported = ['audio/mp4'];
+  const start = mic().props.onClick;
+  await Promise.all([start(), start()]);
+  assert.equal(device.reads, 1);
+  const capture = recorders[0];
+  // Recorders may reset their own MIME when they become inactive. The final
+  // nonempty data event describes the actual bytes that are being uploaded.
+  assert.equal(capture.mimeType, 'audio/mp4');
+  capture.chunk();
+  capture.mimeType = '';
+  const finish = find(el => hasClass(el, 'chat-finish-dictation')).props.onClick;
+  finish(); finish();
+  await new Promise(setImmediate);
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.deepEqual(transcripts.map(({ kind, mimeType }) => [kind, mimeType]), [['audio', 'audio/mp4']]);
+  assert.equal(editor().props.value, 'Borrador sintético Texto sintético');
+  assert.equal(mic().props.disabled, false);
+  assert.equal(find(el => el.props['data-coach-message-id']), undefined);
+});
+
+test('dictation discards a late permission grant after the page was hidden, including when visible again', async t => {
+  const { device, recorders, tracks, transcripts, errors, mic, editor } = dictationFixture(t);
+  let grant;
+  device.permissionGate = new Promise(resolve => { grant = resolve; });
+  const pending = mic().props.onClick();
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(errors.length, 0);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  grant();
+  await pending;
+  assert.equal(recorders.length, 0);
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.equal(transcripts.length, 0);
+  assert.equal(errors.length, 1);
+  assert.equal(mic().props.disabled, false);
+  assert.equal(editor().props.value, 'Borrador sintético');
+});
+
+test('dictation finalizes the valid take once at the existing sixty-second limit', async t => {
+  const { recorders, tracks, transcripts, mic, editor } = dictationFixture(t);
+  let atLimit;
+  const schedule = globalThis.setTimeout;
+  replaceDictationGlobal(t, globalThis, 'setTimeout', (callback, ms, ...args) => {
+    if (ms === 60_000) atLimit = callback;
+    return schedule(callback, ms, ...args);
+  });
+  await mic().props.onClick();
+  recorders[0].chunk();
+  assert.equal(typeof atLimit, 'function');
+  atLimit(); atLimit();
+  await new Promise(setImmediate);
+  assert.equal(transcripts.length, 1);
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.equal(editor().props.value, 'Borrador sintético Texto sintético');
+});
+
+test('dictation discards an active take on hiding the document, preserving the draft', async t => {
+  const { recorders, tracks, transcripts, errors, mic, editor } = dictationFixture(t);
+  await mic().props.onClick();
+  recorders[0].chunk();
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(setImmediate);
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.equal(transcripts.length, 0);
+  assert.equal(errors.length, 0);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(errors.length, 1);
+  assert.equal(mic().props.disabled, false);
+  assert.equal(editor().props.value, 'Borrador sintético');
+});
+
+for (const [name, fragment] of [['NotAllowedError', /permiso/i], ['NotFoundError', /encontr/i], ['NotReadableError', /disponible|ocupado/i]]) {
+  test('dictation reports ' + name + ' and retains the draft for retry', async t => {
+    const { device, transcripts, errors, mic, editor } = dictationFixture(t);
+    device.permissionError = name;
+    await mic().props.onClick();
+    assert.match(errors[0], fragment);
+    assert.equal(transcripts.length, 0);
+    assert.equal(mic().props.disabled, false);
+    assert.equal(editor().props.value, 'Borrador sintético');
+  });
+}
+
+for (const [issue, fragment] of [['empty', /vacía/i], ['size', /3 MB/], ['encoding', /vacío/i],
+  ['file-read', /leer el audio/i], ['file-abort', /leer el audio/i], ['start', /formato/i], ['format', /formato/i]]) {
+  test('dictation rejects ' + issue + ' locally and releases the input', async t => {
+    const { device, recorders, tracks, transcripts, errors, mic, editor, find } = dictationFixture(t);
+    if (issue === 'format') device.supported = [];
+    if (issue === 'encoding') device.encoded = '';
+    if (issue === 'file-read') device.fileEvent = 'error';
+    if (issue === 'file-abort') device.fileEvent = 'abort';
+    if (issue === 'start') device.failStart = true;
+    await mic().props.onClick();
+    if (mic().props.disabled) {
+      recorders[0].chunk(issue === 'empty' ? 0 : issue === 'size' ? 3 * 1024 * 1024 + 1 : 1);
+      find(el => hasClass(el, 'chat-finish-dictation')).props.onClick();
+    }
+    await new Promise(setImmediate);
+    assert.match(errors[0], fragment);
+    assert.equal(tracks[0].readyState, 'ended');
+    assert.equal(mic().props.disabled, false);
+    assert.equal(transcripts.length, 0);
+    assert.equal(editor().props.value, 'Borrador sintético');
+  });
+}
 
 test('Coach empty state contains at most three suggestions and disappears with stored messages', () => {
   const empty = render();

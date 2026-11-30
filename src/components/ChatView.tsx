@@ -1,8 +1,9 @@
 import './CoachFitness.css';
 import './CoachConversation.css';
+import './CoachComposer.css';
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSyncExternalStore, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CaretDown, ChartLineUp, CheckCircle, ClockCounterClockwise, ImageSquare, Microphone, PaperPlaneRight, Plus, Target, X } from '@phosphor-icons/react';
+import { ArrowRight, ArrowUp, Camera, CaretDown, ChartLineUp, Check, CheckCircle, ClockCounterClockwise, ImageSquare, Lightbulb, Microphone, Plus, Target, X } from '@phosphor-icons/react';
 import UserAvatar from './UserAvatar';
 import CoachInsightCard from './CoachInsightCard';
 import CoachGoalConfirmation from './CoachGoalConfirmation';
@@ -26,6 +27,8 @@ import type { ActionCommitDraft, CoachConversationStore, CoachMessage as Message
 import { getFocusedCoachProposalField } from '../lib/coachViewport';
 import { followCoachProposalViewport, revealCoachProposalField } from '../lib/coachProposalViewport';
 import { createCoachConfirmationViewport } from '../lib/coachConfirmationViewport';
+import { sizeCoachEditor } from '../lib/coachComposerLayout';
+import { microphoneError, recordCoachDictation, type CoachDictation } from '../lib/coachDictation';
 import { generateAIResponse, transcribeAudio, validActions, isValidDateStr, type MediaAttachment, type DataAction } from '../services/aiService';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
@@ -131,11 +134,13 @@ async function prepareImage(file: Blob): Promise<Blob> {
   }
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
+type DraftSelection = readonly [start: number, end: number, direction: HTMLTextAreaElement['selectionDirection']];
+
+function blobToBase64(blob: Blob, readError = 'No se pudo leer la imagen.'): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onerror = reader.onabort = () => reject(new Error(readError));
     reader.readAsDataURL(blob);
   });
 }
@@ -193,9 +198,31 @@ function initialSuggestions(insight: ProactiveInsight) {
   }).slice(0, 3);
 }
 
-export default function ChatView({ scrollContainer, readingPositions }: {
+export interface CoachComposerDraft {
+  key: string;
+  text: string;
+  image: Blob | null;
+  start: number;
+  end: number;
+  direction: HTMLTextAreaElement['selectionDirection'];
+  scrollTop: number;
+}
+
+function DictationClock({ startedAt }: { startedAt: number }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const tick = () => setSeconds(Math.floor((performance.now() - startedAt) / 1000));
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
+  return <span className="chat-recording-time" aria-hidden="true">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>;
+}
+
+export default function ChatView({ scrollContainer, readingPositions, composerDraft }: {
   scrollContainer: RefObject<HTMLElement | null>;
   readingPositions?: RefObject<Map<string, number>>;
+  composerDraft?: RefObject<CoachComposerDraft | null>;
 }) {
   const { user, activeProfile, avatarRevision, updateRecord, coachConversations } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
@@ -240,10 +267,10 @@ export default function ChatView({ scrollContainer, readingPositions }: {
   return <UserChat key={`${user.id}:${today}:${dateStr}`} userId={user.id} activeProfile={activeProfile} avatarRevision={avatarRevision}
     updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
     onSelectDate={date => { restoreHistoryFocusFor.current = user.id; setSelectedDate(date); }}
-    scrollContainer={scrollContainer} readingPositions={readingPositions} goals={goals} />;
+    scrollContainer={scrollContainer} readingPositions={readingPositions} composerDraft={composerDraft} goals={goals} />;
 }
 
-function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, goals }: {
+function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals }: {
   userId: string; activeProfile: UserProfile | null;
   historyTrigger: RefObject<HTMLButtonElement | null>;
   avatarRevision: number;
@@ -252,6 +279,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   dateStr: string; today: string; onSelectDate: (date: string) => void;
   scrollContainer: RefObject<HTMLElement | null>;
   readingPositions?: RefObject<Map<string, number>>;
+  composerDraft?: RefObject<CoachComposerDraft | null>;
   goals: CoachGoalsResource;
 }) {
   const storageKey = `calori:assistant:messages:${userId}:${dateStr}`;
@@ -318,7 +346,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   }, [showHistory]);
   const [showGoals, setShowGoals] = useState(false);
   const [inputValue, setInputValue] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
+  const restoredSelection = useRef<CoachComposerDraft | null>(null);
+  const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
+  const isRecording = recordingStartedAt !== null;
   const [isRequestingAudio, setIsRequestingAudio] = useState(false);
   const [isProcessingAudio, setIsProcessingAudio] = useState(false);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
@@ -329,6 +359,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const [isCameraReady, setIsCameraReady] = useState(false);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const photoMenuRef = useRef<HTMLDivElement | null>(null);
+  const finishDictationRef = useRef<HTMLButtonElement | null>(null);
   const textInputRef = useRef<HTMLTextAreaElement | null>(null);
   const cameraDialogRef = useRef<HTMLDialogElement | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -336,12 +367,12 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const cameraRequestId = useRef(0);
   const cameraCaptureBusy = useRef(false);
   const previewUrlRef = useRef<string | null>(null);
+  const draftPhoto = useRef<Blob | null>(null);
   const imageSelection = useRef(0);
   const imageBusy = useRef(false);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const recordingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const recordingCancelled = useRef(false);
+  const dictation = useRef<CoachDictation | null>(null);
+  const releaseMicrophoneRequest = useRef<(() => void) | null>(null);
+  const removeAudioNotice = useRef<(() => void) | null>(null);
   const audioBusy = useRef(false);
   const composerRef = useRef<HTMLElement | null>(null);
   const scrollToEnd = useCallback((behavior: ScrollBehavior) => {
@@ -363,6 +394,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   const clearPendingImage = () => {
     imageSelection.current += 1;
+    draftPhoto.current = null;
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     previewUrlRef.current = null;
     if (galleryInputRef.current) galleryInputRef.current.value = '';
@@ -371,10 +403,17 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     imageBusy.current = false;
   };
 
+  const showDraftPhoto = useCallback((blob: Blob) => {
+    const previewUrl = URL.createObjectURL(blob);
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    draftPhoto.current = blob;
+    previewUrlRef.current = previewUrl;
+    setPendingImage({ blob, previewUrl });
+  }, []);
+
   const selectImage = async (file?: File | Blob) => {
     setShowPhotoMenu(false);
     if (!file || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || pendingGoal || !activeProfile) return;
-    clearPendingImage();
     if ((file instanceof File && /\.(heic|heif)$/i.test(file.name)) || /image\/(heic|heif)/i.test(file.type)) {
       toast.error('Este formato de imagen no es compatible todavía. Probá sacar la foto desde la cámara de la app o usar JPG/PNG.');
       return;
@@ -389,9 +428,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     try {
       const blob = await prepareImage(file);
       if (!mounted.current || selection !== imageSelection.current) return;
-      const previewUrl = URL.createObjectURL(blob);
-      previewUrlRef.current = previewUrl;
-      setPendingImage({ blob, previewUrl });
+      showDraftPhoto(blob);
     } catch (error) {
       if (mounted.current && selection === imageSelection.current) {
         toast.error(error instanceof Error && error.message.startsWith('No pude preparar')
@@ -685,9 +722,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (recordingTimer.current) clearTimeout(recordingTimer.current);
-      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-      streamRef.current?.getTracks().forEach(track => track.stop());
+      releaseMicrophoneRequest.current?.();
+      dictation.current?.cancel();
+      removeAudioNotice.current?.();
       cameraRequestId.current += 1;
       cameraStreamRef.current?.getTracks().forEach(track => track.stop());
       imageSelection.current += 1;
@@ -695,17 +732,69 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     };
   }, []);
 
-  useEffect(() => {
-    const textarea = textInputRef.current;
-    if (!textarea) return;
-    const maxHeight = window.matchMedia('(max-width: 767px)').matches ? 124 : 148;
-    const previousScroll = textarea.scrollTop;
-    textarea.style.height = 'auto';
-    textarea.style.height = `${Math.min(Math.max(textarea.scrollHeight, 44), maxHeight)}px`;
-    if (document.activeElement === textarea) {
-      textarea.scrollTop = textarea.selectionStart === textarea.value.length ? textarea.scrollHeight : previousScroll;
+  const restoreComposer = useCallback((draft: CoachComposerDraft) => {
+    restoredSelection.current = draft;
+    setInputValue(draft.text);
+    if (draft.image) showDraftPhoto(draft.image);
+  }, [showDraftPhoto]);
+
+  useLayoutEffect(() => {
+    if (!composerDraft || isPastConversation || operation) return;
+    const saved = composerDraft.current;
+    composerDraft.current = null;
+    if (saved?.key === storageKey && !textInputRef.current?.value && !draftPhoto.current) restoreComposer(saved);
+  }, [composerDraft, isPastConversation, operation, restoreComposer, storageKey]);
+
+  useLayoutEffect(() => {
+    const field = textInputRef.current;
+    if (!field || !composerDraft || isPastConversation) return;
+    // Store only the unsent input in this App session. The next visible Coach
+    // owns its own object URL, and the date/account key guards restoration.
+    return () => {
+      if (field.value || draftPhoto.current) {
+        composerDraft.current = { key: storageKey, text: field.value, image: draftPhoto.current,
+          start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection, scrollTop: field.scrollTop };
+      }
+    };
+  }, [composerDraft, isPastConversation, storageKey]);
+
+  useLayoutEffect(() => {
+    if (isRecording && finishDictationRef.current && !document.hidden && (document.activeElement === document.body ||
+        composerRef.current?.contains(document.activeElement))) finishDictationRef.current?.focus({ preventScroll: true });
+  }, [isRecording]);
+
+  useLayoutEffect(() => {
+    const field = textInputRef.current;
+    if (!field) return;
+    sizeCoachEditor(field);
+    const saved = restoredSelection.current;
+    if (saved && field.value === saved.text) {
+      field.setSelectionRange(saved.start, saved.end, saved.direction);
+      field.scrollTop = saved.scrollTop;
+      restoredSelection.current = null;
     }
-  }, [inputValue]);
+  }, [inputValue, pendingImage, isRecording, isProcessingAudio, isRequestingAudio]);
+
+  useLayoutEffect(() => {
+    const field = textInputRef.current;
+    if (!field?.form || typeof ResizeObserver === 'undefined') return;
+    const view = field.ownerDocument.defaultView;
+    if (!view) return;
+    let width = field.form.clientWidth;
+    let font = view.getComputedStyle(field).fontSize;
+    const resize = new ResizeObserver(() => {
+      const nextWidth = field.form?.clientWidth ?? 0;
+      const nextFont = view.getComputedStyle(field).fontSize;
+      if (nextWidth && (nextWidth !== width || nextFont !== font)) {
+        width = nextWidth;
+        font = nextFont;
+        sizeCoachEditor(field);
+      }
+    });
+    resize.observe(field.form);
+    resize.observe(field);
+    return () => resize.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     const reader = messagesScrollRef.current;
@@ -804,10 +893,18 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     return () => cancelAnimationFrame(frame);
   }, [messages, isTyping, hasPending, isEditingProposal, readingPositions, scrollToEnd, storageKey]);
 
-  const handleSend = async (text: string, attachment?: MediaAttachment, proactiveInsightId?: string) => {
+  const handleSend = async (text: string, { attachment, proactiveInsightId, fromComposer = false }: {
+    attachment?: MediaAttachment; proactiveInsightId?: string; fromComposer?: boolean;
+  } = {}) => {
     if ((!text.trim() && !attachment) || (audioBusy.current && !attachment) || conversation.isBusy() || conversation.getSnapshot().pending || !activeProfile || isPastConversation || dateStr !== formatDateStr(new Date())) return;
     const token = conversation.begin('response');
     if (!token) return;
+    const editor = textInputRef.current;
+    const submittedDraft: CoachComposerDraft | null = fromComposer ? {
+      key: storageKey, text, image: attachment ? pendingImage?.blob ?? null : null,
+      start: editor?.selectionStart ?? text.length, end: editor?.selectionEnd ?? text.length,
+      direction: editor?.selectionDirection ?? 'none', scrollTop: editor?.scrollTop ?? 0,
+    } : null;
     // Keep short evidence follow-ups tied to the observation; a new topic or
     // attachment returns to the ordinary conversation/action flow.
     const evidenceFollowup = /^[¿\s]*(?:por que\b|que registros\b|explica\b|en que te bas|y el periodo anterior\b)/iu.test(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
@@ -824,8 +921,12 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     
     setMessages(newHistory);
     setPendingGoal(null);
-    setInputValue('');
+    if (fromComposer) {
+      setInputValue('');
+      if (attachment) clearPendingImage();
+    }
 
+    let receivedResponse = false;
     try {
       // Build Dynamic Context
       const todayStr = formatDateStr(now);
@@ -843,6 +944,7 @@ HORA LOCAL ACTUAL: ${localTime}.
 DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
       const response = await generateAIResponse(newHistory, systemPrompt, todayStr, attachment, coachContext, observationId);
+      receivedResponse = true;
       if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;
       // Prepare model-supplied titles only once. Edits and retries must retain
       // the exact name the person reviewed, including an intentionally short one.
@@ -896,6 +998,12 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       }
     } catch (error) {
       if (!conversation.isCurrent(token)) return;
+      // A failure after the response can belong to a record confirmation.
+      // Offer a draft retry only before that boundary.
+      if (!receivedResponse && submittedDraft && dateStr === formatDateStr(new Date())) {
+        if (mounted.current) restoreComposer(submittedDraft);
+        else if (composerDraft && !composerDraft.current) composerDraft.current = submittedDraft;
+      }
       const errorMessage = error instanceof Error && error.message
         ? error.message
         : 'Ha ocurrido un error al intentar conectarme al servidor de IA.';
@@ -916,42 +1024,97 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
   const sendComposer = async () => {
     if (isRecording || isRequestingAudio || isProcessingAudio || isProcessingImage || isCameraOpen || isTyping || pending) return;
     if (!pendingImage) {
-      await handleSend(inputValue);
+      await handleSend(inputValue, { fromComposer: true });
       return;
     }
     if (imageBusy.current || audioBusy.current || conversation.isBusy() || pending || pendingGoal) return;
     imageBusy.current = true;
     setIsProcessingImage(true);
+    const selection = imageSelection.current;
     try {
       const data = await blobToBase64(pendingImage.blob);
       if (!data) throw new Error('La imagen está vacía.');
-      if (!mounted.current) return;
+      if (!mounted.current || selection !== imageSelection.current) return;
       const attachment: MediaAttachment = { kind: 'image', mimeType: pendingImage.blob.type, data };
-      clearPendingImage();
-      await handleSend(inputValue, attachment);
+      await handleSend(inputValue, { attachment, fromComposer: true });
     } catch {
-      if (mounted.current) toast.error('No pude preparar esta imagen. Probá con una foto más liviana.');
+      if (mounted.current && selection === imageSelection.current) toast.error('No pude preparar esta imagen. Probá con una foto más liviana.');
     } finally {
-      imageBusy.current = false;
-      if (mounted.current) setIsProcessingImage(false);
+      if (selection === imageSelection.current) {
+        imageBusy.current = false;
+        if (mounted.current) setIsProcessingImage(false);
+      }
     }
   };
 
-  const stopRecording = () => {
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  const focusAfterDictation = (target: 'input' | 'microphone', selection?: DraftSelection) => {
+    requestAnimationFrame(() => {
+      const composer = composerRef.current;
+      if (!mounted.current || !composer || document.hidden) return;
+      if (selection) textInputRef.current?.setSelectionRange(...selection);
+      if (!document.hasFocus()) return;
+      if (document.activeElement !== document.body && !composer.contains(document.activeElement)) return;
+      const control = target === 'input' ? textInputRef.current : composer.querySelector<HTMLButtonElement>('.chat-audio-button');
+      control?.focus({ preventScroll: true });
+    });
   };
 
-  const cancelRecording = () => {
-    recordingCancelled.current = true;
-    if (recordingTimer.current) clearTimeout(recordingTimer.current);
-    recordingTimer.current = null;
-    stopRecording();
-    streamRef.current?.getTracks().forEach(track => track.stop());
+  const stopRecording = () => dictation.current?.finish();
+  const cancelRecording = () => dictation.current?.cancel();
+
+  const reportDictationError = (message: string) => {
+    removeAudioNotice.current?.();
+    const announce = () => {
+      if (document.hidden) return;
+      removeAudioNotice.current?.();
+      if (mounted.current) toast.error(message);
+    };
+    if (document.hidden) {
+      // A toast shown in the background could expire before the user returns.
+      document.addEventListener('visibilitychange', announce);
+      removeAudioNotice.current = () => {
+        document.removeEventListener('visibilitychange', announce);
+        removeAudioNotice.current = null;
+      };
+    } else announce();
+  };
+
+  const completeDictation = async (result: Blob | Error | null, selection?: DraftSelection) => {
+    dictation.current = null;
+    if (!mounted.current) return;
+    setRecordingStartedAt(null);
+    if (!(result instanceof Blob)) {
+      audioBusy.current = false;
+      if (result) reportDictationError(result.message);
+      focusAfterDictation('microphone');
+      return;
+    }
+
+    setIsProcessingAudio(true);
+    try {
+      const data = await blobToBase64(result, 'No se pudo leer el audio. Volvé a grabarlo.');
+      if (!data) throw new Error('El audio está vacío.');
+      if (!mounted.current) return;
+      const transcript = await transcribeAudio({ kind: 'audio', mimeType: result.type, data });
+      if (!mounted.current) return;
+      setInputValue(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + transcript);
+      focusAfterDictation('input', selection);
+    } catch (error) {
+      if (mounted.current) {
+        reportDictationError(error instanceof Error ? error.message : 'No pude transcribir el audio. Intentá nuevamente.');
+        focusAfterDictation('microphone');
+      }
+    } finally {
+      audioBusy.current = false;
+      if (mounted.current) setIsProcessingAudio(false);
+    }
   };
 
   const startRecording = async () => {
     if (audioBusy.current || imageBusy.current || isCameraOpen || conversation.isBusy() || pending || pendingGoal || !activeProfile || isPastConversation) return;
-    recordingCancelled.current = false;
+    const editor = textInputRef.current;
+    const selection = editor && editor.selectionStart !== editor.value.length
+      ? [editor.selectionStart, editor.selectionEnd, editor.selectionDirection] as const : undefined;
     setShowPhotoMenu(false);
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       toast.error('Este navegador no permite grabar audio. Podés escribir tu mensaje.');
@@ -959,87 +1122,48 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
     }
     audioBusy.current = true;
     setIsRequestingAudio(true);
+    // The browser's permission prompt cannot be aborted. A late grant must
+    // release its device even if the user already returned and started again.
+    let waiting = true;
+    const stopWaiting = () => {
+      waiting = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (releaseMicrophoneRequest.current === stopWaiting) releaseMicrophoneRequest.current = null;
+    };
+    const onVisibility = () => {
+      if (!document.hidden) return;
+      stopWaiting();
+      audioBusy.current = false;
+      setIsRequestingAudio(false);
+      reportDictationError('Se canceló el acceso al micrófono al salir de Calori. Podés volver a grabar.');
+    };
+    releaseMicrophoneRequest.current = stopWaiting;
+    document.addEventListener('visibilitychange', onVisibility);
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!mounted.current) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!waiting || !mounted.current) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
-      setIsRequestingAudio(false);
-      streamRef.current = stream;
-      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
-        .find(type => MediaRecorder.isTypeSupported?.(type));
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      recorderRef.current = recorder;
-      const chunks: Blob[] = [];
-      let failed = false;
-      recorder.ondataavailable = event => {
-        if (event.data.size) chunks.push(event.data);
-      };
-      recorder.onerror = () => {
-        failed = true;
-        if (mounted.current) toast.error('No se pudo grabar el audio. Intentá nuevamente.');
-        stream.getTracks().forEach(track => track.stop());
-        stopRecording();
-      };
-      recorder.onstop = async () => {
-        if (recordingTimer.current) clearTimeout(recordingTimer.current);
-        recordingTimer.current = null;
-        stream.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-        recorderRef.current = null;
-        if (!mounted.current) return;
-        setIsRecording(false);
-        if (failed || recordingCancelled.current) {
-          audioBusy.current = false;
-          return;
-        }
-        const blob = new Blob(chunks, { type: recorder.mimeType });
-        if (!blob.size) {
-          toast.error('La grabación está vacía. Intentá nuevamente.');
-          audioBusy.current = false;
-          return;
-        }
-        if (blob.size > 3 * 1024 * 1024) {
-          toast.error('El audio supera el límite de 3 MB. Grabá un mensaje más corto.');
-          audioBusy.current = false;
-          return;
-        }
-        setIsProcessingAudio(true);
-        try {
-          const data = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-            reader.onerror = () => reject(new Error('No se pudo procesar el audio.'));
-            reader.readAsDataURL(blob);
-          });
-          if (!data) throw new Error('El audio está vacío.');
-          if (mounted.current) {
-            const transcript = await transcribeAudio({ kind: 'audio', mimeType: blob.type, data });
-            if (mounted.current) {
-              setInputValue(previous => [previous.trim(), transcript].filter(Boolean).join(' '));
-              requestAnimationFrame(() => textInputRef.current?.focus());
-            }
-          }
-        } catch (error) {
-          if (mounted.current) toast.error(error instanceof Error ? error.message : 'No pude transcribir el audio. Intentá nuevamente.');
-        } finally {
-          audioBusy.current = false;
-          if (mounted.current) setIsProcessingAudio(false);
-        }
-      };
-      recorder.start();
-      setIsRecording(true);
-      recordingTimer.current = setTimeout(stopRecording, 60_000);
-    } catch {
-      streamRef.current?.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-      recorderRef.current = null;
-      audioBusy.current = false;
-      if (mounted.current) {
+    } catch (error) {
+      if (waiting && mounted.current) {
+        audioBusy.current = false;
         setIsRequestingAudio(false);
-        toast.error('No se pudo acceder al micrófono. Revisá los permisos e intentá nuevamente.');
+        toast.error(microphoneError(error));
+        focusAfterDictation('microphone');
       }
+      return;
+    } finally { stopWaiting(); }
+
+    setIsRequestingAudio(false);
+    try {
+      dictation.current = recordCoachDictation(stream, result => completeDictation(result, selection));
+      setRecordingStartedAt(performance.now());
+    } catch (error) {
+      audioBusy.current = false;
+      toast.error(error instanceof Error ? error.message : 'No se pudo iniciar el dictado.');
+      focusAfterDictation('microphone');
     }
   };
 
@@ -1064,7 +1188,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           <button type="button" className="chat-proactive-action"
             onClick={() => {
               if (!hasMessages) textInputRef.current?.focus({ preventScroll: true });
-              return handleSend(proactiveInsight.prompt, undefined, proactiveInsight.id);
+              return handleSend(proactiveInsight.prompt, { proactiveInsightId: proactiveInsight.id });
             }}
             disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || !!pendingImage || hasPending || !currentContext || goalStatus === 'loading'}>
             {proactiveInsight.kind === 'goal' ? 'Consultar mi avance' : 'Preguntar al Coach'}<ArrowRight size={16} weight="bold" aria-hidden="true" />
@@ -1352,7 +1476,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       {!isPastConversation && <footer ref={composerRef} className={`chat-composer ${isRecording ? 'chat-composer-recording' : ''}`}>
         {/* Quick Suggestions */}
         {hasMessages && currentContext && <details className="chat-composer-suggestions">
-          <summary>Sugerencias <CaretDown size={16} aria-hidden="true" /></summary>
+          <summary><Lightbulb size={16} aria-hidden="true" /> Sugerencias <CaretDown size={14} aria-hidden="true" /></summary>
           <div className="chat-suggestion-list">
             {!suggestions.length && <p className="chat-empty-label">Buscando sugerencias para tus registros…</p>}
             {suggestions.map(suggestion => (
@@ -1371,26 +1495,32 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           </div>
         </details>}
 
+        <div className="chat-composer-frame" data-voice={isRecording ? 'recording' : isRequestingAudio ? 'permission' : isProcessingAudio ? 'transcribing' : undefined}>
         {pendingImage && (
-          <div className="chat-image-preview mb-3 flex items-center gap-3 rounded-xl p-2">
-            <img src={pendingImage.previewUrl} alt="Foto de comida adjunta" className="h-14 w-14 rounded-lg object-cover" />
+          <div className="chat-image-preview">
+            <img src={pendingImage.previewUrl} alt="Foto de comida adjunta" />
             <span className="min-w-0 flex-1 text-sm">Foto adjunta</span>
-            <button type="button" onClick={clearPendingImage} aria-label="Quitar foto"
-              className="chat-image-remove flex items-center justify-center rounded-lg">
-              <X size={18} weight="bold" />
+            <button type="button" onClick={() => {
+              clearPendingImage();
+              photoMenuRef.current?.querySelector<HTMLButtonElement>('.chat-image-button')?.focus({ preventScroll: true });
+            }} aria-label="Quitar foto" className="chat-image-remove">
+              <X size={16} weight="bold" aria-hidden="true" />
             </button>
           </div>
         )}
-        {isProcessingImage && <p className="chat-audio-status text-xs mb-2" role="status">Preparando imagen…</p>}
+        {isProcessingImage && <p className="chat-audio-status" role="status">Preparando imagen…</p>}
         {isRecording && (
-          <div className="chat-recording-bar mb-3 flex flex-wrap items-center gap-2 rounded-xl p-2" role="status">
-            <span className="chat-recording-label mr-auto text-sm"><span aria-hidden="true">●</span> Grabando…</span>
-            <button type="button" onClick={cancelRecording}>Cancelar</button>
-            <button type="button" onClick={stopRecording} className="chat-finish-dictation"><span className="chat-desktop-title">Finalizar dictado</span><span className="chat-mobile-title">Finalizar</span></button>
+          <div className="chat-recording-bar">
+            <span className="chat-recording-label"><span className="chat-recording-dot" aria-hidden="true" /><span role="status">Grabando…</span>
+              {recordingStartedAt !== null && <DictationClock startedAt={recordingStartedAt} />}
+            </span>
+            <button type="button" onClick={cancelRecording} className="chat-cancel-dictation">Cancelar</button>
+            <button ref={finishDictationRef} type="button" onClick={stopRecording} className="chat-finish-dictation"><Check size={16} weight="bold" aria-hidden="true" />
+              <span className="chat-desktop-title">Finalizar dictado</span><span className="chat-mobile-title">Finalizar</span></button>
           </div>
         )}
         {(isRequestingAudio || isProcessingAudio) && (
-          <p className="chat-audio-status mb-2 flex items-center gap-2 text-xs" role="status">
+          <p className="chat-audio-status" role="status">
             {isProcessingAudio && <span className="chat-transcribe-spinner" aria-hidden="true" />}
             {isRequestingAudio ? 'Solicitando acceso al micrófono…' : 'Transcribiendo…'}
           </p>
@@ -1411,9 +1541,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 void sendComposer();
               }
             }}
-            readOnly={isTyping}
+            readOnly={isTyping || isProcessingImage}
             disabled={isRequestingAudio || isRecording || isProcessingAudio || !!pending || !activeProfile}
-            placeholder="Escribí…"
+            placeholder="Escribí al Coach…"
             className="chat-textarea"
           />
           <div ref={photoMenuRef} className="chat-photo-control relative flex-none"
@@ -1445,8 +1575,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     : (active + offset + items.length) % items.length;
                   items[index].focus();
                 }}>
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { void openCamera(); }}>Tomar foto</button>
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setShowPhotoMenu(false); galleryInputRef.current?.click(); }}>Elegir de galería</button>
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { void openCamera(); }}><Camera size={19} aria-hidden="true" />Tomar foto</button>
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setShowPhotoMenu(false); galleryInputRef.current?.click(); }}><ImageSquare size={19} aria-hidden="true" />Elegir de galería</button>
               </div>
             )}
           </div>
@@ -1475,9 +1605,10 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
               }
             }}
           >
-            <PaperPlaneRight size={18} weight="fill" />
+            {operation === 'response' ? <span className="chat-transcribe-spinner" aria-hidden="true" /> : <ArrowUp size={21} weight="bold" aria-hidden="true" />}
           </button>
         </form>
+        </div>
       </footer>}
       {isCameraOpen && createPortal(
         <dialog ref={cameraDialogRef} className="chat-camera-panel" aria-label="Tomar foto"

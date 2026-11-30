@@ -1,0 +1,81 @@
+{
+  "engine": "chrome",
+  "version": "158.0.8127.37",
+  "synthetic": true,
+  "voice": {
+    "permissionDenied": true,
+    "cancelled": true,
+    "responses": [
+      "red",
+      "cuota",
+      "sesión",
+      "servicio"
+    ],
+    "appendOnly": true,
+    "disconnectRecovered": false,
+    "recorderRecovered": false,
+    "devices": {
+      "requests": 9,
+      "recorders": 8,
+      "openTracks": 0,
+      "networkDisconnects": 1
+    },
+    "counts": {
+      "modes": [
+        "transcribe",
+        "transcribe",
+        "transcribe",
+        "transcribe"
+      ],
+      "records": 0,
+      "goals": 0,
+      "profiles": 0,
+      "external": 0
+    }
+  },
+  "pictures": {
+    "menuKeyboard": true,
+    "cameraDenied": true,
+    "invalidFormat": true,
+    "keptImageAfterInvalidReplacement": false,
+    "keptDraftAfterError": false,
+    "keptDraftAfterSuggestion": false,
+    "addedTop": 160,
+    "removedTop": 160,
+    "lateTop": 160,
+    "restoredText": false,
+    "restoredRange": [
+      0,
+      0
+    ],
+    "restoredPhoto": 0,
+    "restoredFocus": false,
+    "historicalReadonly": true,
+    "counts": {
+      "modes": [
+        "chat",
+        "chat",
+        "chat"
+      ],
+      "records": 0,
+      "goals": 0,
+      "profiles": 0,
+      "external": 0
+    }
+  },
+  "restoration": {
+    "lateTranscriptIgnored": true,
+    "focusPreserved": true,
+    "accountIsolated": true,
+    "newClearsDraft": true,
+    "counts": {
+      "modes": [
+        "transcribe"
+      ],
+      "records": 0,
+      "goals": 0,
+      "profiles": 0,
+      "external": 0
+    }
+  }
+}

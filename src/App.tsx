@@ -13,6 +13,7 @@ import { followCoachViewport } from './lib/coachViewport';
 import { resolveEntryRoute } from './utils/entryRoute';
 import type { EntryRoute } from './utils/entryRoute';
 import type { HomeViewState } from './components/HomeView';
+import type { CoachComposerDraft } from './components/ChatView';
 import './DesktopExperience.css';
 import './FitnessSystem.css';
 import './components/NavigationGlass.css';
@@ -50,6 +51,7 @@ function App() {
   const scrollPositionsRef = useRef({ home: 0, charts: 0, profile: 0 });
   const profileBeforeLeave = useRef<((leave: () => void) => void) | null>(null);
   const coachReadingPositions = useRef(new Map<string, number>());
+  const coachComposerDraft = useRef<CoachComposerDraft | null>(null);
   const userId = user?.id ?? null;
   const profileReady = !!user && activeProfile?.user_id === user.id;
   const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed);
@@ -67,6 +69,7 @@ function App() {
   useEffect(() => {
     if (userId !== previousUserIdRef.current) {
       coachReadingPositions.current.clear();
+      coachComposerDraft.current = null;
       if (typeof __CALORI_PREVIEW_COMMIT__ !== 'undefined' && __CALORI_PREVIEW_COMMIT__) {
         window.dispatchEvent(new Event('calori-reset-geometry'));
       }
@@ -202,7 +205,7 @@ function App() {
                     viewState={homeContext?.ownerId === user.id ? homeContext.value : undefined}
                     onViewStateChange={value => setHomeContext({ ownerId: user.id, value })}
                     onEntryActiveChange={reportEntryActivity} />}
-                  {activeTab === 'chat' && <ChatView scrollContainer={mainRef} readingPositions={coachReadingPositions} />}
+                  {activeTab === 'chat' && <ChatView scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={coachComposerDraft} />}
                   {activeTab === 'charts' && <ChartsView />}
                   {activeTab === 'profile' && <ProfileView key={user.id} beforeLeave={profileBeforeLeave} />}
                 </RestoreTabScroll>

@@ -11,6 +11,7 @@ import chatHandler from '../api/ai/chat.ts';
 import goalsHandler from '../api/coach/goals.ts';
 import { supabaseUrl } from '../src/lib/supabaseConfig.ts';
 import { buildCoachContext } from '../src/utils/coachContext.ts';
+import { installDictationDevice } from './fixtures/coach-dictation.mjs';
 
 // Real React, root entry point, store, navigation and screen event handlers.
 // Only persistence/Auth/AI and unrelated visual dependencies are simulated.
@@ -64,7 +65,8 @@ async function compile(file) {
       }
       target = await compile(dependency);
       if (dependency === path.join(rootDir, 'services/aiService.ts')) target = url(`export * from ${JSON.stringify(target)};
-        export const generateAIResponse = (...args) => globalThis.__syncHarness.ai(...args);`);
+        export const generateAIResponse = (...args) => globalThis.__syncHarness.ai(...args);
+        export const transcribeAudio = (...args) => globalThis.__syncHarness.transcribeAudio(...args);`);
     } else target = import.meta.resolve(specifier);
     code = code.replaceAll(`'${specifier}'`, JSON.stringify(target)).replaceAll(`"${specifier}"`, JSON.stringify(target));
   }
@@ -646,6 +648,106 @@ test('activity presentation context from one account is not passed to a differen
   assert.equal(state.logWrites, 0);
 });
 
+test('Coach restores an unsent draft and selection across tabs only within the same account', async t => {
+  const state = await mountApp(t, []);
+  const selector = '[aria-label="Mensaje para Coach"]';
+  const draft = 'Borrador de prueba para editar';
+  await click(state, 'Coach');
+  await inputValue(state, selector, draft);
+  state.document.querySelector(selector).setSelectionRange(3, 10, 'backward');
+  await click(state, 'Datos');
+  await click(state, 'Coach');
+  const restored = state.document.querySelector(selector);
+  assert.equal(restored.value, draft);
+  assert.deepEqual([restored.selectionStart, restored.selectionEnd, restored.selectionDirection], [3, 10, 'backward']);
+  assert.equal(Object.values(state.document.defaultView.localStorage).some(value => value.includes(draft)), false);
+  await click(state, 'Datos');
+  state.currentProfile = { ...profile, id: 'second-profile', user_id: 'second-owner' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: 'second-owner' } });
+    await turn();
+  });
+  await click(state, 'Coach');
+  assert.equal(state.document.querySelector(selector).value, '');
+  assert.equal(state.logWrites, 0);
+  assert.equal(state.aiCalls, 0);
+});
+
+async function attachSyntheticMeal(t, state) {
+  // JSDOM supplies the file input. Substitute the platform's decoder, JPEG
+  // encoder and FileReader while exercising the real selection and send path.
+  const bytes = new Uint8Array([1, 2, 3]);
+  const jpeg = new Blob([bytes], { type: 'image/jpeg' });
+  const originals = new Map(['Image', 'FileReader'].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  globalThis.Image = class {
+    naturalWidth = 8; naturalHeight = 8;
+    set src(_) { queueMicrotask(() => this.onload()); }
+  };
+  globalThis.FileReader = class {
+    async readAsDataURL(blob) {
+      this.result = 'data:image/jpeg;base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64');
+      this.onload();
+    }
+  };
+  t.after(() => {
+    for (const [name, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
+    }
+  });
+  t.mock.method(window.HTMLCanvasElement.prototype, 'getContext', () => ({ fillRect() {}, drawImage() {} }));
+  t.mock.method(window.HTMLCanvasElement.prototype, 'toBlob', callback => callback(jpeg));
+  const input = state.document.querySelector('.chat-composer input[type=file]');
+  Object.defineProperty(input, 'files', { configurable: true, value: [new File([bytes], 'fixture.png', { type: 'image/png' })] });
+  await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); await turn(); });
+  assert.ok(state.document.querySelector('.chat-image-preview img'));
+}
+
+for (const scenario of ['return before failure', 'return after failure', 'different account']) {
+  test('failed photo send across tabs: ' + scenario, async t => {
+    const state = await mountApp(t, []);
+    const transport = [];
+    let rejectFirst;
+    state.ai = async (messages, _instruction, _today, attachment) => {
+      transport.push({ question: messages.at(-1).text, attachment });
+      if (transport.length === 1) return new Promise((_, reject) => { rejectFirst = reject; });
+      return { reply: 'Respuesta sintética', actions: [], presentation: 'none' };
+    };
+    const selector = '[aria-label="Mensaje para Coach"]', caption = 'Consulta con foto de prueba';
+    await click(state, 'Coach');
+    await inputValue(state, selector, caption);
+    await attachSyntheticMeal(t, state);
+    await click(state, 'Enviar mensaje');
+    assert.equal(transport.length, 1);
+    await click(state, 'Perfil');
+    if (scenario === 'different account') {
+      state.currentProfile = { ...profile, id: 'profile-new', user_id: 'other-owner' };
+      await act(async () => {
+        for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: 'other-owner' } });
+        await turn();
+      });
+    }
+    if (scenario !== 'return after failure') await click(state, 'Coach');
+    await act(async () => { rejectFirst(new Error('Servicio de prueba indisponible')); await turn(); });
+    if (scenario === 'return after failure') await click(state, 'Coach');
+    const editor = state.document.querySelector(selector), preview = state.document.querySelector('.chat-image-preview img');
+    assert.equal(transport.length, 1, 'Revisiting a failed send cannot automatically use the transport');
+    if (scenario === 'different account') {
+      assert.equal(editor.value, ''); assert.equal(preview, null);
+      assert.doesNotMatch(state.document.querySelector('.chat-messages').textContent, /Servicio de prueba indisponible/);
+    } else {
+      assert.match(state.document.querySelector('.chat-messages').textContent, /Servicio de prueba indisponible/);
+      assert.equal(editor.value, caption);
+      assert.ok(preview, 'The original compressed photo must still be available for explicit retry');
+      await click(state, 'Enviar mensaje');
+      assert.deepEqual(transport, Array(2).fill({ question: '📷 Foto de comida\n' + caption,
+        attachment: { kind: 'image', mimeType: 'image/jpeg', data: 'AQID' } }));
+      assert.equal(editor.value, '');
+      assert.equal(state.document.querySelector('.chat-image-preview img'), null);
+    }
+    assert.equal(state.logWrites, 0);
+  });
+}
+
 test('leaving Inicio cannot silently discard an active entry draft', async t => {
   const state = await mountApp(t, []);
   await click(state, 'Agregar comida');
@@ -809,6 +911,56 @@ test('a pending Coach save cannot publish another account’s records after a se
   assert.equal(state.historyRecords[today], undefined);
   assert.equal(state.persistedUser, profile.user_id);
   assert.equal(state.mealWrites, 1);
+});
+
+test('a dictation transcript received after an account change cannot edit or focus the new account’s composer', async t => {
+  const state = await mountApp(t, []);
+  const { recorders, tracks } = installDictationDevice(t);
+  let deliver, requests = 0;
+  state.transcribeAudio = () => { requests++; return new Promise(resolve => { deliver = resolve; }); };
+  await click(state, 'Coach');
+  await click(state, 'Iniciar dictado por voz');
+  recorders[0].chunk();
+  await act(async () => { state.document.querySelector('.chat-finish-dictation').click(); await turn(); });
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.equal(requests, 1);
+  state.currentProfile = { ...profile, id: 'profile-other', user_id: 'user-other' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: state.currentProfile.user_id } });
+    await turn();
+  });
+  await click(state, 'Coach');
+  const editor = state.document.querySelector('textarea');
+  const history = state.document.querySelector('[aria-label="Historial"]');
+  history.focus();
+  await act(async () => { deliver('Texto del dictado anterior'); await turn(); });
+  assert.equal(editor.value, '');
+  assert.equal(state.document.activeElement, history);
+  assert.equal(state.aiCalls, 0);
+  assert.equal(state.logWrites, 0);
+});
+
+test('dictation appends to the draft without losing its existing text selection', async t => {
+  const state = await mountApp(t, []);
+  const { recorders } = installDictationDevice(t);
+  state.transcribeAudio = async () => 'Segunda parte';
+  await click(state, 'Coach');
+  const editor = state.document.querySelector('textarea');
+  await act(async () => {
+    editor.focus();
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(editor, 'Texto elegido ');
+    editor.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  editor.setSelectionRange(1, 5, 'backward');
+  await click(state, 'Iniciar dictado por voz');
+  recorders[0].chunk();
+  await act(async () => { state.document.querySelector('.chat-finish-dictation').click(); await turn(); });
+  await new Promise(requestAnimationFrame);
+  assert.equal(state.document.querySelector('textarea'), editor);
+  assert.equal(editor.value, 'Texto elegido Segunda parte');
+  assert.deepEqual([editor.selectionStart, editor.selectionEnd, editor.selectionDirection], [1, 5, 'backward']);
+  assert.equal(state.aiCalls, 0);
+  assert.equal(state.logWrites, 0);
 });
 
 const goalProposal = { operation: 'accept', id: '00000000-0000-0000-0000-000000000055', type: 'workout_sessions',
