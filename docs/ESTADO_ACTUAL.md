@@ -1,6 +1,12 @@
 # Estado actual de Calori
 
-## Liquid Glass · Inicio 2E.5 en Draft
+## Liquid Glass · Inicio 2F en revisión
+
+Inicio combina acciones principales en cápsula, controles compactos y curvas interiores derivadas de la separación al borde. La junta entre calendario y balance permanece recta. Registros, Hábitos, Tu actividad y los diálogos utilizan los mismos roles geométricos.
+
+[Sistema geométrico](design-system-geometria.md) · [Auditoría, comparativas y recorrido de revisión](evidence/liquid-glass-home-2f/README.md)
+
+## Liquid Glass · Inicio 2E.5 integrado
 
 La fecha del calendario superior y el selector Semana/Mes/Año comparten una selección ámbar con un único contorno. El lateral conserva los destinos y reúne Tema visual y Cerrar sesión como controles secundarios. La salida manual desde lateral, Perfil, onboarding y recuperación de perfil pide confirmación. Cancelar devuelve el foco al disparador. Un fallo mantiene la cuenta abierta y ofrece el reintento en el mismo diálogo.
 

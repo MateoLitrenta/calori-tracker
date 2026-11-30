@@ -217,10 +217,10 @@ html :is(.fitness-home, .fitness-entry-portal).home-variants .entry-form .entry-
 :is(.fitness-home, .fitness-entry-portal) .entry-form .entry-form-footer .entry-save { color: var(--fit-on-orange); background: var(--fit-orange); }
 :is(.fitness-home, .fitness-entry-portal) .entry-form .entry-form-footer .entry-save:hover:not(:disabled) { background: #f4a56d; color: var(--fit-on-orange); }
 .fitness-entry-portal .entry-bottom-sheet[data-entry-glass]:has(> .record-detail-modal) {
-  border-radius: var(--home-glass-radius) var(--home-glass-radius) 0 0;
+  border-radius: var(--shape-dialog) var(--shape-dialog) 0 0;
 }
 .entry-bottom-sheet[data-entry-glass]:has(> .record-detail-modal) .entry-sheet-header {
-  border-radius: calc(var(--home-glass-radius) - 1px) calc(var(--home-glass-radius) - 1px) 0 0;
+  border-radius: var(--entry-sheet-inner-radius) var(--entry-sheet-inner-radius) 0 0;
 }
 .record-detail-modal {
   display: flex;
@@ -456,11 +456,14 @@ body:has(> .fitness-entry-portal form.entry-form) :is(.app-main, .app-bottom-nav
 }
 
 /* Shared material for the Inicio dialogs that opt in. */
+:is([data-entry-glass], [role="dialog"]:has(> .home-date-picker)) {
+  --entry-sheet-inner-radius: calc(var(--shape-dialog) - 1px);
+}
 :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-glass] {
   --entry-glass-control-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
 }
 .entry-desktop-modal[data-entry-glass] {
-  border-radius: var(--home-glass-radius);
+  border-radius: var(--shape-dialog);
   box-shadow: 0 1px 2px var(--glass-nav-contact), var(--glass-nav-shadow);
 }
 :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-glass] .entry-sheet-header {
@@ -468,7 +471,7 @@ body:has(> .fitness-entry-portal form.entry-form) :is(.app-main, .app-bottom-nav
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 -1px 0 var(--fit-rule);
 }
 .entry-desktop-modal[data-entry-glass] .entry-sheet-header {
-  border-radius: calc(var(--home-glass-radius) - 1px) calc(var(--home-glass-radius) - 1px) 0 0;
+  border-radius: var(--entry-sheet-inner-radius) var(--entry-sheet-inner-radius) 0 0;
 }
 :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-glass] .entry-sheet-heading {
   min-width: 0;
@@ -501,7 +504,7 @@ html .home-variants :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-gl
   min-height: 44px;
   max-width: 100%;
   border: 1px solid var(--home-glass-control-edge, var(--fit-control-line));
-  border-radius: 999px;
+  border-radius: var(--shape-capsule);
   background: var(--fit-surface);
   color: var(--fit-ink);
   box-shadow: var(--entry-glass-control-shadow);
@@ -537,6 +540,9 @@ html .home-variants :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-gl
 }
 [data-entry-glass] :is(.entry-ai-action, .entry-photo-action, .entry-save) svg { flex: none; }
 [data-entry-glass] .entry-photo-section { gap: 6px; }
+[data-entry-glass] .entry-photo-section :is(img, video) { border-radius: var(--shape-control); }
+[data-entry-glass] [data-entry-camera-close],
+[data-entry-glass] [data-entry-camera-close] ~ button { border-radius: var(--shape-capsule); }
 [data-entry-glass] .entry-photo-section .entry-photo-hint { margin-bottom: 0; font-size: .8125rem; }
 [data-entry-glass] .entry-form .fitness-extras summary { border-radius: var(--home-glass-control-radius); font-size: .875rem; }
 [data-entry-glass] .entry-form .fitness-extras summary span { font-size: .8125rem; }
@@ -563,9 +569,14 @@ html .home-variants :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-gl
 
 /* The mobile action row already sits above the scrolling fields. */
 .entry-desktop-modal[data-entry-glass] .entry-form > .entry-form-footer {
+  border-radius: 0 0 var(--entry-sheet-inner-radius) var(--entry-sheet-inner-radius);
   background: var(--fit-surface);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint);
 }
+.entry-desktop-modal[data-entry-glass] :is(.record-detail-modal, .record-detail-actions) {
+  border-radius: 0 0 var(--entry-sheet-inner-radius) var(--entry-sheet-inner-radius);
+}
+.entry-bottom-sheet[data-entry-glass] .record-detail-modal { border-radius: 0; }
 :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-glass] .entry-form > .entry-form-footer button {
   min-width: 44px;
   border-radius: var(--home-glass-control-radius);

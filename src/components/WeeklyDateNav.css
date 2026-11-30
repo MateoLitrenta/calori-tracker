@@ -4,7 +4,7 @@
   background: radial-gradient(ellipse 92% 38px at 16% 0%, var(--glass-nav-reflection), transparent), var(--fit-board);
   margin-inline: var(--home-glass-gutter);
   padding: 8px 12px 6px;
-  border-radius: var(--home-glass-radius) var(--home-glass-radius) 0 0;
+  border-radius: var(--shape-surface) var(--shape-surface) 0 0;
   box-shadow: inset 1px 0 var(--home-plate-edge), inset -1px 0 var(--home-plate-edge),
     inset 0 1px var(--home-plate-edge), inset 0 2px var(--glass-nav-glint);
 }
@@ -27,18 +27,20 @@
   min-width: 44px;
   min-height: 44px;
   color: var(--fit-board-muted);
-  border-radius: var(--home-glass-control-radius);
+  border-radius: var(--shape-control);
 }
 .home-date-today { font-size: .75rem; font-weight: 650; }
 .home-date-heading button:hover:not(:disabled),
 .home-week-days button:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--fit-track); }
 .home-date-heading button:disabled, .home-week-days button:disabled { opacity: .45; cursor: default; }
 .home-week-scroll {
+  /* Days touch the rail at its ends; there is no inset to subtract. */
+  --week-day-radius: var(--shape-control);
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  border-radius: var(--home-glass-control-radius);
+  border-radius: var(--week-day-radius);
   background: color-mix(in srgb, var(--fit-surface) 45%, transparent);
 }
 .home-week-days {
@@ -54,14 +56,14 @@
   gap: 1px;
   min-width: 44px;
   min-height: 48px;
-  border-radius: var(--home-glass-control-radius);
+  border-radius: var(--week-day-radius, var(--shape-control));
   text-align: center;
   color: var(--fit-board-ink);
 }
 .home-week-days button > span { color: var(--fit-board-muted); font-size: .625rem; font-weight: 650; letter-spacing: .025em; text-transform: uppercase; }
 .home-week-days button strong { font-family: var(--fit-face); font-size: 1.375rem; font-weight: 700; line-height: 1; }
 .home-week-indicator {
-  border-radius: var(--home-glass-control-radius);
+  border-radius: var(--week-day-radius, var(--shape-control));
 }
 .home-week-days button[aria-pressed="true"] { color: var(--fit-on-orange); }
 .home-week-days button[aria-pressed="true"] > span { color: var(--fit-on-orange); }

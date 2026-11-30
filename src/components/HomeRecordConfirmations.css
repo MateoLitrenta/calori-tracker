@@ -2,7 +2,7 @@
    Profile classes keep the original appearance outside Home. */
 dialog:is([data-record-delete], [data-draft-context="home"], [data-signout-confirmation]) {
   border: 1px solid var(--fit-rule);
-  border-radius: var(--home-glass-radius);
+  border-radius: var(--shape-dialog);
   background: radial-gradient(ellipse 92% 38px at 16% 0%, var(--glass-nav-reflection), transparent), var(--fit-surface);
   color: var(--fit-ink);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 -1px 0 var(--glass-nav-edge-shade),
@@ -32,7 +32,7 @@ dialog[data-record-delete] .record-delete-dialog p > span {
 }
 dialog[data-record-delete] .record-delete-error, dialog[data-signout-confirmation] .session-signout-error {
   border: 1px solid currentColor;
-  border-radius: var(--home-glass-control-radius);
+  border-radius: var(--shape-small);
   background: var(--fit-danger-soft);
   color: var(--fit-danger);
 }
@@ -56,7 +56,9 @@ dialog:is([data-record-delete], [data-draft-context="home"], [data-signout-confi
   min-height: var(--fit-target);
   min-width: var(--fit-target);
   padding: var(--space-small) var(--space-compact);
-  border-radius: var(--home-glass-control-radius);
+  /* These actions can wrap. Both keep the same contour when stacked;
+     the small fixed shape takes over at the deeper desktop inset. */
+  border-radius: max(var(--shape-small), calc(var(--shape-dialog) - 1px - var(--fit-space)));
   font-size: .9375rem;
   white-space: normal;
 }
@@ -80,8 +82,8 @@ dialog:is([data-record-delete], [data-draft-context="home"], [data-signout-confi
   outline-color: var(--fit-danger);
 }
 .home-variants:is(.fitness-home, .fitness-entry-portal), dialog[data-signout-confirmation] {
-  --home-glass-radius: var(--glass-nav-sidebar-radius);
-  --home-glass-control-radius: calc(var(--home-glass-radius) - var(--space-compact));
+  --home-glass-radius: var(--shape-surface);
+  --home-glass-control-radius: var(--shape-control);
   --home-glass-control-edge: color-mix(in srgb, var(--fit-control-line) 90%, var(--fit-ink));
 }
 /* Sheets, confirmations and receipts share the elevated opaque palette,

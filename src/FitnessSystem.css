@@ -23,6 +23,13 @@
   --fit-space: clamp(16px, 2vw, 24px);
   --fit-radius: 12px;
   --fit-control-radius: 6px;
+  /* Adopt by role. A nested surface subtracts its measured edge inset locally. */
+  --shape-surface: 28px;
+  --shape-dialog: var(--shape-surface);
+  --shape-card: 20px;
+  --shape-control: var(--radius-control);
+  --shape-small: 10px;
+  --shape-capsule: var(--radius-pill);
   --fit-target: 44px;
   --fit-page: #f6f5ef;
   --fit-surface: #fffefa;

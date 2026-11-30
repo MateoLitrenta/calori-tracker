@@ -5,11 +5,15 @@ import { before, go, open, repo, start } from './browser.mjs';
 import { seedActivityScenario } from './liquid-glass-home-2e-v3-fixtures.mjs';
 import { button, openForm } from './liquid-glass-home-2d-flows.mjs';
 
-const folder = path.join(repo, 'docs/evidence/liquid-glass-home-2e-v4');
+const shapeStudy = process.argv.includes('--shapes');
+if (shapeStudy) assert.ok(process.argv.includes('--gallery') && !['--video','--compare','--study'].some(flag => process.argv.includes(flag)),
+  'El modo 2F de este recorrido genera la galería comparativa.');
+const stage = shapeStudy ? 'liquid-glass-home-2f' : 'liquid-glass-home-2e-v4';
+const folder = path.join(repo, 'docs/evidence', stage);
 const group = before ? 'antes' : 'despues';
 const view = (page, name) => button(page.locator('.ah-view-switch'), name);
-const sizes = [[375, 812], [390, 844], [1024, 768], [1440, 900]];
-const phase = 'liquid-glass-home-2e-v4-' + (before ? 'before' : 'after');
+const sizes = shapeStudy ? [[375, 812], [1440, 900]] : [[375, 812], [390, 844], [1024, 768], [1440, 900]];
+const phase = stage + '-' + (before ? 'before' : 'after');
 const settle = page => page.evaluate(async () => {
   await document.fonts.ready;
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

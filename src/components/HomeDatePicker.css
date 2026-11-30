@@ -1,7 +1,7 @@
 /* Only the date chooser uses this sheet material. The body remains opaque while scrolling. */
 .home-variants [role="dialog"]:has(> .home-date-picker) {
   border-color: var(--fit-rule);
-  border-radius: var(--home-glass-radius);
+  border-radius: var(--shape-dialog);
   background: var(--fit-page);
   box-shadow: var(--glass-nav-shadow);
 }
@@ -11,7 +11,7 @@
 }
 .home-variants [role="dialog"]:has(> .home-date-picker) > .entry-sheet-header {
   padding: var(--space-small) var(--space-inset);
-  border-radius: var(--home-glass-radius) var(--home-glass-radius) 0 0;
+  border-radius: var(--entry-sheet-inner-radius) var(--entry-sheet-inner-radius) 0 0;
   border-bottom: 1px solid var(--fit-rule);
   background: radial-gradient(ellipse 92% 38px at 16% 0%, var(--glass-nav-reflection), transparent), var(--fit-board);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint);
@@ -26,6 +26,10 @@
   border-end-end-radius: inherit;
   background: var(--fit-page);
   color: var(--fit-ink);
+}
+.entry-desktop-modal > .home-date-picker {
+  border-end-start-radius: var(--entry-sheet-inner-radius);
+  border-end-end-radius: var(--entry-sheet-inner-radius);
 }
 .fitness-entry-portal .home-date-picker {
   padding-bottom: calc(var(--space-inset) + env(safe-area-inset-bottom, 0px));
@@ -51,14 +55,14 @@
   min-width: var(--fit-target);
   min-height: var(--fit-target);
   border: 1px solid var(--home-glass-control-edge, var(--fit-control-line));
-  border-radius: var(--radius-pill);
+  border-radius: var(--shape-capsule);
   color: var(--fit-ink);
   background: linear-gradient(var(--glass-nav-reflection), transparent), var(--fit-soft);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
 }
 .home-month-grid {
   border: 1px solid var(--fit-rule);
-  border-radius: calc(var(--home-glass-radius) - var(--space-small));
+  border-radius: var(--shape-card);
   background: var(--fit-surface);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint);
 }
@@ -78,6 +82,12 @@
   color: var(--fit-ink); font-size: .9375rem; font-weight: 550; font-variant-numeric: tabular-nums;
 }
 .home-month-row button[data-outside-month="true"] { color: var(--fit-quiet); }
+.home-month-grid .home-month-row:last-child > :first-child button {
+  border-end-start-radius: calc(var(--shape-card) - 1px);
+}
+.home-month-grid .home-month-row:last-child > :last-child button {
+  border-end-end-radius: calc(var(--shape-card) - 1px);
+}
 .home-month-row button[aria-current="date"] { text-decoration: underline; text-underline-offset: .2em; font-weight: 700; }
 .home-month-row [aria-selected="true"] button {
   border-color: var(--fit-accent);
