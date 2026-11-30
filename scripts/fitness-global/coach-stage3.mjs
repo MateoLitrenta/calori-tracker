@@ -1,18 +1,31 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { go, heights, open, repo, start } from './browser.mjs';
+import { pathToFileURL } from 'node:url';
+import { go, heights, holdResponse, open, repo, start } from './browser.mjs';
 
 const reference = process.argv.includes('--reference');
 const november = process.argv.includes('--november-flows');
-const directory = november ? path.join(repo, 'docs/evidence/coach-noviembre/despues') : path.join(repo, 'docs/evidence/ux-stage3', reference ? 'before' : 'after');
+const glass = process.argv.includes('--coach-3a');
+const glassBase = glass && process.argv.includes('--before');
+const webkit = process.argv.includes('--webkit');
+const directory = glass ? path.join(repo, 'docs/evidence/liquid-glass-coach-3a') : november ? path.join(repo, 'docs/evidence/coach-noviembre/despues') : path.join(repo, 'docs/evidence/ux-stage3', reference ? 'before' : 'after');
 await mkdir(directory, { recursive: true });
-const browser = await start();
+const pw = process.env.PLAYWRIGHT_MODULE || path.resolve(repo, '../qa-tools/node_modules/playwright/index.mjs');
+const browser = webkit ? await (await import(pathToFileURL(pw))).webkit.launch() : await start();
 const results = [];
-const origin = 'http://127.0.0.1:5194';
+const origin = glassBase ? 'http://127.0.0.1:5193' : 'http://127.0.0.1:5194';
 const settle = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const shot = (page, name) => page.screenshot({ path: path.join(directory, name + '.jpg'), quality: 86 });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+async function visiblePrompt(page, suggestion) {
+  const text = (await suggestion.textContent()).trim();
+  assert.ok(text.length);
+  assert.equal(await suggestion.getAttribute('aria-description'), null);
+  assert.equal(await suggestion.getAttribute('title'), null);
+  assert.equal(await button(page, text).count(), 1);
+  return text;
+}
 const measure = page => page.evaluate(() => {
   const log = document.querySelector('.chat-messages');
   const observation = document.querySelector('.chat-proactive');
@@ -115,6 +128,7 @@ async function flows() {
   const { context, page, errors } = await open(browser, 375, 'system', 'light', origin);
   try {
     const yesterday = await seed(page);
+    if (glass) assert.equal(await page.evaluate(() => window.__homeQA.phase), 'liquid-glass-coach-3a-' + (glassBase ? 'before' : 'after'));
     await page.evaluate(() => { window.__homeQA.goalError = 503; });
     await go(page, 'Coach');
     assert.equal(await page.locator('.chat-message').count(), 12);
@@ -165,41 +179,75 @@ async function flows() {
     const suggestions = page.locator('.chat-composer-suggestions');
     await suggestions.locator('summary').press('Enter');
     const suggestion = suggestions.getByRole('button').first();
-    const fullPrompt = await suggestion.getAttribute('aria-description');
-    assert.ok(fullPrompt.length > (await suggestion.textContent()).length);
+    const fullPrompt = glass && !glassBase ? await visiblePrompt(page, suggestion) : await suggestion.getAttribute('aria-description');
+    if (!glass || glassBase) assert.ok(fullPrompt.length > (await suggestion.textContent()).length);
     await page.evaluate(() => {
       const qa = window.__homeQA;
-      qa.replyDelayMs = 650;
+      qa.replyDelayMs = 0;
       qa.nextAI = { reply: 'Respuesta tardía sintética.\n\n' + 'Texto completo que debe quedar accesible. '.repeat(100), actions: [] };
     });
+    await holdResponse(page);
     await suggestion.click();
     await page.getByRole('status', { name: 'Coach está respondiendo' }).waitFor();
     await place(150);
+    await page.evaluate(() => window.__homeQA.releaseResponse());
     await page.getByText('Respuesta tardía sintética.').waitFor();
     const completeText = await page.locator('.chat-message-bot').last().innerText();
     assert.equal(completeText.split('Texto completo que debe quedar accesible.').length - 1, 100);
-    assert.ok(Math.abs((await measure(page)).top - 150) <= 2);
+    const lateTop = (await measure(page)).top;
+    assert.ok(Math.abs(lateTop - 150) <= 2);
     assert.equal(await page.evaluate(() => window.__homeQA.aiCalls[0].messages.at(-1).text), fullPrompt);
     await page.evaluate(() => { window.__homeQA.aiError = 503; window.__homeQA.replyDelayMs = 0; });
     const input = page.getByRole('textbox', { name: 'Mensaje para Coach' });
     await input.fill('Consulta sintética para reintento');
     await button(page, 'Enviar mensaje').click();
     await page.locator('.chat-message-bot').filter({ hasText: '❌' }).last().waitFor();
+    await settle(page);
+    const afterImmediateError = await measure(page);
     await page.evaluate(() => { window.__homeQA.aiError = 0; });
     await input.fill('Consulta sintética para reintento');
     await button(page, 'Enviar mensaje').click();
     await page.getByText('Respuesta sintética de QA', { exact: true }).waitFor();
     await settle(page);
     const last = await measure(page);
-    assert.ok(last.end - last.top <= 24);
-    await checkCounters(page, 3);
+    let following;
+    if (glass) {
+      // Start from a known position. The preceding immediate retry may have
+      // resolved before the engine paints a typing indicator.
+      await log.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await settle(page);
+      const before = await measure(page);
+      assert.ok(before.end - before.top <= 2, JSON.stringify(before));
+      await holdResponse(page);
+      await input.fill('Seguir la respuesta desde el final');
+      await button(page, 'Enviar mensaje').click();
+      await page.getByRole('status', { name: 'Coach está respondiendo' }).waitFor();
+      await settle(page);
+      const typing = await measure(page);
+      assert.ok(typing.end - typing.top <= 24, JSON.stringify(typing));
+      await page.evaluate(() => window.__homeQA.releaseResponse());
+      await page.waitForFunction(() => !document.querySelector('.chat-typing'));
+      await settle(page);
+      const received = await measure(page);
+      assert.ok(received.end - received.top <= 24, JSON.stringify(received));
+      assert.equal(await page.getByText('Respuesta sintética de QA', { exact: true }).count(), 2);
+      following = { before: before.end - before.top, typing: typing.end - typing.top, received: received.end - received.top };
+    } else assert.ok(last.end - last.top <= 24);
+    const calls = glass ? 4 : 3;
+    await checkCounters(page, calls);
     await button(page, 'Nueva conversación').click();
     assert.equal(await page.locator('.chat-message').count(), 0);
     assert.ok((await measure(page)).expanded);
-    await checkCounters(page, 3);
+    if (glass && !glassBase) {
+      await page.waitForFunction(() => document.activeElement === document.querySelector('.chat-proactive-heading'));
+      assert.equal(await page.locator('.app-shell-coach').getAttribute('data-coach-keyboard'), null);
+    }
+    await checkCounters(page, calls);
     assert.deepEqual(errors, []);
-    return { errorAndRetry: true, goalRefresh: true, focusedTop, delayedReplyAnchor: true, completeText: true,
-      system: true, navigation: true, exactSuggestion: true, newConversation: true, simulatedCalls: 3 };
+    return { errorAndRetry: true, goalRefresh: true, focusedTop, delayedReplyAnchor: true, delayedReplyTop: lateTop, completeText: true,
+      ...(glass && { followingGap: following, immediateErrorGap: afterImmediateError.end - afterImmediateError.top,
+        immediateRecoveryGap: last.end - last.top }),
+      system: true, navigation: true, exactSuggestion: true, newConversation: true, simulatedCalls: calls };
   } finally {
     await context.close();
   }
@@ -226,8 +274,56 @@ async function structured() {
   }
 }
 
+async function welcomeTransitions() {
+  const { context, page, errors } = await open(browser, 375, 'system', 'light', origin);
+  try {
+    await page.evaluate(() => {
+      const q = window.__homeQA;
+      q.goalsGate = new Promise(resolve => { q.releaseGoals = resolve; });
+    });
+    await go(page, 'Coach');
+    const editor = page.locator('.chat-textarea');
+    await editor.evaluate(el => { window.__homeQA.firstEditor = el; });
+    assert.equal(await page.locator('.assistant-view').getAttribute('data-welcome'), 'false');
+    assert.equal(await page.locator('.chat-empty-suggestions button').count(), 0);
+    await page.evaluate(() => window.__homeQA.releaseGoals());
+    await page.locator('.assistant-view[data-welcome="true"]').waitFor();
+    const suggestion = page.locator('.chat-empty-suggestions button').first();
+    const prompt = await visiblePrompt(page, suggestion);
+    await suggestion.click();
+    await page.getByText('Respuesta sintética de QA', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.__homeQA.aiCalls[0].messages.at(-1).text), prompt);
+    assert.ok(await editor.evaluate(el => el === window.__homeQA.firstEditor && el === document.activeElement));
+    const png = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 24;
+      c.getContext('2d').fillRect(0, 0, 24, 24);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    await page.locator('.chat-composer input[type=file]').setInputFiles({ name:'fixture.png', mimeType:'image/png', buffer:Buffer.from(png, 'base64') });
+    const photo = page.getByAltText('Foto de comida adjunta');
+    await photo.waitFor();
+    const src = await photo.getAttribute('src');
+    await editor.fill('Borrador y foto de prueba');
+    await editor.evaluate(el => el.setSelectionRange(4, 9));
+    await page.setViewportSize({ width:1024, height:768 });
+    await page.emulateMedia({ colorScheme:'dark' });
+    await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
+    assert.deepEqual(await editor.evaluate(el => [el === window.__homeQA.firstEditor, el === document.activeElement,
+      el.selectionStart, el.selectionEnd, el.value]), [true, true, 4, 9, 'Borrador y foto de prueba']);
+    assert.equal(await photo.getAttribute('src'), src);
+    await checkCounters(page, 1);
+    assert.deepEqual(errors, []);
+    return { emptyToActiveSameEditor:true, photoDraftSelectionAfterResizeAndTheme:true, unexpectedWrites:0 };
+  } finally { await context.close(); }
+}
+
 try {
-  if (november) {
+  if (glass) {
+    const result = { browser: browser.version(), ...await flows(), ...(!glassBase && await welcomeTransitions()) };
+    await writeFile(path.join(directory, 'lectura-' + (webkit ? 'webkit' : 'chrome') + (glassBase ? '-base' : '') + '.json'), JSON.stringify(result, null, 2) + '\n');
+    console.log(result);
+  } else if (november) {
     await writeFile(path.join(directory, 'recorrido.json'), JSON.stringify(await flows(), null, 2) + '\n');
   } else if (!process.argv.includes('--structured-only')) {
     for (const width of Object.keys(heights).map(Number)) {
@@ -239,7 +335,7 @@ try {
     }
     if (!reference) await writeFile(path.join(directory, 'flows.json'), JSON.stringify(await flows(), null, 2) + '\n');
   }
-  if (!november) await structured();
+  if (!november && !glass) await structured();
 } finally {
   await browser.close();
 }

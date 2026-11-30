@@ -1,0 +1,21 @@
+{
+  "browser": "26.0",
+  "errorAndRetry": true,
+  "goalRefresh": true,
+  "focusedTop": 120,
+  "delayedReplyAnchor": true,
+  "delayedReplyTop": 150,
+  "completeText": true,
+  "followingGap": {
+    "before": 0,
+    "typing": 0,
+    "received": 0
+  },
+  "immediateErrorGap": 6287,
+  "immediateRecoveryGap": 6395,
+  "system": true,
+  "navigation": true,
+  "exactSuggestion": true,
+  "newConversation": true,
+  "simulatedCalls": 4
+}

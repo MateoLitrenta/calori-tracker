@@ -2,6 +2,15 @@ import './HomeSkeleton.css';
 import type { Tab } from './BottomNav';
 
 export default function ViewSkeleton({ view }: { view: Tab }) {
+  if (view === 'chat') return (
+    <div role="status" aria-live="polite" aria-label="Cargando Coach" className="view-skeleton view-skeleton-chat">
+      <header className="chat-heading">
+        <div className="chat-heading-title"><h1 className="screen-title">Coach</h1></div>
+        <span aria-hidden="true" className="coach-placeholder-tools" />
+      </header>
+      <p className="coach-placeholder-status">Cargando Coach…</p>
+    </div>
+  );
   if (view === 'home') return (
     <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="view-skeleton view-skeleton-home">
       <span className="sr-only">Cargando Inicio…</span>
@@ -41,15 +50,7 @@ export default function ViewSkeleton({ view }: { view: Tab }) {
     <div key={view} role="status" aria-live="polite" aria-label="Cargando"
       className={`view-skeleton view-skeleton-${view}`}>
       <span className="sr-only">Cargando…</span>
-      {view === 'chat' ? (
-        <header className="chat-heading">
-          <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-assistant" />
-          <div className="chat-heading-title">
-            <h1 className="screen-title">Coach</h1>
-            <p aria-hidden="true" className="skeleton-block skeleton-caption" />
-          </div>
-        </header>
-      ) : view === 'charts' ? (
+      {view === 'charts' ? (
         <header className="charts-header">
           <div className="charts-heading">
             <h1 className="screen-title">Datos</h1>
@@ -66,7 +67,7 @@ export default function ViewSkeleton({ view }: { view: Tab }) {
       ) : (
         <div aria-hidden="true" className="skeleton-surface skeleton-primary"><span className="skeleton-block skeleton-line" /></div>
       )}
-      {view !== 'chat' && <div aria-hidden="true" className="skeleton-grid skeleton-widgets"><span className="skeleton-surface" /><span className="skeleton-surface" /><span className="skeleton-surface" /></div>}
+      <div aria-hidden="true" className="skeleton-grid skeleton-widgets"><span className="skeleton-surface" /><span className="skeleton-surface" /><span className="skeleton-surface" /></div>
       <div aria-hidden="true" className="skeleton-surface skeleton-secondary"><span className="skeleton-block skeleton-line" /></div>
     </div>
   );

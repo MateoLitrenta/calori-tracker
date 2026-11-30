@@ -43,7 +43,7 @@ try {
       await photo('objetivos');
       await button('Cerrar formulario').click();
       const shortcut = page.locator('.chat-empty-suggestions button').first();
-      const question = await shortcut.getAttribute('aria-description');
+      const question = await shortcut.getAttribute('aria-description') ?? (await shortcut.innerText()).trim();
       await page.locator('.chat-textarea').evaluate(el => { window.emptyComposer = el; });
       await shortcut.click();
       await page.getByText('Respuesta sintética de QA', {exact:true}).waitFor();

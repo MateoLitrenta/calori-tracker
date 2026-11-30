@@ -113,7 +113,9 @@ test('Coach empty state contains at most three suggestions and disappears with s
   assert.ok(suggestions);
   const buttons = nodes(suggestions, element => element.type === 'button');
   assert.ok(buttons.length > 0 && buttons.length <= 3);
-  assert.equal(new Set(buttons.map(b => b.props.title)).size, buttons.length);
+  const questions = buttons.map(button => button.props.children[0]);
+  assert.ok(questions.every(question => typeof question === 'string' && question.trim().length > 0));
+  assert.equal(new Set(questions).size, buttons.length);
   const conversation = render([
     { id: 'user-message', role: 'user', text: '¿Cómo estuvo mi día?' },
     { id: 'coach-message', role: 'bot', text: 'Revisemos tus registros de hoy.' },
@@ -129,7 +131,33 @@ test('Coach empty state contains at most three suggestions and disappears with s
   assert.equal(nodes(conversation, element => hasClass(element, 'chat-message-new')).length, 0);
 });
 
-test('a short suggestion label sends its original question unchanged', async t => {
+test('ordinary turns identify the author and preserve the complete Markdown document', () => {
+  const text = '## Mi lectura\n\n**Resumen** de registros.\n\n- Un registro\n- Otro registro\n\n[Referencia](https://example.test/datos)';
+  const screen = render([{ id:'consulta', role:'user', text:'Consulta de prueba' }, { id:'respuesta', role:'bot', text }]);
+  const turns = nodes(screen, el => el.props['data-coach-message-id']);
+  assert.deepEqual(turns.map(el => [el.props.role, el.props['aria-label']]), [['group','Vos'],['group','Coach']]);
+  const markdown = nodes(turns[1], el => hasClass(el,'chat-markdown'))[0];
+  assert.ok(markdown);
+  const markup = renderToStaticMarkup(markdown);
+  assert.match(markup, /<h2>Mi lectura<\/h2>/);
+  assert.match(markup, /<strong>Resumen<\/strong> de registros\./);
+  assert.match(markup, /<li>Un registro<\/li>\s*<li>Otro registro<\/li>/);
+  assert.match(markup, /href="https:\/\/example.test\/datos">Referencia<\/a>/);
+});
+
+test('a previously selected date with no messages stays read-only and cannot offer today’s welcome', () => {
+  const view = conversation();
+  view.updateProps({ dateStr: '2001-01-02' });
+  const past = view.render();
+  const html = renderToStaticMarkup(past);
+  assert.equal(past.props['data-welcome'], false);
+  assert.match(html, /No hay mensajes en esta conversación/);
+  assert.match(html, /Solo lectura/);
+  assert.match(html, /Volver a hoy/);
+  assert.equal(nodes(past, el => hasClass(el, 'chat-composer') || hasClass(el, 'chat-empty-suggestions')).length, 0);
+});
+
+test('the full suggestion names its button once and is sent exactly once', async t => {
   const previous = globalThis.__chatViewHarness.generateAIResponse;
   t.after(() => { globalThis.__chatViewHarness.generateAIResponse = previous; });
   const calls = [];
@@ -140,9 +168,11 @@ test('a short suggestion label sends its original question unchanged', async t =
   const view = conversation();
   const suggestion = nodes(view.render(), e => hasClass(e, 'chat-suggestion'))[0];
   const question = '¿Cómo puedo empezar a registrar mis comidas sin complicarme?';
-  assert.equal(suggestion.props.children[0], 'Registrar comidas');
-  assert.equal(suggestion.props['aria-description'], question);
+  assert.equal(suggestion.props.children[0], question);
+  assert.equal(suggestion.props.title, undefined);
+  assert.equal(suggestion.props['aria-description'], undefined);
   await suggestion.props.onClick();
+  assert.equal(calls.length, 1);
   assert.equal(calls[0].at(-1).text, question);
 });
 

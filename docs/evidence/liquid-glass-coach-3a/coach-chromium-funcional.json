@@ -1,0 +1,370 @@
+{
+  "engine": "chromium",
+  "browserVersion": "158.0.8127.37",
+  "origin": "http://127.0.0.1:5194",
+  "syntheticViewport": true,
+  "states": [
+    {
+      "theme": "light",
+      "composer": [
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            318,
+            402
+          ],
+          "reader": [
+            129,
+            261
+          ],
+          "visible": [
+            12,
+            414
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            94,
+            178
+          ],
+          "reader": [
+            47,
+            81
+          ],
+          "visible": [
+            0,
+            190
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 667
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            117,
+            201
+          ],
+          "reader": [
+            47,
+            102
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 768
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            119,
+            203
+          ],
+          "reader": [
+            47,
+            106
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 767
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            306,
+            390
+          ],
+          "reader": [
+            117,
+            249
+          ],
+          "visible": [
+            0,
+            402
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        }
+      ],
+      "mealGeometry": {
+        "focus": true,
+        "caret": null,
+        "field": [
+          107.75,
+          151.75
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "exerciseGeometry": {
+        "focus": true,
+        "caret": [
+          4,
+          8
+        ],
+        "field": [
+          205.703125,
+          271.703125
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "afterKeyboard": {
+        "clearance": 2,
+        "bottomGap": 43.328125,
+        "capsuleHeight": 56,
+        "reserved": 101.34,
+        "feedbackGap": 8
+      },
+      "shots": [],
+      "explicitWrites": 1,
+      "readingPosition": 240,
+      "receiptAnchor": {
+        "followsReceipt": true,
+        "expected": 10,
+        "actual": 9.75,
+        "reserve": "4021px"
+      },
+      "rejectedNavigation": "Perfil",
+      "confirmedNavigation": "Inicio"
+    },
+    {
+      "theme": "dark",
+      "composer": [
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            318,
+            402
+          ],
+          "reader": [
+            129,
+            261
+          ],
+          "visible": [
+            12,
+            414
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            94,
+            178
+          ],
+          "reader": [
+            47,
+            81
+          ],
+          "visible": [
+            0,
+            190
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 667
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            117,
+            201
+          ],
+          "reader": [
+            47,
+            102
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 768
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            119,
+            203
+          ],
+          "reader": [
+            47,
+            106
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 767
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            306,
+            390
+          ],
+          "reader": [
+            117,
+            249
+          ],
+          "visible": [
+            0,
+            402
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        }
+      ],
+      "mealGeometry": {
+        "focus": true,
+        "caret": null,
+        "field": [
+          107.75,
+          151.75
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "exerciseGeometry": {
+        "focus": true,
+        "caret": [
+          4,
+          8
+        ],
+        "field": [
+          205.703125,
+          271.703125
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "afterKeyboard": {
+        "clearance": 2,
+        "bottomGap": 43.328125,
+        "capsuleHeight": 56,
+        "reserved": 101.34,
+        "feedbackGap": 8
+      },
+      "shots": [],
+      "explicitWrites": 1,
+      "readingPosition": 240,
+      "receiptAnchor": {
+        "followsReceipt": true,
+        "expected": 10,
+        "actual": 9.75,
+        "reserve": "4021px"
+      },
+      "rejectedNavigation": "Perfil",
+      "confirmedNavigation": "Inicio"
+    }
+  ]
+}

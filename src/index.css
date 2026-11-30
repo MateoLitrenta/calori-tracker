@@ -79,9 +79,9 @@ html.dark { --scroll-thumb: #34383b; --scroll-thumb-hover: #a9abae; }
 .skeleton-widgets > .skeleton-surface { min-height: 90px; border-radius: var(--radius-widget); }
 .skeleton-identity { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
 .view-skeleton-profile .skeleton-widgets { display: none; }
-.view-skeleton-chat { max-width: 768px; flex: 1; min-height: 0; }
-.view-skeleton-chat .skeleton-primary { flex: 1; min-height: 0; }
-.view-skeleton-chat .skeleton-secondary { min-height: 64px; }
+.view-skeleton-chat { flex: 1; min-height: 0; }
+.coach-placeholder-tools { width: clamp(8.75rem, 26vw, 22rem); height: 3.25rem; margin-inline-start: auto; border-radius: var(--shape-card); background: var(--fit-soft); }
+.coach-placeholder-status { margin: auto; padding: 1rem; color: var(--fit-quiet); font-size: .9375rem; }
 @media (min-width: 640px) { .skeleton-profile .skeleton-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 768px) {
   .app-shell-coach[data-coach-keyboard="open"] {

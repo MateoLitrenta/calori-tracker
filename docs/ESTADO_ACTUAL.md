@@ -1,6 +1,14 @@
 # Estado actual de Calori
 
-## Liquid Glass · Inicio 2F en revisión
+## Liquid Glass · Coach 3A en revisión
+
+La bienvenida da prioridad a la observación calculada para la cuenta, su evidencia y las preguntas completas. Durante una conversación, la observación se pliega y las respuestas ordinarias se leen en una columna editorial. El historial muestra la fecha consultada y permite regresar a hoy mediante teclado. La confirmación de registros y objetivos sigue su recorrido existente.
+
+La propuesta parte del merge de Inicio 2F (`ecc27b5f`). La revisión incluye perfiles sintéticos, tres exploraciones visuales, comparativas y recorridos de lectura en Chrome y WebKit. Las siguientes etapas de Coach corresponden al compositor (3B), las respuestas estructuradas (3C) y los objetivos y observaciones (3D).
+
+[Auditoría, pruebas y recorrido de Coach 3A](evidence/liquid-glass-coach-3a/README.md)
+
+## Liquid Glass · Inicio 2F integrado
 
 Inicio combina acciones principales en cápsula, controles compactos y curvas interiores derivadas de la separación al borde. La junta entre calendario y balance permanece recta. Registros, Hábitos, Tu actividad y los diálogos utilizan los mismos roles geométricos.
 

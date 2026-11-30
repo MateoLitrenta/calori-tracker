@@ -1,0 +1,115 @@
+/* 3A · Ordinary turns use the reading canvas; proposals and receipts keep their own surfaces. */
+.app-shell-coach .assistant-view .chat-message-editorial {
+  display: block;
+  max-width: min(100%, 64ch);
+  font-size: 1rem;
+}
+.app-shell-coach .assistant-view .chat-message-editorial > .chat-bubble {
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+  line-height: 1.62;
+}
+.chat-byline {
+  display: block;
+  margin-bottom: .3rem;
+  color: var(--fit-accent);
+  font-size: .8125rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.chat-message-editorial .chat-markdown > * + * { margin-block-start: .7em; }
+.chat-message-editorial .chat-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--fit-face);
+  font-weight: 700;
+  font-size: 1.25em;
+  line-height: 1.2;
+}
+.chat-message-editorial .chat-markdown :is(h1, h2) { font-size: 1.45em; }
+.chat-message-editorial .chat-markdown :is(h1, h2, h3, h4, h5, h6) + * { margin-block-start: .35em; }
+.chat-message-editorial .chat-markdown a { text-underline-offset: .15em; }
+.chat-message-editorial .chat-markdown a:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: 1px; }
+.app-shell-coach .assistant-view .chat-message-user {
+  max-width: min(90%, 62ch);
+  font-size: 1rem;
+}
+.app-shell-coach .assistant-view .chat-message-user > .chat-user {
+  padding: .6em .95em;
+  border: 0;
+  border-radius: var(--shape-card) var(--shape-small) var(--shape-card) var(--shape-card);
+  background: color-mix(in srgb, var(--fit-orange) 8%, var(--fit-soft));
+  font-size: inherit;
+  line-height: 1.55;
+}
+.app-shell-coach .assistant-view .chat-typing-indicator {
+  flex-wrap: wrap;
+  gap: .3rem;
+  padding: .25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--fit-quiet);
+  font-size: .875rem;
+}
+.chat-typing-label { margin-inline-end: .25em; }
+.chat-typing-indicator .chat-typing-dot { width: 4px; height: 4px; }
+
+/* One in-flow surface holds the native picker and the optional read-only context. */
+.assistant-view > .chat-history-picker {
+  --history-inset: 5px;
+  --history-stroke: 1px;
+  --history-inner: calc(var(--shape-card) - var(--history-stroke) - var(--history-inset));
+  display: grid;
+  width: min(calc(100% - 2 * var(--chat-inset)), 54rem);
+  max-height: 38%;
+  overflow: auto;
+  margin: 6px auto 0;
+  padding: var(--history-inset);
+  gap: 4px;
+  border: var(--history-stroke) solid var(--fit-rule);
+  border-radius: var(--shape-card);
+  background: var(--fit-surface);
+  color: var(--fit-ink);
+}
+.chat-history-field, .chat-history-past {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.chat-history-field > span, .chat-history-date, .chat-history-notice { padding-inline: .65rem; }
+.chat-history-field > span, .chat-history-date time { font-weight: 650; }
+.chat-history-field .chat-field {
+  flex: 1 1 9rem;
+  width: auto;
+  max-width: min(100%, 18rem);
+  border-radius: var(--history-inner);
+  color: var(--fit-ink);
+  background: var(--fit-soft);
+  background: var(--coach-control-surface, var(--fit-soft));
+  box-shadow: var(--coach-control-shadow);
+}
+.chat-history-date { display: flex; flex-wrap: wrap; gap: 0 .4em; align-items: baseline; }
+.chat-history-mode, .chat-history-notice { color: var(--fit-quiet); }
+.chat-history-notice { margin-block: .3rem; overflow-wrap: anywhere; }
+.chat-history-picker .chat-return-today {
+  min-width: 44px;
+  padding: .4em .85em;
+  border-radius: var(--history-inner);
+  color: var(--fit-accent);
+  background: var(--fit-soft);
+  font-weight: 650;
+  text-decoration: none;
+}
+.chat-history-picker .chat-return-today:hover { text-decoration: underline; }
+.chat-history-picker :is(select, button):focus-visible { outline-offset: -3px; }
+@media (min-width: 768px) {
+  .assistant-view > .chat-history-picker { width: min(100%, 54rem); }
+}
+@media (forced-colors: active) {
+  .chat-message-user > .chat-user, .chat-history-picker .chat-return-today { outline: 1px solid ButtonText; outline-offset: -1px; }
+}
