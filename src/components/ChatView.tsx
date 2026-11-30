@@ -1,4 +1,5 @@
 import './CoachFitness.css';
+import './CoachConversation.css';
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSyncExternalStore, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, CaretDown, ChartLineUp, CheckCircle, ClockCounterClockwise, ImageSquare, Microphone, PaperPlaneRight, Plus, Target, X } from '@phosphor-icons/react';
@@ -199,6 +200,18 @@ export default function ChatView({ scrollContainer, readingPositions }: {
   const { user, activeProfile, avatarRevision, updateRecord, coachConversations } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const historyTrigger = useRef<HTMLButtonElement>(null);
+  const restoreHistoryFocusFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const owner = restoreHistoryFocusFor.current;
+    restoreHistoryFocusFor.current = null;
+    if (!owner || owner !== user?.id) return;
+    const trigger = historyTrigger.current;
+    const target = trigger?.disabled
+      ? trigger.closest('.assistant-view')?.querySelector<HTMLButtonElement>('.chat-return-today')
+      : trigger;
+    target?.focus({ preventScroll: true });
+  }, [selectedDate, user?.id]);
   const goals = useCoachGoals(user?.id);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -225,11 +238,14 @@ export default function ChatView({ scrollContainer, readingPositions }: {
   if (!user) return null;
   const dateStr = selectedDate ?? today;
   return <UserChat key={`${user.id}:${today}:${dateStr}`} userId={user.id} activeProfile={activeProfile} avatarRevision={avatarRevision}
-    updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} onSelectDate={setSelectedDate} scrollContainer={scrollContainer} readingPositions={readingPositions} goals={goals} />;
+    updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
+    onSelectDate={date => { restoreHistoryFocusFor.current = user.id; setSelectedDate(date); }}
+    scrollContainer={scrollContainer} readingPositions={readingPositions} goals={goals} />;
 }
 
-function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, scrollContainer, readingPositions, goals }: {
+function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, goals }: {
   userId: string; activeProfile: UserProfile | null;
+  historyTrigger: RefObject<HTMLButtonElement | null>;
   avatarRevision: number;
   updateRecord: RecordWriter;
   coachConversations: CoachConversationStore;
@@ -296,6 +312,10 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const proactiveReference = useRef<string | undefined>(undefined);
   const isPastConversation = dateStr !== today;
   const [showHistory, setShowHistory] = useState(false);
+  const historySelect = useRef<HTMLSelectElement>(null);
+  useLayoutEffect(() => {
+    if (showHistory) historySelect.current?.focus({ preventScroll: true });
+  }, [showHistory]);
   const [showGoals, setShowGoals] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const [isRecording, setIsRecording] = useState(false);
@@ -761,7 +781,10 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       setIsEditingProposal(false);
     } catch {
       toast.error('No se pudo borrar la conversación local.');
+      return;
     }
+    const reader = messagesScrollRef.current;
+    if (reader) requestAnimationFrame(() => reader.querySelector<HTMLElement>('.chat-empty summary')?.focus({ preventScroll: true }));
   };
 
   const hasPending = !!pending || !!pendingGoal;
@@ -1025,7 +1048,11 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       data-conversation={hasMessages ? 'active' : 'empty'}>
       {proactiveInsight ? <details open={proactiveExpanded} onToggle={event => setProactiveExpanded(event.currentTarget.open)}>
         <summary className="chat-proactive-heading">
-          <span className="chat-proactive-eyebrow"><ChartLineUp size={17} weight="bold" aria-hidden="true" />{hasMessages ? 'Observación del Coach' : proactiveInsight.kind === 'goal' ? 'Tu objetivo' : 'Tus registros'}</span>
+          <span className="chat-proactive-eyebrow">
+            {hasMessages ? <ChartLineUp size={17} weight="bold" aria-hidden="true" />
+              : <img src="/brand/calori-logo-symbol.png" className="coach-welcome-mark" alt="" width="32" height="32" />}
+            {hasMessages ? 'Observación del Coach' : proactiveInsight.kind === 'goal' ? 'Tu objetivo' : 'Tus registros'}
+          </span>
           {!hasMessages && <span className="chat-proactive-title">{observationHeading(proactiveInsight)}</span>}
           <CaretDown className="chat-proactive-toggle" size={18} weight="bold" aria-hidden="true" />
         </summary>
@@ -1083,34 +1110,46 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             <Target className="chat-action-icon" size={19} aria-hidden="true" /><span>Mis objetivos</span>
           </button>
           <button type="button" onClick={() => setShowHistory(prev => !prev)} disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending}
-            aria-label="Historial" aria-expanded={showHistory} title="Historial">
+            ref={historyTrigger} aria-label="Historial" aria-expanded={showHistory}
+            aria-controls={showHistory ? 'coach-history-date' : undefined} title="Historial">
             <ClockCounterClockwise className="chat-action-icon" size={19} aria-hidden="true" /><span>Historial</span>
           </button>
           <button type="button" onClick={startConversation} disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending || isPastConversation}
             aria-label="Nueva conversación" title="Nueva conversación">
-            <Plus className="chat-action-icon" size={19} aria-hidden="true" /><span>Nueva conversación</span>
+            <Plus className="chat-action-icon" size={19} aria-hidden="true" /><span>Nueva<span className="coach-action-detail"> conversación</span></span>
           </button>
         </div>
       </header>
       {showGoals && <CoachGoalsPanel resource={goals} history={currentContext?.historyDays ?? []} today={today} userId={userId}
         onClose={() => setShowGoals(false)} />}
 
-      {showHistory && (
-        <label className="chat-history-picker">
-          Conversación
-          <select value={dateStr} onChange={e => { setShowHistory(false); onSelectDate(e.target.value); }}
-            className="chat-field">
-            {conversationDates(userId, today).map(date => (
-              <option key={date} value={date}>{date === today ? 'Hoy' : new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {isPastConversation && (
+      {(showHistory || isPastConversation) && (
         <div className="chat-history-picker">
-          <p>{new Date(`${dateStr}T12:00:00`).toLocaleDateString('es-AR')} · Solo lectura</p>
-          {hasPending && <p>Esta propuesta quedó sin confirmar en una conversación anterior. Volvé a hoy para pedir el registro nuevamente.</p>}
-          <button type="button" onClick={() => onSelectDate(today)} className="chat-return-today">Volver a hoy</button>
+          {showHistory && <label className="chat-history-field">
+            <span>Conversación</span>
+            <select ref={historySelect} id="coach-history-date" value={dateStr} className="chat-field"
+              onChange={e => { setShowHistory(false); onSelectDate(e.target.value); }}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  setShowHistory(false);
+                  historyTrigger.current?.focus({ preventScroll: true });
+                }
+              }}>
+              {conversationDates(userId, today).map(date => (
+                <option key={date} value={date}>{date === today ? 'Hoy' : new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</option>
+              ))}
+            </select>
+          </label>}
+          {isPastConversation && <>
+            <div className="chat-history-past">
+              <p className="chat-history-date">
+                <time dateTime={dateStr}>{new Date(`${dateStr}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</time>
+                <span className="chat-history-mode">Solo lectura</span>
+              </p>
+              <button type="button" onClick={() => onSelectDate(today)} className="chat-return-today">Volver a hoy</button>
+            </div>
+            {hasPending && <p className="chat-history-notice">Esta propuesta quedó sin confirmar en una conversación anterior. Volvé a hoy para pedir el registro nuevamente.</p>}
+          </>}
         </div>
       )}
 
@@ -1231,59 +1270,74 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         {messages.length === 0 && (
           <div className="chat-empty">
             {observation}
-            {isPastConversation ? <p>No hay mensajes en esta conversación.</p> : !currentContext ? <p role="status">Cargando tus registros…</p> : null}
+            {isPastConversation ? <p>No hay mensajes en esta conversación.</p> : !currentContext ? <p className="chat-observation-loading" role="status">Cargando tus registros…</p> : null}
             {starters.length > 0 && <div className="chat-empty-suggestions" role="group" aria-label="Preguntas sugeridas">
+              <p className="coach-starters-label" aria-hidden="true">Preguntas sugeridas</p>
               {starters.map(suggestion => (
                 <button key={suggestion} type="button" onClick={() => {
                   textInputRef.current?.focus({ preventScroll: true });
                   return handleSend(suggestion);
                 }}
                   disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || !!pendingImage || hasPending || !activeProfile || goalStatus === 'loading'}
-                  className="chat-suggestion" title={suggestion} aria-description={suggestion}>
-                  {suggestionLabel(suggestion)}<ArrowRight size={16} aria-hidden="true" />
+                  className="chat-suggestion">
+                  {suggestion}<ArrowRight size={16} aria-hidden="true" />
                 </button>
               ))}
             </div>}
           </div>
         )}
-        {messages.filter(msg => msg.id !== receiptAwaitingProposal).map((msg) => (
-          <div key={msg.id} data-coach-message-id={msg.id} className={`chat-message chat-message-${msg.role} ${msg.recordedActions?.length ? 'chat-message-receipt' : ''} ${msg.role === 'bot' && (msg.coachCard || msg.goalProgress) ? 'chat-message-structured' : ''} ${initialMessageIds.has(msg.id) ? '' : 'chat-message-new'} flex gap-3 min-w-0 max-w-[95%] md:max-w-[80%] ${msg.role === 'user' ? 'ml-auto flex-row-reverse' : 'mr-auto'}`}>
-            <div className="chat-message-avatar flex-shrink-0 w-8 h-8 flex items-center justify-center">
-              {msg.role === 'user' ? (
-                <UserAvatar userId={userId} path={activeProfile?.user_id === userId ? activeProfile.avatar_path : null}
-                  revision={avatarRevision} size={32} />
-              ) : (
-                <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-message" />
+        {messages.filter(msg => msg.id !== receiptAwaitingProposal).map((msg) => {
+          const saved = !!msg.recordedActions?.length;
+          const structured = msg.role === 'bot' && (msg.coachCard || msg.goalProgress);
+          const editorial = msg.role === 'bot' && !structured && !saved;
+          const messageClass = [
+            'chat-message flex gap-3 min-w-0 max-w-[95%] md:max-w-[80%]', `chat-message-${msg.role}`,
+            msg.role === 'user' ? 'ml-auto flex-row-reverse' : 'mr-auto',
+            saved && 'chat-message-receipt', structured && 'chat-message-structured',
+            editorial && 'chat-message-editorial', !initialMessageIds.has(msg.id) && 'chat-message-new',
+          ].filter(Boolean).join(' ');
+          return (
+            <div key={msg.id} data-coach-message-id={msg.id} role="group" aria-label={msg.role === 'user' ? 'Vos' : 'Coach'}
+              className={messageClass}>
+              {editorial ? <span className="chat-byline" aria-hidden="true">Coach</span> : (
+                <div className="chat-message-avatar flex-shrink-0 w-8 h-8 flex items-center justify-center">
+                  {msg.role === 'user' ? (
+                    <UserAvatar userId={userId} path={activeProfile?.user_id === userId ? activeProfile.avatar_path : null}
+                      revision={avatarRevision} size={32} />
+                  ) : (
+                    <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-message" />
+                  )}
+                </div>
               )}
-            </div>
-            {msg.role === 'bot' && (msg.coachCard || msg.goalProgress) ? (
-              <div className="chat-coach-stack">
-                {msg.goalProgress && (msg.goalProgress === 'all' || goals.status !== 'ready' || goals.goals.some(goal => goal.status === 'active' && goal.type === msg.goalProgress)) ? <CoachGoalCards resource={goals} history={currentContext?.historyDays ?? []} today={today}
-                  type={msg.goalProgress === 'all' ? undefined : msg.goalProgress} limit={2} /> : msg.coachCard && <CoachInsightCard card={msg.coachCard} />}
-                <div className="chat-bubble">
-                  <div className="chat-markdown">
-                    <ReactMarkdown>{msg.text}</ReactMarkdown>
+              {structured ? (
+                <div className="chat-coach-stack">
+                  {msg.goalProgress && (msg.goalProgress === 'all' || goals.status !== 'ready' || goals.goals.some(goal => goal.status === 'active' && goal.type === msg.goalProgress)) ? <CoachGoalCards resource={goals} history={currentContext?.historyDays ?? []} today={today}
+                    type={msg.goalProgress === 'all' ? undefined : msg.goalProgress} limit={2} /> : msg.coachCard && <CoachInsightCard card={msg.coachCard} />}
+                  <div className="chat-bubble">
+                    <div className="chat-markdown">
+                      <ReactMarkdown>{msg.text}</ReactMarkdown>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : (
-            <div className={`chat-bubble ${msg.role === 'bot' && msg.recordedActions?.length ? 'chat-saved' : ''} ${msg.role === 'user' ? 'chat-user' : ''}`}>
-              {msg.role === 'bot' ? (
-                <div className="chat-markdown">
-                  {msg.recordedActions?.length ? <p className="chat-save-status"><CheckCircle size={16} aria-hidden="true" />Guardado confirmado</p> : null}
-                  <ReactMarkdown>{msg.text}</ReactMarkdown>
-                </div>
               ) : (
-                msg.text
+                <div className={`chat-bubble ${msg.role === 'bot' && saved ? 'chat-saved' : ''} ${msg.role === 'user' ? 'chat-user' : ''}`}>
+                  {msg.role === 'bot' ? (
+                    <div className="chat-markdown">
+                      {msg.recordedActions?.length ? <p className="chat-save-status"><CheckCircle size={16} aria-hidden="true" />Guardado confirmado</p> : null}
+                      <ReactMarkdown>{msg.text}</ReactMarkdown>
+                    </div>
+                  ) : (
+                    msg.text
+                  )}
+                </div>
               )}
             </div>
-            )}
-          </div>
-        ))}
+          );
+        })}
         {isTyping && !pending && (
-          <div className="chat-typing flex gap-3 max-w-[75%] mr-auto" role="status" aria-label="Coach está respondiendo">
-            <img src="/brand/calori-logo-symbol.png" alt="" className="chat-message-avatar brand-symbol brand-symbol-message" />
-            <div className="chat-bubble chat-typing-indicator">
+          <div className="chat-typing mr-auto" role="status" aria-label="Coach está respondiendo">
+            <div className="chat-bubble chat-typing-indicator" aria-hidden="true">
+              <span className="chat-typing-label">Coach está respondiendo</span>
               <span aria-hidden="true" className="chat-typing-dot" />
               <span aria-hidden="true" className="chat-typing-dot" />
               <span aria-hidden="true" className="chat-typing-dot" />
@@ -1302,7 +1356,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           <div className="chat-suggestion-list">
             {!suggestions.length && <p className="chat-empty-label">Buscando sugerencias para tus registros…</p>}
             {suggestions.map(suggestion => (
-              <button type="button" key={suggestion} title={suggestion} aria-description={suggestion}
+              <button type="button" key={suggestion}
                 onClick={event => {
                   const disclosure = event.currentTarget.closest('details');
                   disclosure?.querySelector('summary')?.focus({ preventScroll: true });
@@ -1311,7 +1365,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 }}
                 disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || !!pendingImage || hasPending || !activeProfile || goalStatus === 'loading'}
                 className="chat-suggestion">
-                {suggestionLabel(suggestion)}
+                {suggestion}
               </button>
             ))}
           </div>

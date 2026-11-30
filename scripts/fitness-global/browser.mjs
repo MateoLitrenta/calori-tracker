@@ -37,6 +37,21 @@ export async function openLoopbackFixture(browser, width, preference, system, lo
   return {context,page,errors};
 }
 
+// Hold the next local fixture response until the test has positioned the reader.
+export async function holdResponse(page) {
+  await page.evaluate(() => {
+    const fetchLocal = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (url.pathname !== '/api/ai/chat') return fetchLocal(input, init);
+      window.fetch = fetchLocal;
+      const reply = await fetchLocal(input, init);
+      await new Promise(resolve => { window.__homeQA.releaseResponse = resolve; });
+      return reply;
+    };
+  });
+}
+
 export async function go(page, tab) {
   const button = page.getByRole('navigation',{name:'Navegación principal'}).getByRole('button',{name:tab, exact:true});
   await button.click();
