@@ -21,6 +21,7 @@ const imports = {
     user: { id: 'test-user' }, avatarRevision: 0, signOut() {}
   });`),
   './ThemeToggle': stub('export default () => null;'),
+  './SignOutButton': stub('export default () => null;'),
   './UserAvatar': stub('export default () => null;'),
 };
 

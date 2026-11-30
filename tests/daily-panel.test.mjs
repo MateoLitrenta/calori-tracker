@@ -339,7 +339,7 @@ function node(tree, predicate) {
 }
 
 test('rapid water and step taps update locally and save combined final values once', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
   const saves = [];
   const view = mount({ profile, record: base, dateStr, records: { [dateStr]: base },
     onUpdateRecord: (date, record) => { saves.push({ date, record }); return Promise.resolve(true); } });

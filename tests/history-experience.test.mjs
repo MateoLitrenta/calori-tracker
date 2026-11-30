@@ -73,11 +73,12 @@ const energyRecord = (dateStr, balance, patch = {}) => {
   return { ...base, meals: [{ ...meal(), calories: calculateDailyExpenditure(profile, base) + balance }] };
 };
 
-async function mount(t, initial = fixtures(), { width: initialWidth = 1440, controlled = false, reducedMotion = false, dark = false } = {}) {
+async function mount(t, initial = fixtures(), { width: initialWidth = 1440, controlled = false, reducedMotion = false, dark = false,
+  clock = () => '2026-11-12T12:00:00' } = {}) {
   const NativeDate = globalThis.Date;
   class FixedDate extends NativeDate {
-    constructor(...args) { super(...(args.length ? args : ['2026-11-12T12:00:00'])); }
-    static now() { return new NativeDate('2026-11-12T12:00:00').getTime(); }
+    constructor(...args) { super(...(args.length ? args : [clock()])); }
+    static now() { return new NativeDate(clock()).getTime(); }
   }
   const dom = new JSDOM('<main class="app-main"><div id="root"></div></main>', { pretendToBeVisual: true });
   dom.window.document.documentElement.classList.toggle('dark', dark);
@@ -268,17 +269,36 @@ test('week and month use the legend scale only for days with a meal-backed balan
   }
 });
 
-test('empty and future dates have separate neutral states with no invented balance values', async t => {
-  const future = '2026-11-13';
+test('week and month label empty and future dates with separate markers and no invented balances', async t => {
+  const future = '2026-11-13', futureEmpty = '2026-11-14';
   const view = await mount(t, { [future]: energyRecord(future, -600) });
-  assert.equal(view.day(today).dataset.completeness, 'empty');
-  assert.equal(view.day(today).dataset.balance, 'empty');
-  assert.match(view.day(today).getAttribute('aria-label'), /sin registros/i);
-  assert.equal(view.day(future).dataset.completeness, 'future');
-  assert.equal(view.day(future).dataset.balance, 'empty');
-  assert.equal(view.day(future).disabled, true);
-  assert.equal(!!view.day(future).querySelector('.ah-day-fill'), false);
-  assert.doesNotMatch(view.day(future).textContent, /-600/);
+
+  for (const period of ['Semana', 'Mes']) {
+    await view.scale(period);
+    const empty = view.day(today);
+    assert.equal(empty.dataset.completeness, 'empty');
+    assert.equal(empty.dataset.balance, 'empty');
+    assert.match(empty.getAttribute('aria-label'), /sin registros/i);
+    assert.equal(empty.querySelector('.ah-day-state--empty').getAttribute('aria-hidden'), 'true');
+    assert.equal(view.day(futureEmpty).querySelector('.ah-day-state--future').textContent.trim(), '',
+      'A future date without activity displays only its muted date number');
+
+    for (const date of [future, futureEmpty]) {
+      const cell = view.day(date);
+      assert.equal(cell.dataset.completeness, 'future');
+      assert.equal(cell.dataset.balance, 'empty');
+      assert.equal(cell.disabled, true);
+      assert.match(cell.getAttribute('aria-label'), /fecha futura/i);
+      assert.equal(cell.querySelector('.ah-day-fill'), null);
+      assert.equal(cell.querySelector('.ah-day-state--future').getAttribute('aria-hidden'), 'true');
+      assert.equal(cell.querySelector('.ah-day-state--empty'), null);
+      assert.doesNotMatch(cell.textContent, /-600/);
+      assert.equal(cell.textContent.includes('Con datos'), date === future);
+      assert.equal(cell.getAttribute('aria-label').includes('1 comida'), date === future);
+    }
+    assert.match(document.querySelector('.ah-period-note').textContent, /Sin registros hasta hoy/);
+    assert.match(document.querySelector('.ah-key').textContent, /Sin registros.*Fecha futura/s);
+  }
   assert.equal(view.saves.length, 0);
 });
 
@@ -582,6 +602,32 @@ test('Hoy immediately returns the explored date and calendar context, without su
   assert.equal(view.saves.length, 0);
 });
 
+test('Hoy reveals the selected date in the local calendar scroller while preserving focus and page position', async t => {
+  const view = await mount(t, undefined, { width: 320 });
+  await view.scale('Semana');
+  await view.selectDay(yesterday);
+  const button = view.button('Hoy');
+  const surface = document.querySelector('.ah-calendar-surface');
+  const main = document.querySelector('.app-main');
+  const todayCell = view.day(today);
+  surface.getBoundingClientRect = () => ({ left: 0, right: 280 });
+  todayCell.getBoundingClientRect = () => ({ left: 265 - surface.scrollLeft, right: 309 - surface.scrollLeft });
+  button.focus();
+  main.scrollTop = 123;
+
+  for (const alreadyToday of [false, true]) {
+    surface.scrollLeft = 0;
+    assert.equal(todayCell.getAttribute('aria-pressed'), String(alreadyToday));
+    await view.click(button);
+    assert.equal(surface.scrollLeft, 29);
+    assert.equal(main.scrollTop, 123);
+    assert.equal(document.activeElement, button);
+    assert.equal(todayCell.getAttribute('aria-pressed'), 'true');
+    assert.equal(view.heading(), today);
+  }
+  assert.equal(view.saves.length, 0);
+});
+
 test('previous and next month change a readable calendar, preserve daily widgets and never save records', async t => {
   const view = await mount(t);
   const daily = document.querySelector('.daily-panel');
@@ -673,6 +719,83 @@ test('the year exposes twelve real months and one activation drills into the cho
   assert.equal(view.saves.length, 0);
 });
 
+test('annual record lanes distinguish elapsed, recorded and future dates in calendar order', async t => {
+  const future = '2026-11-13';
+  const view = await mount(t, {
+    [mealDay]: energyRecord(mealDay, 0),
+    [waterDay]: record(waterDay, { water: 750 }),
+    [future]: energyRecord(future, -350),
+  });
+  await view.scale('Año');
+  const month = key => document.querySelector('.ah-month[data-month="' + key + '"]');
+  const november = month('2026-11');
+  const lane = november.querySelector('.ah-month-days');
+  const states = [...lane.children].map(day => day.dataset.state);
+  assert.equal(lane.getAttribute('aria-hidden'), 'true');
+  assert.equal(states.length, 30);
+  assert.deepEqual(states.flatMap((state, i) => state === 'recorded' ? [(i + 1)] : []),
+    [mealDay, waterDay].map(date => Number(date.slice(-2))).sort((a, b) => a - b));
+  assert.ok(states.slice(0, 12).every(state => state === 'recorded' || state === 'empty'));
+  assert.ok(states.slice(12).every(state => state === 'future'));
+  assert.match(november.querySelector('.ah-month-coverage').textContent, /2 días con registros/);
+  assert.equal(month('2026-02').querySelector('.ah-month-days').children.length, 28);
+  assert.equal(month('2026-12').disabled, true);
+  assert.equal(month('2026-12').querySelector('[data-state="recorded"]'), null);
+  assert.equal(view.heading(), today);
+  assert.equal(view.saves.length, 0);
+});
+
+test('the year map preserves each dated balance and distinguishes partial, empty and future days', async t => {
+  const balances = [-1360, 1240, -380, 420, -180, 210, 0];
+  const dates = balances.map((_, index) => '2026-11-0' + (index + 1));
+  const initial = Object.fromEntries(dates.map((date, index) => [date, energyRecord(date, balances[index])]));
+  initial[partialDay] = record(partialDay, { steps: 4000 });
+  initial['2026-11-13'] = energyRecord('2026-11-13', 420);
+  const view = await mount(t, initial);
+  await view.scale('Año');
+  const month = document.querySelector('.ah-month[data-month="2026-11"]');
+  const marks = [...month.querySelector('.ah-month-days').children];
+  const categories = marks.slice(0, 7).map(mark => mark.dataset.balance);
+  assert.deepEqual(categories, balances.map(getBalanceCategory));
+  assert.equal(marks[7].dataset.balance, 'partial');
+  assert.equal(marks[8].dataset.state, 'empty');
+  assert.equal(marks[8].dataset.balance, undefined);
+  assert.equal(marks[12].dataset.state, 'future');
+  assert.equal(marks[12].dataset.balance, undefined);
+  assert.match(month.textContent, /Provisional/);
+  await view.click(month);
+  for (const [index, date] of dates.entries()) {
+    await view.selectDay(date);
+    assert.equal(view.day(date).dataset.balance, categories[index]);
+    assert.equal(view.detail().querySelector('.ah-day-energy').dataset.energy, categories[index]);
+  }
+  assert.equal(view.heading(), today);
+  assert.equal(view.saves.length, 0);
+});
+
+test('mobile activity heading toggles the calendar without resetting its selected period', async t => {
+  const view = await mount(t, undefined, { width: 375 });
+  const toggle = document.querySelector('h2.home-history-heading > .home-history-toggle');
+  const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+  assert.equal(toggle.textContent.trim(), 'Tu actividad');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(panel.hidden, true);
+
+  await view.click(toggle);
+  assert.equal(panel.hidden, false);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  await view.scale('Semana');
+  await view.selectDay(mealDay);
+  await view.click(toggle);
+  assert.equal(panel.hidden, true);
+  await view.click(toggle);
+  assert.equal(panel.hidden, false);
+  assert.equal(view.button('Semana').getAttribute('aria-pressed'), 'true');
+  assert.equal(view.day(mealDay).getAttribute('aria-pressed'), 'true');
+  assert.equal(view.heading(), today);
+  assert.equal(view.saves.length, 0);
+});
+
 test('previous calendar year remains available without a miniature annual day heatmap', async t => {
   const view = await mount(t);
   await view.scale('Año');
@@ -682,6 +805,26 @@ test('previous calendar year remains available without a miniature annual day he
   await view.click(view.button('Año siguiente'));
   assert.equal(document.querySelectorAll('.ah-month[data-month^="2026-"]').length, 12);
   assert.equal(view.heading(), today);
+  assert.equal(view.saves.length, 0);
+});
+
+test('a mounted history rebuilds its date ranges when the local year changes', async t => {
+  let instant = '2026-12-31T23:55:00';
+  const january = '2027-01-01';
+  const view = await mount(t, { [january]: energyRecord(january, -380) }, { clock: () => instant });
+  await view.scale('Año');
+  assert.equal(document.querySelector('.ah-month[data-month="2026-12"]').getAttribute('aria-current'), 'date');
+  instant = '2027-01-01T00:05:00';
+  await act(() => window.dispatchEvent(new window.Event('focus')));
+  await view.scale('Mes');
+  await view.click(view.button('Hoy'));
+  await view.scale('Año');
+  const month = document.querySelector('.ah-month[data-month="2027-01"]');
+  assert.equal(month.getAttribute('aria-current'), 'date');
+  const marks = [...month.querySelector('.ah-month-days').children];
+  assert.equal(marks.length, 31);
+  assert.equal(marks[0].dataset.balance, getBalanceCategory(-380));
+  assert.ok(marks.slice(1).every(mark => mark.dataset.state === 'future'));
   assert.equal(view.saves.length, 0);
 });
 

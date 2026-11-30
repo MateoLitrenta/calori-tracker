@@ -10,6 +10,7 @@ import { prepareAvatar } from '../lib/avatar';
 import UserAvatar from './UserAvatar';
 import ViewSkeleton from './ViewSkeleton';
 import DiscardDraftDialog from './DiscardDraftDialog';
+import SignOutButton from './SignOutButton';
 import toast from 'react-hot-toast';
 import { parseISO } from 'date-fns';
 import { latestWeightMeasurement } from '../utils/profileWeight';
@@ -56,8 +57,6 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
   const [repeatPassword, setRepeatPassword] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const signOutDialogRef = useRef<HTMLDialogElement>(null);
-  const signOutCancelRef = useRef<HTMLButtonElement>(null);
   const [showEnergyInfo, setShowEnergyInfo] = useState(false);
 
   useEffect(() => () => {
@@ -238,20 +237,6 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
     }
   };
 
-  const handleSignOut = async () => {
-    if (isSigningOut) return;
-    setIsSigningOut(true);
-    try {
-      await signOut();
-      signOutDialogRef.current?.close();
-    } catch {
-      signOutDialogRef.current?.close();
-      toast.error('No pudimos cerrar la sesión. Intentá nuevamente.');
-    } finally {
-      setIsSigningOut(false);
-    }
-  };
-
   return (
     <div data-editing={isEditing} className="profile-view">
       <h1 className="screen-title profile-page-title">Perfil</h1>
@@ -420,14 +405,13 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
               </form>
             )}
           </div>
-          <button type="button" onClick={() => {
-            signOutDialogRef.current?.showModal();
-            signOutCancelRef.current?.focus();
-          }} disabled={isSigningOut || saving || photoBusy || isResetting} aria-busy={isSigningOut}
+          <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut}
+            disabled={saving || photoBusy || passwordBusy || isResetting}
+            hasDraft={!!(dirty || draftAvatar || newPassword || repeatPassword)}
             className="profile-button profile-button-neutral profile-signout">
             <SignOut size={20} aria-hidden="true" />
             {isSigningOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-          </button>
+          </SignOutButton>
         </section>
 
         {!isEditing && (
@@ -464,27 +448,6 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
       </div>
 
       {discard && <DiscardDraftDialog onKeep={() => setDiscard(null)} onDiscard={() => { setDiscard(null); discard(); }} />}
-      <dialog ref={signOutDialogRef} role="dialog" aria-modal="true" aria-labelledby="signout-title" aria-describedby="signout-description"
-        onCancel={event => { if (isSigningOut) event.preventDefault(); }}
-        onClick={event => {
-          if (!isSigningOut && event.target === event.currentTarget) event.currentTarget.close();
-        }}
-        className="profile-dialog">
-        <div className="profile-dialog-body">
-          <h2 id="signout-title" className="profile-section-title">¿Cerrar sesión?</h2>
-          <p id="signout-description" className="profile-muted">Vas a salir de tu cuenta en este dispositivo.{(dirty || draftAvatar || newPassword || repeatPassword) && ' Se perderán los cambios sin guardar.'}</p>
-          <div className="profile-actions profile-form-actions">
-            <button ref={signOutCancelRef} type="button" disabled={isSigningOut} onClick={() => signOutDialogRef.current?.close()}
-              className="profile-button profile-button-neutral">
-              Cancelar
-            </button>
-            <button type="button" onClick={handleSignOut} disabled={isSigningOut} aria-busy={isSigningOut}
-              className="profile-button profile-button-primary">
-              {isSigningOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-            </button>
-          </div>
-        </div>
-      </dialog>
 
     </div>
   );

@@ -5,8 +5,8 @@
   margin-inline: var(--home-glass-gutter);
   padding: 8px 12px 6px;
   border-radius: var(--home-glass-radius) var(--home-glass-radius) 0 0;
-  box-shadow: inset 1px 0 var(--fit-rule), inset -1px 0 var(--fit-rule),
-    inset 0 1px var(--fit-rule), inset 0 2px var(--glass-nav-glint);
+  box-shadow: inset 1px 0 var(--home-plate-edge), inset -1px 0 var(--home-plate-edge),
+    inset 0 1px var(--home-plate-edge), inset 0 2px var(--glass-nav-glint);
 }
 .home-date-heading {
   display: flex;
@@ -61,10 +61,7 @@
 .home-week-days button > span { color: var(--fit-board-muted); font-size: .625rem; font-weight: 650; letter-spacing: .025em; text-transform: uppercase; }
 .home-week-days button strong { font-family: var(--fit-face); font-size: 1.375rem; font-weight: 700; line-height: 1; }
 .home-week-indicator {
-  background: var(--fit-orange);
-  border: 1px solid var(--fit-accent);
   border-radius: var(--home-glass-control-radius);
-  box-shadow: inset 0 1px 0 var(--glass-nav-tint-glint), inset 0 -1px 0 var(--glass-nav-edge-shade);
 }
 .home-week-days button[aria-pressed="true"] { color: var(--fit-on-orange); }
 .home-week-days button[aria-pressed="true"] > span { color: var(--fit-on-orange); }

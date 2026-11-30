@@ -1,7 +1,7 @@
 // Serialized into the isolated browser fixture. The four views, ThemeProvider,
 // requestAI and goal parsing/confirmation are product code. Intercept their
 // HTTP boundary in memory; this origin has no credentials or real services.
-export function installGlobalFixture() {
+export function installGlobalFixture(sessionPolish = false) {
   const qa=window.__homeQA;
   // Preserve the shared fixture day while allowing reaction timestamps, timers
   // and message identifiers to advance normally across multiple interactions.
@@ -36,7 +36,14 @@ export function installGlobalFixture() {
     },
     updateAvatarPath:async value=>qa.setProfile({avatar_path:value}),
     resetData:async()=>qa.setProfile({records:{}}),
-    signOut:async()=>{qa.authEvents.push('sign-out');},
+    signOut:async()=>{
+      qa.authEvents.push('sign-out');
+      if (!sessionPolish) return;
+      if (qa.signOutGate) await qa.signOutGate;
+      if (qa.signOutError) throw Error('Fallo de sesión simulado');
+      qa.store = {...qa.store, user: null, activeProfile: null};
+      qa.notify();
+    },
   });
   qa.setLoading=loading=>{qa.loading=loading;qa.store=qa.makeStore();qa.notify();};
   qa.store=qa.makeStore();

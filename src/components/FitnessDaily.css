@@ -26,7 +26,7 @@
   padding-block-end: 8px;
   border-radius: 0 0 var(--home-glass-radius) var(--home-glass-radius);
   background: var(--fit-surface);
-  box-shadow: inset 0 0 0 1px var(--fit-rule), inset 0 -2px 0 var(--glass-nav-edge-shade),
+  box-shadow: inset 0 0 0 1px var(--home-plate-edge), inset 0 -2px 0 var(--glass-nav-edge-shade),
     0 1px 2px var(--glass-nav-contact), var(--glass-nav-shadow);
 }
 .fitness-home .fitness-readout { min-width: 0; }
@@ -177,7 +177,7 @@
   border: 0;
   border-radius: calc(var(--home-glass-radius) - var(--space-small));
   background: var(--fit-surface);
-  box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 0 0 1px var(--fit-rule),
+  box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 0 0 1px var(--home-plate-edge),
     0 1px 2px var(--glass-nav-contact);
 }
 .home-variants.fitness-home .daily-panel .daily-habits .habit-reading {
@@ -243,7 +243,7 @@
 .home-variants.fitness-home .daily-panel .daily-records {
   container: entry-list / inline-size; display: grid; grid-template-columns: minmax(0,1fr); gap: 0;
   padding: 4px;
-  border: 1px solid var(--fit-rule);
+  border: 1px solid var(--home-plate-edge);
   border-radius: calc(var(--home-glass-control-radius) + 5px);
   background: var(--fit-surface);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);

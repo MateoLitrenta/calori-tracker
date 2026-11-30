@@ -1,0 +1,202 @@
+{
+  "engine": "webkit",
+  "revisions": {
+    "v2": {
+      "samples": [
+        {
+          "fecha": 134,
+          "semana": 204,
+          "año": 336,
+          "abrirOctubre": 338,
+          "mesAnterior": 246,
+          "hoy": 368
+        },
+        {
+          "fecha": 230,
+          "semana": 167,
+          "año": 254,
+          "abrirOctubre": 521,
+          "mesAnterior": 404,
+          "hoy": 190
+        },
+        {
+          "fecha": 274,
+          "semana": 219,
+          "año": 544,
+          "abrirOctubre": 357,
+          "mesAnterior": 463,
+          "hoy": 263
+        },
+        {
+          "fecha": 254,
+          "semana": 555,
+          "año": 648,
+          "abrirOctubre": 1265,
+          "mesAnterior": 477,
+          "hoy": 418
+        },
+        {
+          "fecha": 395,
+          "semana": 160,
+          "año": 229,
+          "abrirOctubre": 201,
+          "mesAnterior": 255,
+          "hoy": 169
+        },
+        {
+          "fecha": 188,
+          "semana": 203,
+          "año": 236,
+          "abrirOctubre": 238,
+          "mesAnterior": 329,
+          "hoy": 336
+        }
+      ],
+      "median": {
+        "fecha": 242,
+        "semana": 203.5,
+        "año": 295,
+        "abrirOctubre": 347.5,
+        "mesAnterior": 366.5,
+        "hoy": 299.5
+      }
+    },
+    "v3": {
+      "samples": [
+        {
+          "fecha": 203,
+          "semana": 249,
+          "año": 446,
+          "abrirOctubre": 374,
+          "mesAnterior": 609,
+          "hoy": 481
+        },
+        {
+          "fecha": 196,
+          "semana": 189,
+          "año": 353,
+          "abrirOctubre": 353,
+          "mesAnterior": 612,
+          "hoy": 654
+        },
+        {
+          "fecha": 244,
+          "semana": 453,
+          "año": 626,
+          "abrirOctubre": 1233,
+          "mesAnterior": 1336,
+          "hoy": 530
+        },
+        {
+          "fecha": 498,
+          "semana": 397,
+          "año": 240,
+          "abrirOctubre": 384,
+          "mesAnterior": 387,
+          "hoy": 238
+        },
+        {
+          "fecha": 207,
+          "semana": 398,
+          "año": 427,
+          "abrirOctubre": 290,
+          "mesAnterior": 254,
+          "hoy": 264
+        },
+        {
+          "fecha": 164,
+          "semana": 119,
+          "año": 195,
+          "abrirOctubre": 388,
+          "mesAnterior": 316,
+          "hoy": 226
+        }
+      ],
+      "median": {
+        "fecha": 205,
+        "semana": 323,
+        "año": 390,
+        "abrirOctubre": 379,
+        "mesAnterior": 498,
+        "hoy": 372.5
+      }
+    },
+    "v4": {
+      "samples": [
+        {
+          "fecha": 180,
+          "semana": 162,
+          "año": 277,
+          "abrirOctubre": 317,
+          "mesAnterior": 383,
+          "hoy": 203
+        },
+        {
+          "fecha": 380,
+          "semana": 118,
+          "año": 154,
+          "abrirOctubre": 430,
+          "mesAnterior": 300,
+          "hoy": 220
+        },
+        {
+          "fecha": 102,
+          "semana": 128,
+          "año": 164,
+          "abrirOctubre": 390,
+          "mesAnterior": 480,
+          "hoy": 274
+        },
+        {
+          "fecha": 205,
+          "semana": 200,
+          "año": 200,
+          "abrirOctubre": 269,
+          "mesAnterior": 367,
+          "hoy": 638
+        },
+        {
+          "fecha": 218,
+          "semana": 109,
+          "año": 238,
+          "abrirOctubre": 827,
+          "mesAnterior": 253,
+          "hoy": 274
+        },
+        {
+          "fecha": 68,
+          "semana": 59,
+          "año": 128,
+          "abrirOctubre": 195,
+          "mesAnterior": 345,
+          "hoy": 278
+        }
+      ],
+      "median": {
+        "fecha": 192.5,
+        "semana": 123,
+        "año": 182,
+        "abrirOctubre": 353.5,
+        "mesAnterior": 356,
+        "hoy": 274
+      }
+    }
+  },
+  "layout": "375 × 812, oscuro",
+  "rounds": 6,
+  "browser": "26.0",
+  "months": [
+    "Ver enero de 2026 · 11 de 31 días con comidas · 12 días con registros · Promedio provisional -175 kcal/día · Base 12 días energéticos",
+    "Ver febrero de 2026 · 6 de 28 días con comidas · 6 días con registros · Déficit Leve -8 kcal/día · Base 6 días energéticos",
+    "Ver marzo de 2026 · 27 de 31 días con comidas · 30 días con registros · Promedio provisional -241 kcal/día · Base 30 días energéticos",
+    "Ver abril de 2026 · 13 de 30 días con comidas · 14 días con registros · Promedio provisional -74 kcal/día · Base 14 días energéticos",
+    "Ver mayo de 2026 · 7 de 31 días con comidas · 8 días con registros · Promedio provisional -249 kcal/día · Base 8 días energéticos",
+    "Ver junio de 2026 · 21 de 30 días con comidas · 24 días con registros · Promedio provisional -144 kcal/día · Base 24 días energéticos",
+    "Ver julio de 2026 · 11 de 31 días con comidas · 12 días con registros · Promedio provisional -175 kcal/día · Base 12 días energéticos",
+    "Ver agosto de 2026 · 18 de 31 días con comidas · 20 días con registros · Promedio provisional -164 kcal/día · Base 20 días energéticos",
+    "Ver septiembre de 2026 · 30 de 30 días con comidas · 30 días con registros · Déficit Leve -8 kcal/día · Base 30 días energéticos · 9 entrenamientos · Fútbol: 4 · Gimnasio: 5",
+    "Ver octubre de 2026 · 25 de 31 días con comidas · 28 días con registros · Promedio provisional -97 kcal/día · Base 28 días energéticos",
+    "Ver noviembre de 2026 · En curso · Mes consultado · 4 de 13 días con comidas · 5 días con registros · Promedio provisional -518 kcal/día · Base 5 días energéticos · 2 entrenamientos · Fútbol: 1 · Gimnasio: 1",
+    "Ver diciembre de 2026 · Próximamente"
+  ]
+}

@@ -34,17 +34,19 @@
 }
 
 html.dark {
-  --glass-nav-glint: rgb(255 255 255 / .22);
-  --glass-nav-reflection: rgb(255 255 255 / .055);
-  --glass-nav-edge-shade: rgb(0 0 0 / .48);
-  --glass-nav-contact: rgb(0 0 0 / .38);
-  --glass-nav-shadow: 0 8px 22px rgb(0 0 0 / .33);
+  --glass-nav-rim: color-mix(in srgb, var(--fit-control-line) 28%, transparent);
+  --glass-nav-glint: rgb(255 255 255 / .115);
+  --glass-nav-reflection: rgb(255 255 255 / .032);
+  --glass-nav-edge-shade: rgb(0 0 0 / .32);
+  --glass-nav-contact: rgb(0 0 0 / .52);
+  --glass-nav-shadow: 0 6px 16px -4px rgb(0 0 0 / .46);
   --glass-nav-selected-edge: var(--fit-orange);
-  --glass-nav-tint-high: 47%;
-  --glass-nav-tint-low: 38%;
-  --glass-nav-tint-lightness-high: 34.5%;
-  --glass-nav-tint-lightness-low: 28.5%;
-  --glass-nav-tint-glint: rgb(255 255 255 / .13);
+  --glass-nav-tint-high: 49%;
+  --glass-nav-tint-low: 44%;
+  /* Pale labels remain legible over the moving lens and the exposed track. */
+  --glass-nav-tint-lightness-high: 36%;
+  --glass-nav-tint-lightness-low: 33.5%;
+  --glass-nav-tint-glint: rgb(255 213 178 / .16);
 }
 
 .app-bottom-nav {
@@ -92,8 +94,8 @@ html.dark {
   border-radius: var(--glass-nav-sidebar-radius);
 }
 
-html.dark .bottom-nav-track { --glass-nav-opacity: 78%; }
-html.dark .app-sidebar { --glass-nav-opacity: 85%; }
+html.dark .bottom-nav-track { --glass-nav-opacity: 78%; --glass-nav-reflection-depth: 5px; }
+html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth: 12px; }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, white, transparent)) {
   .bottom-nav-track, .app-sidebar {
@@ -107,6 +109,63 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; }
 }
 
 .app-sidebar nav { position: relative; }
+
+/* Footer controls sit on the sidebar's existing glass, with a shorter edge light. */
+.app-sidebar :is(.appearance-trigger, .sidebar-signout) {
+  --utility-surface: var(--fit-soft);
+  border: 1px solid var(--glass-nav-rim);
+  background: radial-gradient(ellipse 82% 4px at 28% 0%, var(--glass-nav-glint), transparent),
+    color-mix(in srgb, var(--utility-surface) 58%, transparent);
+  box-shadow: 0 1px 2px var(--glass-nav-contact);
+  transition: color var(--motion-control) var(--motion-ease-control),
+    box-shadow var(--motion-control) var(--motion-ease-control);
+}
+.app-sidebar .appearance-trigger {
+  border-radius: 50%;
+  color: var(--fit-accent);
+}
+.app-sidebar .appearance-picker {
+  bottom: calc(100% + 6px);
+  margin-top: 0;
+  width: max-content;
+  min-width: 9rem;
+  max-width: calc(100vw - 2rem);
+  padding: 3px;
+  border-color: var(--glass-nav-rim);
+  border-radius: calc(var(--glass-nav-sidebar-radius) - var(--glass-nav-sidebar-inset));
+  box-shadow: inset 0 1px 0 var(--glass-nav-glint), var(--glass-nav-shadow);
+}
+.app-sidebar .appearance-picker button {
+  border-radius: calc(var(--glass-nav-sidebar-radius) - var(--glass-nav-sidebar-inset) - 4px);
+}
+.app-sidebar .appearance-picker button[aria-pressed="true"] {
+  background: var(--fit-soft);
+  color: var(--fit-ink);
+}
+.app-sidebar .appearance-picker button[aria-pressed="true"]::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--fit-accent);
+}
+.app-sidebar .sidebar-signout {
+  border-radius: calc(var(--glass-nav-sidebar-radius) - var(--glass-nav-sidebar-inset));
+  color: var(--fit-quiet);
+}
+.app-sidebar .sidebar-signout svg { flex: none; color: var(--fit-danger); }
+@media (hover: hover) {
+  .app-sidebar .appearance-trigger:hover { --utility-surface: var(--fit-board); }
+  .app-sidebar .sidebar-signout:hover { --utility-surface: var(--fit-danger-soft); color: var(--fit-danger); }
+}
+.app-sidebar :is(.appearance-trigger, .sidebar-signout):active,
+.app-sidebar .appearance-trigger[aria-expanded="true"] {
+  background-color: var(--fit-soft);
+  box-shadow: inset 0 1px 3px var(--glass-nav-contact);
+}
+.app-sidebar .appearance-picker button:focus-visible { outline-offset: -2px; }
 
 .bottom-nav-indicator, .sidebar-nav-indicator {
   border: 1px solid var(--glass-nav-selected-edge);
@@ -193,6 +252,11 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; }
 }
 
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .app-sidebar :is(.appearance-trigger, .sidebar-signout, .appearance-picker) {
+    border-color: var(--fit-control-line);
+    background: var(--fit-surface);
+    box-shadow: none;
+  }
   .bottom-nav-track, .app-sidebar {
     border-color: var(--fit-control-line);
     background: var(--fit-surface);
@@ -203,6 +267,12 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; }
 }
 
 @media (forced-colors: active) {
+  .app-sidebar :is(.appearance-trigger, .sidebar-signout, .appearance-picker) {
+    background: Canvas;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+  .app-sidebar .appearance-picker button[aria-pressed="true"]::after { background: Highlight; forced-color-adjust: none; }
   .bottom-nav-track, .app-sidebar {
     border-color: ButtonText;
     background: Canvas;

@@ -1,5 +1,6 @@
 import { House, ChatCircle, ChartBar, User, SignOut } from '@phosphor-icons/react';
 import ThemeToggle from './ThemeToggle';
+import SignOutButton from './SignOutButton';
 import { useAppStore } from '../hooks/useAppStore';
 import UserAvatar from './UserAvatar';
 import SelectionIndicator from './SelectionIndicator';
@@ -74,13 +75,12 @@ export default function Sidebar({ activeTab, onTabChange, onAuthOpen }: SidebarP
                 </span>
               </div>
             </div>
-            <button
-              onClick={signOut}
+            <SignOutButton key={user.id} signOut={signOut}
               className="flex items-center gap-2 px-3 py-2 mt-2 text-sm font-medium sidebar-signout min-h-11 rounded-[var(--radius-control)] transition-colors"
             >
-              <SignOut size={18} />
+              <SignOut size={18} aria-hidden="true" />
               Cerrar Sesión
-            </button>
+            </SignOutButton>
           </div>
         ) : (
           <button

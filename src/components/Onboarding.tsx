@@ -15,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import type { UserProfile, UserSex } from '../types';
 import ThemeToggle from './ThemeToggle';
+import SignOutButton from './SignOutButton';
 import './Onboarding.css';
 
 type ProfileDetails = Pick<UserProfile, 'name' | 'age' | 'sex' | 'height' | 'weight'>;
@@ -130,7 +131,7 @@ export default function Onboarding({ profile, onComplete, onSignOut }: Onboardin
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (requestInFlight.current || completionSucceeded.current) return;
+    if (requestInFlight.current || signingOut || completionSucceeded.current) return;
     setRequestError('');
     if (step === 0 && !validateProfile()) return;
     if (step < 3) {
@@ -159,21 +160,6 @@ export default function Onboarding({ profile, onComplete, onSignOut }: Onboardin
     }
   }
 
-  async function handleSignOut() {
-    if (requestInFlight.current) return;
-    requestInFlight.current = true;
-    setSigningOut(true);
-    setRequestError('');
-    try {
-      await onSignOut();
-    } catch {
-      setRequestError('No pudimos cerrar la sesión. Intentá de nuevo.');
-    } finally {
-      requestInFlight.current = false;
-      setSigningOut(false);
-    }
-  }
-
   const title = ['Contanos un poco sobre vos', '¿Qué querés registrar?', 'Un poco de ayuda, a tu manera.', 'Todo listo.'][step];
   const description = [
     'Empecemos con lo esencial. Después podés actualizar estos datos en tu perfil.',
@@ -190,15 +176,15 @@ export default function Onboarding({ profile, onComplete, onSignOut }: Onboardin
           <span>Calori</span>
         </div>
         <div className="onboarding-topbar-actions">
-          <button
-            type="button"
+          <SignOutButton
             className="onboarding-signout"
-            onClick={handleSignOut}
+            signOut={onSignOut}
+            onPendingChange={setSigningOut}
             disabled={busy}
           >
             <SignOut size={18} aria-hidden="true" />
             <span>{signingOut ? 'Cerrando…' : 'Cerrar sesión'}</span>
-          </button>
+          </SignOutButton>
           <ThemeToggle />
         </div>
       </header>

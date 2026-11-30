@@ -28,7 +28,16 @@ const beforeFitness = process.argv.includes('--before-fitness');
 const fitness = beforeFitness || process.argv.includes('--fitness');
 const beforeRefinement = process.argv.includes('--before-refinement');
 const refinement = beforeRefinement || process.argv.includes('--refinement');
-const before = process.argv.includes('--before') || beforeRefinement || beforeFitness || beforeGlobal;
+const glassHome2EIteration = process.argv.find(arg => arg.startsWith('--glass-home-2e-v2='))?.split('=')[1];
+assert.ok(!glassHome2EIteration || ['production', 'first', 'second'].includes(glassHome2EIteration));
+const glassHome2EV3 = process.argv.find(arg => arg.startsWith('--glass-home-2e-v3='))?.split('=')[1];
+const glassV3Sources = { first: 'bc34cbb574434e418ac03eb0b43d9ca0335910bf', second: '7f966511dfc101fb432d650b27772ddb2ecde27b', third: null };
+assert.ok(!glassHome2EV3 || Object.hasOwn(glassV3Sources, glassHome2EV3));
+const opticalArg = process.argv.find(arg => /^--glass-home-2e-v[45]=/.test(arg));
+const sessionPolish = opticalArg?.startsWith('--glass-home-2e-v5=');
+const opticalStage = opticalArg?.split('=')[1];
+assert.ok(!opticalStage || ['before', 'after'].includes(opticalStage));
+const before = opticalStage === 'before' || Boolean(glassV3Sources[glassHome2EV3]) || glassHome2EIteration === 'production' || glassHome2EIteration === 'first' || process.argv.includes('--before') || beforeRefinement || beforeFitness || beforeGlobal;
 const auditNovember = process.argv.includes('--audit-november');
 const coachNovember = process.argv.includes('--coach-november');
 const dataNovember = process.argv.includes('--data-november');
@@ -41,13 +50,14 @@ const glassProfile = liquidGlass && process.argv.includes('--glass-profile');
 const glassHome = liquidGlass && process.argv.includes('--glass-home');
 const glassNavLift = liquidGlass && process.argv.includes('--glass-nav-lift');
 const glassHome2B = liquidGlass && process.argv.includes('--glass-home-2b');
+const glassHome2E = !!opticalStage || !!glassHome2EV3 || !!glassHome2EIteration || (liquidGlass && process.argv.includes('--glass-home-2e'));
 const weightCurrent = process.argv.includes('--weight-current');
-const base = weightCurrent ? 'a579065571584535408dd89b092de6619b520e27' : glassHome2B ? 'bf7fe5515a5f27edb2686c088c0110994d58e5b9' : glassNavLift ? '27f20caffeb976e57c4beffaa79a606d0c993184' : glassHome ? 'cee76612a4352e82f626fc4eaf2951998f792e9c' : glassProfile ? '397a5d258c39c1cfc4309d28626bbd93fe201d4f' : glassFinal ? '3a61032d73b1bb674efb4f958bb909d4c246732f' : glassIteration2 ? '6edcba9252f5bb248b9cd98bbdddb276c16b17a2' : liquidGlass ? '80c9a1500b68d877e1de5c57c4f6eae8f7a431fa' : iphoneNovember ? 'e76a468eb3f02a4ca30dfa4f92329df090088c19' : profileNovember ? '1fb0e34efd7a82bfd35913a462e77bb5de3f4cab' : dataNovember ? '5a6048c346ce4052a9b1df02078177f36e06551c' : coachNovember ? '6842ae51e353c33386e261b1b4321c0766c7ef7e' : auditNovember ? '09218c0' : historyData ? '4694914ddd5363815faf77168e3cd85bbcc69a44' : compactHabits ? '8bb158d46a703f321dddbb2aac608477c355cc96' : homeComposition ? '7621f70aaec4233aebd8deb16979b5f0da9d8f64' : navigationPolish ? '356ebe8bdc65c393633e5eb6f0abb8a0398da504' : homeControls ? '297982fef0da8ca1cb59677c25496051c9a54457' : process.argv.includes('--pan') ? 'e4dd0b2f0af1fd341318fc31b381ad8facefe412' : safariForms ? 'b9f030a92f0e60cfd7f761792742f8c3415755ad' : mealFlow ? '7dce90cb72119a5c5d6bd560bb2a9710b7d94dd1' : visual ? '51f7daa2d248c186c4a3d1c8700cf6bd13997eae' : stage4 ? 'a740e1b1897b83dfea35ffa4d85373c3afbf51ed' : stage3 ? 'a2021b32c22ea985d33f5ed681d3c507cef1f0b8' : stage2 ? 'c2c62c94a25c44559ab926f8d954305e32a36317' : stage1 ? 'c365e1e6f236ab76d17b46cbd8fe1ec9eace8831' : globalQA ? '10117215cf7071dc754e175294588f4a30a959b9' : fitness ? '1fafb3ef78876473143dc18c40ca27fdf65a40e0'
+const base = sessionPolish ? '0de2f5f677417a01a3df286f7549a15f9262b400' : opticalStage ? '62a3dd27587b8f1da63751e7adf00a9f717d91cf' : glassHome2EV3 ? (glassV3Sources[glassHome2EV3] ?? glassV3Sources.second) : glassHome2EIteration === 'first' ? 'bc34cbb574434e418ac03eb0b43d9ca0335910bf' : glassHome2E ? 'fb104d6c30832997e85f5e8fa8b211a0fafb162a' : weightCurrent ? 'a579065571584535408dd89b092de6619b520e27' : glassHome2B ? 'bf7fe5515a5f27edb2686c088c0110994d58e5b9' : glassNavLift ? '27f20caffeb976e57c4beffaa79a606d0c993184' : glassHome ? 'cee76612a4352e82f626fc4eaf2951998f792e9c' : glassProfile ? '397a5d258c39c1cfc4309d28626bbd93fe201d4f' : glassFinal ? '3a61032d73b1bb674efb4f958bb909d4c246732f' : glassIteration2 ? '6edcba9252f5bb248b9cd98bbdddb276c16b17a2' : liquidGlass ? '80c9a1500b68d877e1de5c57c4f6eae8f7a431fa' : iphoneNovember ? 'e76a468eb3f02a4ca30dfa4f92329df090088c19' : profileNovember ? '1fb0e34efd7a82bfd35913a462e77bb5de3f4cab' : dataNovember ? '5a6048c346ce4052a9b1df02078177f36e06551c' : coachNovember ? '6842ae51e353c33386e261b1b4321c0766c7ef7e' : auditNovember ? '09218c0' : historyData ? '4694914ddd5363815faf77168e3cd85bbcc69a44' : compactHabits ? '8bb158d46a703f321dddbb2aac608477c355cc96' : homeComposition ? '7621f70aaec4233aebd8deb16979b5f0da9d8f64' : navigationPolish ? '356ebe8bdc65c393633e5eb6f0abb8a0398da504' : homeControls ? '297982fef0da8ca1cb59677c25496051c9a54457' : process.argv.includes('--pan') ? 'e4dd0b2f0af1fd341318fc31b381ad8facefe412' : safariForms ? 'b9f030a92f0e60cfd7f761792742f8c3415755ad' : mealFlow ? '7dce90cb72119a5c5d6bd560bb2a9710b7d94dd1' : visual ? '51f7daa2d248c186c4a3d1c8700cf6bd13997eae' : stage4 ? 'a740e1b1897b83dfea35ffa4d85373c3afbf51ed' : stage3 ? 'a2021b32c22ea985d33f5ed681d3c507cef1f0b8' : stage2 ? 'c2c62c94a25c44559ab926f8d954305e32a36317' : stage1 ? 'c365e1e6f236ab76d17b46cbd8fe1ec9eace8831' : globalQA ? '10117215cf7071dc754e175294588f4a30a959b9' : fitness ? '1fafb3ef78876473143dc18c40ca27fdf65a40e0'
   : refinement ? 'fe01ecb86e0933c5260c2630fe4d7a6e82ebccdd' : '5a74e7279c77a7d1dc25fb5604d5fa0d657d6bf5';
-const phase = weightCurrent ? (before ? 'weight-current-before' : 'weight-current-after') : glassHome2B ? (before ? 'liquid-glass-home-2b-before' : 'liquid-glass-home-2b-after') : glassNavLift ? (before ? 'liquid-glass-nav-lift-before' : 'liquid-glass-nav-lift-after') : glassHome ? (before ? 'liquid-glass-home-before' : 'liquid-glass-home-after') : glassProfile ? (before ? 'liquid-glass-profile-before' : 'liquid-glass-profile-after') : glassFinal ? (before ? 'liquid-glass-final-before' : 'liquid-glass-final-after') : glassIteration2 ? (before ? 'liquid-glass-2-before' : 'liquid-glass-2-after') : liquidGlass ? (before ? 'liquid-glass-before' : 'liquid-glass-after') : iphoneNovember ? (before ? 'iphone-nov-before' : 'iphone-nov-after') : coachNovember ? (before ? 'coach-nov-before' : 'coach-nov-after') : auditNovember ? (before ? 'audit-nov-before' : 'audit-nov-after') : historyData ? (before ? 'history-data-before' : 'history-data-after') : compactHabits ? (before ? 'compact-habits-before' : 'compact-habits-after') : homeComposition ? (before ? 'composition-before' : 'composition-after') : navigationPolish ? (before ? 'navigation-before' : 'navigation-after') : homeControls ? (before ? 'controls-before' : 'controls-after') : safariForms ? (before ? 'safari-before' : 'safari-after') : mealFlow ? (before ? 'meal-flow-before' : 'meal-flow-after') : visual ? (before ? 'visual-before' : 'visual-after') : stage4 ? (before ? 'stage4-before' : 'stage4-after') : stage3 ? (before ? 'stage3-before' : 'stage3-after') : stage2 ? (before ? 'stage2-before' : 'stage2-after') : stage1 ? (before ? 'stage1-before' : 'stage1-after') : beforeGlobal ? 'before-global' : globalQA ? 'global' : beforeFitness ? 'before-fitness' : fitness ? 'fitness' : beforeRefinement ? 'before-refinement' : refinement ? 'after-refinement' : before ? 'before' : 'after';
+const phase = sessionPolish ? 'liquid-glass-home-2e-v5-' + opticalStage : opticalStage ? 'liquid-glass-home-2e-v4-' + opticalStage : glassHome2EV3 ? 'liquid-glass-home-2e-v3-' + glassHome2EV3 : glassHome2EIteration ? 'liquid-glass-home-2e-v2-' + glassHome2EIteration : glassHome2E ? (before ? 'liquid-glass-home-2e-before' : 'liquid-glass-home-2e-after') : weightCurrent ? (before ? 'weight-current-before' : 'weight-current-after') : glassHome2B ? (before ? 'liquid-glass-home-2b-before' : 'liquid-glass-home-2b-after') : glassNavLift ? (before ? 'liquid-glass-nav-lift-before' : 'liquid-glass-nav-lift-after') : glassHome ? (before ? 'liquid-glass-home-before' : 'liquid-glass-home-after') : glassProfile ? (before ? 'liquid-glass-profile-before' : 'liquid-glass-profile-after') : glassFinal ? (before ? 'liquid-glass-final-before' : 'liquid-glass-final-after') : glassIteration2 ? (before ? 'liquid-glass-2-before' : 'liquid-glass-2-after') : liquidGlass ? (before ? 'liquid-glass-before' : 'liquid-glass-after') : iphoneNovember ? (before ? 'iphone-nov-before' : 'iphone-nov-after') : coachNovember ? (before ? 'coach-nov-before' : 'coach-nov-after') : auditNovember ? (before ? 'audit-nov-before' : 'audit-nov-after') : historyData ? (before ? 'history-data-before' : 'history-data-after') : compactHabits ? (before ? 'compact-habits-before' : 'compact-habits-after') : homeComposition ? (before ? 'composition-before' : 'composition-after') : navigationPolish ? (before ? 'navigation-before' : 'navigation-after') : homeControls ? (before ? 'controls-before' : 'controls-after') : safariForms ? (before ? 'safari-before' : 'safari-after') : mealFlow ? (before ? 'meal-flow-before' : 'meal-flow-after') : visual ? (before ? 'visual-before' : 'visual-after') : stage4 ? (before ? 'stage4-before' : 'stage4-after') : stage3 ? (before ? 'stage3-before' : 'stage3-after') : stage2 ? (before ? 'stage2-before' : 'stage2-after') : stage1 ? (before ? 'stage1-before' : 'stage1-after') : beforeGlobal ? 'before-global' : globalQA ? 'global' : beforeFitness ? 'before-fitness' : fitness ? 'fitness' : beforeRefinement ? 'before-refinement' : refinement ? 'after-refinement' : before ? 'before' : 'after';
 let root = repo;
 if (before) {
-  root = path.resolve(repo, homeControls ? '../controls-baseline-' + base.slice(0,7) : mealFlow ? '../meal-flow-baseline-' + base.slice(0,7) : visual ? '../visual-baseline-' + base.slice(0,7) : stage4 ? '../stage4-baseline-' + base.slice(0,7) : stage3 ? '../stage3-baseline-' + base.slice(0,7) : stage1 ? '../stage1-baseline-' + base.slice(0,7) : beforeGlobal ? '../global-baseline-' + base.slice(0,7) : beforeFitness ? '../home-fitness-baseline-' + base.slice(0,7) : beforeRefinement ? '../home-v10-1-1-refinement-baseline' : '../home-v10-1-1-baseline');
+  root = path.resolve(repo, opticalStage || glassHome2EV3 || glassHome2EIteration ? '../inicio-2e-v2-baseline-' + base.slice(0,7) : glassHome2E ? '../inicio-2e-baseline-' + base.slice(0,7) : homeControls ? '../controls-baseline-' + base.slice(0,7) : mealFlow ? '../meal-flow-baseline-' + base.slice(0,7) : visual ? '../visual-baseline-' + base.slice(0,7) : stage4 ? '../stage4-baseline-' + base.slice(0,7) : stage3 ? '../stage3-baseline-' + base.slice(0,7) : stage1 ? '../stage1-baseline-' + base.slice(0,7) : beforeGlobal ? '../global-baseline-' + base.slice(0,7) : beforeFitness ? '../home-fitness-baseline-' + base.slice(0,7) : beforeRefinement ? '../home-v10-1-1-refinement-baseline' : '../home-v10-1-1-baseline');
   mkdirSync(root, { recursive: true });
   if (!existsSync(path.join(root, 'src'))) {
     const archive = path.join(root, 'baseline.tar');
@@ -84,9 +94,11 @@ const profiles = { A: profile('synthetic-home-a', 'Alex', recordsA), B: profile(
 const boot = `(() => {
   const params=new URLSearchParams(location.search), phase=${JSON.stringify(phase)};
   const cases=${JSON.stringify(stage1Cases)}, scenario=cases?.[params.get('scenario')||'main'];
-  const today=scenario?.today||${JSON.stringify(TODAY)}, initial=scenario?.profiles||${JSON.stringify(profiles)}, generation=${JSON.stringify(generation)};
+  const activityClock=${glassHome2E}&&params.get('clock');
+  const today=activityClock==='monday'?'2026-11-30':activityClock==='leap'?'2024-03-01':activityClock==='sunday'?'2026-11-15':scenario?.today||${JSON.stringify(TODAY)}, initial=scenario?.profiles||${JSON.stringify(profiles)}, generation=${JSON.stringify(generation)};
   const fixtureKey='calori-home-qa-fixtures-'+phase, accountKey='calori-home-qa-account-'+phase, controlsKey='calori-home-qa-controls-'+phase;
-  const NativeDate=Date; class FixedDate extends NativeDate { constructor(...args){super(...(args.length?args:[today+'T15:00:00Z']));} static now(){return new NativeDate(today+'T15:00:00Z').getTime();} } window.Date=FixedDate;
+  const NativeDate=Date, instant=activityClock==='leap'?'2024-03-02T02:30:00Z':today+'T15:00:00Z';
+  class FixedDate extends NativeDate { constructor(...args){super(...(args.length?args:[instant]));} static now(){return new NativeDate(instant).getTime();} } window.Date=FixedDate;
   if(params.has('theme'))localStorage.setItem('calori-theme',params.get('theme'));
   if(params.has('controls'))localStorage.setItem(controlsKey,params.get('controls'));
   if(!${globalQA})document.documentElement.classList.toggle('dark',localStorage.getItem('calori-theme')==='dark');
@@ -108,7 +120,7 @@ const boot = `(() => {
   qa.store=qa.makeStore();window.__homeQA=qa;
   // No credential/session/storage/API request may escape the local QA origin.
   const fetchLocal=window.fetch.bind(window);window.fetch=(input,init)=>{const url=new URL(typeof input==='string'?input:input.url,location.href);if(url.origin!==location.origin){qa.externalRequests++;return Promise.reject(Error('Remote requests blocked in local synthetic QA'));}return fetchLocal(input,init);};
-})();` + (globalQA ? '(' + installGlobalFixture.toString() + ')();' : '')
+})();` + (globalQA ? '(' + installGlobalFixture.toString() + ')(' + Boolean(sessionPolish) + ');' : '')
   + (visual || homeControls ? "if(new URLSearchParams(location.search).has('loading')){window.__homeQA.setLoading(true);window.__homeQA.store.activeProfile=null;}" : '');
 const external = {
   '/hooks/useAppStore.ts': `import{useSyncExternalStore}from'react';export function useAppStore(){return useSyncExternalStore(fn=>{window.__homeQA.listeners.add(fn);return()=>window.__homeQA.listeners.delete(fn)},()=>window.__homeQA.store);}`,
@@ -149,7 +161,7 @@ let owner = qa.store.user.id;
 conversations.resetOwner(owner);
 const subscribe = notify => {
   const listener = () => {
-    const nextOwner = qa.store.user.id;
+    const nextOwner = qa.store.user?.id ?? null;
     if (nextOwner !== owner) {
       owner = nextOwner;
       conversations.resetOwner(owner);
@@ -169,7 +181,7 @@ if (globalQA) {
   delete external['/services/aiTransport.ts'];
   delete external['/services/coachGoals.ts'];
 }
-const blank = globalQA ? ['AuthModal','LandingPage','Onboarding'] : ['AuthModal','LandingPage','Onboarding','ProfileView'];
+const blank = sessionPolish ? ['AuthModal','Onboarding'] : globalQA ? ['AuthModal','LandingPage','Onboarding'] : ['AuthModal','LandingPage','Onboarding','ProfileView'];
 const entry = `import React,{useState,useSyncExternalStore}from'react';import{createRoot}from'react-dom/client';import App from'/src/App.tsx';import{ThemeProvider}from'/src/components/ThemeProvider.tsx';import'/src/index.css';
 function Controls(){const q=window.__homeQA;useSyncExternalStore(fn=>{q.listeners.add(fn);return()=>q.listeners.delete(fn)},()=>q.revision);const[hidden,setHidden]=useState(q.controlsHidden);return hidden?null:<details style={{position:'fixed',right:8,top:8,zIndex:99999,maxWidth:300,background:'#fff',color:'#111',border:'1px solid #999',padding:8,font:'12px sans-serif'}}><summary style={{minHeight:28}}>Prueba sintética · ${phase}</summary><p>Sin servicios remotos. Cuenta {q.account}. Guardados: {q.writes.filter(x=>x.status==='confirmed').length}. IA simulada: {q.aiCalls.length}.</p><button onClick={()=>q.switchAccount('A')}>Cuenta A</button> <button onClick={()=>q.switchAccount('B')}>Cuenta B</button> <button onClick={()=>q.reset()}>Restablecer fixtures</button><p><label><input type='checkbox' onChange={e=>{q.failed=e.target.checked}}/>Simular fallo de guardado</label></p><button onClick={()=>{localStorage.setItem(q.controlsKey,'0');setHidden(true);}}>Ocultar controles de prueba</button><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(q.writes.map(x=>({owner:x.owner,date:x.date,status:x.status})),null,2)}</pre></details>}
 createRoot(document.getElementById('root')).render(<ThemeProvider><App/><Controls/></ThemeProvider>);`;
@@ -180,10 +192,22 @@ const port=Number(process.argv.find(value=>value.startsWith('--port='))?.split('
 // own its optimizer cache. Sharing node_modules/.vite can invalidate the other
 // server's dependency URLs and return 504s instead of mounting the real App.
 const cacheDir = path.resolve(repo, '../home-v10-1-1-qa-cache', phase);
-const server=await createServer({root,cacheDir,configFile:false,plugins:[{name:'synthetic-home-boundaries',enforce:'pre',
+const optimized = process.argv.includes('--build-qa');
+const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calori — QA sintética '+phase+'</title></head><body><div id="root"></div><script>'+boot+'</script><script type="module" src="/__home_qa_entry.tsx"></script></body></html>';
+const config = {root,cacheDir,configFile:false,plugins:[{name:'synthetic-home-boundaries',enforce:'pre',
   resolveId(id){if(id==='/__home_qa_entry.tsx')return'\0home-qa-entry.tsx';},
   load(id){if(id==='\0home-qa-entry.tsx')return entryCode;const clean=id.replaceAll('\\','/').split('?')[0];for(const[suffix,source]of Object.entries(external))if(clean.endsWith('/src'+suffix))return source;if(blank.some(name=>clean.endsWith('/src/components/'+name+'.tsx')))return'export default()=>null;';},
-  configureServer(s){s.middlewares.use(async(req,res,next)=>{if(!['/qa','/app','/'].includes(req.url?.split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.setHeader('Content-Security-Policy',"connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:");res.end(await s.transformIndexHtml('/qa','<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calori — QA sintética '+phase+'</title></head><body><div id="root"></div><script>'+boot+'</script><script type="module" src="/__home_qa_entry.tsx"></script></body></html>'));});},
-},react()],server:{host:'127.0.0.1',port,strictPort:true,hmr:false},logLevel:'warn'});
-await server.listen();
-console.log(JSON.stringify({phase,baseCommit:base,url:`http://127.0.0.1:${port}/qa?controls=0&theme=light`,controlsUrl:`http://127.0.0.1:${port}/qa`,sourceRoot:root,syntheticOnly:true,remoteServices:false}));
+  transformIndexHtml: optimized ? {order:'pre',handler:()=>html} : undefined,
+  configureServer(s){s.middlewares.use(async(req,res,next)=>{if(!['/qa','/app','/'].includes(req.url?.split('?')[0]))return next();res.setHeader('Content-Type','text/html');res.setHeader('Content-Security-Policy',"connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:");res.end(await s.transformIndexHtml('/qa',html));});},
+},react()],server:{host:'127.0.0.1',port,strictPort:true,hmr:false},logLevel:'warn'};
+if (optimized) {
+  assert.ok(glassHome2EV3 || opticalStage, 'Optimized builds target the isolated 2E fixtures');
+  const { build } = await import('vite');
+  const outDir = path.resolve(repo, '../home-v10-1-1-qa-cache/optimized', phase);
+  await build({...config, mode:'production', envDir:false, build:{outDir, emptyOutDir:false}});
+  console.log(JSON.stringify({phase, outDir, mode:'production', syntheticOnly:true}));
+} else {
+  const server=await createServer(config);
+  await server.listen();
+  console.log(JSON.stringify({phase,baseCommit:base,url:`http://127.0.0.1:${port}/qa?controls=0&theme=light`,controlsUrl:`http://127.0.0.1:${port}/qa`,sourceRoot:root,syntheticOnly:true,remoteServices:false}));
+}
