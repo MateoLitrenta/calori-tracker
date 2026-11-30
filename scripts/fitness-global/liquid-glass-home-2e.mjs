@@ -12,11 +12,12 @@ const section = process.argv.find(value => value.startsWith('--section='))?.spli
 const iteration = process.argv.find(value => value.startsWith('--iteration='))?.split('=')[1];
 const resultsPath = process.argv.find(value => value.startsWith('--results='))?.slice('--results='.length);
 const referencePath = process.argv.find(value => value.startsWith('--reference='))?.slice('--reference='.length);
-assert.ok(['all', 'capturas', 'matriz', 'cadencia', 'balances'].includes(section));
-assert.ok(!iteration || ['production', 'first', 'second', 'third'].includes(iteration));
-const optical = iteration === 'third';
+assert.ok(['all', 'capturas', 'matriz', 'cadencia', 'balances', 'geometria320'].includes(section));
+assert.ok(!iteration || ['production', 'first', 'second', 'third', 'fourth'].includes(iteration));
+const materialStudy = iteration === 'fourth';
+const optical = iteration === 'third' || materialStudy;
 const opticalBaseline = iteration === 'second' && before;
-if (iteration) assert.equal(before, opticalBaseline || !['second', 'third'].includes(iteration));
+if (iteration && !materialStudy) assert.equal(before, opticalBaseline || !['second', 'third'].includes(iteration));
 const widths = [[320, 568], [375, 812], [390, 844], [430, 932], [768, 1024], [1024, 768], [1440, 900]];
 const views = ['Semana', 'Mes', 'Año'];
 const root = '[data-history-root]';
@@ -46,7 +47,8 @@ async function settle(page) {
 async function ready(page, width, height) {
   await page.setViewportSize({ width, height });
   await page.locator('.home-variants').waitFor({ timeout: 90_000 });
-  const phase = optical || opticalBaseline ? 'liquid-glass-home-2e-v3-' + iteration : iteration
+  const phase = materialStudy ? 'liquid-glass-home-2e-v4-' + (before ? 'before' : 'after')
+    : optical || opticalBaseline ? 'liquid-glass-home-2e-v3-' + iteration : iteration
     ? 'liquid-glass-home-2e-v2-' + iteration : 'liquid-glass-home-2e-' + (before ? 'before' : 'after');
   assert.equal(await page.evaluate(() => window.__homeQA.phase), phase);
   const toggle = page.locator('.home-history-toggle');
@@ -293,6 +295,9 @@ async function measureMatrix(browser, previous) {
   for (const theme of ['light', 'dark']) {
     const { page, context, errors } = await open(browser, 375, theme, theme);
     try {
+      // The 320px matrix row is a resize from 375. Wait for the initial
+      // layout before resizing; cold 320px is exercised in geometria320.
+      if (materialStudy && engine === 'webkit') await ready(page, 375, 812);
       for (const [width, height] of widths) {
         const result = { width, theme, modes: [], contrast: [] };
         await ready(page, width, height);
@@ -307,7 +312,15 @@ async function measureMatrix(browser, previous) {
         if (prior) {
           // The disclosure title is the only approved change outside the history root.
           const expected = iteration && !optical ? prior.home.filter(item => item[0] !== 'BUTTON' || !item.at(-1).startsWith('Historial y tendencias')) : prior.home;
-          assert.deepEqual(result.home, expected, 'Cambió Inicio o la navegación a ' + width + ' px en ' + theme);
+          // In the dark-material study paint can change; dimensions, radius,
+          // typography, padding, semantics and content must remain identical.
+          const geometryAndContent = rows => rows.map(([tag, role, width, height, , , , radius, , font, padding, label]) =>
+            [tag, role, width, height, radius, font, padding, label]);
+          if (materialStudy && theme === 'dark') {
+            assert.deepEqual(geometryAndContent(result.home), geometryAndContent(expected), 'Cambió la geometría de Inicio a ' + width);
+          } else {
+            assert.deepEqual(result.home, expected, 'Cambió Inicio o la navegación a ' + width + ' px en ' + theme);
+          }
         }
         await states(page);
         for (const zoom of [100, 200]) {
@@ -692,6 +705,30 @@ async function navigation(browser) {
 
 const browser = await launch();
 try {
+  if (section === 'geometria320') {
+    const rows = [];
+    for (const theme of ['light', 'dark']) {
+      for (const startWidth of [320, 375]) {
+        const { page, context } = await open(browser, startWidth, theme, theme);
+        try {
+          await ready(page, startWidth, startWidth === 320 ? 568 : 812);
+          await ready(page, 320, 568);
+          await seed(page, 'rich');
+          await settle(page);
+          const actions = await page.locator('.daily-quick-actions button').evaluateAll(nodes => nodes.map(node => {
+            const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+            return { label: node.textContent.trim(), width: box.width, height: box.height, font: style.font, padding: style.padding };
+          }));
+          rows.push({ theme, startWidth, actions });
+          assert.equal(actions.length, 2);
+          assert.ok(actions.every(node => node.width >= 44 && node.height >= 44));
+        } finally { await context.close(); }
+      }
+    }
+    if (referencePath) assert.deepEqual(rows, JSON.parse(await readFile(referencePath, 'utf8')));
+    if (resultsPath) await writeFile(resultsPath, JSON.stringify(rows, null, 2) + '\n');
+    console.log(JSON.stringify(rows));
+  }
   if (engine === 'chrome' && ['all', 'capturas'].includes(section)) await compare(browser);
   if (section === 'balances') console.log(JSON.stringify(await semanticReading(browser)));
   if (section === 'cadencia') {

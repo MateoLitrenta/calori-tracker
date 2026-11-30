@@ -73,11 +73,12 @@ const energyRecord = (dateStr, balance, patch = {}) => {
   return { ...base, meals: [{ ...meal(), calories: calculateDailyExpenditure(profile, base) + balance }] };
 };
 
-async function mount(t, initial = fixtures(), { width: initialWidth = 1440, controlled = false, reducedMotion = false, dark = false } = {}) {
+async function mount(t, initial = fixtures(), { width: initialWidth = 1440, controlled = false, reducedMotion = false, dark = false,
+  clock = () => '2026-11-12T12:00:00' } = {}) {
   const NativeDate = globalThis.Date;
   class FixedDate extends NativeDate {
-    constructor(...args) { super(...(args.length ? args : ['2026-11-12T12:00:00'])); }
-    static now() { return new NativeDate('2026-11-12T12:00:00').getTime(); }
+    constructor(...args) { super(...(args.length ? args : [clock()])); }
+    static now() { return new NativeDate(clock()).getTime(); }
   }
   const dom = new JSDOM('<main class="app-main"><div id="root"></div></main>', { pretendToBeVisual: true });
   dom.window.document.documentElement.classList.toggle('dark', dark);
@@ -804,6 +805,26 @@ test('previous calendar year remains available without a miniature annual day he
   await view.click(view.button('Año siguiente'));
   assert.equal(document.querySelectorAll('.ah-month[data-month^="2026-"]').length, 12);
   assert.equal(view.heading(), today);
+  assert.equal(view.saves.length, 0);
+});
+
+test('a mounted history rebuilds its date ranges when the local year changes', async t => {
+  let instant = '2026-12-31T23:55:00';
+  const january = '2027-01-01';
+  const view = await mount(t, { [january]: energyRecord(january, -380) }, { clock: () => instant });
+  await view.scale('Año');
+  assert.equal(document.querySelector('.ah-month[data-month="2026-12"]').getAttribute('aria-current'), 'date');
+  instant = '2027-01-01T00:05:00';
+  await act(() => window.dispatchEvent(new window.Event('focus')));
+  await view.scale('Mes');
+  await view.click(view.button('Hoy'));
+  await view.scale('Año');
+  const month = document.querySelector('.ah-month[data-month="2027-01"]');
+  assert.equal(month.getAttribute('aria-current'), 'date');
+  const marks = [...month.querySelector('.ah-month-days').children];
+  assert.equal(marks.length, 31);
+  assert.equal(marks[0].dataset.balance, getBalanceCategory(-380));
+  assert.ok(marks.slice(1).every(mark => mark.dataset.state === 'future'));
   assert.equal(view.saves.length, 0);
 });
 

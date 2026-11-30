@@ -2,6 +2,18 @@
   --home-glass-radius: var(--glass-nav-sidebar-radius);
   --home-glass-control-radius: calc(var(--home-glass-radius) - var(--space-compact));
   --home-glass-control-edge: color-mix(in srgb, var(--fit-control-line) 90%, var(--fit-ink));
+  --home-plate-edge: var(--fit-rule);
+}
+html.dark .home-variants:is(.fitness-home, .fitness-entry-portal) {
+  --home-plate-edge: color-mix(in srgb, var(--fit-rule) 62%, var(--fit-surface));
+}
+/* Home sheets and receipts sit above the journal, including body portals. The
+   existing page, field and header roles pick up one elevated opaque palette. */
+html.dark :where([data-entry-glass], [role='dialog']:has(> .home-date-picker),
+    dialog[data-record-delete], dialog[data-draft-context='home'], .meal-saved) {
+  --fit-page: #202725;
+  --fit-surface: #29312e;
+  --fit-board: #303834;
 }
 .home-variants.fitness-home {
   --home-glass-gutter: 0px;

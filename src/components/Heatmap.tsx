@@ -227,7 +227,7 @@ export default function Heatmap({
     blockedId = useId();
   const dayRequest = useRef<{ date: string; focus: boolean } | null>(null),
     surfaceRef = useRef<HTMLDivElement>(null);
-  const calendar = buildHistoryPeriods(parseISO(today));
+  const calendar = useMemo(() => buildHistoryPeriods(parseISO(today)), [today]);
   const yearDates = calendar.year.find((period) => period.key.startsWith(String(year)))?.dates ?? [];
   const monthDates = yearDates.filter((date) => date.startsWith(month.slice(0, 7)));
   const weeks = monthWeeks(month);

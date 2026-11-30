@@ -11,6 +11,10 @@
   --ah-selected-line: #a34c16;
   --ah-sheet-rule: color-mix(in srgb, var(--fit-rule) 68%, transparent);
   --ah-glass-surface: color-mix(in srgb, var(--fit-soft) 78%, transparent);
+  --ah-track-light: radial-gradient(ellipse 84% 16px at 22% 0%, var(--glass-nav-glint), transparent),
+    linear-gradient(to bottom, var(--glass-nav-reflection), transparent 52%);
+  --ah-selection-tint: linear-gradient(155deg, var(--glass-nav-tint-glint), transparent 45%),
+    linear-gradient(160deg, color-mix(in srgb, var(--fit-orange) 88%, var(--fit-surface)), var(--fit-orange));
   --ah-glass-radius: 100vmax;
   --fit-balance-deficit-low: color-mix(in srgb, var(--ah-deficit) 79%, var(--fit-surface));
   --fit-balance-deficit-medium: color-mix(in srgb, var(--ah-deficit) 90%, var(--fit-surface));
@@ -33,8 +37,13 @@ html.dark .activity-history-v2 {
   --ah-red: #d58d83;
   --ah-green-ink: #d1f5dc;
   --ah-red-ink: #ffe0d9;
-  --ah-selected-surface: color-mix(in srgb, var(--fit-orange) 25%, var(--fit-surface));
+  --ah-selected-surface: color-mix(in srgb, var(--fit-orange) 6%, transparent);
   --ah-selected-line: var(--fit-accent);
+  --ah-glass-surface: color-mix(in srgb, var(--fit-soft) 92%, transparent);
+  --ah-track-light: radial-gradient(ellipse 76% 4px at 27% 0%, var(--glass-nav-glint), transparent);
+  --ah-selection-tint: linear-gradient(155deg,
+    color-mix(in srgb, var(--fit-orange) 96%, var(--fit-soft)),
+    color-mix(in srgb, var(--fit-orange) 84%, var(--fit-soft)));
 }
 .activity-history-v2 :is([data-balance^='deficit-'], [data-energy^='deficit-']) {
   --ah-tone: var(--ah-green);
@@ -1029,8 +1038,7 @@ html.dark .activity-history-v2 {
 .home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) {
   border: 1px solid var(--glass-nav-rim);
   border-radius: var(--ah-glass-radius);
-  background: radial-gradient(ellipse 84% 16px at 22% 0%, var(--glass-nav-glint), transparent),
-    linear-gradient(to bottom, var(--glass-nav-reflection), transparent 52%), var(--ah-glass-surface);
+  background: var(--ah-track-light), var(--ah-glass-surface);
   box-shadow: inset 0 -1px 0 var(--glass-nav-edge-shade), 0 2px 4px var(--glass-nav-contact);
 }
 .home-variants.fitness-home .home-history .ah-view-switch :is(button, .segmented-control-indicator) {
@@ -1041,8 +1049,7 @@ html.dark .activity-history-v2 {
   font-size: .875rem;
 }
 .home-variants.fitness-home .home-history .ah-view-switch .segmented-control-indicator {
-  background: linear-gradient(155deg, var(--glass-nav-tint-glint), transparent 45%),
-    linear-gradient(160deg, color-mix(in srgb, var(--fit-orange) 88%, var(--fit-surface)), var(--fit-orange));
+  background: var(--ah-selection-tint);
   border: 1px solid var(--glass-nav-selected-edge);
   box-shadow: inset 0 1px 0 var(--glass-nav-glint), inset 0 -1px 0 var(--glass-nav-edge-shade), 0 1px 3px var(--glass-nav-contact);
 }

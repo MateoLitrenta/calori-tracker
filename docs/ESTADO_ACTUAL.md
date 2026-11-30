@@ -1,6 +1,12 @@
 # Estado actual de Calori
 
-## Liquid Glass · Inicio 2E, tercera iteración en Draft
+## Liquid Glass · Inicio 2E.4 en Draft
+
+El ajuste final de Inicio concentra la luz en los bordes de los controles en Oscuro. El selector de escala, «Hoy» y la navegación comparten el mismo acabado neutro. El mes seleccionado en Año toma un tinte ligero que permite leer sus marcas sobre la misma base que sus vecinos. Las superficies de lectura y los formularios conservan fondos sólidos.
+
+[Materiales, comparativas y recorrido de revisión](evidence/liquid-glass-home-2e-v4/README.md)
+
+## Liquid Glass · Inicio 2E, tercera iteración
 
 Semana y Mes vuelven a mostrar la intensidad del déficit y del superávit en la superficie de cada fecha. El contorno naranja permite seleccionar un día y seguir leyendo su balance. Año utiliza la posición y la altura de cada marca diaria para comparar meses y conserva las medias existentes. La revisión personal del #110 sigue pendiente.
 

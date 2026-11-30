@@ -34,17 +34,19 @@
 }
 
 html.dark {
-  --glass-nav-glint: rgb(255 255 255 / .22);
-  --glass-nav-reflection: rgb(255 255 255 / .055);
-  --glass-nav-edge-shade: rgb(0 0 0 / .48);
-  --glass-nav-contact: rgb(0 0 0 / .38);
-  --glass-nav-shadow: 0 8px 22px rgb(0 0 0 / .33);
+  --glass-nav-rim: color-mix(in srgb, var(--fit-control-line) 28%, transparent);
+  --glass-nav-glint: rgb(255 255 255 / .115);
+  --glass-nav-reflection: rgb(255 255 255 / .032);
+  --glass-nav-edge-shade: rgb(0 0 0 / .32);
+  --glass-nav-contact: rgb(0 0 0 / .52);
+  --glass-nav-shadow: 0 6px 16px -4px rgb(0 0 0 / .46);
   --glass-nav-selected-edge: var(--fit-orange);
-  --glass-nav-tint-high: 47%;
-  --glass-nav-tint-low: 38%;
-  --glass-nav-tint-lightness-high: 34.5%;
-  --glass-nav-tint-lightness-low: 28.5%;
-  --glass-nav-tint-glint: rgb(255 255 255 / .13);
+  --glass-nav-tint-high: 49%;
+  --glass-nav-tint-low: 44%;
+  /* Pale labels remain legible over the moving lens and the exposed track. */
+  --glass-nav-tint-lightness-high: 36%;
+  --glass-nav-tint-lightness-low: 33.5%;
+  --glass-nav-tint-glint: rgb(255 213 178 / .16);
 }
 
 .app-bottom-nav {
@@ -92,8 +94,8 @@ html.dark {
   border-radius: var(--glass-nav-sidebar-radius);
 }
 
-html.dark .bottom-nav-track { --glass-nav-opacity: 78%; }
-html.dark .app-sidebar { --glass-nav-opacity: 85%; }
+html.dark .bottom-nav-track { --glass-nav-opacity: 78%; --glass-nav-reflection-depth: 5px; }
+html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth: 12px; }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, white, transparent)) {
   .bottom-nav-track, .app-sidebar {

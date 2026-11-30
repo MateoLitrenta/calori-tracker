@@ -1,0 +1,202 @@
+{
+  "engine": "chrome",
+  "revisions": {
+    "v2": {
+      "samples": [
+        {
+          "fecha": 83.5,
+          "semana": 95.2,
+          "año": 101.3,
+          "abrirOctubre": 175.4,
+          "mesAnterior": 216.5,
+          "hoy": 199.4
+        },
+        {
+          "fecha": 116.3,
+          "semana": 113.8,
+          "año": 150.4,
+          "abrirOctubre": 181.1,
+          "mesAnterior": 150,
+          "hoy": 189
+        },
+        {
+          "fecha": 105.9,
+          "semana": 235.4,
+          "año": 246.6,
+          "abrirOctubre": 173.7,
+          "mesAnterior": 226.3,
+          "hoy": 145.6
+        },
+        {
+          "fecha": 71,
+          "semana": 75.7,
+          "año": 137.4,
+          "abrirOctubre": 116.4,
+          "mesAnterior": 115,
+          "hoy": 101.7
+        },
+        {
+          "fecha": 106,
+          "semana": 103.3,
+          "año": 161.7,
+          "abrirOctubre": 148.3,
+          "mesAnterior": 175.3,
+          "hoy": 153.8
+        },
+        {
+          "fecha": 65.8,
+          "semana": 113.1,
+          "año": 130.1,
+          "abrirOctubre": 117.4,
+          "mesAnterior": 142.9,
+          "hoy": 151.6
+        }
+      ],
+      "median": {
+        "fecha": 94.7,
+        "semana": 108.2,
+        "año": 143.9,
+        "abrirOctubre": 161,
+        "mesAnterior": 162.7,
+        "hoy": 152.7
+      }
+    },
+    "v3": {
+      "samples": [
+        {
+          "fecha": 123.7,
+          "semana": 97.6,
+          "año": 203.9,
+          "abrirOctubre": 129.2,
+          "mesAnterior": 176.6,
+          "hoy": 348.4
+        },
+        {
+          "fecha": 104.1,
+          "semana": 77.1,
+          "año": 142.8,
+          "abrirOctubre": 137.6,
+          "mesAnterior": 216.9,
+          "hoy": 246.6
+        },
+        {
+          "fecha": 86.3,
+          "semana": 90.3,
+          "año": 143.5,
+          "abrirOctubre": 242.9,
+          "mesAnterior": 177.7,
+          "hoy": 114
+        },
+        {
+          "fecha": 88.2,
+          "semana": 85.9,
+          "año": 115.3,
+          "abrirOctubre": 177.6,
+          "mesAnterior": 191.3,
+          "hoy": 123.9
+        },
+        {
+          "fecha": 95.8,
+          "semana": 80.3,
+          "año": 106.7,
+          "abrirOctubre": 137.1,
+          "mesAnterior": 130.5,
+          "hoy": 179.6
+        },
+        {
+          "fecha": 83.1,
+          "semana": 86.3,
+          "año": 119.2,
+          "abrirOctubre": 182.9,
+          "mesAnterior": 153.5,
+          "hoy": 132.4
+        }
+      ],
+      "median": {
+        "fecha": 92,
+        "semana": 86.1,
+        "año": 131,
+        "abrirOctubre": 157.6,
+        "mesAnterior": 177.1,
+        "hoy": 156
+      }
+    },
+    "v4": {
+      "samples": [
+        {
+          "fecha": 70.5,
+          "semana": 76.8,
+          "año": 180.9,
+          "abrirOctubre": 133,
+          "mesAnterior": 139.2,
+          "hoy": 96.5
+        },
+        {
+          "fecha": 65.9,
+          "semana": 74.9,
+          "año": 153.1,
+          "abrirOctubre": 147.3,
+          "mesAnterior": 116.8,
+          "hoy": 197
+        },
+        {
+          "fecha": 40.5,
+          "semana": 54.6,
+          "año": 123.4,
+          "abrirOctubre": 198.5,
+          "mesAnterior": 126.4,
+          "hoy": 111.4
+        },
+        {
+          "fecha": 44.8,
+          "semana": 38.6,
+          "año": 95.2,
+          "abrirOctubre": 160.3,
+          "mesAnterior": 145.2,
+          "hoy": 115.5
+        },
+        {
+          "fecha": 47.1,
+          "semana": 49.8,
+          "año": 92.9,
+          "abrirOctubre": 136.4,
+          "mesAnterior": 144,
+          "hoy": 118.3
+        },
+        {
+          "fecha": 64.1,
+          "semana": 104.1,
+          "año": 106,
+          "abrirOctubre": 140,
+          "mesAnterior": 158.2,
+          "hoy": 110
+        }
+      ],
+      "median": {
+        "fecha": 55.6,
+        "semana": 64.8,
+        "año": 114.7,
+        "abrirOctubre": 143.7,
+        "mesAnterior": 141.6,
+        "hoy": 113.5
+      }
+    }
+  },
+  "layout": "375 × 812, oscuro",
+  "rounds": 6,
+  "browser": "158.0.8127.37",
+  "months": [
+    "Ver enero de 2026 · 11 de 31 días con comidas · 12 días con registros · Promedio provisional -175 kcal/día · Base 12 días energéticos",
+    "Ver febrero de 2026 · 6 de 28 días con comidas · 6 días con registros · Déficit Leve -8 kcal/día · Base 6 días energéticos",
+    "Ver marzo de 2026 · 27 de 31 días con comidas · 30 días con registros · Promedio provisional -241 kcal/día · Base 30 días energéticos",
+    "Ver abril de 2026 · 13 de 30 días con comidas · 14 días con registros · Promedio provisional -74 kcal/día · Base 14 días energéticos",
+    "Ver mayo de 2026 · 7 de 31 días con comidas · 8 días con registros · Promedio provisional -249 kcal/día · Base 8 días energéticos",
+    "Ver junio de 2026 · 21 de 30 días con comidas · 24 días con registros · Promedio provisional -144 kcal/día · Base 24 días energéticos",
+    "Ver julio de 2026 · 11 de 31 días con comidas · 12 días con registros · Promedio provisional -175 kcal/día · Base 12 días energéticos",
+    "Ver agosto de 2026 · 18 de 31 días con comidas · 20 días con registros · Promedio provisional -164 kcal/día · Base 20 días energéticos",
+    "Ver septiembre de 2026 · 30 de 30 días con comidas · 30 días con registros · Déficit Leve -8 kcal/día · Base 30 días energéticos · 9 entrenamientos · Fútbol: 4 · Gimnasio: 5",
+    "Ver octubre de 2026 · 25 de 31 días con comidas · 28 días con registros · Promedio provisional -97 kcal/día · Base 28 días energéticos",
+    "Ver noviembre de 2026 · En curso · Mes consultado · 4 de 13 días con comidas · 5 días con registros · Promedio provisional -518 kcal/día · Base 5 días energéticos · 2 entrenamientos · Fútbol: 1 · Gimnasio: 1",
+    "Ver diciembre de 2026 · Próximamente"
+  ]
+}
