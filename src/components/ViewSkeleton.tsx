@@ -3,7 +3,7 @@ import type { Tab } from './BottomNav';
 
 export default function ViewSkeleton({ view }: { view: Tab }) {
   if (view === 'chat') return (
-    <div role="status" aria-live="polite" aria-label="Cargando Coach" className="view-skeleton view-skeleton-chat">
+    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="view-skeleton view-skeleton-chat">
       <header className="chat-heading">
         <div className="chat-heading-title"><h1 className="screen-title">Coach</h1></div>
         <span aria-hidden="true" className="coach-placeholder-tools" />
