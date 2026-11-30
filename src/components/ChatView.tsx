@@ -782,18 +782,27 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!view) return;
     let width = field.form.clientWidth;
     let font = view.getComputedStyle(field).fontSize;
+    let frame = 0;
     const resize = new ResizeObserver(() => {
       const nextWidth = field.form?.clientWidth ?? 0;
       const nextFont = view.getComputedStyle(field).fontSize;
       if (nextWidth && (nextWidth !== width || nextFont !== font)) {
         width = nextWidth;
         font = nextFont;
-        sizeCoachEditor(field);
+        // Writing the new height during this observer's delivery would resize
+        // its observed boxes again (notably when WebKit changes breakpoints).
+        if (!frame) frame = view.requestAnimationFrame(() => {
+          frame = 0;
+          sizeCoachEditor(field);
+        });
       }
     });
     resize.observe(field.form);
     resize.observe(field);
-    return () => resize.disconnect();
+    return () => {
+      resize.disconnect();
+      view.cancelAnimationFrame(frame);
+    };
   }, []);
 
   useLayoutEffect(() => {

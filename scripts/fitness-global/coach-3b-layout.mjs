@@ -304,6 +304,7 @@ async function checkReflow() {
     assert.deepEqual([outcome.attempts,outcome.completed,outcome.writes,outcome.external],[2,1,0,0]);
     report.reflow={steps,...outcome,pageNotices:errors.filter(m=>/ResizeObserver/i.test(m))};
     assert.deepEqual(errors.filter(m=>!/ResizeObserver/i.test(m)),[]);
+    assert.deepEqual([...outcome.notifications,...report.reflow.pageNotices],[],engine+' reflow');
     console.log(engine,JSON.stringify(outcome));
   } finally {await context.close();}
 }
@@ -320,5 +321,5 @@ try {
     const kind=reflowOnly?'reflow-':toolsOnly?'controles-':'matriz-';
     await writeFile(path.join(folder,kind + engine + (before ? '-base' : '') + '.json'), JSON.stringify(report) + '\n');
   }
-  console.log(report.matrix.length, 'estados medidos');
+  console.log(reflowOnly ? report.reflow.steps.length : report.matrix.length, 'estados medidos');
 } finally { await browser.close(); }

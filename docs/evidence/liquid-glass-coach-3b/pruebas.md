@@ -37,6 +37,12 @@ A 320 × 568 px y texto al 200 %, el placeholder y la consulta corta caben en un
 
 La primera versión del desplegable ocupaba 39 px de la cápsula con texto al 200 %. Limitar la altura de su lista en las pantallas bajas permitió recuperar los controles. En el escenario más estrecho conviene plegar las sugerencias para volver a leer un párrafo entero. El recorrido alcanza cada pregunta desplazando la lista y comprueba el control en el punto de contacto. [Controles Chrome](controles-chrome.json) · [Controles WebKit](controles-webkit.json)
 
+### Redimensionamiento durante la edición
+
+En el desarrollo se reprodujo el aviso nativo `ResizeObserver loop completed with undelivered notifications.` al pasar de 768 a 1024 px en WebKit con un borrador de dos líneas seleccionado. El texto y la posición de lectura sobrevivieron. El observador ahora agrupa los cambios de ancho o tipografía y mide el editor en el siguiente fotograma. Las pulsaciones siguen actualizando el tamaño inmediatamente.
+
+La prueba focalizada escucha eventos de error de `window` y comprueba el contador en escritura, cuatro cambios de ancho, texto al 200 % y vuelta al 100 %, desenfoque, reenfoque y regreso desde Datos. Después simula el rechazo de una petición de chat y un reintento explícito. En el candidato corregido, Chrome y dos ejecuciones consecutivas de WebKit completaron los 12 pasos con cero avisos. El lector volvió a 160 px y la selección permaneció en 6–12. Hubo dos intentos de transporte, una respuesta completada y cero escrituras. El borrador sobrevivió al rechazo y quedó vacío tras el éxito. [Recorrido Chrome](reflow-chrome.json) · [Recorrido WebKit](reflow-webkit.json)
+
 ### Teclado y modalidades
 
 Con la zona segura simulada en 24 px, el teclado eliminó la reserva de navegación y conservó el lector en 240 px al rotar por 667, 768 y 767 px y volver a 375. El cursor y el texto permanecieron en su lugar. Al cerrar el teclado quedó una separación de 2 px entre compositor y cápsula, y 8 px hasta el aviso. La confirmación deliberada produjo una escritura sintética por tema. El recibo quedó a 0,25 px de la posición esperada en Chrome y 0,125 px en WebKit. [Chrome táctil](coach-chromium-funcional.json) · [WebKit táctil](coach-webkit-funcional.json)
@@ -66,6 +72,7 @@ Ejecutar un motor a la vez. Agregar `--webkit` para usar WebKit. La matriz y los
 ```sh
 node scripts/fitness-global/coach-3b-layout.mjs
 node scripts/fitness-global/coach-3b-layout.mjs --tools
+node scripts/fitness-global/coach-3b-layout.mjs --reflow
 node scripts/fitness-global/coach-3b-media.mjs
 node scripts/fitness-global/liquid-glass-coach.mjs --coach-3b
 ```
