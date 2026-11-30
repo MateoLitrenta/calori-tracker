@@ -57,8 +57,10 @@ export function createCoachConfirmationViewport(reader: HTMLElement, content: HT
   };
 
   return {
-    rememberFocus() {
-      returnProposalFocus = !!content.querySelector('.chat-confirmation')?.contains(reader.ownerDocument.activeElement);
+    rememberFocus(retainedTouchFocus = false) {
+      const active = reader.ownerDocument.activeElement;
+      returnProposalFocus = !!content.querySelector('.chat-confirmation')?.contains(active)
+        || (retainedTouchFocus && active === reader.ownerDocument.body);
     },
     retryFocus() {
       const confirm = content.querySelector<HTMLButtonElement>('.chat-proposal-confirm');

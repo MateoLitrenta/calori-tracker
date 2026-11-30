@@ -28,6 +28,7 @@ export interface PendingCoachRecord {
   queryPhoto?: Blob;
   editedEntries?: number[];
   failureMessageId?: string;
+  needsValidation?: boolean;
 }
 
 interface ConversationState {

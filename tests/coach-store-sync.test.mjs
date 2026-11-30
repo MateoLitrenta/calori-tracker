@@ -55,7 +55,7 @@ async function compile(file) {
   const specifiers = new Set([...code.matchAll(/(?:from\s+|import\()['"]([^'"]+)['"]/g)].map(match => match[1]));
   for (const specifier of specifiers) {
     let target;
-    if (specifier === 'react-hot-toast') target = url('export default { error() {}, success() {} }; export const Toaster = () => null;');
+    if (specifier === 'react-hot-toast') target = url('export default { error(message) { globalThis.__syncHarness.onToastError?.(message); }, success() {} }; export const Toaster = () => null;');
     else if (specifier === 'react-dom/client') target = url(`import {createRoot as realRoot} from ${JSON.stringify(import.meta.resolve(specifier))};
       export const createRoot = (...args) => { const root = realRoot(...args); globalThis.__syncHarness.root = root; return root; };`);
     else if (specifier.startsWith('.')) {
@@ -291,14 +291,27 @@ test('record review associates each invalid number with a local hint and commits
   const workout = { type: 'add_workout', estimated: true, payload: {
     dateStr: today, activity: 'Caminata del parque', duration: 20, calories: 120, time: '18:10', details: '',
   } };
-  const state = await mountApp(t, [meal, workout], false, current => { current.skipWriteGate = true; });
+  const toasts = [];
+  const state = await mountApp(t, [meal, workout], false, current => {
+    current.skipWriteGate = true;
+    current.onToastError = message => toasts.push(message);
+  });
   await sendActions(state);
   await click(state, 'Editar');
   await changeProposalField(state, 0, 'Calorías (kcal)', '');
   await changeProposalField(state, 1, 'Duración (min)', '0');
+  confirmationButton(state).focus();
   await click(state, 'Confirmar');
+  await act(async () => { await new Promise(resolve => window.requestAnimationFrame(resolve)); });
   assert.equal(state.logWrites, 0);
+  const proposal = state.document.querySelector('[role="region"][aria-label="Propuesta de registros para revisar"]');
+  const feedback = proposal?.querySelector('.chat-proposal-validation[role="alert"]');
+  assert.ok(feedback?.textContent.trim(), 'The validation announcement belongs inside the proposal being edited');
+  assert.deepEqual(toasts, [], 'A second, floating error must not cover Cancelar');
+  assert.ok(proposal.querySelector('.chat-proposal-actions button.chat-proposal-discard'));
   const invalid = [proposalField(state, 0, 'Calorías (kcal)'), proposalField(state, 1, 'Duración (min)')];
+  assert.equal(state.document.activeElement, invalid[0]);
+  assert.deepEqual(invalid.map(field => field.value), ['', '0']);
   for (const field of invalid) {
     assert.equal(field.getAttribute('aria-invalid'), 'true');
     const hintIds = field.getAttribute('aria-describedby')?.trim().split(/\s+/);
@@ -309,6 +322,7 @@ test('record review associates each invalid number with a local hint and commits
   await changeProposalField(state, 0, 'Calorías (kcal)', '425');
   await changeProposalField(state, 1, 'Duración (min)', '32');
   assert.ok(invalid.every(field => field.getAttribute('aria-invalid') !== 'true'));
+  assert.equal(proposal.querySelector('.chat-proposal-validation[role="alert"]'), null);
   await click(state, 'Confirmar');
   assert.equal(state.logWrites, 1);
   assert.equal(state.aiCalls, 1);

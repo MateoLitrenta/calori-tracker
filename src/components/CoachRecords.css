@@ -79,6 +79,7 @@
 .chat-proposal-edit .chat-field[aria-invalid=true] { border-color: var(--fit-danger); }
 .chat-proposal-edit .chat-proposal-name-hint { color: var(--fit-danger); font-size: .8125rem; font-weight: 500; }
 .chat-record-proposal .chat-proposal-replay-notice, .chat-record-proposal .chat-proposal-footnote { margin: .5rem var(--record-inset); }
+.chat-proposal-validation { margin: 0 var(--record-inset) .65rem; color: var(--fit-danger); font-size: .875rem; }
 .chat-record-proposal .chat-proposal-actions {
   --action-inset: 6px;
   margin: 0; padding: var(--action-inset); display: flex; flex-wrap: wrap; gap: var(--action-inset);

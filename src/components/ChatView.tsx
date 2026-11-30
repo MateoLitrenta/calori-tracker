@@ -277,6 +277,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const messagesScrollRef = useRef<HTMLElement | null>(null);
   const messagesContentRef = useRef<HTMLDivElement | null>(null);
   const confirmationViewport = useRef<ReturnType<typeof createCoachConfirmationViewport> | null>(null);
+  const touchStartedInEditor = useRef(false);
   const cardScrollDecision = useRef<{ id: string; nearEnd: boolean } | null>(null);
   const rememberReplyAnchor = useCallback((id: string) => {
     const log = messagesScrollRef.current ?? scrollContainer.current;
@@ -573,7 +574,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   const editProposal = (index: number, field: string, value: string | number | undefined) => {
     if (conversation.isBusy()) return;
-    setPending(prev => prev && ({ ...prev, actions: prev.actions.map((action, i) =>
+    setPending(prev => prev && ({ ...prev, needsValidation: false, actions: prev.actions.map((action, i) =>
       i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
       editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
@@ -663,18 +664,20 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (conversation.isCurrent(token)) appendReply(`Registrado ${actionDate === currentToday ? 'hoy' : `el ${recordDate(actionDate)}`}: ${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
   };
 
-  const confirmActions = async () => {
+  const confirmActions = async (retainedTouchFocus = false) => {
     const proposal = conversation.getSnapshot().pending;
     if (!proposal || conversation.isBusy()) return;
     const included = proposal.actions.map((action, index) => !recordedAction(action) || proposal.registerAgain.includes(index));
     if (!included.some(Boolean)) return;
     if (validActions(proposal.actions, formatDateStr(new Date())).length !== proposal.actions.length ||
       proposal.actions.some(action => action.payload.dateStr !== proposal.dateStr)) {
-      toast.error('Revisá nombre/actividad, tipo, calorías, hora y duración. Los valores numéricos deben ser positivos.');
-      setIsEditingProposal(true);
+      conversation.update({ pending: { ...proposal, needsValidation: true }, isEditingProposal: true });
+      if (messagesContentRef.current) requestAnimationFrame(() => {
+        messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]')?.focus();
+      });
       return;
     }
-    confirmationViewport.current?.rememberFocus();
+    confirmationViewport.current?.rememberFocus(retainedTouchFocus);
     const token = conversation.begin('record');
     if (!token) return;
     let confirmed = false;
@@ -1368,6 +1371,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 )}
               </div>
             ))}
+            {pending.needsValidation && !isPastConversation && <p className="chat-proposal-validation" role="alert">
+              Revisá la fecha y los campos de la propuesta antes de confirmar.
+            </p>}
             {isPastConversation && <p className="chat-proposal-footnote">El guardado no está confirmado. Esta conversación es de solo lectura.</p>}
             <div className="chat-proposal-actions" onPointerDown={event => {
               const reader = messagesScrollRef.current;
@@ -1379,7 +1385,18 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 event.preventDefault();
               }
             }}>
-              <button type="button" disabled={isTyping || isPastConversation || !actionsToSave.length} onClick={confirmActions}
+              <button type="button" disabled={isTyping || isPastConversation || !actionsToSave.length}
+                onPointerDown={event => {
+                  // WebKit can blur a proposal field between touchend and click.
+                  const reader = messagesScrollRef.current;
+                  touchStartedInEditor.current = event.pointerType === 'touch' && !!reader && !!getFocusedCoachProposalField(reader);
+                }}
+                onPointerCancel={() => { touchStartedInEditor.current = false; }}
+                onClick={event => {
+                  const retained = !!event?.detail && touchStartedInEditor.current;
+                  touchStartedInEditor.current = false;
+                  return confirmActions(retained);
+                }}
                 className="chat-proposal-confirm">Confirmar</button>
               <button type="button" disabled={isTyping || isPastConversation} onClick={() => {
                 const invalid = messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]');

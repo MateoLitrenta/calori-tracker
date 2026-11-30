@@ -64,8 +64,8 @@ function fixture(t, { height = 600, messageHeights = [100, 100], proposalHeight 
   };
 }
 
-test('confirmation transfers keyboard focus to its visible receipt and respects a later focus change', t => {
-  for (const leaveFocus of [false, true]) {
+test('confirmation transfers proposal focus after a keyboard or touch activation and respects a later focus change', t => {
+  for (const touchBlur of [false, true]) for (const leaveFocus of [false, true]) {
     const state = fixture(t);
     const doc = state.reader.ownerDocument;
     const confirm = doc.createElement('button'), elsewhere = doc.createElement('button');
@@ -73,7 +73,8 @@ test('confirmation transfers keyboard focus to its visible receipt and respects 
     doc.body.append(elsewhere);
     state.reader.scrollTop = state.maxScroll();
     confirm.focus();
-    state.viewport.rememberFocus();
+    if (touchBlur) confirm.blur();
+    state.viewport.rememberFocus(touchBlur);
     if (leaveFocus) elsewhere.focus();
     state.viewport.capture('receipt');
     const receipt = state.replace();
