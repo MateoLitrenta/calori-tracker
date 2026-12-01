@@ -1308,6 +1308,12 @@ test('conversational weekly choice passes real API/client validation into confir
     if(url==='/api/ai/chat') return chatHandler.fetch(new Request('http://local/api/ai/chat',options));
     if(url===`${supabaseUrl}/auth/v1/user`) return Response.json({id:owner});
     if(url===`${supabaseUrl}/rest/v1/rpc/reserve_ai_quota`){state.quotaCalls++;return Response.json({allowed:!state.quotaDenied,retry_after_seconds:3600});}
+    if(url===`${supabaseUrl}/rest/v1/rpc/regularize_coach_goals`){
+      assert.equal(options.method,'POST');
+      assert.equal(options.headers.Authorization,`Bearer ${token}`);
+      assert.deepEqual(JSON.parse(options.body),{});
+      return Response.json(0);
+    }
     if(url.startsWith(`${supabaseUrl}/rest/v1/coach_goals?`)){
       if(options.method==='POST'){
         state.goalWrites++;persisted={...JSON.parse(options.body),status:'active',version:1,created_at:new Date().toISOString(),updated_at:new Date().toISOString()};

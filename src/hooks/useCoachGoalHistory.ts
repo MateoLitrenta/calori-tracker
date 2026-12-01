@@ -27,6 +27,10 @@ export function useCoachGoalHistory(userId?: string, filter: CoachGoalHistoryFil
   const [state, setState] = useState(() => initial(userId, filter));
   const generation = useRef(0);
   const pagePending = useRef(false);
+  const invalidate = useCallback(() => {
+    generation.current++;
+    pagePending.current = false;
+  }, []);
   const current = state.ownerId === userId && state.filter === filter ? state : initial(userId, filter);
   const reload = useCallback(async () => {
     if (!userId) return;
@@ -71,12 +75,11 @@ export function useCoachGoalHistory(userId?: string, filter: CoachGoalHistoryFil
     document.addEventListener('visibilitychange', refresh);
     return () => {
       mounted = false;
-      generation.current++;
-      pagePending.current = false;
+      invalidate();
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [reload]);
+  }, [reload, invalidate]);
 
   return { ...current, reload, loadMore };
 }

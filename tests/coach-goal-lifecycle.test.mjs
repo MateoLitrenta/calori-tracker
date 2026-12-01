@@ -42,7 +42,7 @@ test('specific progress counts each canonical session and excludes ambiguous lab
   assert.equal(evaluateCoachGoal({ ...goal, activity: 'gym' }, history, date).registered, 2);
   assert.equal(evaluateCoachGoal({ ...goal, activity: 'running' }, history, date).registered, 1);
   assert.equal(evaluateCoachGoal(goal, history, date).registered, 6);
-  assert.equal(evaluateCoachGoal({ ...goal, activity: 'gym' }, history.map(({ workoutCategories, ...day }) => day), date).registered, null);
+  assert.equal(evaluateCoachGoal({ ...goal, activity: 'gym' }, history.map(({ workoutCategories: _workoutCategories, ...day }) => day), date).registered, null);
 });
 
 test('historic result beyond 60 days keeps the verified final count after edits', () => {
