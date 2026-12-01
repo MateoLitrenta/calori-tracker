@@ -246,7 +246,11 @@ try {
   process.env.AI_COACH_GOALS_ENABLED='true';
   providerOverride=()=>({candidates:[{content:{parts:[{text:JSON.stringify({reply:'El objetivo está listo para guardar. ¿Quieres confirmarlo?',actions:[],
     goalProposal:{operation:'accept',type:'workout_sessions',target:3,startDate:'2026-02-30',endDate:today}})}]}}]});
-  const invalid=await (await ask('Quiero establecer un objetivo de entrenamiento')).json();assert.equal(invalid.goalProposal,undefined);assert.match(invalid.reply,/No pude preparar/);
+  const incomplete = await (await ask('Quiero establecer un objetivo de entrenamiento')).json();
+  assert.equal(incomplete.goalProposal, undefined);
+  assert.equal(incomplete.goalProposals, undefined);
+  assert.match(incomplete.reply, /Indicame la meta y el período/);
+  assert.doesNotMatch(incomplete.reply, /tipo de objetivo|listo para guardar/);
   const before429=modelCalls;quotaOutcome='denied';assert.equal((await ask(explicitGoal)).status,429);
   assert.equal(modelCalls,before429);assert.equal(persistedGoals.length,1);
   console.log('Coach goal confirmation HTTP probe: omitted object, valid object, invalid dates, disabled flag and 429 passed');
