@@ -1,5 +1,11 @@
 # Estado actual de Calori
 
+## Coach 3F.5 · Continuidad de decisiones en revisión
+
+Cuando una meta activa coincide con la actividad y el período solicitados, Coach mantiene una decisión pendiente con la meta solicitada y la versión vigente. La tarjeta y las respuestas escritas permiten elegir entre modificar, crear otra meta o cancelar. «Sí» conserva los datos y vuelve a preguntar cuál de las opciones elegís. La decisión se mantiene al navegar en la misma sesión del Coach. Una conversación nueva, el cambio de cuenta o la recarga completa empiezan sin decisiones pendientes.
+
+La referencia de la decisión caduca en 30 minutos. El servidor verifica la cuenta y la conversación asociadas y vuelve a leer los objetivos antes de preparar la propuesta. La confirmación posterior usa la comprobación de propiedad, alcance y versión del guardado de objetivos. La resolución de la decisión no consulta a Gemini. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
+
 ## Coach 3F.4 · Ajustes finales en revisión
 
 Coach interpreta cantidades adicionales, expresiones personales de intención y plazos relativos. «Este mes» toma el mes calendario. «Antes de fin de mes» abarca desde hoy hasta el último día del mes, inclusive. Si ya hay una meta activa para la misma actividad y período con otra cantidad, Coach pide elegir entre una nueva y modificar la existente. La respuesta breve retoma esa aclaración inmediata. «Quiero crear un nuevo objetivo» inicia una solicitud con sus propios datos. Cada operación requiere confirmación. Las tarjetas conversacionales incorporan los controles concéntricos de Liquid Glass. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)

@@ -3,10 +3,12 @@ import { buildCoachCard } from '../../src/utils/coachCardMetrics.ts';
 import { sanitizeCoachContext } from '../../src/utils/coachContextContract.ts';
 import { buildHabitInsights, isHabitQuery, requestsHabitDetails, resolveHabitPeriod } from '../../src/utils/habitInsights.ts';
 import { buildProactiveInsight } from '../../src/utils/coachProactive.ts';
-import { evaluateCoachGoal, goalEffectiveToday, goalPresetRange, isActionableCoachingQuery, promisesGoalConfirmation, type CoachGoal } from '../../src/utils/coachGoals.ts';
+import { evaluateCoachGoal, goalEffectiveToday, goalPresetRange, isActionableCoachingQuery, isGoalId, promisesGoalConfirmation, type CoachGoal } from '../../src/utils/coachGoals.ts';
 import { goalProgressQuery, goalProposalRecallQuery } from '../../src/utils/coachGoalPresentation.ts';
-import { coachGoalsEnabled, readCoachGoals, readGoalActivity } from '../../server/coachGoals.ts';
-import { goalScopeRequest, resolveCoachGoalProposal } from '../../server/coachGoalProposal.ts';
+import { coachGoalsEnabled, hasCoachGoals, readCoachGoals, readGoalActivity } from '../../server/coachGoals.ts';
+import { MAX_GOAL_DECISION_TOKEN_LENGTH, type CoachGoalDecisionChoice } from '../../src/utils/coachGoalDecision.ts';
+import { goalScopeRequest, isSeparateGoalRequest, resolveCoachGoalProposal } from '../../server/coachGoalProposal.ts';
+import { interpretGoalDecision, resolveGoalDecision } from '../../server/coachGoalDecision.ts';
 import { goalCreationInProgress, workoutGoalConversation } from '../../server/coachGoalConversation.ts';
 import { ACTIONABLE_COACHING_INSTRUCTIONS, GOAL_CREATION_EVIDENCE_INSTRUCTIONS } from '../../server/coachCoaching.ts';
 import { AIError, aiErrorResponse, authenticateAIRequest, fetchGemini, logAIRequest, readAIRequest,
@@ -34,6 +36,8 @@ interface RequestBody {
   attachment?: unknown;
   coachContext?: unknown;
   proactiveInsightId?: unknown;
+  goalConversationId?: unknown;
+  goalDecision?: unknown;
 }
 
 type MediaAttachment =
@@ -367,18 +371,41 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     // Keep a bounded local draft across clarification turns without expanding
     // Gemini's ten-message payload. Older messages must pass the same validator;
     // they supply user intent only, never evidence of a persisted goal.
-    const goalMessages = body.messages.slice(-MAX_MESSAGES * 2);
-    const goalHistory = goalMessages.every(isValidMessage) ? goalMessages : validMessages;
     const goalsToday = goalEffectiveToday();
+    if (body.goalConversationId !== undefined && !isGoalId(body.goalConversationId)) {
+      return json({ error: 'La referencia de la conversación no es válida.' }, 400);
+    }
+    const decisionContext = isGoalId(body.goalConversationId) ? { owner: userId, conversation: body.goalConversationId } : undefined;
+    let supersededGoalDecision = false;
+    if (body.goalDecision !== undefined) {
+      const { token, choice } = coachObject(body.goalDecision);
+      if (!decisionContext || typeof token !== 'string' || token.length > MAX_GOAL_DECISION_TOKEN_LENGTH
+        || (choice !== undefined && choice !== 'create' && choice !== 'update' && choice !== 'cancel')) {
+        return json({ error: 'La referencia de la decisión no es válida.' }, 400);
+      }
+      const userChoice = choice as CoachGoalDecisionChoice | undefined;
+      const selected = userChoice ?? (!attachment ? interpretGoalDecision(lastMessage.text) : undefined);
+      if (!selected && !attachment && isSeparateGoalRequest(lastMessage, goalsToday)) {
+        supersededGoalDecision = true;
+      } else {
+        const result = coachGoalsEnabled()
+          ? await resolveGoalDecision(token, decisionContext, selected, goalsToday, () => readCoachGoals(request, userId, true, goalsToday),
+            ids => hasCoachGoals(request, userId, ids))
+          : { reply: 'Los objetivos persistentes no están habilitados. La decisión se cerró.' };
+        return json({ ...result, actions: [], presentation: 'none' });
+      }
+    }
+    const goalMessages = body.messages.slice(-MAX_MESSAGES * 2);
+    const goalHistory = supersededGoalDecision ? [lastMessage] : goalMessages.every(isValidMessage) ? goalMessages : validMessages;
     const recall = !attachment && goalProposalRecallQuery(lastMessage.text);
     if (recall) {
       const prior = goalHistory.slice(0, -1).filter(message => message.role === 'user');
       while (prior.length && goalProposalRecallQuery(prior.at(-1)!.text)) prior.pop();
-      if (recall === 'explicit' || goalCreationInProgress(prior) || workoutGoalConversation(prior, goalsToday) || goalScopeRequest(prior, goalsToday)) {
+      if (recall === 'explicit' || goalCreationInProgress(prior) || workoutGoalConversation(prior, goalsToday) || goalScopeRequest(prior)) {
         return json({ reply: 'En este envío no hay propuestas pendientes para recuperar. Si querés preparar una nueva, indicame cuál.', actions: [], presentation: 'none' });
       }
     }
-    const scopeRequest = !attachment ? goalScopeRequest(goalHistory, goalsToday) : undefined;
+    const scopeRequest = !attachment ? goalScopeRequest(goalHistory) : undefined;
     const explicitGoal = !attachment ? workoutGoalConversation(scopeRequest?.messages ?? goalHistory, goalsToday) : undefined;
     const goalCreation = !attachment && (!!explicitGoal || !!scopeRequest || goalCreationInProgress(goalHistory));
 
@@ -405,7 +432,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     let progressAvailability: 'not_needed' | 'available' | 'unavailable' = 'not_needed';
     if (goalContextRequested && coachGoalsEnabled()) {
       try {
-        const stored = await readCoachGoals(request, userId);
+        const specificGoalRequest = !!decisionContext && goalCreation;
+        const stored = await readCoachGoals(request, userId, specificGoalRequest, specificGoalRequest ? goalsToday : undefined);
         acceptedGoals = stored.goals.filter(goal => goal.status === 'active' && goal.endDate >= goalsToday);
         goalsTruncated = stored.hasMore; goalAvailability = 'available';
       } catch { goalAvailability = 'unavailable'; }
@@ -487,7 +515,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
             } catch { /* Retain the server's clarification when the model output is incomplete. */ }
           }
           const proposal = resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, conversation: explicitGoal,
-            creationRequest: true, scopeRequest, semanticCandidates,
+            creationRequest: true, scopeRequest, semanticCandidates, decisionContext,
             today: goalsToday, reply: '', suggestion: null, availability: goalAvailability, goals: acceptedGoals, goalsTruncated });
           return json({ ...proposal, actions: [], presentation: 'none' });
         }
@@ -565,8 +593,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       }
       const goalResult: ReturnType<typeof resolveCoachGoalProposal> = actionableQuery && result.actions.length === 0 && (!proactiveDiscussion || explicitGoalOperation)
         ? resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, today: goalsToday, reply: result.reply,
-          suggestion: result.goalProposal ?? result.goalProposals, availability: goalAvailability, goals: acceptedGoals, goalsTruncated }) : { reply: result.reply };
-      if (!attachment && !result.actions.length && !goalResult.goalProposal && !goalResult.goalProposals
+          suggestion: result.goalProposal ?? result.goalProposals, availability: goalAvailability, goals: acceptedGoals, goalsTruncated, decisionContext }) : { reply: result.reply };
+      if (!attachment && !result.actions.length && !goalResult.goalProposal && !goalResult.goalProposals && !goalResult.goalDecision
         && promisesGoalConfirmation(goalResult.reply)) {
         return json({ reply: 'No pude preparar una propuesta para confirmar. Si querés crear un objetivo, indicame qué querés seguir.', actions: [], presentation: 'none' });
       }

@@ -1181,6 +1181,99 @@ test('dictation appends to the draft without losing its existing text selection'
 
 const goalProposal = { operation: 'accept', id: '00000000-0000-0000-0000-000000000055', type: 'workout_sessions',
   target: 3, startDate: today, endDate: today, stepThreshold: null };
+const gymDecision = {
+  token: 'synthetic-decision-token',
+  matches: [{
+    existing: { id: goalProposal.id, version: 7, type: 'workout_sessions', activity: 'gym',
+      target: 12, startDate: today, endDate: today, stepThreshold: null },
+    requested: { type: 'workout_sessions', activity: 'gym', target: 15, startDate: today, endDate: today, stepThreshold: null },
+  }],
+  canModify: true,
+};
+const decisionPrompt = { reply: 'Elegí cómo querés continuar.', actions: [], presentation: 'none', goalDecision: gymDecision };
+const decisionCard = state => state.document.querySelector('[aria-label="Decisión sobre el objetivo"]');
+
+test('a pending decision survives an ambiguous reply and navigation, and its buttons only prepare or dismiss', async t => {
+  const state = await mountApp(t, []);
+  const requests = [];
+  const writes = [];
+  const updated = { ...gymDecision.matches[0].requested, id: goalProposal.id, expectedVersion: 7, operation: 'update' };
+  state.ai = async (messages, _instruction, _today, _attachment, _context, _insight, goalContext) => {
+    const text = messages.at(-1).text;
+    requests.push({ text, ...goalContext });
+    if (text.startsWith('Quiero')) return decisionPrompt;
+    if (text === 'sí') return { ...decisionPrompt, reply: '¿Crear otro o modificar el existente?' };
+    if (goalContext.decision?.choice === 'update') return { ...decisionPrompt, goalDecision: undefined, goalProposal: updated };
+    return { reply: 'Entendido.', actions: [], presentation: 'none' };
+  };
+  state.confirmGoal = async proposal => {
+    writes.push(proposal);
+    return { ...proposal, status: 'active', version: 8, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Quiero hacer 15 sesiones de gimnasio');
+  assert.match(decisionCard(state).textContent, /Objetivo existente12 entrenamientos.*Nueva cantidad solicitada15 entrenamientos/);
+  await sendActions(state, true, 'sí');
+  assert.deepEqual(requests.at(-1).decision, { token: gymDecision.token });
+  await click(state, 'Inicio');
+  await click(state, 'Coach');
+  const choose = decisionCard(state).querySelector('.chat-goal-confirm');
+  await act(async () => { choose.click(); choose.click(); await turn(); });
+  assert.equal(requests.filter(request => request.decision?.choice === 'update').length, 1);
+  assert.equal(requests.at(-1).conversationId, requests[0].conversationId);
+  assert.equal(decisionCard(state), null);
+  assert.deepEqual(writes, []);
+  assert.match(state.document.querySelector('.coach-goal-confirmation').textContent, /15 sesiones de Gimnasio/);
+  await click(state, 'Confirmar modificación');
+  assert.deepEqual(writes, [updated]);
+
+  await sendActions(state, true, 'Quiero hacer otra meta de gimnasio');
+  await click(state, 'Cancelar');
+  assert.equal(requests.at(-1).decision.choice, 'cancel');
+  assert.equal(decisionCard(state), null);
+  await sendActions(state, false, 'crear');
+  assert.equal(requests.at(-1).decision, undefined);
+  assert.equal(decisionCard(state), null);
+  assert.equal(writes.length, 1);
+  assert.ok(!JSON.stringify(conversationMessages(state)).includes(gymDecision.token));
+});
+
+test('a late previous-account decision response is ignored and a new conversation rotates the decision context', async t => {
+  const state = await mountApp(t, []);
+  const requests = [];
+  let resolveChoice;
+  const choiceResponse = new Promise(resolve => { resolveChoice = resolve; });
+  state.ai = async (messages, _instruction, _today, _attachment, _context, _insight, goalContext) => {
+    const text = messages.at(-1).text;
+    requests.push({ text, ...goalContext });
+    if (goalContext.decision?.choice === 'create') return choiceResponse;
+    return text.startsWith('Quiero') ? decisionPrompt : { reply: 'Faltan los datos de la meta.', actions: [], presentation: 'none' };
+  };
+  await sendActions(state, true, 'Quiero hacer 15 sesiones de gimnasio');
+  await click(state, 'Crear otro objetivo');
+  state.currentProfile = { ...profile, id: 'profile-other', user_id: 'user-other' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: state.currentProfile.user_id } });
+    await turn();
+  });
+  await act(async () => {
+    resolveChoice({ ...decisionPrompt, goalDecision: undefined, goalProposal });
+    await turn();
+  });
+  await click(state, 'Coach');
+  assert.equal(state.document.querySelector('.chat-confirmation'), null);
+  await sendActions(state, true, 'Quiero hacer 15 sesiones de gimnasio');
+  const previousId = requests.at(-1).conversationId;
+  assert.notEqual(previousId, requests[0].conversationId);
+  assert.equal(requests.at(-1).decision, undefined);
+  await click(state, 'Nueva conversación');
+  assert.equal(decisionCard(state), null);
+  await sendActions(state, false, 'modificar');
+  assert.notEqual(requests.at(-1).conversationId, previousId);
+  assert.equal(requests.at(-1).decision, undefined);
+  assert.equal(state.document.querySelector('.chat-confirmation'), null);
+  assert.equal(state.logWrites, 0);
+});
+
 function prepareGoal(state, failure = false) {
   state.goalProposal = goalProposal; state.goalWrites = 0;
   state.confirmGoal = async (proposed, _today, userId) => {

@@ -121,7 +121,20 @@ function infrastructure(t) {
         }
         const params = [query.get('user_id')?.slice(3)];
         const conditions = ['user_id=$1'];
-        for (const field of ['id','status','version']) if (query.has(field)) { params.push(query.get(field).slice(3)); conditions.push(`${field}=$${params.length}`); }
+        for (const field of ['id','status','version']) if (query.has(field)) {
+          const filter = query.get(field);
+          if (field === 'id' && filter.startsWith('in.(')) {
+            params.push(filter.slice(4, -1).split(','));
+            conditions.push(`id=any($${params.length}::uuid[])`);
+          } else {
+            params.push(filter.slice(3));
+            conditions.push(`${field}=$${params.length}`);
+          }
+        }
+        if (query.has('end_date')) {
+          params.push(query.get('end_date').slice(4));
+          conditions.push(`end_date >= $${params.length}`);
+        }
         if (method === 'PATCH') {
           state.writes++; const row = JSON.parse(options.body), assignments = [];
           for (const field of Object.keys(row)) { assert.ok(['target','step_threshold','status'].includes(field)); params.push(row[field]); assignments.push(`${field}=$${params.length}`); }
@@ -140,9 +153,9 @@ function infrastructure(t) {
   state.goals = (body, id = own, bearer = token(id), query = '') => goalsHandler.fetch(new Request('http://local/api/coach/goals' + query, {
     method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify({ today, ...body }) } : {}) }));
-  state.chat = (messages, context, id = own, localToday = today) => chatHandler.fetch(new Request('http://local/api/ai/chat', { method: 'POST',
+  state.chat = (messages, context, id = own, localToday = today, extra = {}) => chatHandler.fetch(new Request('http://local/api/ai/chat', { method: 'POST',
     headers: { Authorization: `Bearer ${token(id)}` }, body: JSON.stringify({ today: localToday, messages,
-      coachContext: context, acceptedGoals: [{ invented: 'ignored' }] }) }));
+      coachContext: context, acceptedGoals: [{ invented: 'ignored' }], ...extra }) }));
   return state;
 }
 function coaching(payload) {
@@ -712,40 +725,114 @@ test('structured model candidates require grounded user clauses, consistent date
   assert.equal(state.writes, 0);
 });
 
-test('a colliding goal needs a choice and an update uses the unique active goal and its revision', async t => {
+test('goal decisions keep their evidence across ambiguous replies and use the same proposals for natural and explicit choices', async t => {
   const state = infrastructure(t);
-  const ask = async (...texts) => {
-    const response = await state.chat(texts.map(text => typeof text === 'string' ? { role: 'user', text } : text), undefined);
+  const conversation = randomUUID();
+  const ask = async (text, goalDecision, extra = {}) => {
+    const response = await state.chat([{ role: 'bot', text: 'Una respuesta de Coach con redacción diferente.' }, ...users([text])],
+      undefined, extra.owner, today, { goalConversationId: conversation, goalDecision, ...extra.body });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const initial = (await ask('Quiero ponerme como meta ir al gimnasio 10 veces antes de fin de mes')).goalProposal;
+  assert.equal((await state.goals({ proposal: initial })).status, 200);
+  const request = 'Quiero ponerme como meta ir al gimnasio 15 veces antes de fin de mes';
+  const ambiguous = await ask(request);
+  assert.match(ambiguous.reply, /crear uno nuevo o modificar el existente/);
+  assert.equal(ambiguous.goalProposal, undefined);
+  assert.equal(ambiguous.goalProposals, undefined);
+  const active = ambiguous.goalDecision;
+  assert.equal(active.canModify, true);
+  assert.equal(active.matches[0].existing.id, initial.id);
+  assert.equal(active.matches[0].existing.version, 1);
+  assert.equal(active.matches[0].requested.target, 15);
+  assert.equal(active.matches[0].requested.startDate, today);
+  const pending = { token: active.token };
+  state.quotaDenied = true;
+  for (const text of ['si', '¡Sí!', 'crear o modificar', 'no quiero cambiarlo', 'modificar otra cosa', '¿Qué significa?']) {
+    const clarification = await ask(text, pending);
+    assert.equal(clarification.goalProposal, undefined);
+    assert.deepEqual(clarification.goalDecision, active, text);
+  }
+  for (const [text, choice] of [['bueno modifiquemoslo'], ['prefiero cambiar el que tengo'], ['modificar'], ['Modificar objetivo', 'update']]) {
+    const revised = await ask(text, { ...pending, choice });
+    assert.equal(revised.goalDecision, undefined);
+    assert.deepEqual([revised.goalProposal.operation, revised.goalProposal.id, revised.goalProposal.target, revised.goalProposal.expectedVersion],
+      ['update', initial.id, 15, 1], text);
+  }
+  const newGoal = (await ask('crear', pending)).goalProposal;
+  assert.equal(newGoal.operation, 'accept');
+  assert.notEqual(newGoal.id, initial.id);
+  for (const [text, choice] of [['uno nuevo'], ['si quiero crear uno nuevo'], ['Crear otro objetivo', 'create']]) {
+    assert.deepEqual((await ask(text, { ...pending, choice })).goalProposal, newGoal, text);
+  }
+  const cancelled = await ask('Cancelar', pending);
+  assert.equal(cancelled.goalDecision, undefined);
+  assert.equal(cancelled.goalProposal, undefined);
+  assert.match(cancelled.reply, /Cancelé la decisión/);
+  assert.equal(state.quotas, 2);
+  assert.equal(state.modelCalls, 2);
+  assert.equal(state.writes, 1);
+  state.quotaDenied = false;
+  const fresh = await ask('Quiero crear un nuevo objetivo', pending);
+  assert.equal(fresh.goalProposal, undefined);
+  assert.equal(fresh.goalDecision, undefined);
+  assert.match(fresh.reply, /el tipo de objetivo, la meta y el período/);
+  assert.equal((await ask('Crear uno nuevo')).goalProposal, undefined);
+  const otherRequest = await ask('Quiero 12 sesiones de running este mes', pending);
+  assert.equal(otherRequest.goalDecision, undefined);
+  assert.equal(otherRequest.goalProposal.activity, 'running');
+  assert.equal(state.writes, 1);
+
+  // Repeating a prepared write uses its original ID. A delayed decision is
+  // stale once the row exists, even if the saved goal later gets cancelled.
+  assert.equal((await state.goals({ proposal: newGoal })).status, 200);
+  for (const mode of ['create','update']) assert.equal((await ask('Retomar', { ...pending, choice: mode })).goalProposal, undefined);
+  assert.equal(state.writes, 2);
+  assert.equal((await state.goals({ proposal: { ...newGoal, operation: 'cancel', expectedVersion: 1 } })).status, 200);
+  assert.equal((await ask('crear', pending)).goalProposal, undefined);
+  assert.equal(state.writes, 3);
+});
+
+test('goal decisions reject stale versions, ambiguous ownership and forged or foreign conversation tokens', async t => {
+  const state = infrastructure(t);
+  const conversation = randomUUID();
+  const ask = async (text, goalDecision, owner = own, id = conversation) => {
+    const response = await state.chat(users([text]), undefined, owner, today, { goalConversationId: id, goalDecision });
     assert.equal(response.status, 200);
     return response.json();
   };
   const initial = (await ask('Quiero 10 sesiones de gimnasio este mes')).goalProposal;
   assert.equal((await state.goals({ proposal: initial })).status, 200);
   const request = 'Quiero 15 sesiones de gimnasio este mes';
-  const ambiguous = await ask(request);
-  assert.match(ambiguous.reply, /crear uno nuevo o modificar el existente/);
-  assert.equal(ambiguous.goalProposal, undefined);
-  assert.equal(ambiguous.goalProposals, undefined);
-  const answer = { role: 'bot', text: ambiguous.reply };
-  const choice = (await ask(request, answer, 'Modificar el existente')).goalProposal;
-  assert.deepEqual([choice.operation, choice.id, choice.target, choice.expectedVersion], ['update', initial.id, 15, 1]);
+  const { goalDecision } = await ask(request);
+  const reference = { token: goalDecision.token };
+  for (const [pending, owner, conversationId] of [
+    [{ token: 'x' + goalDecision.token }, own, conversation],
+    [reference, other, conversation],
+    [reference, own, randomUUID()],
+  ]) {
+    const result = await ask('modificar', pending, owner, conversationId);
+    assert.equal(result.goalDecision, undefined);
+    assert.equal(result.goalProposal, undefined);
+    assert.doesNotMatch(result.reply, /gimnasio|15/iu);
+  }
+  const update = (await ask('modifiquémoslo', reference)).goalProposal;
   const direct = (await ask('Quiero modificar mi objetivo de gimnasio a 16 sesiones este mes')).goalProposal;
   assert.deepEqual([direct.operation, direct.id, direct.target], ['update', initial.id, 16]);
-  assert.equal(state.writes, 1);
-  const newGoal = (await ask(request, answer, 'Crear uno nuevo')).goalProposal;
-  assert.equal(newGoal.operation, 'accept');
-  assert.notEqual(newGoal.id, initial.id);
-  const offered = { role: 'bot', text: 'Preparé la propuesta para que la revises.' };
-  const fresh = await ask(request, offered, 'Quiero crear un nuevo objetivo');
-  assert.equal(fresh.goalProposal, undefined);
-  assert.match(fresh.reply, /el tipo de objetivo, la meta y el período/);
-  assert.equal((await ask(request, offered, 'Crear uno nuevo')).goalProposal, undefined);
-  assert.equal((await state.goals({ proposal: newGoal })).status, 200);
-  const multiple = await ask('Quiero modificar mi objetivo de gimnasio a 18 sesiones este mes');
-  assert.equal(multiple.goalProposal, undefined);
-  assert.match(multiple.reply, /un único objetivo/);
-  const duplicate = await ask(request, answer, 'Crear uno nuevo');
-  assert.equal(duplicate.goalProposal, undefined);
-  assert.match(duplicate.reply, /ya tenés/i);
-  assert.equal(state.writes, 2);
+  assert.equal((await state.goals({ proposal: direct })).status, 200);
+  assert.equal((await state.goals({ proposal: update })).status, 409);
+  const stale = await ask('modificar', reference);
+  assert.equal(stale.goalProposal, undefined);
+  assert.equal(stale.goalDecision, undefined);
+  const another = (await ask('Quiero agregar un nuevo objetivo de 12 sesiones de gimnasio este mes')).goalProposal;
+  assert.equal((await state.goals({ proposal: another })).status, 200);
+  const multiple = await ask(request);
+  assert.equal(multiple.goalDecision.canModify, false);
+  assert.equal(multiple.goalDecision.matches.length, 2);
+  const blocked = await ask('modificar', { token: multiple.goalDecision.token });
+  assert.deepEqual(blocked.goalDecision, multiple.goalDecision);
+  assert.match(blocked.reply, /Mis objetivos/);
+  assert.equal(blocked.goalProposal, undefined);
+  assert.equal(state.writes, 3);
 });

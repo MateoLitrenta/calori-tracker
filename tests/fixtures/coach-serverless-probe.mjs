@@ -64,7 +64,13 @@ globalThis.fetch = async (url, options) => {
       const goal = { ...body, status: 'active', version: 1, created_at: '2026-10-09T12:00:00Z', updated_at: '2026-10-09T12:00:00Z' };
       persistedGoals.push(goal); return Response.json([goal]);
     }
-    return Response.json(persistedGoals.filter(goal => !query.has('id') || query.get('id') === `eq.${goal.id}`));
+    const id = query.get('id'), owner = query.get('user_id'), status = query.get('status');
+    const ids = id?.startsWith('in.(') ? id.slice(4, -1).split(',') : undefined;
+    const rows = persistedGoals.filter(goal => (!owner || owner === `eq.${goal.user_id}`)
+      && (!status || status === `eq.${goal.status}`)
+      && (!id || (ids ? ids.includes(goal.id) : id === `eq.${goal.id}`)));
+    return Response.json(query.get('select') === 'id,user_id'
+      ? rows.map(({ id: rowId, user_id }) => ({ id: rowId, user_id })) : rows);
   }
   if (/\/rest\/v1\/(?:daily_logs|workouts)\?/.test(url)) {
     const uid = JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url')).sub;
@@ -275,19 +281,28 @@ try {
   mock.timers.setTime(new Date(today + 'T15:00:00Z').getTime());
   const requestWithPeriod = [{ role: 'user', text: 'Quiero entrenar 4 veces' },
     { role: 'bot', text: '¿Qué período?' }, { role: 'user', text: 'los próximos 7 días' }];
-  const sendGoalTurns = messages => nativeFetch(endpoint, { method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ today, messages }) });
+  const goalConversationId = 'e979f5d8-15cb-4b23-ad1e-269ed37d9149';
+  const sendGoalTurns = (messages, goalDecision) => nativeFetch(endpoint, { method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ today, messages, goalConversationId, goalDecision }) });
   const scopeQuestion = await sendGoalTurns(requestWithPeriod);
   assert.equal(scopeQuestion.status, 200);
   const scopeReply = await scopeQuestion.json();
   assert.equal(scopeReply.goalProposal, undefined);
-  assert.match(scopeReply.reply, /crear uno nuevo o modificar el existente/);
-  const clarified = await sendGoalTurns([...requestWithPeriod,
-    { role: 'bot', text: scopeReply.reply }, { role: 'user', text: 'Crear uno nuevo' }]);
+  const token = scopeReply.goalDecision?.token;
+  assert.ok(token);
+  const decisionCalls = [modelCalls, quotaCalls];
+  const undecided = await sendGoalTurns([{ role: 'user', text: 'si' }], { token });
+  assert.equal(undecided.status, 200);
+  const undecidedBody = await undecided.json();
+  assert.equal(undecidedBody.goalDecision?.token, token);
+  assert.equal(undecidedBody.goalProposal, undefined);
+  const clarified = await sendGoalTurns([{ role: 'user', text: 'crear' }], { token });
   assert.equal(clarified.status, 200); const clarifiedBody = await clarified.json();
   assert.equal(clarifiedBody.goalProposal.target, 4); assert.equal(clarifiedBody.goalProposal.endDate, '2026-10-15');
+  assert.equal(clarifiedBody.goalDecision, undefined);
   assert.equal(persistedGoals.length, 1);
-  console.log('Conversational goals HTTP probe: month correction, recurrence guard and clarified proposal passed with one call per turn');
+  assert.deepEqual([modelCalls, quotaCalls], decisionCalls);
+  console.log('Conversational goals HTTP probe: month correction, recurrence guard and structured decision passed');
   // Exercise the actual proactive path in the emitted JavaScript artifact.
   // Calling only the source handler would miss a traced dependency regression.
   process.env.AI_COACH_GOALS_ENABLED = 'false';

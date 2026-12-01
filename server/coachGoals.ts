@@ -61,9 +61,19 @@ export async function regularizeCoachGoals(request: Request) {
   if (typeof data !== 'number' || !Number.isSafeInteger(data) || data < 0) throw unavailable();
 }
 
-export async function readCoachGoals(request: Request, userId: string, activeOnly = false) {
-  const rows = await requestGoals(request, `select=${select}&user_id=eq.${userId}${activeOnly ? '&status=eq.active' : ''}&order=status.asc,end_date.desc,created_at.desc,id.desc&limit=${pageSize + 1}`);
+export async function readCoachGoals(request: Request, userId: string, activeOnly = false, activeOn?: string) {
+  if (activeOn !== undefined && !isGoalDate(activeOn)) throw unavailable();
+  const active = activeOnly ? '&status=eq.active' + (activeOn ? `&end_date=gte.${activeOn}` : '') : '';
+  const rows = await requestGoals(request, `select=${select}&user_id=eq.${userId}${active}&order=status.asc,end_date.desc,created_at.desc,id.desc&limit=${pageSize + 1}`);
   return { goals: rows.slice(0, pageSize).map(row => fromRow(row, userId)), hasMore: rows.length > pageSize };
+}
+
+export async function hasCoachGoals(request: Request, userId: string, ids: string[]) {
+  // A saved creation remains consumed even after cancellation or closure.
+  if (!ids.length || ids.length > 8 || !ids.every(isGoalId)) throw unavailable();
+  const rows = await requestGoals(request, `select=id,user_id&user_id=eq.${userId}&id=in.(${ids.join(',')})&limit=${ids.length}`);
+  if (rows.some(row => row.user_id !== userId || !isGoalId(row.id) || !ids.includes(row.id))) throw unavailable();
+  return rows.length > 0;
 }
 
 export async function readCoachGoalHistory(request: Request, userId: string, filter: GoalHistoryFilter, offset: number) {

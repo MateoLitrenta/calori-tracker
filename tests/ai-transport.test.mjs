@@ -31,6 +31,33 @@ test('all AI modes send the current session bearer and never a client user ID', 
   }
 });
 
+test('goal decisions round-trip only an opaque token and a choice, then accept valid mixed proposals', async t => {
+  const goal = { type: 'workout_sessions', activity: 'gym', target: 10,
+    startDate: '2026-10-01', endDate: '2026-10-31', stepThreshold: null };
+  const existing = { ...goal, id: '10000000-0000-4000-8000-000000000001', version: 5 };
+  const requested = { ...goal, target: 15 };
+  const decision = { matches: [{ existing, requested }], token: 'synthetic-token', canModify: true };
+  const update = { ...requested, id: existing.id, operation: 'update', expectedVersion: existing.version };
+  const accept = { ...goal, id: '10000000-0000-4000-8000-000000000002', activity: 'running', operation: 'accept' };
+  const conversationId = '10000000-0000-4000-8000-000000000003';
+  let payload = { reply: 'Elegí cómo seguir.', actions: [], goalDecision: decision };
+  const mock = client(t, () => Response.json(payload));
+  const send = (text, decision) => generateAIResponse([{ role: 'user', text }], '', '2026-10-09', undefined,
+    undefined, undefined, { conversationId, decision });
+  assert.deepEqual((await send('Quiero una meta nueva')).goalDecision, decision);
+  payload = { reply: 'Revisá tus propuestas.', actions: [], goalProposals: [update, accept] };
+  const submission = { token: decision.token, choice: 'update' };
+  assert.deepEqual((await send('Modificar objetivo', submission)).goalProposals, [update, accept]);
+  const body = JSON.parse(mock.requests.at(-1).body);
+  assert.equal(body.goalConversationId, conversationId);
+  assert.deepEqual(body.goalDecision, submission);
+  payload.goalProposals = [update, update];
+  assert.equal((await send('Modificar objetivo', submission)).goalProposals, undefined);
+  payload = { reply: 'Elegí cómo seguir.', actions: [],
+    goalDecision: { ...decision, matches: [{ existing, requested: { ...requested, activity: 'running' } }] } };
+  assert.equal((await send('Quiero una meta nueva')).goalDecision, undefined);
+});
+
 test('missing session does not call endpoint or sign out; renewed session is reused', async t => {
   const mock = client(t, () => Response.json({ reply: 'Hola', actions: [] }));
   supabase.auth.getSession = async () => ({ data: { session: null }, error: null });

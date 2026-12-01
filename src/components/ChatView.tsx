@@ -11,10 +11,12 @@ import { ArrowRight, ArrowUp, Camera, CaretDown, ChartLineUp, Check, CheckCircle
 import UserAvatar from './UserAvatar';
 import CoachInsightCard from './CoachInsightCard';
 import CoachGoalConfirmation from './CoachGoalConfirmation';
+import CoachGoalDecisionCard from './CoachGoalDecisionCard';
 import CoachGoalsPanel from './CoachGoalsPanel';
 import { CoachGoalCards } from './CoachGoalCard';
 import { useCoachGoals, type CoachGoalsResource } from '../hooks/useCoachGoals';
 import { goalProgressQuery, goalProposalRecallQuery } from '../utils/coachGoalPresentation';
+import { goalDecisionLabels, type CoachGoalDecisionInput } from '../utils/coachGoalDecision';
 import { confirmCoachGoal } from '../services/coachGoals';
 import { buildGoalHistory, goalEffectiveToday, WORKOUT_GOAL_ACTIVITIES, type CoachGoalProposal } from '../utils/coachGoals';
 import { buildCoachCard, parseCoachCard } from '../utils/coachPresentation';
@@ -306,7 +308,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       notify();
     });
   }, [conversation, rememberReplyAnchor]);
-  const { messages, pending, pendingGoals, goalOfferIsCurrent, isEditingProposal, operation } = useSyncExternalStore(subscribeConversation, conversation.getSnapshot);
+  const { messages, pending, pendingGoals, goalDecision, goalOfferIsCurrent, isEditingProposal, operation } =
+    useSyncExternalStore(subscribeConversation, conversation.getSnapshot);
   const hasPendingGoal = pendingGoals.length > 0;
   const isTyping = operation !== null;
   const isConfirming = operation === 'record';
@@ -912,7 +915,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       confirmationViewport.current?.release();
       readingPositions?.current.delete(storageKey);
       didScroll.current = false;
-      conversation.update({ messages: [], goalOfferIsCurrent: false });
+      conversation.restart();
       setInputValue('');
       setProactiveExpanded(true);
       proactiveReference.current = undefined;
@@ -959,14 +962,16 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!revealCoachProposalField(reader)) reader.scrollTop = reader.scrollHeight;
   }, [messages, isTyping, hasPending, isEditingProposal, readingPositions, storageKey]);
 
-  const handleSend = async (text: string, { attachment, proactiveInsightId, fromComposer = false }: {
+  const handleSend = async (text: string, { attachment, proactiveInsightId, fromComposer = false, decisionChoice }: {
     attachment?: MediaAttachment; proactiveInsightId?: string; fromComposer?: boolean;
+    decisionChoice?: Required<CoachGoalDecisionInput>;
   } = {}) => {
     const current = conversation.getSnapshot();
     if ((!text.trim() && !attachment) || (audioBusy.current && !attachment) || conversation.isBusy() ||
       current.pending || !activeProfile ||
       isPastConversation || dateStr !== formatDateStr(new Date())) return;
-    const recall = !attachment && goalProposalRecallQuery(text);
+    if (decisionChoice && decisionChoice.token !== current.goalDecision?.token) return;
+    const recall = !attachment && !current.goalDecision && goalProposalRecallQuery(text);
     if (recall === 'explicit' || (recall === 'referential' && current.goalOfferIsCurrent)) {
       const pendingCount = current.pendingGoals.length;
       const reply = pendingCount > 1 ? `Siguen pendientes ${pendingCount} propuestas en esta conversación.`
@@ -1003,7 +1008,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const userMsg: Message = { id: Date.now().toString(), role: 'user',
       text: attachment?.kind === 'image' ? `📷 Foto de comida${text.trim() ? `\n${text.trim()}` : ''}` : text,
       localTime };
-    const newHistory = [...messages, userMsg];
+    const newHistory = [...current.messages, userMsg];
     
     followsLatest.current = true;
     conversation.update({ messages: newHistory, goalOfferIsCurrent: false });
@@ -1029,7 +1034,11 @@ ANTEAYER: ${dayBeforeStr}.
 HORA LOCAL ACTUAL: ${localTime}.
 DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
-      const response = await generateAIResponse(newHistory, systemPrompt, todayStr, attachment, coachContext, observationId);
+      const decision = !attachment && current.goalDecision
+        ? decisionChoice ?? { token: current.goalDecision.token }
+        : undefined;
+      const response = await generateAIResponse(newHistory, systemPrompt, todayStr, attachment, coachContext, observationId,
+        { conversationId: conversation.getGoalConversationId(), decision });
       receivedResponse = true;
       if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;
       // Prepare model-supplied titles only once. Edits and retries must retain
@@ -1042,7 +1051,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       const actions = validActions(response.actions, todayStr).map(action =>
         findRecordedCoachAction(action, latestRecords, latestConfirmed) ? action : prepareCoachMealAction(action));
       const requestedActions = Array.isArray(response.actions) && response.actions.length > 0;
-      const goalProposals = requestedActions ? [] : response.goalProposals ?? (response.goalProposal ? [response.goalProposal] : []);
+      const nextDecision = attachment ? current.goalDecision : requestedActions ? null : response.goalDecision ?? null;
+      const goalProposals = requestedActions || nextDecision ? [] : response.goalProposals ?? (response.goalProposal ? [response.goalProposal] : []);
       const proposals = actions.filter(a => a.type === 'add_meal' || a.type === 'add_workout');
       const direct = actions.filter(a => a.type !== 'add_meal' && a.type !== 'add_workout');
       const rejected = requestedActions ? response.actions as DataAction[] : [];
@@ -1067,14 +1077,15 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         id: (Date.now() + 1).toString(),
         role: 'bot',
         text: replyText,
-        goalProgress: !requestedActions && !goalProposals.length && !attachment ? goalProgressQuery(text) : undefined,
-        coachCard: !requestedActions && !goalProposals.length && attachment?.kind !== 'image'
+        goalProgress: !requestedActions && !goalProposals.length && !nextDecision && !attachment ? goalProgressQuery(text) : undefined,
+        coachCard: !requestedActions && !goalProposals.length && !nextDecision && attachment?.kind !== 'image'
           ? buildCoachCard(response.presentation, coachContext) : undefined
       };
       if (botMsg.goalProgress && mounted.current) void goals.reload();
       if (mounted.current) rememberReplyAnchor(botMsg.id);
-      setMessages(prev => [...prev, botMsg]);
-      if (goalProposals.length) conversation.update({ pendingGoals: goalProposals, goalOfferIsCurrent: true });
+      if (decisionChoice && goalProposals.length && mounted.current) revealGoalOffer.current = true;
+      conversation.update(prev => ({ messages: [...prev.messages, botMsg], goalDecision: nextDecision,
+        ...(goalProposals.length ? { pendingGoals: goalProposals, goalOfferIsCurrent: true } : {}) }));
       if (direct.length) await applyActions(token, direct, todayStr);
       if (conversation.isCurrent(token) && proposals.length) {
         const proposalDate = proposals[0].payload.dateStr as string;
@@ -1385,6 +1396,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         }}
         role="log" aria-label="Conversación con Coach" aria-live="polite" aria-relevant="additions text">
         <div ref={messagesContentRef} className="chat-message-list">
+        {goalDecision && !isPastConversation && <CoachGoalDecisionCard decision={goalDecision}
+          busy={isTyping || !!pending || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen}
+          onChoose={choice => { void handleSend(goalDecisionLabels[choice], { decisionChoice: { token: goalDecision.token, choice } }); }} />}
         {pendingGoals.map(proposal => <CoachGoalConfirmation key={proposal.id} proposal={proposal} busy={isTyping || isPastConversation} inConversation
           onConfirm={() => { void confirmGoal(proposal.id); }} onDismiss={() => { if (!conversation.isBusy()) dismissGoal(proposal.id); }}
           edit={proposal.operation === 'accept' && !isPastConversation

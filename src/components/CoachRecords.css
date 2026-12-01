@@ -117,6 +117,15 @@
 .chat-goal-offer .chat-proposal-actions button:disabled {
   background: var(--fit-soft); color: var(--fit-quiet); opacity: 1; cursor: wait;
 }
+.coach-goal-decision[aria-busy="false"] .chat-secondary:disabled { cursor: default; }
+.coach-goal-decision-matches { display: grid; gap: .65rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+.coach-goal-decision-matches li + li { padding-top: .65rem; border-top: 1px solid var(--fit-rule); }
+.coach-goal-decision-activity { margin: 0; color: var(--fit-ink); font-weight: 700; }
+.coach-goal-decision-values {
+  display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; margin: .4rem 0 0; color: var(--fit-ink);
+}
+.coach-goal-decision-values dt { color: var(--fit-quiet); font-size: .8125rem; }
+.coach-goal-decision-values dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 @container (max-width: 25rem) {
   .chat-goal-offer .chat-proposal-confirm { flex-basis: 100%; }
   .chat-goal-offer .chat-secondary { flex: 1 1 auto; }

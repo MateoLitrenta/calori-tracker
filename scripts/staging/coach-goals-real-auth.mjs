@@ -16,12 +16,16 @@ import { startPostgrest } from '../../tests/helpers/local-postgrest.mjs';
 const authImage = 'supabase/gotrue@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f';
 const dbName = 'coach_auth_rehearsal';
 const publishableKey = 'synthetic-local-publishable-key';
-const rehearsalTextRequests = 9;
+const rehearsalTextLimit = 16;
+const independentConfirmationRequests = 8;
 const stagingDir = 'supabase/proposals/staging-v9-1';
 const oldProjection = 'id,user_id,type,target,step_threshold,start_date,end_date,status,version,created_at,updated_at';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const localUrl = port => 'http://127.0.0.1:' + port;
 const sqlFile = path => readFileSync(path, 'utf8');
+const goalProposals = reply => reply.goalProposals ?? (reply.goalProposal ? [reply.goalProposal] : []);
+const specs = reply => goalProposals(reply)
+  .map(({ activity, target, startDate, endDate }) => [activity, target, startDate, endDate]);
 
 async function listen(server, port = 0) {
   await new Promise((resolve, reject) => {
@@ -275,7 +279,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
   t.after(() => { globalThis.fetch = nativeFetch; });
   // This executable owns its process and does not load an environment file.
   process.env.AI_COACH_GOALS_ENABLED = 'true';
-  process.env.AI_TEXT_DAILY_LIMIT = String(rehearsalTextRequests);
+  process.env.AI_TEXT_DAILY_LIMIT = String(rehearsalTextLimit);
   process.env.GEMINI_API_KEY = 'synthetic-coach-rehearsal';
   process.env.SUPABASE_AI_SECRET_KEY = postgrest.token(a.id, { role: 'service_role' });
   vite = await createViteServer({
@@ -296,6 +300,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
   handlers.set('/api/ai/chat', (await vite.ssrLoadModule('/api/ai/chat.ts')).default);
   const rest = base + '/rest/v1/coach_goals';
   const goalsAPI = base + '/api/coach/goals';
+  const chatAPI = base + '/api/ai/chat';
   const goalRows = (owner, query = '') => json(rest + '?select=' + oldProjection + query, owner);
 
   await t.test('legacy projection and November automatic closure through the authenticated API', async () => {
@@ -364,18 +369,16 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
       (date_trunc('month', coach_private.today()::timestamp) + interval '1 month - 1 day')::date`).split('|');
     const month = new Intl.DateTimeFormat('es-AR', { month: 'long', timeZone: 'UTC' })
       .format(new Date(startDate + 'T12:00:00Z'));
-    const specs = reply => (reply.goalProposals ?? (reply.goalProposal ? [reply.goalProposal] : []))
-      .map(({ activity, target, startDate, endDate }) => [activity, target, startDate, endDate]);
-    const ask = async text => {
+    const ask = async (text, expectedModelCalls = 1) => {
       const calls = modelCalls;
       await page.getByRole('textbox', { name: 'Mensaje para Coach' }).fill(text);
-      const reply = page.waitForResponse(response => response.url() === base + '/api/ai/chat');
+      const reply = page.waitForResponse(response => response.url() === chatAPI);
       await button(page, 'Enviar mensaje').click();
       const response = await reply;
       const payload = await response.json();
       assert.equal(response.status(), 200, 'Conversation API failed: ' + JSON.stringify(payload));
       await page.getByRole('status', { name: 'Coach está respondiendo' }).waitFor({ state: 'hidden' });
-      assert.equal(modelCalls, calls + 1, 'Each message uses the existing provider call exactly once');
+      assert.equal(modelCalls - calls, expectedModelCalls);
       assert.equal(await log.locator('.coach-goal-card').count(), 0,
         'A request to create goals should not show progress for unrelated goals');
       return payload;
@@ -457,8 +460,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
 
     const conflict = await ask('Quiero 7 sesiones de gimnasio y 9 de running este mes');
     assert.deepEqual(specs(conflict), []);
-    assert.match(conflict.reply, /crear uno nuevo o modificar el existente/);
-    assert.deepEqual(specs(await ask('Crear uno nuevo')),
+    assert.equal(conflict.goalDecision?.matches.length, 2);
+    assert.deepEqual(specs(await ask('Crear uno nuevo', 0)),
       [['gym', 7, startDate, endDate], ['running', 9, startDate, endDate]]);
     await gym.waitFor();
     await running.waitFor();
@@ -481,8 +484,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.match(incomplete.reply, /\S/);
     assert.doesNotMatch(incomplete.reply, /preparé los objetivos|podés confirmar cada uno/iu);
     assert.equal(await proposals.count(), 0, 'A model promise without evidence must not create cards');
-    assert.equal(modelCalls, rehearsalTextRequests, 'Only new user messages should use the simulated provider');
-    assert.equal(chatRequests, rehearsalTextRequests);
+    assert.equal(modelCalls, independentConfirmationRequests, 'The structured decision does not use the simulated provider');
+    assert.equal(chatRequests, independentConfirmationRequests + 1);
     assert.equal(goalWrites, 3);
     await button(page, 'Perfil').click();
     const history = page.getByRole('region', { name: 'Logros y objetivos' });
@@ -497,7 +500,203 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.match(await unmet.textContent(), /No alcanzado.*Según tus registros de Calori/);
   });
 
+  await t.test('pending decisions preserve user intent and recheck the matching goal', async sub => {
+    const owner = await signup(base, 'decisions');
+    sql(`insert into public.profiles(id,user_id,name,age,gender,height_cm,weight_kg,goal,activity_level,onboarding_completed)
+      values ('${owner.id}','${owner.id}','Ensayo de decisiones',30,'Masculino',170,70,'Mantenimiento','Sedentario',true)`);
+    const [today, end] = sql(`select coach_private.today(),
+      (date_trunc('month', coach_private.today()::timestamp) + interval '1 month - 1 day')::date`).split('|');
+    const original = { id: randomUUID(), operation: 'accept', type: 'workout_sessions',
+      activity: 'gym', target: 10, startDate: today, endDate: end, stepThreshold: null };
+    const save = (proposal, status = 200) => json(goalsAPI, owner, { method: 'POST', body: JSON.stringify({ proposal }) }, status);
+    await save(original);
+    const read = async () => {
+      const { goals } = await json(goalsAPI, owner);
+      return goals.map(({ id, target, version }) => ({ id, target, version })).sort((left, right) => left.target - right.target);
+    };
+    const page = await browserLogin(browser, base, owner, sub);
+    let confirmationRequests = 0;
+    page.on('request', request => {
+      if (request.url() === goalsAPI && request.method() === 'POST') confirmationRequests++;
+    });
+    await button(page, 'Coach').click();
+    const decision = page.getByRole('group', { name: 'Decisión sobre el objetivo', exact: true });
+    const gymCard = page.getByRole('group', { name: 'Confirmación de objetivo', exact: true }).filter({ hasText: 'sesiones de Gimnasio' });
+    const responseAfter = async (send, expectedModelCalls) => {
+      const before = modelCalls;
+      const wait = page.waitForResponse(response => response.url() === chatAPI);
+      await send();
+      const response = await wait;
+      assert.equal(response.status(), 200);
+      await page.getByRole('status', { name: 'Coach está respondiendo' }).waitFor({ state: 'hidden' });
+      if (expectedModelCalls !== undefined) assert.equal(modelCalls - before, expectedModelCalls);
+      return { body: await response.json(), request: response.request().postDataJSON() };
+    };
+    const type = (text, expectedModelCalls) => responseAfter(async () => {
+      await page.getByRole('textbox', { name: 'Mensaje para Coach' }).fill(text);
+      await button(page, 'Enviar mensaje').click();
+    }, expectedModelCalls);
+    const select = async (label, choice) => {
+      const response = await responseAfter(() => button(decision, label).click(), 0);
+      assert.equal(response.request.goalDecision?.choice, choice);
+      return response.body;
+    };
+    const prompt = 'Quiero ponerme como meta ir al gimnasio 15 veces antes de fin de mes';
+    const startDecision = async (target = 15) => {
+      const response = await type(target === 15 ? prompt : `Quiero ponerme como meta ir al gimnasio ${target} veces antes de fin de mes`, 1);
+      assert.deepEqual(specs(response.body), []);
+      assert.equal(response.body.goalDecision?.matches.length, 1);
+      const [{ existing, requested }] = response.body.goalDecision.matches;
+      assert.deepEqual([existing.id, existing.activity, requested.activity, requested.target, requested.startDate, requested.endDate],
+        [original.id, 'gym', 'gym', target, today, end]);
+      await decision.waitFor();
+      return response;
+    };
+    const discard = async (card = gymCard) => {
+      await button(card, 'Descartar propuesta').click();
+      await card.waitFor({ state: 'detached' });
+    };
+    const assertCreate = async result => {
+      assert.deepEqual(specs(result), [['gym', 15, today, end]]);
+      assert.equal(result.goalDecision, undefined);
+      assert.equal(result.goalProposal?.operation, 'accept');
+      assert.notEqual(result.goalProposal?.id, original.id);
+      await decision.waitFor({ state: 'detached' });
+      await gymCard.waitFor();
+    };
+
+    const baseline = await read();
+    assert.deepEqual(baseline, [{ id: original.id, target: 10, version: 1 }]);
+    const opening = await startDecision();
+    assert.equal(opening.body.goalDecision.matches[0].existing.version, 1);
+    await decision.getByText('Objetivo existente', { exact: true }).waitFor();
+    await decision.getByText('Nueva cantidad solicitada', { exact: true }).waitFor();
+    const token = opening.body.goalDecision.token;
+    // The affirmative and an unrelated answer preserve the structured state.
+    for (const answer of ['si', 'todavía no estoy seguro']) {
+      const unresolved = await type(answer, 0);
+      assert.equal(unresolved.request.goalDecision?.token, token);
+      assert.equal(unresolved.request.goalDecision?.choice, undefined);
+      assert.equal(unresolved.body.goalDecision?.token, token);
+      assert.deepEqual(specs(unresolved.body), []);
+      await decision.waitFor();
+    }
+    const newGoal = await type('crear', 0);
+    assert.equal(newGoal.request.goalDecision?.token, token);
+    assert.equal(newGoal.request.goalDecision?.choice, undefined);
+    await assertCreate(newGoal.body);
+    await discard();
+
+    await startDecision();
+    await assertCreate((await type('si quiero crear uno nuevo', 0)).body);
+    await discard();
+    await startDecision();
+    const naturalUpdate = (await type('bueno modifiquemoslo', 0)).body.goalProposal;
+    assert.deepEqual([naturalUpdate?.operation, naturalUpdate?.id, naturalUpdate?.target, naturalUpdate?.expectedVersion],
+      ['update', original.id, 15, 1]);
+    await decision.waitFor({ state: 'detached' });
+    await discard();
+    await startDecision();
+    const additionalUpdate = (await type('prefiero cambiar el que tengo', 0)).body.goalProposal;
+    assert.deepEqual(additionalUpdate, naturalUpdate);
+    await discard();
+    assert.deepEqual(await read(), baseline, 'Preparing or discarding proposals does not write rows');
+
+    const activeDecision = await startDecision();
+    const continuation = { ...activeDecision.request, messages: [{ role: 'user', text: 'crear' }],
+      goalDecision: { token: activeDecision.body.goalDecision.token, choice: 'create' } };
+    assert.match(continuation.goalConversationId, /^[\da-f-]{36}$/);
+    for (const [account, request] of [[b, continuation], [owner, { ...continuation, goalConversationId: randomUUID() }]]) {
+      const calls = modelCalls;
+      const rejected = await json(chatAPI, account, { method: 'POST', body: JSON.stringify(request) });
+      assert.deepEqual(specs(rejected), []);
+      assert.equal(rejected.goalDecision, undefined);
+      assert.equal(modelCalls, calls);
+    }
+    const cancelled = await select('Cancelar', 'cancel');
+    assert.deepEqual(specs(cancelled), []);
+    assert.equal(cancelled.goalDecision, undefined);
+    await decision.waitFor({ state: 'detached' });
+    const late = await type('modificar');
+    assert.equal(late.request.goalDecision, undefined);
+    assert.equal(late.body.goalDecision, undefined);
+    assert.deepEqual(specs(late.body), []);
+    assert.deepEqual(await read(), baseline, 'Cancelling and a later answer produce no writes');
+    assert.equal(confirmationRequests, 0);
+
+    await startDecision();
+    await button(page, 'Nueva conversación').click();
+    await decision.waitFor({ state: 'detached' });
+    const reset = await type('uno nuevo');
+    assert.equal(reset.request.goalDecision, undefined);
+    assert.equal(reset.body.goalDecision, undefined);
+    assert.deepEqual(specs(reset.body), []);
+    await startDecision();
+    const replacement = await type('Quiero hacer 6 sesiones de fútbol este mes', 1);
+    assert.equal(replacement.body.goalProposal?.activity, 'football');
+    assert.equal(replacement.body.goalDecision, undefined);
+    await decision.waitFor({ state: 'detached' });
+    await discard(page.getByRole('group', { name: 'Confirmación de objetivo', exact: true }).filter({ hasText: 'sesiones de Fútbol' }));
+
+    await startDecision();
+    const change = (target, expectedVersion) => ({ ...original, operation: 'update', target, expectedVersion });
+    await save(change(11, 1));
+    const stale = await select('Modificar objetivo', 'update');
+    assert.deepEqual(specs(stale), []);
+    assert.equal(stale.goalDecision, undefined);
+    await decision.waitFor({ state: 'detached' });
+    assert.deepEqual(await read(), [{ id: original.id, target: 11, version: 2 }]);
+    await startDecision();
+    const update = (await select('Modificar objetivo', 'update')).goalProposal;
+    assert.deepEqual([update?.operation, update?.id, update?.target, update?.expectedVersion], ['update', original.id, 15, 2]);
+    await save(change(12, 2));
+    await save(update, 409);
+    await discard();
+    assert.deepEqual(await read(), [{ id: original.id, target: 12, version: 3 }]);
+
+    await startDecision(14);
+    const fresh = (await select('Modificar objetivo', 'update')).goalProposal;
+    assert.deepEqual([fresh?.operation, fresh?.id, fresh?.target, fresh?.expectedVersion], ['update', original.id, 14, 3]);
+    assert.deepEqual(await read(), [{ id: original.id, target: 12, version: 3 }]);
+    const confirmUpdate = page.waitForResponse(response => response.url() === goalsAPI && response.request().method() === 'POST');
+    await button(gymCard, 'Confirmar modificación').click();
+    assert.equal((await confirmUpdate).status(), 200);
+    await gymCard.waitFor({ state: 'detached' });
+    assert.deepEqual(await read(), [{ id: original.id, target: 14, version: 4 }]);
+
+    const beforeCreate = await startDecision();
+    const created = await select('Crear otro objetivo', 'create');
+    await assertCreate(created);
+    const replay = () => json(chatAPI, owner, { method: 'POST', body: JSON.stringify({ ...beforeCreate.request,
+      messages: [{ role: 'user', text: 'crear' }], goalDecision: { token: beforeCreate.body.goalDecision.token, choice: 'create' } }) });
+    const callsBeforeReplay = modelCalls;
+    assert.equal((await replay()).goalProposal?.id, created.goalProposal.id);
+    const saved = page.waitForResponse(response => response.url() === goalsAPI && response.request().method() === 'POST');
+    await button(gymCard, 'Aceptar objetivo').click();
+    assert.equal((await saved).status(), 200);
+    await gymCard.waitFor({ state: 'detached' });
+    await save(created.goalProposal);
+    const resolved = await replay();
+    assert.deepEqual(specs(resolved), []);
+    assert.equal(resolved.goalDecision, undefined);
+    assert.equal(modelCalls, callsBeforeReplay);
+    assert.deepEqual(await read(), [{ id: original.id, target: 14, version: 4 }, { id: created.goalProposal.id, target: 15, version: 1 }]);
+    const duplicate = (await type(prompt, 1)).body;
+    assert.deepEqual(specs(duplicate), []);
+    assert.equal(duplicate.goalDecision, undefined);
+    const multiple = (await type('Quiero ponerme como meta ir al gimnasio 18 veces antes de fin de mes', 1)).body;
+    assert.equal(multiple.goalDecision?.canModify, false);
+    await decision.waitFor();
+    assert.equal(await button(decision, 'Modificar objetivo').isEnabled(), false);
+    const naturalCancel = await type('cancelar', 0);
+    assert.equal(naturalCancel.body.goalDecision, undefined);
+    await decision.waitFor({ state: 'detached' });
+    assert.equal(confirmationRequests, 2, 'Only the two explicit browser confirmations request a write');
+    assert.equal((await read()).length, 2);
+  });
+
   await t.test('second real password session and restrictive RLS for reads and writes', async sub => {
+    const callsBefore = modelCalls;
     assert.deepEqual(await goalRows(b, '&user_id=eq.' + a.id), []);
     assert.deepEqual(await json(rest + '?id=eq.' + ids.fulfilled, b, {
       method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ target: 13 }),
@@ -519,6 +718,6 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.deepEqual(goals.map(goal => goal.id), [ids.b]);
     await section.locator('[data-goal-result=not_reached]').waitFor();
     assert.equal(await section.locator('[data-goal-result=fulfilled]').count(), 0);
-    assert.equal(modelCalls, rehearsalTextRequests);
+    assert.equal(modelCalls, callsBefore);
   });
 });
