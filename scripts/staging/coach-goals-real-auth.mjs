@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -52,7 +52,9 @@ async function startAuth(t, pg, gatewayUrl, secret) {
     GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true',
     GOTRUE_MAILER_AUTOCONFIRM: 'true',
   };
-  const docker = (args, options) => execFileSync('docker', args, { encoding: 'utf8', ...options });
+  const dockerHost = ['--host', 'unix:///var/run/docker.sock'];
+  const docker = (args, options) => execFileSync('docker', [...dockerHost, ...args],
+    { encoding: 'utf8', ...options });
   t.after(() => {
     try { docker(['rm', '--force', name], { timeout: 15000, stdio: 'ignore' }); }
     catch { /* An unsuccessful launch can leave no matching container. */ }
@@ -60,17 +62,21 @@ async function startAuth(t, pg, gatewayUrl, secret) {
   docker(['run', '--detach', '--network', 'host', '--name', name,
     ...Object.keys(env).flatMap(key => ['--env', key]), authImage],
   { env: { ...process.env, ...env }, timeout: 180000 });
+  let readiness;
   for (let i = 0; i < 120; i += 1) {
     try {
       const response = await fetch(authUrl + '/health', { signal: AbortSignal.timeout(1000) });
       await response.body?.cancel();
       if (response.ok) return authUrl;
-    } catch { /* The isolated Auth service migrates its own schema on startup. */ }
+      readiness = 'HTTP ' + response.status;
+    } catch (error) { readiness = error.cause?.code ?? error.name; }
     await delay(250);
   }
-  const logs = docker(['logs', '--tail', '15', name], { timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] });
-  throw new Error('Local GoTrue did not become ready. ' + logs
+  const state = docker(['inspect', '--format', '{{.State.Status}} {{.State.ExitCode}}', name], { timeout: 5000 }).trim();
+  const logs = spawnSync('docker', [...dockerHost, 'logs', '--tail', '20', name], { timeout: 5000, encoding: 'utf8' });
+  throw new Error(`Local GoTrue did not become ready (${readiness}, ${state}).\n` + [logs.stdout, logs.stderr].join('\n')
     .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, '[local connection]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[JWT]')
     .replaceAll(secret, '[local signing secret]'));
 }
 
@@ -117,9 +123,9 @@ async function signup(base, alias) {
 function seedLegacy(sql, a, b) {
   const ids = Object.fromEntries(['fulfilled', 'missing', 'empty', 'steps', 'ambiguous', 'cancelled', 'b'].map(name => [name, randomUUID()]));
   sql(`
-    insert into public.profiles(id,user_id,name,age,gender,height_cm,weight_kg,onboarding_completed)
-    values ('${a.id}','${a.id}','Ensayo A',30,'male',170,70,true),
-           ('${b.id}','${b.id}','Ensayo B',30,'male',170,70,true);
+    insert into public.profiles(id,user_id,name,age,gender,height_cm,weight_kg,goal,activity_level,onboarding_completed)
+    values ('${a.id}','${a.id}','Ensayo A',30,'Masculino',170,70,'Mantenimiento','Sedentario',true),
+           ('${b.id}','${b.id}','Ensayo B',30,'Masculino',170,70,'Mantenimiento','Sedentario',true);
     alter table public.coach_goals disable trigger coach_goal_change;
     insert into public.coach_goals(id,user_id,type,target,start_date,end_date,status,step_threshold,updated_at) values
       ('${ids.fulfilled}','${a.id}','workout_sessions',12,'2026-11-01','2026-11-30','active',null,'2026-11-01 12:00Z'),
@@ -196,12 +202,15 @@ async function browserLogin(browser, base, account, t) {
 }
 
 test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { timeout: 240000 }, async t => {
+  assert.equal(process.platform, 'linux', 'Run this rehearsal on Linux with a local Docker socket');
   const bin = process.env.SECURITY_TEST_POSTGREST_BIN;
   const playwright = process.env.PLAYWRIGHT_MODULE;
   assert.ok(bin && existsSync(bin), 'Set SECURITY_TEST_POSTGREST_BIN to the real test executable');
   assert.ok(playwright && existsSync(playwright), 'Set PLAYWRIGHT_MODULE to playwright-core/index.mjs');
   const pg = await disposablePostgres(t);
-  pg.sql(`create role pgrst_login login noinherit; create role anon; create role authenticated;
+  // GoTrue's upstream Auth RLS migration grants read privileges to this role.
+  pg.sql(`create role postgres nologin;
+    create role pgrst_login login noinherit; create role anon; create role authenticated;
     create role service_role bypassrls; grant anon,authenticated,service_role to pgrst_login;
     create database ${dbName};`);
   const sql = query => pg.sql(query, dbName);
@@ -385,12 +394,15 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.deepEqual(await json(rest + '?id=eq.' + ids.fulfilled, b, {
       method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ target: 13 }),
     }), []);
+    const today = sql('select coach_private.today()');
     await json(rest, b, { method: 'POST', body: JSON.stringify({
       id: randomUUID(), user_id: a.id, type: 'workout_sessions', target: 1,
-      start_date: '2026-11-01', end_date: '2026-11-30',
+      start_date: today, end_date: today,
     }) }, 403);
     assert.equal((await goalRows(a, '&id=eq.' + ids.fulfilled))[0]?.target, 12);
     await json(goalsAPI, null, {}, 401);
+    clock.setDay('2026-12-01');
+    sub.after(clock.restore);
     const page = await browserLogin(browser, base, b, sub);
     await button(page, 'Perfil').click();
     const section = page.getByRole('region', { name: 'Logros y objetivos' });
