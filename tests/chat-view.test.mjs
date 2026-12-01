@@ -40,6 +40,7 @@ const imports = {
     export const useCallback = callback => callback;
     export const useMemo = callback => callback();
     export const useSyncExternalStore = (_subscribe, getSnapshot) => getSnapshot();
+    export const useId = () => 'test-photo-options';
     export const useEffect = (...args) => globalThis.__chatViewHarness.hooks.useEffect(...args);
     export const useLayoutEffect = (...args) => globalThis.__chatViewHarness.hooks.useEffect(...args);`),
   '../hooks/useAppStore': stub(`export const useAppStore = () => ({
@@ -511,6 +512,24 @@ test('Coach keeps header, accessible message area and composer in layout order',
   const textarea = nodes(layout[composer], element => element.type === 'textarea')[0];
   assert.ok(textarea);
   assert.ok(textarea.props['aria-label']);
+});
+
+test('Coach photo menu only exposes its choices while open and keeps the supported gallery types', () => {
+  const view = conversation();
+  const get = predicate => nodes(view.render(), predicate)[0];
+  const trigger = () => get(el => el.props['aria-label'] === 'Adjuntar foto de comida');
+  const menu = () => get(el => el.props.role === 'menu');
+
+  assert.equal(trigger().props['aria-controls'], menu().props.id);
+  assert.equal(trigger().props['aria-expanded'], false);
+  assert.equal(menu().props.inert, true);
+  assert.equal(menu().props['aria-hidden'], true);
+  trigger().props.onClick();
+  assert.equal(trigger().props['aria-expanded'], true);
+  assert.equal(menu().props.inert, false);
+  assert.equal(menu().props['aria-hidden'], false);
+  assert.equal(nodes(menu(), el => el.props.role === 'menuitem').length, 2);
+  assert.equal(get(el => el.props.type === 'file').props.accept, 'image/jpeg,image/png,image/webp');
 });
 
 test('pending proposals neutralize automatic future save claims without changing confirmation', async () => {

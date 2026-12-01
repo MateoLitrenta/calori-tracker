@@ -1,14 +1,32 @@
 import './HomeSkeleton.css';
+import './CoachFitness.css';
+import './CoachComposer.css';
 import type { Tab } from './BottomNav';
 
 export default function ViewSkeleton({ view }: { view: Tab }) {
   if (view === 'chat') return (
-    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="view-skeleton view-skeleton-chat">
+    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="assistant-view view-skeleton view-skeleton-chat">
+      <span className="sr-only">Cargando Coach…</span>
       <header className="chat-heading">
-        <div className="chat-heading-title"><h1 className="screen-title">Coach</h1></div>
-        <span aria-hidden="true" className="coach-placeholder-tools" />
+        <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-assistant" />
+        <div className="chat-heading-title">
+          <h1 className="screen-title">Coach</h1>
+          <p>Nutrición y entrenamiento</p>
+        </div>
+        <div className="chat-heading-actions" aria-hidden="true">
+          <button type="button" disabled><i /><span>Mis objetivos</span></button>
+          <button type="button" disabled><i /><span>Historial</span></button>
+          <button type="button" disabled><i /><span>Nueva<span className="coach-action-detail"> conversación</span></span></button>
+        </div>
       </header>
-      <p className="coach-placeholder-status">Cargando Coach…</p>
+      <div className="coach-placeholder-observation" aria-hidden="true"><i /></div>
+      <div className="chat-messages coach-placeholder-reader" aria-hidden="true">
+        <i /><i /><i />
+      </div>
+      <footer className="chat-composer" aria-hidden="true">
+        <div className="coach-placeholder-suggestions"><i /></div>
+        <div className="chat-composer-frame coach-placeholder-composer"><i /><i /><i /><i /></div>
+      </footer>
     </div>
   );
   if (view === 'home') return (

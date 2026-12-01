@@ -1353,6 +1353,11 @@ test('goal cards use the official aggregator for zero/partial/reached/ended/miss
     assert.match(html, new RegExp(`${count}/3`)); assert.match(html, new RegExp(`value="${percent}"`));
     assert.ok(html.includes(remaining ? `Para alcanzar la meta según tus registros: ${remaining} sesiones` : 'Meta cubierta'));
   }
+  const exceeded = markup(goal, context(5));
+  assert.match(exceeded, /Meta superada/);
+  assert.match(exceeded, /sesiones con registros · 167 %/);
+  assert.match(exceeded, /aria-valuetext="5 de 3 sesiones · 167 %"/);
+  assert.match(exceeded, /<time dateTime="2026-10-19"/i);
   assert.match(markup(goal, context(0)), /El avance se calcula con los entrenamientos que registraste/);
   assert.match(markup({ ...goal, endDate: '2026-10-20' }, context(0)), /Período finalizado/);
   assert.match(markup({ ...goal, startDate: '2026-10-22' }, context(0)), /Por empezar/);
@@ -1368,18 +1373,23 @@ test('goal cards use the official aggregator for zero/partial/reached/ended/miss
 test('Mis objetivos reviews edits and cancellations explicitly, saves once, refreshes cards and restores focus without AI calls', async t => {
   const state = await mountApp(t, [], false, current => { current.goals = [acceptedGoal()]; });
   await goalManagement(state); await click(state, 'Coach');
-  const trigger = state.document.querySelector('[aria-label="Mis objetivos"]'); trigger.focus();
+  const trigger = state.document.querySelector('[aria-label="Mis objetivos"]');
+  assert.notEqual(state.document.activeElement, trigger, 'A pointer click need not focus the opener in WebKit');
   await click(state, 'Mis objetivos');
   const dialog = state.document.querySelector('[role="dialog"]'); assert.ok(dialog);
   assert.equal(dialog.getAttribute('aria-modal'), 'true');
   for (let ancestor = dialog.parentElement; ancestor; ancestor = ancestor.parentElement) assert.notEqual(ancestor.inert, true, 'A desktop modal must never have an inert ancestor');
   assert.equal(state.document.activeElement.getAttribute('aria-label'), 'Cerrar formulario');
   assert.match(dialog.textContent, /0\/3/);
-  await click(state, 'Editar objetivo'); await inputValue(state, '.coach-goal-edit input', '2');
+  await click(state, 'Editar objetivo');
+  assert.equal(state.document.activeElement.textContent, 'Editar objetivo');
+  await inputValue(state, '.coach-goal-edit input', '2');
   await click(state, 'Revisar cambio');
+  assert.equal(state.document.activeElement.textContent, 'Modificar objetivo aceptado');
   assert.match(dialog.textContent, /Antes: 3 entrenamientos. Nueva meta: 2 entrenamientos/);
   assert.equal(state.goalWrites, 0);
   await click(state, 'Descartar propuesta'); assert.equal(state.goalWrites, 0);
+  assert.equal(state.document.activeElement, dialog.querySelector('.coach-goal-card h3'));
   await click(state, 'Editar objetivo'); await inputValue(state, '.coach-goal-edit input', '2'); await click(state, 'Revisar cambio');
   let release; state.writeGate = new Promise(resolve => { release = resolve; });
   const confirm = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Confirmar modificación');

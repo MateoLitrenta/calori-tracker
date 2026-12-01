@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Liquid Glass · Coach 3C.1 y objetivos en revisión
+
+El PR #114 incorpora objetivos con progreso real, menú de fotos y cámara de Calori, y un indicador de la señal del micrófono calculado en el dispositivo. Coach restaura su posición de lectura antes del primer pintado y reserva más alto para el hilo en los estados compactos del compositor. [Evidencia y recorrido de revisión](evidence/liquid-glass-coach-3c1/README.md)
+
 ## Liquid Glass · Coach 3C en revisión
 
 Las propuestas de comidas y entrenamientos permiten leer los valores, revisar los cambios y confirmar desde una misma tarjeta. El recibo llega tras el guardado y permite abrir cada registro por cuenta, fecha, tipo e identificador. La revisión incluye un lote de comidas homónimas, fallos y reintentos, teclado y fotografías sintéticas. [Auditoría, comparativas y recorrido de Coach 3C](evidence/liquid-glass-coach-3c/README.md)

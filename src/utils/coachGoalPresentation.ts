@@ -1,8 +1,12 @@
 import type { CoachGoal } from './coachGoals.ts';
 
-export function goalLabel(goal: CoachGoal) {
+export function goalLabel(goal: Pick<CoachGoal, 'type' | 'target' | 'stepThreshold'>) {
   return goal.type === 'workout_sessions' ? `${goal.target} ${goal.target === 1 ? 'entrenamiento' : 'entrenamientos'}`
     : `${goal.stepThreshold!.toLocaleString('es-AR')} pasos durante ${goal.target} ${goal.target === 1 ? 'día' : 'días'}`;
+}
+
+export function coachGoalDateLabel(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function goalProgressQuery(text: string): 'workout_sessions' | 'step_days' | 'all' | undefined {

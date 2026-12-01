@@ -68,10 +68,11 @@
   margin: 6px auto 0;
   padding: var(--history-inset);
   gap: 4px;
-  border: var(--history-stroke) solid var(--fit-rule);
+  border: var(--history-stroke) solid var(--glass-nav-rim);
   border-radius: var(--shape-card);
   background: var(--fit-surface);
   color: var(--fit-ink);
+  box-shadow: inset 0 1px var(--glass-nav-glint), 0 2px 5px -2px var(--glass-nav-contact);
 }
 .chat-history-field, .chat-history-past {
   display: flex;
@@ -81,17 +82,42 @@
   gap: 4px 10px;
   min-width: 0;
 }
-.chat-history-field > span, .chat-history-date, .chat-history-notice { padding-inline: .65rem; }
-.chat-history-field > span, .chat-history-date time { font-weight: 650; }
+.chat-history-field > span:first-child, .chat-history-date, .chat-history-notice { padding-inline: .65rem; }
+.chat-history-field > span:first-child, .chat-history-date time { font-weight: 650; }
+.chat-history-select { position: relative; flex: 1 1 10rem; max-width: min(100%, 18rem); min-width: 0; }
+.chat-history-select > svg { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .chat-history-field .chat-field {
-  flex: 1 1 9rem;
-  width: auto;
-  max-width: min(100%, 18rem);
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  padding-inline-end: 38px;
   border-radius: var(--history-inner);
   color: var(--fit-ink);
   background: var(--fit-soft);
   background: var(--coach-control-surface, var(--fit-soft));
   box-shadow: var(--coach-control-shadow);
+}
+.chat-response-error {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--fit-rule);
+  border-inline-start: 3px solid var(--fit-danger);
+  border-radius: var(--shape-control);
+  background: var(--fit-surface);
+  color: var(--fit-ink);
+}
+.chat-response-error > p:first-child { font-weight: 650; }
+.chat-response-error > p:first-child > span {
+  display: inline-grid;
+  place-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  margin-inline-end: .3em;
+  border-radius: var(--shape-capsule);
+  border: 1px solid currentColor;
+  color: var(--fit-danger);
+  line-height: 1;
 }
 .chat-history-date { display: flex; flex-wrap: wrap; gap: 0 .4em; align-items: baseline; }
 .chat-history-mode, .chat-history-notice { color: var(--fit-quiet); }

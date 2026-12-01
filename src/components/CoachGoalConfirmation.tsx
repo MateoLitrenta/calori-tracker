@@ -1,17 +1,19 @@
 import type { CoachGoalProposal } from '../utils/coachGoals';
+import { CoachGoalPeriod } from './CoachGoalCard';
 
 export default function CoachGoalConfirmation({ proposal, busy, onConfirm, onDismiss }: {
   proposal: CoachGoalProposal; busy: boolean; onConfirm: () => void; onDismiss: () => void;
 }) {
   return <div className="chat-confirmation coach-goal-confirmation order-last"
-    role="group" aria-label="Confirmación de objetivo">
-    <p className="coach-goal-confirmation-title">{proposal.operation === 'cancel' ? 'Cancelar objetivo aceptado'
-      : proposal.operation === 'update' ? 'Modificar objetivo aceptado' : 'Objetivo propuesto'}</p>
-    <p>{proposal.type === 'workout_sessions' ? `${proposal.target} sesiones de entrenamiento`
-      : `${proposal.target} días con al menos ${proposal.stepThreshold!.toLocaleString('es-AR')} pasos registrados`}</p>
-    <p className="mb-3">Del {proposal.startDate} al {proposal.endDate}.</p>
-    {proposal.type === 'workout_sessions' && <p className="mb-3">Cuenta todas las sesiones de entrenamiento registradas del período.</p>}
-    <p className="mb-3">{proposal.operation === 'cancel' ? 'Dejarás de seguir este objetivo.'
+    role="group" aria-label="Confirmación de objetivo" aria-busy={busy}>
+    <h3 className="coach-goal-confirmation-title" data-goal-step tabIndex={-1}>{proposal.operation === 'cancel' ? 'Cancelar objetivo aceptado'
+      : proposal.operation === 'update' ? 'Modificar objetivo aceptado' : 'Objetivo propuesto'}</h3>
+    <p className="coach-goal-confirmation-target">{proposal.type === 'workout_sessions'
+      ? `${proposal.target} ${proposal.target === 1 ? 'sesión' : 'sesiones'} de entrenamiento`
+      : `${proposal.target} ${proposal.target === 1 ? 'día' : 'días'} con al menos ${proposal.stepThreshold!.toLocaleString('es-AR')} pasos registrados`}</p>
+    <CoachGoalPeriod startDate={proposal.startDate} endDate={proposal.endDate} />
+    {proposal.type === 'workout_sessions' && <p className="coach-goal-evidence">Cuenta todas las sesiones de entrenamiento registradas del período.</p>}
+    <p className="coach-goal-evidence">{proposal.operation === 'cancel' ? 'Dejarás de seguir este objetivo.'
       : 'Solo se guarda al confirmar. No registra actividades ni cambia tu perfil.'}</p>
     <div className="coach-goal-actions">
       <button type="button" disabled={busy} onClick={onConfirm} className="chat-goal-confirm">
