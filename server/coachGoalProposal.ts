@@ -1,8 +1,8 @@
 import { coachDates } from '../src/utils/coachDates.ts';
-import { isGoalDate, parseGoalValues, WORKOUT_GOAL_ACTIVITIES, type CoachGoal,
+import { isGoalDate, parseGoalValues, promisesGoalConfirmation, WORKOUT_GOAL_ACTIVITIES, type CoachGoal,
   type CoachGoalProposal, type CoachGoalValues } from '../src/utils/coachGoals.ts';
 import { normalizeGoalSuggestion } from './coachGoals.ts';
-import { stripAffirmation, workoutGoalConversation, type WorkoutGoalConversation } from './coachGoalConversation.ts';
+import { stripAffirmation, verifySemanticGoalCandidates, workoutGoalConversation, type WorkoutGoalConversation } from './coachGoalConversation.ts';
 
 const normalized = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const words: Record<string, number> = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
@@ -29,6 +29,7 @@ const cancelWorkoutRequest = /^quiero cancelar mi objetivo de entrenamiento conf
 
 export function resolveCoachGoalProposal(input: { text: string; messages?: { role: string; text: string }[]; today: string; reply: string; suggestion: unknown;
   conversation?: WorkoutGoalConversation;
+  creationRequest?: boolean; semanticCandidates?: unknown;
   availability: 'available' | 'disabled' | 'unavailable'; goals: CoachGoal[]; goalsTruncated?: boolean }):
   { reply: string; goalProposal?: CoachGoalProposal; goalProposals?: CoachGoalProposal[] } {
   const text = normalized(stripAffirmation(input.text));
@@ -44,23 +45,34 @@ export function resolveCoachGoalProposal(input: { text: string; messages?: { rol
     const goalProposal = normalizeGoalSuggestion({ operation: 'cancel', id: active[0].id }, input.today, input.goals)!;
     return { goalProposal, reply: `Preparé la propuesta para cancelar tu objetivo de ${goalProposal.target} sesiones de entrenamiento del ${goalProposal.startDate} al ${goalProposal.endDate}. Revisala y confirmala con el botón; todavía no se guardó ningún cambio.` };
   }
-  const conversation = input.conversation ?? workoutGoalConversation(input.messages ?? [{ role: 'user', text: input.text }], input.today);
-  if (conversation) {
+  const messages = input.messages ?? [{ role: 'user', text: input.text }];
+  const deterministic = input.conversation ?? workoutGoalConversation(messages, input.today);
+  if (deterministic || input.creationRequest) {
     if (input.availability === 'disabled') return { reply: 'Los objetivos persistentes no están habilitados. No preparé una propuesta para guardar; podemos seguir conversando sobre un plan.' };
     if (input.availability === 'unavailable') return { reply: 'No pude consultar tus objetivos y no preparé una propuesta para guardar. Intentá nuevamente cuando estén disponibles.' };
-    if (conversation.reply) return { reply: conversation.reply };
-    const goals = conversation.valuesList ?? (conversation.values ? [conversation.values] : []);
-    const proposals = goals.map(values => normalizeGoalSuggestion({ ...values, operation: 'accept' }, input.today, input.goals));
+    const semantic = deterministic?.values || deterministic?.valuesList || input.semanticCandidates === undefined
+      ? undefined : verifySemanticGoalCandidates(messages, input.today, input.semanticCandidates);
+    const conversation = semantic ?? deterministic;
+    if (conversation?.reply) return { reply: conversation.reply };
+    const goals = conversation?.valuesList ?? (conversation?.values ? [conversation.values] : []);
+    const newGoals = goals.filter(values => !input.goals.some(goal => goal.status === 'active'
+      && goal.type === values.type && goal.activity === values.activity && goal.target === values.target
+      && goal.startDate === values.startDate && goal.endDate === values.endDate && goal.stepThreshold === values.stepThreshold));
+    const duplicates = goals.length - newGoals.length;
+    if (duplicates && !newGoals.length) return { reply: 'Ya tenés esos objetivos en «Mis objetivos». No quedaron propuestas nuevas para confirmar.' };
+    const existing = duplicates ? (duplicates === 1 ? 'Una de las metas ya está en «Mis objetivos». ' : 'Algunas metas ya están en «Mis objetivos». ') : '';
+    const proposals = newGoals.map(values => normalizeGoalSuggestion({ ...values, operation: 'accept' }, input.today, input.goals));
     if (proposals.length && proposals.every(proposal => proposal !== undefined)) {
-      if (proposals.length > 1) return { goalProposals: proposals, reply: `Preparé ${proposals.length} objetivos independientes. Revisá la actividad, la meta y el período de cada uno. Confirmalos por separado; todavía no se guardó ningún objetivo.` };
+      if (proposals.length > 1) return { goalProposals: proposals, reply: `${existing}Preparé ${proposals.length} objetivos independientes. Revisá la actividad, la meta y el período de cada uno. Confirmalos por separado; todavía no se guardó ningún objetivo.` };
       const goalProposal = proposals[0];
       const label = goalProposal.type === 'step_days'
         ? `${goalProposal.target} días con al menos ${goalProposal.stepThreshold} pasos`
         : `${goalProposal.target} sesiones de ${goalProposal.activity ? WORKOUT_GOAL_ACTIVITIES[goalProposal.activity].toLocaleLowerCase('es-AR') : 'entrenamiento'}`;
       const scope = goalProposal.type === 'step_days' ? '' : goalProposal.activity
         ? ' Cuenta únicamente los registros de esa actividad.' : ' Cuenta todos los entrenamientos registrados.';
-      return { goalProposal, reply: `Preparé una propuesta de ${label} del ${goalProposal.startDate} al ${goalProposal.endDate}.${scope} Revisala y aceptala con el botón; todavía no está guardada.` };
+      return { goalProposal, reply: `${existing}Preparé una propuesta de ${label} del ${goalProposal.startDate} al ${goalProposal.endDate}.${scope} Revisala y aceptala con el botón; todavía no está guardada.` };
     }
+    return { reply: 'No pude verificar una propuesta con esos datos. ¿Podés indicar la actividad, cuántas sesiones o días querés registrar y para qué período?' };
   }
   const reply = normalized(input.reply);
   const blocked = isNonCommittingRequest(text);
@@ -73,7 +85,8 @@ export function resolveCoachGoalProposal(input: { text: string; messages?: { rol
   const writeClaim = /\b(?:guarde|registre|acepte|cancele|modifique|actualice)\b/.test(reply)
     || (/(?:\bobjetivos?\b.{0,60}\b(?:guardad[oa]|aceptad[oa]|registrad[oa]|cancelad[oa]|modificad[oa]|actualizad[oa])\b|\b(?:guardad[oa]|aceptad[oa]|registrad[oa]|cancelad[oa]|modificad[oa]|actualizad[oa])\b.{0,60}\bobjetivos?\b)/.test(reply)
       && (goalCommand || input.suggestion != null || input.goals.length === 0));
-  const confirmationPromise = /\bobjetivos?\b/.test(reply) && /confirm|\b(?:propuesta|propon(?:go|emos)|listo para guardar)\b/.test(reply);
+  const confirmationPromise = promisesGoalConfirmation(input.reply)
+    || /\bobjetivos?\b/.test(reply) && /confirm|\b(?:propuesta|propon(?:go|emos)|listo para guardar)\b/.test(reply);
   const suggestion = !blocked && !invalidDates && !invalidExactRequest && input.availability === 'available'
     ? normalizeGoalSuggestion(input.suggestion, input.today, input.goals) : undefined;
   const modelProposal = suggestion?.operation === 'accept' ? undefined : suggestion;
@@ -84,7 +97,7 @@ export function resolveCoachGoalProposal(input: { text: string; messages?: { rol
     // Bind the reply to the user's exact values, even when Gemini disagrees.
     return { goalProposal, reply: explicit
       ? `Preparé una propuesta de ${goalProposal.target} sesiones de entrenamiento del ${goalProposal.startDate} al ${goalProposal.endDate}. Revisala y aceptala con el botón; todavía no está guardada.`
-      : writeClaim ? 'Preparé una propuesta de objetivo para que la revises y confirmes con el botón. Todavía no se guardó ningún cambio.' : input.reply };
+      : 'Preparé una propuesta de objetivo para que la revises y confirmes con el botón. Todavía no se guardó ningún cambio.' };
   }
   if (goalCommand || explicit || unsupportedRecurrence || input.suggestion != null || writeClaim || confirmationPromise) {
     if (input.availability === 'disabled') return { reply: 'Los objetivos persistentes no están habilitados. No preparé una propuesta para guardar; podemos seguir conversando sobre un plan.' };

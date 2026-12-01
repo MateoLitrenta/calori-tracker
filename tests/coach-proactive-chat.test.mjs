@@ -239,3 +239,19 @@ test('client transport sends only the observation reference alongside its existi
   assert.deepEqual(requests[0].coachContext, ctx);
   assert.equal(requests[0].proactiveObservation, undefined); assert.equal(requests[0].acceptedGoals, undefined);
 });
+
+test('client does not show confirmation claims when the goal cards fail transport validation', async t => {
+  const oldFetch = globalThis.fetch, oldSession = supabase.auth.getSession;
+  t.after(() => { globalThis.fetch = oldFetch; supabase.auth.getSession = oldSession; });
+  supabase.auth.getSession = async () => ({ data: { session: { access_token: 'synthetic-token' } }, error: null });
+  for (const goalProposals of [undefined, [{ target: 12 }], [{ target: 12 }, { target: 12 }]]) {
+    globalThis.fetch = async () => Response.json({
+      reply: 'Revisemos los objetivos que pediste. Podés confirmar cada uno por separado.',
+      actions: [], goalProposals,
+    });
+    const result = await generateAIResponse([{ role: 'user', text: 'Quiero agregar dos metas.' }], '', today);
+    assert.equal(result.goalProposals, undefined);
+    assert.match(result.reply, /No recibí una propuesta válida/);
+    assert.doesNotMatch(result.reply, /Podés confirmar/);
+  }
+});

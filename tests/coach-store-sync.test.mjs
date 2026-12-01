@@ -1260,6 +1260,70 @@ test('two sport goals are confirmed separately, and a double click cannot accept
   assert.equal(state.logWrites, 0);
   assert.equal(state.aiCalls, 1);
 });
+test('goal recall focuses the same pending cards, then excludes confirmed and discarded goals without another request', async t => {
+  const state = await mountApp(t, []);
+  const gym = { ...goalProposal, activity: 'gym', target: 12 };
+  const running = { ...gym, id: '00000000-0000-0000-0000-000000000066', activity: 'running' };
+  state.goalProposals = [gym, running];
+  const writes = [];
+  state.confirmGoal = async proposed => {
+    writes.push(proposed.id);
+    return { ...proposed, status: 'active', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Quiero cargar dos objetivos deportivos');
+  await click(state, 'Inicio');
+  await click(state, 'Coach');
+  const cards = () => [...state.document.querySelectorAll('.coach-goal-confirmation')];
+  const [first, second] = cards();
+  const fillDraft = async text => {
+    const input = state.document.querySelector('.chat-textarea');
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    await act(async () => { setValue.call(input, text); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
+  };
+  await fillDraft('Quiero empezar otro tema');
+  assert.equal(state.document.querySelector('.chat-send').disabled, true);
+  assert.equal(state.document.querySelector('.chat-textarea').disabled, false);
+  await fillDraft('¿Me los pasás?');
+  assert.equal(state.document.querySelector('.chat-send').disabled, false);
+  await click(state, 'Enviar mensaje');
+  assert.deepEqual(cards(), [first, second]);
+  assert.equal(state.document.activeElement, first.querySelector('[data-goal-step]'));
+  assert.equal(conversationMessages(state).at(-1).text, 'Siguen pendientes 2 propuestas en esta conversación.');
+  assert.equal(state.aiCalls, 1);
+  assert.deepEqual(writes, []);
+
+  await click(state, 'Aceptar objetivo');
+  await sendActions(state, true, 'Pasámelas de nuevo');
+  assert.deepEqual(cards(), [second]);
+  assert.equal(conversationMessages(state).at(-1).text, 'Sigue pendiente una propuesta en esta conversación.');
+  await click(state, 'Descartar propuesta');
+  await sendActions(state, false, 'me los pasas');
+  assert.equal(cards().length, 0);
+  assert.equal(conversationMessages(state).at(-1).text, 'No quedan propuestas de objetivos pendientes en esta conversación.');
+  assert.deepEqual(writes, [gym.id]);
+  assert.equal(state.aiCalls, 1);
+
+  await click(state, 'Nueva conversación');
+  state.goalProposals = undefined;
+  await sendActions(state, false, '¿Me los pasás?');
+  assert.equal(state.aiCalls, 2, 'A bare reference in a new conversation does not inherit the previous topic');
+  assert.equal(cards().length, 0);
+});
+test('an explicit recall in another account cannot reveal drafts or write objectives from the first account', async t => {
+  const state = await mountApp(t, []);
+  prepareGoal(state);
+  await sendActions(state, true, 'Quiero crear un objetivo de entrenamiento');
+  state.currentProfile = { ...profile, id: 'profile-other', user_id: 'user-other' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: state.currentProfile.user_id } });
+    await turn();
+  });
+  await sendActions(state, false, 'Mostrame las propuestas de objetivos pendientes');
+  assert.equal(state.document.querySelectorAll('.coach-goal-confirmation').length, 0);
+  assert.match(state.document.querySelector('.chat-messages').textContent, /No quedan propuestas de objetivos pendientes/);
+  assert.equal(state.goalWrites, 0);
+  assert.equal(state.aiCalls, 1);
+});
 test('a user can edit, review, and discard one goal draft without modifying its sibling or saving implicitly', async t => {
   const state = await mountApp(t, []);
   const gym = { ...goalProposal, activity: 'gym', target: 12 };

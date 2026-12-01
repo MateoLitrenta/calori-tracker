@@ -9,6 +9,19 @@ export function coachGoalDateLabel(date: string) {
   return new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+const requestToShow = '(?:me (?:pasas|mostras|mandas|envias|podes (?:pasar|mostrar|mandar|enviar))|pasame|mostrame|mandame|enviame)';
+const goalProposalRecall = new RegExp(`^${requestToShow} (?:las propuestas de objetivos?(?: pendientes)?|las propuestas pendientes de objetivos?)$`);
+const genericProposalRecall = new RegExp(`^${requestToShow} las propuestas(?: pendientes)?$`);
+const pronounProposalRecall = /^(?:me (?:los|las) (?:pasas|mostras|mandas|envias|podes (?:pasar|mostrar|mandar|enviar))|(?:pasame|mostrame|mandame|enviame)l[oa]s)$/;
+
+export function goalProposalRecallQuery(text: string): 'explicit' | 'referential' | undefined {
+  const query = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/^[¿¡\s]+|[?.!\s]+$/g, '').replace(/\s+/g, ' ')
+    .replace(/^por favor,?\s+|,?\s+por favor$/g, '').replace(/ (?:otra vez|de nuevo)$/, '');
+  if (goalProposalRecall.test(query)) return 'explicit';
+  if (genericProposalRecall.test(query) || pronounProposalRecall.test(query)) return 'referential';
+}
+
 export function goalProgressQuery(text: string): 'workout_sessions' | 'step_days' | 'all' | undefined {
   const query = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   if (/\b(?:registra\w*|anota\w*|carga\w*|agrega\w*|cancel\w*|modifica\w*|cambiar)\b/.test(query)) return;

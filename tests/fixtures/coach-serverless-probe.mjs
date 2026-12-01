@@ -274,10 +274,10 @@ try {
   assert.equal(modelCalls, beforeConversation + 5); assert.equal(quotaCalls, quotaBeforeConversation + 5);
   mock.timers.setTime(new Date(today + 'T15:00:00Z').getTime());
   const clarified = await nativeFetch(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ today, messages: [{ role: 'user', text: 'Quiero entrenar 3 veces' },
+    body: JSON.stringify({ today, messages: [{ role: 'user', text: 'Quiero entrenar 4 veces' },
       { role: 'bot', text: '¿Qué período?' }, { role: 'user', text: 'los próximos 7 días' }] }) });
   assert.equal(clarified.status, 200); const clarifiedBody = await clarified.json();
-  assert.equal(clarifiedBody.goalProposal.target, 3); assert.equal(clarifiedBody.goalProposal.endDate, '2026-10-15');
+  assert.equal(clarifiedBody.goalProposal.target, 4); assert.equal(clarifiedBody.goalProposal.endDate, '2026-10-15');
   assert.equal(persistedGoals.length, 1);
   console.log('Conversational goals HTTP probe: month correction, recurrence guard and clarified proposal passed with one call per turn');
   // Exercise the actual proactive path in the emitted JavaScript artifact.

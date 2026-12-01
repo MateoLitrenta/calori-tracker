@@ -51,6 +51,7 @@ interface ConversationState {
   messages: CoachMessage[];
   pending: PendingCoachRecord | null;
   pendingGoals: CoachGoalProposal[];
+  goalOfferIsCurrent: boolean;
   isEditingProposal: boolean;
   operation: 'response' | 'record' | 'goal' | null;
 }
@@ -69,7 +70,7 @@ export class CoachConversation {
 
   constructor(messages: CoachMessage[], readProfile: () => UserProfile | null,
     persistMessages: (messages: CoachMessage[]) => void) {
-    this.state = { messages, pending: null, pendingGoals: [], isEditingProposal: false, operation: null };
+    this.state = { messages, pending: null, pendingGoals: [], goalOfferIsCurrent: false, isEditingProposal: false, operation: null };
     this.readProfile = readProfile;
     this.persistMessages = persistMessages;
   }

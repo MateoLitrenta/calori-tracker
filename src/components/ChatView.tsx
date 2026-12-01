@@ -14,7 +14,7 @@ import CoachGoalConfirmation from './CoachGoalConfirmation';
 import CoachGoalsPanel from './CoachGoalsPanel';
 import { CoachGoalCards } from './CoachGoalCard';
 import { useCoachGoals, type CoachGoalsResource } from '../hooks/useCoachGoals';
-import { goalProgressQuery } from '../utils/coachGoalPresentation';
+import { goalProgressQuery, goalProposalRecallQuery } from '../utils/coachGoalPresentation';
 import { confirmCoachGoal } from '../services/coachGoals';
 import { buildGoalHistory, goalEffectiveToday, WORKOUT_GOAL_ACTIVITIES, type CoachGoalProposal } from '../utils/coachGoals';
 import { buildCoachCard, parseCoachCard } from '../utils/coachPresentation';
@@ -280,6 +280,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const confirmationViewport = useRef<ReturnType<typeof createCoachConfirmationViewport> | null>(null);
   const touchStartedInEditor = useRef(false);
   const cardScrollDecision = useRef<{ id: string; nearEnd: boolean } | null>(null);
+  const revealGoalOffer = useRef(false);
   const rememberReplyAnchor = useCallback((id: string) => {
     const log = messagesScrollRef.current ?? scrollContainer.current;
     cardScrollDecision.current = { id, nearEnd: !log || log.scrollHeight - log.clientHeight - log.scrollTop <= 24 };
@@ -305,7 +306,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       notify();
     });
   }, [conversation, rememberReplyAnchor]);
-  const { messages, pending, pendingGoals, isEditingProposal, operation } = useSyncExternalStore(subscribeConversation, conversation.getSnapshot);
+  const { messages, pending, pendingGoals, goalOfferIsCurrent, isEditingProposal, operation } = useSyncExternalStore(subscribeConversation, conversation.getSnapshot);
   const hasPendingGoal = pendingGoals.length > 0;
   const isTyping = operation !== null;
   const isConfirming = operation === 'record';
@@ -911,7 +912,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       confirmationViewport.current?.release();
       readingPositions?.current.delete(storageKey);
       didScroll.current = false;
-      setMessages([]);
+      conversation.update({ messages: [], goalOfferIsCurrent: false });
       setInputValue('');
       setProactiveExpanded(true);
       proactiveReference.current = undefined;
@@ -928,9 +929,24 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   };
 
   const hasPending = !!pending || hasPendingGoal;
+  const composerRecall = pendingGoals.length > 1 && !pendingImage ? goalProposalRecallQuery(inputValue) : undefined;
+  const canRecallFromComposer = composerRecall === 'explicit' || (composerRecall === 'referential' && goalOfferIsCurrent);
   useLayoutEffect(() => {
     const reader = messagesScrollRef.current;
     if (!reader) return;
+    if (revealGoalOffer.current) {
+      revealGoalOffer.current = false;
+      const firstGoal = reader.querySelector<HTMLElement>('.coach-goal-confirmation [data-goal-step]');
+      if (firstGoal) {
+        const rect = firstGoal.getBoundingClientRect();
+        const viewport = reader.getBoundingClientRect();
+        if (rect.top < viewport.top || rect.bottom > viewport.bottom) reader.scrollTop += rect.top - viewport.top - 8;
+        firstGoal.focus({ preventScroll: true });
+      } else {
+        reader.scrollTop = reader.scrollHeight;
+      }
+      return;
+    }
     if (!didScroll.current) {
       const saved = readingPositions?.current.get(storageKey);
       didScroll.current = true;
@@ -946,9 +962,27 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const handleSend = async (text: string, { attachment, proactiveInsightId, fromComposer = false }: {
     attachment?: MediaAttachment; proactiveInsightId?: string; fromComposer?: boolean;
   } = {}) => {
+    const current = conversation.getSnapshot();
     if ((!text.trim() && !attachment) || (audioBusy.current && !attachment) || conversation.isBusy() ||
-      conversation.getSnapshot().pending || conversation.getSnapshot().pendingGoals.length > 1 || !activeProfile ||
+      current.pending || !activeProfile ||
       isPastConversation || dateStr !== formatDateStr(new Date())) return;
+    const recall = !attachment && goalProposalRecallQuery(text);
+    if (recall === 'explicit' || (recall === 'referential' && current.goalOfferIsCurrent)) {
+      const pendingCount = current.pendingGoals.length;
+      const reply = pendingCount > 1 ? `Siguen pendientes ${pendingCount} propuestas en esta conversación.`
+        : pendingCount === 1 ? 'Sigue pendiente una propuesta en esta conversación.'
+          : 'No quedan propuestas de objetivos pendientes en esta conversación.';
+      proactiveReference.current = undefined;
+      setProactiveExpanded(false);
+      if (fromComposer) setInputValue('');
+      confirmationViewport.current?.release();
+      revealGoalOffer.current = true;
+      conversation.update(previous => ({ messages: [...previous.messages,
+        { id: generateUUID(), role: 'user', text: text.trim() },
+        { id: generateUUID(), role: 'bot', text: reply }] }));
+      return;
+    }
+    if (current.pendingGoals.length > 1) return;
     const token = conversation.begin('response');
     if (!token) return;
     const editor = textInputRef.current;
@@ -972,7 +1006,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const newHistory = [...messages, userMsg];
     
     followsLatest.current = true;
-    setMessages(newHistory);
+    conversation.update({ messages: newHistory, goalOfferIsCurrent: false });
     if (fromComposer) {
       setInputValue('');
       if (attachment) clearPendingImage();
@@ -1040,7 +1074,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       if (botMsg.goalProgress && mounted.current) void goals.reload();
       if (mounted.current) rememberReplyAnchor(botMsg.id);
       setMessages(prev => [...prev, botMsg]);
-      if (goalProposals.length) conversation.update({ pendingGoals: goalProposals });
+      if (goalProposals.length) conversation.update({ pendingGoals: goalProposals, goalOfferIsCurrent: true });
       if (direct.length) await applyActions(token, direct, todayStr);
       if (conversation.isCurrent(token) && proposals.length) {
         const proposalDate = proposals[0].payload.dateStr as string;
@@ -1695,7 +1729,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           <button
             type="submit"
             disabled={(!inputValue.trim() && !pendingImage) || isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage ||
-              isCameraOpen || !!pending || pendingGoals.length > 1 || !activeProfile}
+              isCameraOpen || !!pending || (pendingGoals.length > 1 && !canRecallFromComposer) || !activeProfile}
             aria-label="Enviar mensaje"
             className="chat-send"
             onPointerDown={event => {

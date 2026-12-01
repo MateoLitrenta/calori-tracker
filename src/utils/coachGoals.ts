@@ -154,6 +154,15 @@ export function evaluateCoachGoal(goal: CoachGoal, history: HabitDay[], today: s
       'current_goal_revision_not_original_plan', ...(goal.type === 'step_days' ? ['positive_step_entries_only'] : [])] };
 }
 
+export function promisesGoalConfirmation(reply: string): boolean {
+  const text = reply.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return text.split(/[.!?;\n]/).some(clause =>
+    !/\bno\s+(?:hay|quedan|quedaron|pude|recibi|prepare|podes|puedes)\b/.test(clause)
+    && (/\b(?:podes|puedes|podras|se pueden)\s+(?:revisar y )?(?:confirmar|aceptar)(?:lo|la|los|las)?\s+(?:cada\b|amb[oa]s\b|los objetivos\b|las propuestas\b|por separado\b)/.test(clause)
+      || /\b(?:confirma|acepta|revisa)\w*\b.{0,55}\b(?:boton(?:es)?|tarjetas?|por separado)\b/.test(clause)
+      || /\b(?:objetivos?|metas?|propuestas?|tarjetas?)\b.{0,50}\b(?:para (?:confirmar|aceptar)|list[oa]s? para guardar|esperan (?:tu )?confirmacion)\b/.test(clause)));
+}
+
 export function isActionableCoachingQuery(messages: { role: string; text: string }[]): boolean {
   const users = messages.filter(message => message.role === 'user');
   const last = (users.at(-1)?.text ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

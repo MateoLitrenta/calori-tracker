@@ -630,3 +630,84 @@ test('the reviewed December conversation prepares verified proposals even if the
   assert.equal(state.modelCalls, 4);
   assert.equal(state.quotas, 4);
 });
+
+test('goal creation takes priority over activity logging and a recall cannot regenerate pending IDs on the server', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-01T15:00:00Z') });
+  const state = infrastructure(t);
+  const original = 'quiero cargar 2 nuevos objetivos, una que sea ir 12 veces al gimansio durante dicimebre y otro que sea hacer 12 sesiones de runing durante diciembre';
+  const claim = 'Revisemos los objetivos que pediste. Podés confirmar cada uno por separado.';
+  state.result = { reply: claim, actions: [], presentation: 'none' };
+  const ask = async texts => (await state.chat(users(texts), undefined, own, '2026-12-01')).json();
+  const prepared = await ask([original]);
+  assert.deepEqual(prepared.goalProposals.map(({ activity, target, startDate, endDate }) =>
+    [activity, target, startDate, endDate]), [
+    ['gym', 12, '2026-12-01', '2026-12-31'],
+    ['running', 12, '2026-12-01', '2026-12-31'],
+  ]);
+  assert.deepEqual(prepared.actions, []);
+  assert.equal(state.modelCalls, 1);
+  const recall = await ask([original, 'me los pasas']);
+  assert.match(recall.reply, /no hay propuestas pendientes/);
+  assert.equal(recall.goalProposals, undefined);
+  assert.equal(state.modelCalls, 1);
+  assert.equal(state.writes, 0);
+
+  const withoutContext = await ask(['me los pasas']);
+  assert.doesNotMatch(withoutContext.reply, /Podés confirmar cada uno/);
+  assert.equal(withoutContext.goalProposals, undefined);
+  state.result = { reply: 'Preparé el registro.', actions: [{ type: 'add_workout', estimated: true,
+    payload: { dateStr: '2026-12-01', activity: 'Gimnasio', duration: 45, calories: 250, time: '18:00', details: '' } }] };
+  const logged = await ask(['Quiero cargar el entrenamiento de gimnasio que hice hoy a las 18:00 para mi objetivo']);
+  assert.deepEqual(logged.actions, state.result.actions);
+  assert.equal(logged.goalProposal, undefined);
+  assert.equal(state.modelCalls, 3);
+  assert.equal(state.quotas, 3);
+  assert.equal((await state.goals({ proposal: prepared.goalProposals[0] })).status, 200);
+  const repeat = await ask([original]);
+  assert.equal(repeat.goalProposal.activity, 'running');
+  assert.equal(repeat.goalProposals, undefined);
+  assert.match(repeat.reply, /Una de las metas ya está/);
+  assert.equal(state.writes, 1);
+});
+
+test('structured model candidates require grounded user clauses, consistent dates and no record actions', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-01T15:00:00Z') });
+  const state = infrastructure(t);
+  const text = 'Me gustaría definir un objetivo de gimnasio para diciembre: sumar 14 sesiones.';
+  const candidate = { type: 'workout_sessions', activity: 'gym', target: 14, startDate: '2026-12-01', endDate: '2026-12-31',
+    stepThreshold: null, evidence: { clause: text, activity: 'gimnasio', target: '14 sesiones', period: 'diciembre' } };
+  const ask = async (value, goalCandidates, actions = []) => {
+    state.result = { reply: 'Podés confirmar cada uno por separado.', actions, goalCandidates };
+    const response = await state.chat(users([value]), undefined, own, '2026-12-01');
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const prepared = await ask(text, [candidate]);
+  assert.match(state.prompts.at(-1).systemInstruction.parts[0].text, /goalCandidates para metas verificables/);
+  assert.equal(prepared.goalProposal.target, 14);
+  assert.equal(prepared.goalProposal.activity, 'gym');
+  assert.equal(prepared.goalProposal.startDate, '2026-12-01');
+  assert.match(prepared.reply, /Preparé una propuesta.*14 sesiones/);
+  assert.deepEqual(prepared.actions, []);
+  for (const [value, candidates, actions, label] of [
+    [text, [], [], 'missing'],
+    [text, [{ ...candidate, target: 15 }], [], 'contradictory count'],
+    [text, [{ ...candidate, activity: 'running' }], [], 'contradictory activity'],
+    [text, [{ ...candidate, startDate: '2026-12-02' }], [], 'contradictory period'],
+    [text, [{ ...candidate, evidence: { ...candidate.evidence, clause: 'sumar 14 sesiones' } }], [], 'partial clause'],
+    [text, [candidate, candidate], [], 'duplicated'],
+    [text, [candidate], [{ type: 'add_workout' }], 'mixed record actions'],
+    ['No quiero crear ningún objetivo.', [candidate], [], 'negative'],
+    ['Si hiciera 12 sesiones de gimnasio, ¿sería suficiente?', [candidate], [], 'hypothetical'],
+    ['Me gustaría establecer dos objetivos deportivos.', [candidate], [], 'missing details'],
+  ]) {
+    const rejected = await ask(value, candidates, actions);
+    assert.equal(rejected.goalProposal, undefined, label);
+    assert.equal(rejected.goalProposals, undefined, label);
+    assert.doesNotMatch(rejected.reply, /Podés confirmar cada uno/, label);
+    assert.deepEqual(rejected.actions, [], label);
+  }
+  assert.equal(state.modelCalls, 11);
+  assert.equal(state.quotas, 11);
+  assert.equal(state.writes, 0);
+});

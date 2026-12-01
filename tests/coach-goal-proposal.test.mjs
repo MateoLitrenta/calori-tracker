@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { explicitWorkoutGoal, resolveCoachGoalProposal } from '../server/coachGoalProposal.ts';
-import { workoutGoalConversation } from '../server/coachGoalConversation.ts';
+import { goalCreationInProgress, isGoalCreationRequest, verifySemanticGoalCandidates, workoutGoalConversation } from '../server/coachGoalConversation.ts';
 
 const today='2026-10-13';
 const explicit='Quiero establecer un objetivo de tres entrenamientos durante los próximos siete días y guardarlo en Calori';
@@ -376,6 +376,122 @@ test('relaxed phrases still reject conditions, negations, conflicting choices, d
     assert.equal(result.goalProposal, undefined, interruption);
   }
   assert.equal(resolveConversation(['Mi objetivo es ir 12 veces al gimnasio en diciembre', 'Ahora sí'], december).goalProposal, undefined);
+});
+
+const reportedCreation = 'quiero cargar 2 nuevos objetivos, una que sea ir 12 veces al gimansio durante dicimebre y otro que sea hacer 12 sesiones de runing durante diciembre';
+
+test('goal creation recognizes the reported batch and attaches ordinal, distributed and omitted fields by grammar', () => {
+  for (const [command, targets] of [
+    [reportedCreation, [12, 12]],
+    ['Quiero cargar dos metas, una de gimnasio y otra de running, 12 sesiones de cada una en diciembre.', [12, 12]],
+    ['Este mes quiero ir al gym 12 veces y salir a correr otras 12.', [12, 12]],
+    ['Quiero 12 sesiones de gimnasio y 10 de running este mes.', [12, 10]],
+    ['Deseo registrar dos objetivos: el primero es completar 8 sesiones de gimnasoi y el segundo es trotar otras 15 en diciembre.', [8, 15]],
+  ]) {
+    const { valuesList } = workoutGoalConversation(conversation([command]), december.today);
+    assert.deepEqual(valuesList, ['gym', 'running'].map((activity, index) => ({
+      type: 'workout_sessions', activity, target: targets[index], stepThreshold: null,
+      startDate: '2026-12-01', endDate: '2026-12-31',
+    })), command);
+  }
+  for (const command of [
+    'Agregame un objetivo de 15 entrenamientos de gimnasio para diciembre.',
+    'Registrame una meta de quince sesiones de gimnasio durante diciembre',
+    'Quisiera definir un objetivo de gimnasio de 15 sesiones este mes',
+  ]) {
+    const { values } = workoutGoalConversation(conversation([command]), december.today);
+    assert.deepEqual([values.activity, values.target], ['gym', 15], command);
+    assert.equal(isGoalCreationRequest(command), true);
+  }
+  const open = workoutGoalConversation(conversation(['Me gustaría establecer dos objetivos deportivos.']), december.today);
+  assert.match(open.reply, /objetivo 1/);
+  assert.equal(workoutGoalConversation(conversation([reportedCreation, 'Me los pasás.']), december.today), undefined);
+});
+
+test('goal routing separates a future goal from past activity reports, denials, hypotheticals and unrelated turns', () => {
+  assert.equal(isGoalCreationRequest(reportedCreation), true);
+  assert.equal(isGoalCreationRequest('Me gustaría establecer dos objetivos deportivos.'), true);
+  for (const text of [
+    'Registrame mi entrenamiento de gimnasio de hoy para mi objetivo',
+    'Quiero cargar una sesión de gimnasio que hice ayer para avanzar mi objetivo',
+    'Cargá los 25 minutos de running que hice por mi meta',
+    'No quiero crear ningún objetivo.', 'Si hiciera 12 sesiones de gimnasio, ¿sería suficiente?',
+    'Me los pasás.', 'Quiero ver mis objetivos', '¿Cuáles son mis objetivos?',
+  ]) {
+    assert.equal(isGoalCreationRequest(text), false, text);
+    assert.equal(goalCreationInProgress(conversation([reportedCreation, text])), false, text);
+    assert.equal(workoutGoalConversation(conversation([text]), december.today), undefined, text);
+  }
+  const pending = 'Quiero agregar una meta de gimnasio';
+  assert.equal(goalCreationInProgress(conversation([pending, 'Quince sesiones', 'Durante diciembre'])), true);
+  assert.equal(goalCreationInProgress(conversation([pending, '¿Qué calorías tiene una pera?', 'Durante diciembre'])), false);
+});
+
+const semanticMessage = 'Agregame una meta que consista en sumar quince visitas al gimnasio en el transcurso de diciembre.';
+const semanticGym = { ...decemberGoal, target: 15, activity: 'gym',
+  evidence: { clause: 'una meta que consista en sumar quince visitas al gimnasio en el transcurso de diciembre',
+    target: 'quince visitas', activity: 'gimnasio', period: 'diciembre' } };
+const semantic = (texts, candidates) => verifySemanticGoalCandidates(conversation(texts), december.today, candidates);
+const { operation: _semanticOperation, evidence: _semanticEvidence, ...semanticGymValues } = semanticGym;
+
+test('semantic candidates unlock a natural paraphrase using literal user evidence and a server-derived period', () => {
+  assert.equal(workoutGoalConversation(conversation([semanticMessage]), december.today), undefined);
+  assert.deepEqual(semantic([semanticMessage], [semanticGym]), { values: semanticGymValues });
+  assert.deepEqual(semantic([semanticMessage], [{ ...semanticGym, evidence: { ...semanticGym.evidence, clause: semanticMessage } }]),
+    { values: semanticGymValues });
+  const withClarification = 'Agregame una meta que consista en ir al gimnasio';
+  assert.deepEqual(semantic([withClarification, 'Quince', 'Durante diciembre'], [{
+    ...semanticGym, evidence: { ...semanticGym.evidence, clause: 'una meta que consista en ir al gimnasio', target: 'Quince' },
+  }]), { values: semanticGymValues });
+  const part = 'Me gustaría definir un objetivo de gimnasio para diciembre: sumar sesiones.';
+  const withTarget = { ...semanticGym, target: 14, evidence: { ...semanticGym.evidence, clause: part, target: '14 sesiones' } };
+  assert.deepEqual(semantic([part, '14 sesiones'], [withTarget]), { values: { ...semanticGymValues, target: 14 } });
+  assert.equal(semantic([part, '14 sesiones', 'Quince'], [withTarget]), undefined);
+  const partWithoutActivity = 'Agregame una meta que consista en sumar quince visitas durante diciembre.';
+  assert.deepEqual(semantic([partWithoutActivity, 'Gimnasio'], [{
+    ...semanticGym, evidence: { ...semanticGym.evidence, clause: partWithoutActivity },
+  }]), { values: semanticGymValues });
+});
+
+test('semantic candidates reject altered, incomplete or unsupported evidence including user intent and periods', () => {
+  for (const bad of [
+    { ...semanticGym, activity: 'football' },
+    { ...semanticGym, target: 12 },
+    { ...semanticGym, startDate: '2026-12-03' },
+    { ...semanticGym, operation: 'modify' },
+    { ...semanticGym, evidence: null },
+    { ...semanticGym, evidence: { ...semanticGym.evidence, clause: 'sumar quince visitas al gimnasio en el transcurso de diciembre' } },
+    { ...semanticGym, evidence: { ...semanticGym.evidence, target: 'visitas' } },
+    { ...semanticGym, evidence: { ...semanticGym.evidence, period: 'enero' } },
+  ]) assert.equal(semantic([semanticMessage], [bad]), undefined, JSON.stringify(bad));
+  assert.equal(semantic([semanticMessage], [semanticGym, semanticGym]), undefined);
+  for (const [source, clause] of [
+    ['No quiero ' + semanticMessage, semanticMessage],
+    ['Si pudiera, ' + semanticMessage, semanticMessage],
+    [semanticMessage.replace('gimnasio', 'gimnasio de escalada'), semanticGym.evidence.clause.replace('gimnasio', 'gimnasio de escalada')],
+    [semanticMessage.replace('en el transcurso', 'por semana en el transcurso'), semanticGym.evidence.clause.replace('en el transcurso', 'por semana en el transcurso')],
+    ['Esta semana ' + semanticMessage, semanticGym.evidence.clause],
+  ]) assert.equal(semantic([source], [{ ...semanticGym, evidence: { ...semanticGym.evidence, clause } }]), undefined, source);
+  for (const interruption of ['Me los pasás', 'No quiero crear ningún objetivo', '¿Cómo vengo con mis objetivos?'])
+    assert.equal(semantic([semanticMessage, interruption], [semanticGym]), undefined, interruption);
+  assert.equal(verifySemanticGoalCandidates([{ role: 'bot', text: semanticMessage }, { role: 'user', text: 'Durante diciembre' }],
+    december.today, [semanticGym]), undefined);
+});
+
+test('semantic batches bind each goal to its own clause and reject missing or cross-wired goals', () => {
+  const gymClause = 'una que sea conseguir 15 visitas al gimnasio';
+  const runClause = 'otra que sea sumar 12 visitas para salir a correr en el transcurso de diciembre';
+  const message = `Quiero cargar dos metas, ${gymClause} y ${runClause}`;
+  const gym = { ...semanticGym, evidence: { ...semanticGym.evidence, clause: gymClause, target: '15 visitas' } };
+  const run = { ...decemberGoal, activity: 'running', evidence: { clause: runClause, target: '12 visitas',
+    activity: 'salir a correr', period: 'diciembre' } };
+  const { operation: _, evidence: _evidence, ...runValues } = run;
+  assert.deepEqual(semantic([message], [gym, run]), { valuesList: [semanticGymValues, runValues] });
+  assert.equal(semantic([message], [gym]), undefined);
+  assert.equal(semantic([message], [gym, gym]), undefined);
+  assert.equal(semantic([message], [{ ...gym, target: 12, evidence: { ...gym.evidence, target: '12 visitas' } },
+    { ...run, target: 15, evidence: { ...run.evidence, target: '15 visitas' } }]), undefined);
+  assert.equal(semantic([message], [{ ...gym, activity: 'running', evidence: { ...gym.evidence, activity: 'salir a correr' } }, run]), undefined);
 });
 
 test('typed workout goals preserve separate periods and recognize existing canonical aliases only', () => {

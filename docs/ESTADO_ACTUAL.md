@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Coach 3F.3 · Interpretación y recuperación en revisión
+
+Coach distingue las solicitudes de preparar objetivos de los pedidos de registrar una actividad realizada. Resuelve lo inequívoco en el servidor y puede usar el JSON de la misma consulta a Gemini para interpretar otras formulaciones. Cada propuesta semántica requiere citas del usuario que respalden su actividad, cantidad y período. La confirmación la redacta el servidor a partir de las propuestas validadas. «Me los pasás» recupera las tarjetas que siguen abiertas en la conversación actual, sin pedir otra respuesta al proveedor. El PR #115 sigue en revisión.
+
 ## Coach 3F.2 · Creación conversacional en revisión
 
 Coach reconoce solicitudes de objetivos con la actividad, la cantidad y el período en distinto orden. Puede conservar los datos explícitos entre turnos de una misma solicitud y preguntar por el próximo dato faltante. Cada propuesta tiene su propia edición, descarte y confirmación. Al crear una meta, la conversación reserva las tarjetas de progreso para consultas que las piden. El PR #115 sigue en revisión.
