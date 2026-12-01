@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { mock } from 'node:test';
 import handler from './api/ai/chat.js';
 import goalsHandler from './api/coach/goals.js';
 import { supabaseUrl } from './src/lib/supabaseConfig.js';
@@ -10,6 +11,7 @@ import { buildProactiveInsight } from './src/utils/coachProactive.js';
 // Synthetic records only. Gemini is mocked; the compiled handler, ESM imports,
 // JSON request/response contracts and real HTTP transport are exercised.
 const today = '2026-10-09';
+mock.timers.enable({ apis: ['Date'], now: new Date(today + 'T15:00:00Z') });
 const calories = [2200, 2100, 2800, 2050, 1800, 2600, null];
 const steps = [12000, 13000, 11000, 12000, 12500, 12000, 0];
 const recentDays = calories.map((value, i) => ({
@@ -43,11 +45,17 @@ const userId = '00000000-0000-0000-0000-000000000001';
 // Synthetic claims only; Auth is mocked and no real signing key is present.
 const accessToken = [Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url'), Buffer.from(JSON.stringify({ sub: userId,
   iss: `${supabaseUrl}/auth/v1`, role: 'authenticated', aud: 'authenticated',
-  exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url'), 'synthetic_signature'].join('.');
+  exp: Date.parse('2026-11-01T00:00:00Z') / 1000 })).toString('base64url'), 'synthetic_signature'].join('.');
 const expiredToken = [Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url'),
   Buffer.from(JSON.stringify({ sub: userId, iss: `${supabaseUrl}/auth/v1`, role: 'authenticated',
     aud: 'authenticated', exp: 1 })).toString('base64url'), 'synthetic_signature'].join('.');
 globalThis.fetch = async (url, options) => {
+  if (url === `${supabaseUrl}/rest/v1/rpc/regularize_coach_goals`) {
+    assert.equal(options.headers.Authorization, `Bearer ${accessToken}`);
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {});
+    return Response.json(0);
+  }
   if (url.startsWith(`${supabaseUrl}/rest/v1/coach_goals?`)) {
     const query = new URL(url).searchParams;
     if (options.method === 'POST') {
@@ -61,7 +69,7 @@ globalThis.fetch = async (url, options) => {
   if (/\/rest\/v1\/(?:daily_logs|workouts)\?/.test(url)) {
     const uid = JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url')).sub;
     const rows = url.includes('/daily_logs?') ? [{ date: today, user_id: uid, steps: 8000 }]
-      : [{ date: today, user_id: uid }, { date: today, user_id: uid }];
+      : Array.from({ length: 2 }, () => ({ date: today, user_id: uid, daily_logs: { date: today, user_id: uid } }));
     return Response.json(rows, { headers: { 'Content-Range': `0-${rows.length - 1}/${rows.length}` } });
   }
   if (url === `${supabaseUrl}/auth/v1/user`) return options.headers.Authorization === `Bearer ${accessToken}`
@@ -248,6 +256,7 @@ try {
     goalProposal: { operation: 'accept', type: 'workout_sessions', target: 12, startDate: '2026-11-01', endDate: '2026-11-30' },
   }) }] } }] });
   const conversation = [], beforeConversation = modelCalls, quotaBeforeConversation = quotaCalls;
+  mock.timers.setTime(new Date('2026-10-21T15:00:00Z').getTime());
   for (const text of ['Quiero ir al gimnasio 3 veces por semana durante el mes de noviembre', 'Septiembre',
     'Perdón, quise decir noviembre, no septiembre', 'No quiero otras metas', '¿Podés guardar mi objetivo?']) {
     conversation.push({ role: 'user', text });
@@ -259,6 +268,7 @@ try {
     conversation.push({ role: 'bot', text: body.reply });
   }
   assert.equal(modelCalls, beforeConversation + 5); assert.equal(quotaCalls, quotaBeforeConversation + 5);
+  mock.timers.setTime(new Date(today + 'T15:00:00Z').getTime());
   const clarified = await nativeFetch(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify({ today, messages: [{ role: 'user', text: 'Quiero entrenar 3 veces' },
       { role: 'bot', text: '¿Qué período?' }, { role: 'user', text: 'los próximos 7 días' }] }) });

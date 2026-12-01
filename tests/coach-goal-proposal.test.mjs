@@ -250,11 +250,47 @@ test('missing, malformed and contradictory provider proposals cannot override an
     assert.ok(!result.reply.includes('4 sesiones'));
   }
 });
-test('valid structured proposals keep the existing normalizer, including step-day goals',()=>{
+test('step-day requests keep the explicit count and threshold even if Gemini supplies different values',()=>{
   const result=resolve('Quiero establecer un objetivo de cinco días con 8000 pasos durante los próximos siete días',{reply:'Propuesta de pasos.',
-    suggestion:{...values,type:'step_days',target:5,stepThreshold:8000,operation:'accept'}});
+    suggestion:{...values,type:'step_days',target:3,stepThreshold:15000,operation:'accept'}});
   assert.equal(result.goalProposal.target,5);assert.equal(result.goalProposal.stepThreshold,8000);
-  assert.equal(result.reply,'Propuesta de pasos.');
+  assert.match(result.reply,/5 días con al menos 8000 pasos/);
+});
+
+test('one request creates two independent exact proposals for gym and running once the shared month is known', () => {
+  const command = 'Quiero hacer 12 entrenamientos de gimnasio y 12 sesiones de running durante diciembre';
+  for (const suggestion of [null, [{ ...values, activity: 'football', operation: 'accept', target: 1 }]]) {
+    const result = resolve(command, { today: '2026-11-30', suggestion, reply: 'Ya guardé 24 entrenamientos generales.' });
+    assert.equal(result.goalProposal, undefined);
+    assert.equal(new Set(result.goalProposals.map(goal => goal.id)).size, 2);
+    assert.deepEqual(result.goalProposals.map(({ id: _id, ...goal }) => goal), ['gym', 'running'].map(activity => ({
+      type: 'workout_sessions', activity, target: 12, stepThreshold: null,
+      startDate: '2026-12-01', endDate: '2026-12-31', operation: 'accept',
+    })));
+    assert.match(result.reply, /Confirmalos por separado.*no se guardó/);
+    assert.doesNotMatch(result.reply, /Ya guardé|24/);
+  }
+});
+
+test('typed workout goals preserve separate periods and recognize existing canonical aliases only', () => {
+  const withPeriods = resolve('Quiero hacer 2 sesiones de natación este mes y 3 entrenamientos de fútbol el próximo mes',
+    { today: '2026-11-26' });
+  assert.deepEqual(withPeriods.goalProposals.map(goal => [goal.activity, goal.target, goal.startDate, goal.endDate]), [
+    ['swimming', 2, '2026-11-01', '2026-11-30'], ['football', 3, '2026-12-01', '2026-12-31'],
+  ]);
+  const walk = resolve('Quiero caminar dos veces esta semana', { today: '2026-11-26' }).goalProposal;
+  assert.deepEqual([walk.activity, walk.startDate, walk.endDate], ['walking', '2026-11-23', '2026-11-29']);
+  for (const text of [
+    'Quiero hacer 2 sesiones de fútbol americano este mes',
+    'Quiero hacer 2 sesiones de running o 3 sesiones de gimnasio este mes',
+    'Quiero hacer 2 sesiones de fútbol y 3 sesiones de deporte este mes',
+    'Quiero hacer 2 sesiones de running este mes y 2 sesiones de trote este mes',
+    'Quiero hacer 2 sesiones de gimnasio este mes y 3 sesiones de running',
+  ]) {
+    const result = resolve(text, { today: '2026-11-26', suggestion: { ...values, operation: 'accept' } });
+    assert.equal(result.goalProposal, undefined, text);
+    assert.equal(result.goalProposals, undefined, text);
+  }
 });
 test('negations, hypotheticals, information and ambiguous yes suppress even model-provided goal objects',()=>{
   for(const text of ['No quiero guardar un objetivo',explicit+' pero no lo guardes',explicit+' si puedo',

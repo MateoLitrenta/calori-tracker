@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase';
 import { prepareAvatar } from '../lib/avatar';
 import UserAvatar from './UserAvatar';
 import ViewSkeleton from './ViewSkeleton';
+import ProfileAchievements from './ProfileAchievements';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import SignOutButton from './SignOutButton';
 import toast from 'react-hot-toast';
@@ -357,6 +358,8 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
             </div>
           )}
         </section>
+
+        <ProfileAchievements key={user.id} userId={user.id} />
 
         <section className="profile-information" aria-labelledby="profile-information-heading">
           <h2 id="profile-information-heading" className="profile-section-title"><SlidersHorizontal size={20} aria-hidden="true" /> Apariencia</h2>

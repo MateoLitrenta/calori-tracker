@@ -16,11 +16,12 @@ import AutoResizeTextarea from './AutoResizeTextarea';
 import EntryEstimateResult from './EntryEstimateResult';
 import { HabitDraftController } from '../lib/habitDraft';
 import type { RecordWriter } from '../lib/recordFeedback';
+import { WORKOUT_GOAL_ACTIVITIES } from '../utils/workoutCategories';
 
 // Allow one spare digit for the caret alongside the native stepper and field padding.
 const habitFieldWidth = (value: string) => `calc(${Math.max(4, value.length + 1)}ch + 16px + 1.25em)`;
 
-const workoutCategories = ['Gimnasio', 'Fútbol', 'Correr', 'Natación', 'Caminata'] as const;
+const workoutCategories = Object.values(WORKOUT_GOAL_ACTIVITIES);
 type WorkoutCategory = typeof workoutCategories[number];
 const exactWorkoutCategory = (activity: string) => workoutCategories.find(category => category.toLowerCase() === activity.trim().toLowerCase()) ?? null;
 type EntryEstimate = { calories: number; assumptions: string[]; context: string; inputVersion: number; calorieVersion: number; contextKey: string };

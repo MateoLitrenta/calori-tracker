@@ -1,4 +1,5 @@
 import { coachDates } from './coachDates.ts';
+import type { WorkoutGoalActivity } from './workoutCategories.ts';
 
 const text = (value: unknown, limit = 100) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const number = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
@@ -23,6 +24,7 @@ function compactDay(value: unknown, date: string) {
 export interface HabitDay {
   date: string; calories: number | null; expenditure: number | null; steps: number; water: number; weight: number | null;
   mealCount: number; workoutCount: number; activities: string[]; omittedActivities: number;
+  workoutCategories?: Partial<Record<WorkoutGoalActivity, number>>;
 }
 
 // Shared client/server whitelist. History contains bounded daily totals, never

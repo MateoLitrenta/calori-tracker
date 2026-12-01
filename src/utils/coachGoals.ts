@@ -1,13 +1,21 @@
 import { coachDates } from './coachDates.ts';
-import { aggregateCoachMetrics } from './coachCardMetrics.ts';
 import type { HabitDay } from './coachContextContract.ts';
+import type { DailyRecordsMap } from '../types/index.ts';
+import { classifyGoalActivity, isWorkoutGoalActivity, type WorkoutGoalActivity } from './workoutCategories.ts';
+export { classifyGoalActivity, WORKOUT_GOAL_ACTIVITIES, type WorkoutGoalActivity } from './workoutCategories.ts';
 
 export type CoachGoalType = 'workout_sessions' | 'step_days';
 export interface CoachGoalValues {
   type: CoachGoalType; target: number; startDate: string; endDate: string; stepThreshold: number | null;
+  activity?: WorkoutGoalActivity;
+}
+export type GoalOutcome = 'fulfilled' | 'not_reached' | 'insufficient_evidence';
+export interface CoachGoalResult {
+  outcome: GoalOutcome; closedAt: string; registered: number; observedDays: number; percentage: number;
 }
 export interface CoachGoal extends CoachGoalValues {
-  id: string; status: 'active' | 'cancelled'; version: number; createdAt: string; updatedAt: string;
+  id: string; status: 'active' | 'cancelled' | 'closed'; version: number; createdAt: string; updatedAt: string;
+  result?: CoachGoalResult;
 }
 export interface CoachGoalProposal extends CoachGoalValues {
   operation: 'accept' | 'update' | 'cancel'; id: string; expectedVersion?: number;
@@ -23,27 +31,85 @@ export function goalDates(goal: Pick<CoachGoalValues, 'startDate' | 'endDate'>):
   const length = Math.round((Date.parse(goal.endDate + 'T12:00:00Z') - Date.parse(goal.startDate + 'T12:00:00Z')) / 86400000) + 1;
   return length > 0 && length <= 31 ? coachDates(goal.endDate, length) : [];
 }
+
+export const COACH_GOAL_TIME_ZONE = 'America/Argentina/Buenos_Aires';
+const goalCalendar = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: COACH_GOAL_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+});
+export const goalEffectiveToday = (now = new Date()) => goalCalendar.format(now);
+
+export function goalPresetRange(preset: 'week' | 'month' | 'next_month', today: string) {
+  if (preset === 'week') {
+    const day = new Date(today + 'T12:00:00Z').getUTCDay();
+    const offset = (day + 6) % 7;
+    return { startDate: coachDates(today, 1, offset)[0], endDate: coachDates(today, 1, offset - 6)[0] };
+  }
+  const month = new Date(today.slice(0, 7) + '-01T12:00:00Z');
+  if (preset === 'next_month') month.setUTCMonth(month.getUTCMonth() + 1);
+  const startDate = month.toISOString().slice(0, 10);
+  month.setUTCMonth(month.getUTCMonth() + 1, 0);
+  return { startDate, endDate: month.toISOString().slice(0, 10) };
+}
+
+export function isGoalStartAllowed(goal: Pick<CoachGoalValues, 'startDate' | 'endDate'>, today: string) {
+  if (!isGoalDate(today) || !goalDates(goal).length) return false;
+  const earliest = [today.slice(0, 7) + '-01', coachDates(today)[0]].sort()[0];
+  return goal.startDate >= earliest && goal.startDate <= coachDates(today, 1, -31)[0] && goal.endDate >= today;
+}
+
 export function parseGoalValues(value: unknown): CoachGoalValues | undefined {
   const goal = object(value);
   if (!isGoalDate(goal.startDate) || !isGoalDate(goal.endDate) || !Number.isSafeInteger(goal.target) || (goal.target as number) < 1) return;
   const dates = goalDates({ startDate: goal.startDate, endDate: goal.endDate });
   if (!dates.length) return;
+  const activity = goal.activity;
+  if (activity != null && !isWorkoutGoalActivity(activity)) return;
   if (goal.type === 'workout_sessions' && (goal.target as number) <= 31) {
-    return { type: goal.type, target: goal.target as number, startDate: goal.startDate, endDate: goal.endDate, stepThreshold: null };
+    return { type: goal.type, target: goal.target as number, startDate: goal.startDate, endDate: goal.endDate, stepThreshold: null,
+      ...(activity ? { activity } : {}) };
   }
-  if (goal.type === 'step_days' && (goal.target as number) <= dates.length && Number.isSafeInteger(goal.stepThreshold)
+  if (goal.type === 'step_days' && !activity && (goal.target as number) <= dates.length && Number.isSafeInteger(goal.stepThreshold)
     && (goal.stepThreshold as number) >= 100 && (goal.stepThreshold as number) <= 100000) {
     return { type: goal.type, target: goal.target as number, startDate: goal.startDate, endDate: goal.endDate, stepThreshold: goal.stepThreshold as number };
   }
 }
+
+function parseGoalResult(value: unknown, goal: CoachGoalValues): CoachGoalResult | undefined {
+  const { outcome, closedAt, registered, observedDays, percentage } = object(value);
+  if ((outcome !== 'fulfilled' && outcome !== 'not_reached' && outcome !== 'insufficient_evidence') ||
+    typeof closedAt !== 'string' || !Number.isFinite(Date.parse(closedAt)) ||
+    typeof registered !== 'number' || !Number.isSafeInteger(registered) || registered < 0 ||
+    typeof observedDays !== 'number' || !Number.isSafeInteger(observedDays) || observedDays < 0 ||
+    observedDays > goalDates(goal).length ||
+    (goal.type === 'step_days' && registered > observedDays) ||
+    (outcome === 'fulfilled') !== (registered >= goal.target) ||
+    percentage !== Math.round(registered * 100 / goal.target)) return;
+  return { outcome, closedAt, registered, observedDays, percentage };
+}
+
 export function parseCoachGoal(value: unknown): CoachGoal | undefined {
   const goal = object(value), values = parseGoalValues(goal);
-  if (!values || !isGoalId(goal.id) || !['active', 'cancelled'].includes(goal.status as string)
+  if (!values || !isGoalId(goal.id) || !['active', 'cancelled', 'closed'].includes(goal.status as string)
     || !Number.isSafeInteger(goal.version) || (goal.version as number) < 1
     || typeof goal.createdAt !== 'string' || !Number.isFinite(Date.parse(goal.createdAt))
     || typeof goal.updatedAt !== 'string' || !Number.isFinite(Date.parse(goal.updatedAt))) return;
+  const result = goal.status === 'closed' ? parseGoalResult(goal.result, values) : undefined;
+  if (goal.status === 'closed' && !result) return;
   return { ...values, id: goal.id, status: goal.status as CoachGoal['status'], version: goal.version as number,
-    createdAt: goal.createdAt, updatedAt: goal.updatedAt };
+    createdAt: goal.createdAt, updatedAt: goal.updatedAt, ...(result ? { result } : {}) };
+}
+
+export function buildGoalHistory(records: DailyRecordsMap, today: string): HabitDay[] {
+  return coachDates(today, 60).map(date => {
+    const record = records[date];
+    const workoutCategories: NonNullable<HabitDay['workoutCategories']> = {};
+    for (const workout of record?.workouts ?? []) {
+      const activity = classifyGoalActivity(workout.activity);
+      if (activity) workoutCategories[activity] = (workoutCategories[activity] ?? 0) + 1;
+    }
+    return { date, workoutCategories, workoutCount: record?.workouts.length ?? 0, steps: record?.steps ?? 0,
+      calories: null, expenditure: null, mealCount: 0, water: 0, weight: null, activities: [], omittedActivities: 0 };
+  });
 }
 export function parseGoalProposal(value: unknown): CoachGoalProposal | undefined {
   const proposal = object(value), values = parseGoalValues(proposal);
@@ -58,20 +124,27 @@ export function parseGoalProposal(value: unknown): CoachGoalProposal | undefined
 export function evaluateCoachGoal(goal: CoachGoal, history: HabitDay[], today: string) {
   const dates = goalDates(goal), elapsedDates = dates.filter(date => date <= today);
   const availableDates = new Set(history.map(day => day.date));
-  const available = elapsedDates.every(date => availableDates.has(date));
   const days = history.filter(day => elapsedDates.includes(day.date));
-  const registered = goal.type === 'workout_sessions' ? aggregateCoachMetrics(days).workoutCount
-    : days.filter(day => day.steps >= goal.stepThreshold!).length;
-  const observedDays = goal.type === 'workout_sessions' ? aggregateCoachMetrics(days).workoutDays : days.filter(day => day.steps > 0).length;
+  const activity = goal.activity;
+  const available = !!goal.result || (elapsedDates.every(date => availableDates.has(date)) &&
+    (!activity || days.every(day => day.workoutCount === 0 || !!day.workoutCategories)));
+  const workoutsOn = (day: HabitDay) => activity ? day.workoutCategories?.[activity] ?? 0 : day.workoutCount;
+  const registered = goal.result?.registered ?? (goal.type === 'workout_sessions'
+    ? days.reduce((sum, day) => sum + workoutsOn(day), 0)
+    : days.filter(day => day.steps >= goal.stepThreshold!).length);
+  const observedDays = goal.result?.observedDays ?? (goal.type === 'workout_sessions'
+    ? days.filter(day => workoutsOn(day) > 0).length : days.filter(day => day.steps > 0).length);
+  const elapsed = goal.result ? dates.length : elapsedDates.length;
   return { id: goal.id, type: goal.type, target: goal.target, stepThreshold: goal.stepThreshold,
+    ...(activity ? { activity } : {}), ...(goal.result ? { result: goal.result } : {}),
     period: { startDate: goal.startDate, endDate: goal.endDate, days: dates.length },
     status: goal.status, version: goal.version, createdAt: goal.createdAt, updatedAt: goal.updatedAt,
-    phase: goal.status === 'cancelled' ? 'cancelled' : today < goal.startDate ? 'not_started' : today > goal.endDate ? 'ended' : 'in_progress',
-    elapsedDays: elapsedDates.length, observedDays, unknownDays: elapsedDates.length - observedDays,
+    phase: goal.status === 'cancelled' ? 'cancelled' : goal.status === 'closed' || today > goal.endDate ? 'ended' : today < goal.startDate ? 'not_started' : 'in_progress',
+    elapsedDays: elapsed, observedDays, unknownDays: elapsed - observedDays,
     registered: available ? registered : null,
     remainingToRegister: available ? Math.max(0, goal.target - registered) : null,
     classification: !available ? 'history_unavailable' : registered >= goal.target ? 'registered_target_reached' : 'recorded_progress_only',
-    limitations: ['missing_records_do_not_confirm_noncompliance', 'current_day_is_provisional',
+    limitations: ['missing_records_do_not_confirm_noncompliance', goal.result ? 'finalized_snapshot' : 'current_day_is_provisional',
       'current_goal_revision_not_original_plan', ...(goal.type === 'step_days' ? ['positive_step_entries_only'] : [])] };
 }
 

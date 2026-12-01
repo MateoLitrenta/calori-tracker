@@ -3,13 +3,12 @@ import { buildCoachCard } from '../../src/utils/coachCardMetrics.ts';
 import { sanitizeCoachContext } from '../../src/utils/coachContextContract.ts';
 import { buildHabitInsights, isHabitQuery, requestsHabitDetails, resolveHabitPeriod } from '../../src/utils/habitInsights.ts';
 import { buildProactiveInsight } from '../../src/utils/coachProactive.ts';
-import { evaluateCoachGoal, isActionableCoachingQuery, type CoachGoal } from '../../src/utils/coachGoals.ts';
+import { evaluateCoachGoal, goalEffectiveToday, goalPresetRange, isActionableCoachingQuery, type CoachGoal } from '../../src/utils/coachGoals.ts';
 import { goalProgressQuery } from '../../src/utils/coachGoalPresentation.ts';
 import { coachGoalsEnabled, readCoachGoals, readGoalActivity } from '../../server/coachGoals.ts';
 import { resolveCoachGoalProposal } from '../../server/coachGoalProposal.ts';
 import { workoutGoalConversation } from '../../server/coachGoalConversation.ts';
 import { ACTIONABLE_COACHING_INSTRUCTIONS } from '../../server/coachCoaching.ts';
-import { coachDates } from '../../src/utils/coachDates.ts';
 import { AIError, aiErrorResponse, authenticateAIRequest, fetchGemini, logAIRequest, readAIRequest,
   type AIRequestState } from '../../server/aiSecurity.ts';
 import { extractGeminiResponseText, resolveGeminiConfig } from '../../server/geminiConfig.ts';
@@ -377,9 +376,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       || /^(?:recien\b|acabo de\b|comi\b|cene\b|almorce\b|desayune\b|merende\b|tome\b|bebi\b|entrene\b|jugue\b|hice\b|termine\b|me pese\b)/iu.test(lastMessage.text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
     const proactiveDiscussion = typeof body.proactiveInsightId === 'string' && !attachment && !registrationRequest;
     const habitPeriod = resolveHabitPeriod(validMessages);
-    const actionableQuery = !attachment && (isActionableCoachingQuery(validMessages) || !!workoutGoalConversation(goalHistory, body.today));
+    const goalsToday = goalEffectiveToday();
+    const explicitGoal = !attachment && workoutGoalConversation(goalHistory, goalsToday);
+    const actionableQuery = !attachment && (isActionableCoachingQuery(validMessages) || !!explicitGoal);
     const goalContextRequested = proactiveDiscussion || actionableQuery || (!attachment && !!goalProgressQuery(lastMessage.text));
-    const explicitGoalOperation = !!workoutGoalConversation(goalHistory, body.today)
+    const explicitGoalOperation = !!explicitGoal
       || (/\bobjetivos?\b/iu.test(lastMessage.text) && /\b(?:cre\w*|defin\w*|fij\w*|establec\w*|modific\w*|cambi\w*|cancel\w*|actualiz\w*|acept\w*|guard\w*)\b/iu.test(lastMessage.text));
     const habitQuery = proactiveDiscussion || isHabitQuery(validMessages) || goalContextRequested;
     const habitInsights = coachContext && !attachment && (habitPeriod !== 7 || habitQuery)
@@ -395,21 +396,20 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     if (goalContextRequested && coachGoalsEnabled()) {
       try {
         const stored = await readCoachGoals(request, userId);
-        acceptedGoals = stored.goals; goalsTruncated = stored.hasMore; goalAvailability = 'available';
+        acceptedGoals = stored.goals.filter(goal => goal.status === 'active' && goal.endDate >= goalsToday);
+        goalsTruncated = stored.hasMore; goalAvailability = 'available';
       } catch { goalAvailability = 'unavailable'; }
-      if (acceptedGoals.some(goal => goal.status === 'active' && goal.startDate <= body.today!)) {
-        try { progressHistory = await readGoalActivity(request, userId, body.today); progressAvailability = 'available'; }
+      if (acceptedGoals.some(goal => goal.startDate <= goalsToday)) {
+        try { progressHistory = await readGoalActivity(request, userId, goalsToday); progressAvailability = 'available'; }
         catch { progressAvailability = 'unavailable'; }
       }
     }
-    const queryToday = body.today;
-    const weekday = new Date(queryToday + 'T12:00:00Z').getUTCDay();
-    const calendarWeek = coachDates(body.today, 7, -((7 - weekday) % 7));
+    const calendarWeek = goalPresetRange('week', goalsToday);
     const coachingContext = goalContextRequested ? { availability: goalAvailability, goalsTruncated, progressAvailability,
-      calendarWeek: { startDate: calendarWeek[0], endDate: calendarWeek[6] },
-      acceptedGoals: acceptedGoals.map(goal => evaluateCoachGoal(goal, progressHistory, queryToday)) } : undefined;
+      calendarWeek,
+      acceptedGoals: acceptedGoals.map(goal => evaluateCoachGoal(goal, progressHistory, goalsToday)) } : undefined;
     const currentObservation = proactiveDiscussion && coachContext
-      ? buildProactiveInsight(coachContext, acceptedGoals, progressHistory) : null;
+      ? buildProactiveInsight(coachContext, acceptedGoals, progressHistory, goalsToday) : null;
     const proactiveObservation = currentObservation ? {
       referenceStatus: currentObservation.id === body.proactiveInsightId ? 'current' : 'updated',
       goalsAvailability: goalAvailability,
@@ -477,12 +477,13 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           return json({ error: 'La IA respondió con un formato inválido.' }, 502);
         }
         if (proactiveDiscussion && !explicitGoalOperation && currentObservation
-          && (result.actions.length > 0 || result.goalProposal != null)) {
+          && (result.actions.length > 0 || result.goalProposal != null || result.goalProposals != null)) {
           // A structured proposal on an observation-only turn violates the
           // contract. Fall back to verified evidence without another model call.
           result.reply = `${currentObservation.observation} ${currentObservation.limitation}`;
           result.actions = [];
           result.goalProposal = undefined;
+          result.goalProposals = undefined;
         }
         // A habit recommendation is evidence/interpretation, never permission
         // to create records. Explicit registration requests keep their flow.
@@ -535,8 +536,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
       }
       const goalResult = actionableQuery && result.actions.length === 0 && (!proactiveDiscussion || explicitGoalOperation)
-        ? resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, today: body.today, reply: result.reply,
-          suggestion: result.goalProposal, availability: goalAvailability, goals: acceptedGoals, goalsTruncated }) : { reply: result.reply };
+        ? resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, today: goalsToday, reply: result.reply,
+          suggestion: result.goalProposal ?? result.goalProposals, availability: goalAvailability, goals: acceptedGoals, goalsTruncated }) : { reply: result.reply };
       return json({ ...goalResult, actions: result.actions,
         presentation: proactiveDiscussion || actionableQuery || !coachContext || habitPeriod !== 7 || result.actions.length > 0 || attachment?.kind === 'image'
           ? 'none' : normalizePresentation(result.presentation) });

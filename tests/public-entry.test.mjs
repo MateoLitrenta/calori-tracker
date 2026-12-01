@@ -45,6 +45,10 @@ const imports = {
   '../utils/profileWeight': new URL('../src/utils/profileWeight.ts', import.meta.url).href,
   '../utils/homeDateNavigation': new URL('../src/utils/homeDateNavigation.ts', import.meta.url).href,
   '../lib/habitDraft': new URL('../src/lib/habitDraft.ts', import.meta.url).href,
+  '../utils/coachGoals': new URL('../src/utils/coachGoals.ts', import.meta.url).href,
+  '../utils/coachGoalPresentation': new URL('../src/utils/coachGoalPresentation.ts', import.meta.url).href,
+  '../hooks/useCoachGoalHistory': stub('export const useCoachGoalHistory = (...args) => globalThis.__entryHarness.goalHistory(...args);'),
+  './ProfileAchievements': stub('export default () => null;'),
   '../lib/coachConversation': new URL('../src/lib/coachConversation.ts', import.meta.url).href,
   './hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
   './utils/entryRoute': new URL('../src/utils/entryRoute.ts', import.meta.url).href,
@@ -73,6 +77,9 @@ const { default: SignOutButton } = await import(imports['./SignOutButton']);
 imports['./SelectionIndicator'] = await moduleURL('../src/components/SelectionIndicator.tsx');
 imports['./SegmentedControl'] = await moduleURL('../src/components/SegmentedControl.tsx');
 const { default: SegmentedControl } = await import(imports['./SegmentedControl']);
+imports['./CoachGoalCard'] = await moduleURL('../src/components/CoachGoalCard.tsx');
+const { default: GoalCreateForm } = await loadModule('../src/components/CoachGoalCreateForm.tsx');
+const { default: ProfileAchievements } = await loadModule('../src/components/ProfileAchievements.tsx');
 
 const { resolveEntryRoute } = await loadModule('../src/utils/entryRoute.ts');
 const { default: AuthModal } = await loadModule('../src/components/AuthModal.tsx');
@@ -918,6 +925,62 @@ test('the Coach skeleton uses today’s conversation for the desktop composition
   assert.equal(welcome(), false);
   conversations.open(ownerId, today, () => []);
   assert.equal(welcome(), true, 'An open conversation takes precedence over a stored snapshot');
+});
+
+test('manual goals review activity, quantity, a calendar month and step thresholds as explicit proposals', () => {
+  let reviewed;
+  const form = mount(GoalCreateForm, { today: '2026-11-30', onReview: proposal => { reviewed = proposal; }, onBack() {} });
+  const controls = (type) => nodes(form.render(), element => element.type === type);
+  const choose = (index, value) => controls('select')[index].props.onChange({ target: { value } });
+  const type = (index, value) => controls('input')[index].props.onChange({ target: { value } });
+  const submit = () => controls('form')[0].props.onSubmit({ preventDefault() {} });
+  choose(1, 'gym');
+  choose(2, 'next_month');
+  type(0, '12');
+  assert.equal(reviewed, undefined);
+  submit();
+  assert.deepEqual({ ...reviewed, id: undefined }, { operation: 'accept', id: undefined, type: 'workout_sessions',
+    activity: 'gym', target: 12, startDate: '2026-12-01', endDate: '2026-12-31', stepThreshold: null });
+  choose(0, 'step_days');
+  choose(1, 'custom');
+  type(0, '2026-12-02');
+  type(1, '2026-12-06');
+  type(2, '3');
+  type(3, '7500');
+  submit();
+  assert.deepEqual({ ...reviewed, id: undefined }, { operation: 'accept', id: undefined, type: 'step_days',
+    target: 3, startDate: '2026-12-02', endDate: '2026-12-06', stepThreshold: 7500 });
+});
+
+test('Perfil groups final goals by their effective month and filters verified results without edit actions', () => {
+  const ownerId = 'synthetic-achievements-owner';
+  const base = { type: 'workout_sessions', target: 12, version: 1, createdAt: '2026-11-01T12:00:00Z',
+    startDate: '2026-11-01', endDate: '2026-11-30', updatedAt: '2026-12-01T12:00:00Z' };
+  const result = { closedAt: '2026-12-01T12:00:00Z', registered: 14, observedDays: 12, percentage: 117, outcome: 'fulfilled' };
+  const goals = [
+    { ...base, id: 'gym', status: 'closed', activity: 'gym', result },
+    { ...base, id: 'running', status: 'closed', activity: 'running',
+      result: { ...result, registered: 5, observedDays: 30, percentage: 42, outcome: 'not_reached' } },
+    { ...base, id: 'older', status: 'closed', startDate: '2026-08-01', endDate: '2026-08-31',
+      result: { ...result, registered: 0, observedDays: 0, percentage: 0, outcome: 'insufficient_evidence' } },
+    { ...base, id: 'cancelled', status: 'cancelled' },
+  ];
+  globalThis.__entryHarness.goalHistory = (owner, filter) => {
+    assert.equal(owner, ownerId);
+    return { status: 'ready', completedCount: 1, goals: filter === 'all' ? goals : goals.filter(goal => goal.result?.outcome === filter) };
+  };
+  const view = mount(ProfileAchievements, { userId: ownerId });
+  let html = renderToStaticMarkup(view.render());
+  assert.match(html, /Logros y objetivos/);
+  assert.match(html, /noviembre de 2026/);
+  assert.match(html, /agosto de 2026/);
+  assert.match(html, /14\/12/); assert.match(html, /117 %/);
+  assert.match(html, /Evidencia insuficiente/); assert.match(html, /Cancelado/);
+  assert.doesNotMatch(html, /Editar objetivo|0\/12/);
+  node(view.render(), element => element.type === 'button' && element.props.children === 'No alcanzados').props.onClick();
+  html = renderToStaticMarkup(view.render());
+  assert.match(html, /5\/12/);
+  assert.doesNotMatch(html, /14\/12|agosto de 2026|Cancelado/);
 });
 
 test('Home uses the ready profile and existing record writer supplied by App without a second loading state', () => {

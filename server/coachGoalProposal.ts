@@ -1,5 +1,6 @@
 import { coachDates } from '../src/utils/coachDates.ts';
-import { isGoalDate, parseGoalValues, type CoachGoal, type CoachGoalValues } from '../src/utils/coachGoals.ts';
+import { isGoalDate, parseGoalValues, WORKOUT_GOAL_ACTIVITIES, type CoachGoal,
+  type CoachGoalProposal, type CoachGoalValues } from '../src/utils/coachGoals.ts';
 import { normalizeGoalSuggestion } from './coachGoals.ts';
 import { workoutGoalConversation } from './coachGoalConversation.ts';
 
@@ -28,7 +29,8 @@ function isNonCommittingRequest(text: string) {
 const cancelWorkoutRequest = /^quiero cancelar mi objetivo de entrenamiento confirmado\.?$/;
 
 export function resolveCoachGoalProposal(input: { text: string; messages?: { role: string; text: string }[]; today: string; reply: string; suggestion: unknown;
-  availability: 'available' | 'disabled' | 'unavailable'; goals: CoachGoal[]; goalsTruncated?: boolean }) {
+  availability: 'available' | 'disabled' | 'unavailable'; goals: CoachGoal[]; goalsTruncated?: boolean }):
+  { reply: string; goalProposal?: CoachGoalProposal; goalProposals?: CoachGoalProposal[] } {
   const text = normalized(input.text);
   // Only the current complete command can identify a cancellation. Neither
   // earlier conversation nor a model-supplied ID can choose the saved goal.
@@ -38,7 +40,7 @@ export function resolveCoachGoalProposal(input: { text: string; messages?: { rol
     if (input.goalsTruncated) return { reply: 'No pude verificar todos tus objetivos. Abrí «Mis objetivos» y elegí cuál querés cancelar; todavía no se guardó ningún cambio.' };
     const active = input.goals.filter(goal => goal.status === 'active');
     if (active.length > 1) return { reply: 'Hay más de un objetivo activo. Abrí «Mis objetivos» y elegí cuál querés cancelar; todavía no se guardó ningún cambio.' };
-    if (active.length !== 1 || active[0].type !== 'workout_sessions') return { reply: 'No encontré un único objetivo de entrenamiento activo para cancelar. Revisá «Mis objetivos»; todavía no se guardó ningún cambio.' };
+    if (active.length !== 1 || active[0].type !== 'workout_sessions' || active[0].activity) return { reply: 'No encontré un único objetivo general de entrenamiento activo para cancelar. Revisá «Mis objetivos»; todavía no se guardó ningún cambio.' };
     const goalProposal = normalizeGoalSuggestion({ operation: 'cancel', id: active[0].id }, input.today, input.goals)!;
     return { goalProposal, reply: `Preparé la propuesta para cancelar tu objetivo de ${goalProposal.target} sesiones de entrenamiento del ${goalProposal.startDate} al ${goalProposal.endDate}. Revisala y confirmala con el botón; todavía no se guardó ningún cambio.` };
   }
@@ -47,8 +49,18 @@ export function resolveCoachGoalProposal(input: { text: string; messages?: { rol
     if (input.availability === 'disabled') return { reply: 'Los objetivos persistentes no están habilitados. No preparé una propuesta para guardar; podemos seguir conversando sobre un plan.' };
     if (input.availability === 'unavailable') return { reply: 'No pude consultar tus objetivos y no preparé una propuesta para guardar. Intentá nuevamente cuando estén disponibles.' };
     if (conversation.reply) return { reply: conversation.reply };
-    const goalProposal = normalizeGoalSuggestion({ ...conversation.values, operation: 'accept' }, input.today, input.goals);
-    if (goalProposal) return { goalProposal, reply: `Preparé una propuesta de ${goalProposal.target} sesiones de entrenamiento del ${goalProposal.startDate} al ${goalProposal.endDate}. Cuenta todos los entrenamientos registrados, sin exigir una frecuencia semanal ni filtrar solo gimnasio. Revisala y aceptala con el botón; todavía no está guardada.` };
+    const goals = conversation.valuesList ?? (conversation.values ? [conversation.values] : []);
+    const proposals = goals.map(values => normalizeGoalSuggestion({ ...values, operation: 'accept' }, input.today, input.goals));
+    if (proposals.length && proposals.every(proposal => proposal !== undefined)) {
+      if (proposals.length > 1) return { goalProposals: proposals, reply: `Preparé ${proposals.length} objetivos independientes. Revisá la actividad, la meta y el período de cada uno. Confirmalos por separado; todavía no se guardó ningún objetivo.` };
+      const goalProposal = proposals[0];
+      const label = goalProposal.type === 'step_days'
+        ? `${goalProposal.target} días con al menos ${goalProposal.stepThreshold} pasos`
+        : `${goalProposal.target} sesiones de ${goalProposal.activity ? WORKOUT_GOAL_ACTIVITIES[goalProposal.activity].toLocaleLowerCase('es-AR') : 'entrenamiento'}`;
+      const scope = goalProposal.type === 'step_days' ? '' : goalProposal.activity
+        ? ' Cuenta únicamente los registros de esa actividad.' : ' Cuenta todos los entrenamientos registrados.';
+      return { goalProposal, reply: `Preparé una propuesta de ${label} del ${goalProposal.startDate} al ${goalProposal.endDate}.${scope} Revisala y aceptala con el botón; todavía no está guardada.` };
+    }
   }
   const reply = normalized(input.reply);
   const blocked = isNonCommittingRequest(text);
@@ -68,7 +80,7 @@ export function resolveCoachGoalProposal(input: { text: string; messages?: { rol
   const confirmationPromise = /\bobjetivos?\b/.test(reply) && /confirm|\b(?:propuesta|propon(?:go|emos)|listo para guardar)\b/.test(reply);
   let modelProposal = !blocked && !invalidDates && !invalidExactRequest && input.availability === 'available'
     ? normalizeGoalSuggestion(input.suggestion, input.today, input.goals) : undefined;
-  if (modelProposal?.operation === 'accept' && (!hasTarget || !hasPeriod || unsupportedRecurrence)) modelProposal = undefined;
+  if (modelProposal?.operation === 'accept' && (modelProposal.type === 'workout_sessions' || !hasTarget || !hasPeriod || unsupportedRecurrence)) modelProposal = undefined;
   const goalProposal = input.availability === 'available' && explicit
     ? normalizeGoalSuggestion({ ...explicit, operation: 'accept' }, input.today, input.goals) : modelProposal;
   if (goalProposal) {

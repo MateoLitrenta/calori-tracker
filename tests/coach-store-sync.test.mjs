@@ -106,7 +106,8 @@ async function mountApp(t, actions, fail = false, setup) {
   state.subscribe = callback => { state.listeners.add(callback); return { data: { subscription: {
     unsubscribe: () => state.listeners.delete(callback) } } }; };
   state.ai = async () => { state.aiCalls++; return { reply: 'Revisá esta propuesta.', actions, presentation: 'none',
-    ...(state.goalProposal ? { goalProposal: state.goalProposal } : {}) }; };
+    ...(state.goalProposal ? { goalProposal: state.goalProposal } : {}),
+    ...(state.goalProposals ? { goalProposals: state.goalProposals } : {}) }; };
   state.db = {
     fetchUserData: async () => { state.reads++; return structuredClone({ ...state.currentProfile,
       recordGeneration: state.persistedUser === state.currentProfile.user_id ? state.generation : profile.recordGeneration,
@@ -1223,6 +1224,42 @@ test('a suggested goal writes once only after confirmation and does not create a
   assert.equal(state.logWrites,0); assert.equal(state.workoutWrites,0); assert.equal(state.mealWrites,0);
   assert.equal(state.aiCalls,1); assert.equal(state.goalWrites,1);
 });
+test('two sport goals are confirmed separately, and a double click cannot accept the other proposal', async t => {
+  const state = await mountApp(t, []);
+  const gym = { ...goalProposal, activity: 'gym', target: 12 };
+  const running = { ...gym, id: '00000000-0000-0000-0000-000000000066', activity: 'running' };
+  state.goalProposals = [gym, running];
+  const writes = [];
+  let saveFirst;
+  const gate = new Promise(resolve => { saveFirst = resolve; });
+  state.confirmGoal = async proposed => {
+    writes.push(proposed);
+    if (writes.length === 1) await gate;
+    return { ...proposed, status: 'active', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Quiero hacer 12 entrenamientos de gimnasio y 12 sesiones de running durante diciembre');
+  const cards = () => [...state.document.querySelectorAll('.coach-goal-confirmation')];
+  assert.equal(cards().length, 2);
+  assert.match(cards()[0].textContent, /12 sesiones de Gimnasio/);
+  assert.match(cards()[1].textContent, /12 sesiones de Correr/);
+  assert.deepEqual(writes, []);
+  await act(async () => {
+    const accept = cards()[0].querySelector('.chat-goal-confirm');
+    accept.click();
+    accept.click();
+    cards()[1].querySelector('.chat-goal-confirm').click();
+    await turn();
+  });
+  assert.deepEqual(writes, [gym]);
+  await act(async () => { saveFirst(); await turn(); });
+  assert.equal(cards().length, 1);
+  assert.match(cards()[0].textContent, /12 sesiones de Correr/);
+  await click(state, 'Aceptar objetivo');
+  assert.deepEqual(writes, [gym, running]);
+  assert.equal(cards().length, 0);
+  assert.equal(state.logWrites, 0);
+  assert.equal(state.aiCalls, 1);
+});
 test('failed goal persistence never claims acceptance; dismissing a proposal performs no write', async t => {
   const state = await mountApp(t, []); prepareGoal(state,true); await sendActions(state);
   await click(state,'Aceptar objetivo'); await act(async () => { state.releaseGoal(); await turn(); });
@@ -1298,12 +1335,12 @@ test('conversational weekly choice passes real API/client validation into confir
     await sendActions(state,false,text);assert.equal(state.document.querySelector('.chat-confirmation'),null);
   }
   await sendActions(state,true,'Prefiero la opción semanal');
-  assert.match(state.document.querySelector('.chat-confirmation').textContent,/3 sesiones de entrenamiento/);
+  assert.match(state.document.querySelector('.chat-confirmation').textContent,/3 sesiones de Gimnasio/);
   assert.equal(state.goalWrites,0);assert.equal(state.modelCalls,6);assert.equal(state.quotaCalls,6);
   state.quotaDenied=true;await click(state,'Aceptar objetivo');
   assert.match(state.document.querySelector('.chat-messages').textContent,/Objetivo aceptado y guardado/);
   assert.equal(state.goalWrites,1);assert.equal(state.modelCalls,6);assert.equal(state.quotaCalls,6);
-  assert.equal(persisted.user_id,owner);assert.equal(state.logWrites,0);assert.equal(state.workoutWrites,0);
+  assert.equal(persisted.user_id,owner);assert.equal(persisted.activity,'gym');assert.equal(state.logWrites,0);assert.equal(state.workoutWrites,0);
   await click(state,'Mis objetivos');assert.match(state.document.querySelector('.coach-goal-card').textContent,/0\/3/);
   await click(state,'Cerrar formulario');await click(state,'Nueva conversación');
   await click(state,'Mis objetivos');assert.match(state.document.querySelector('.coach-goal-card').textContent,/0\/3/);
@@ -1360,10 +1397,10 @@ test('goal cards use the official aggregator for zero/partial/reached/ended/miss
   assert.match(exceeded, /<time dateTime="2026-10-19"/i);
   assert.match(markup(goal, context(0)), /El avance se calcula con los entrenamientos que registraste/);
   assert.match(markup({ ...goal, endDate: '2026-10-20' }, context(0)), /Período finalizado/);
-  assert.match(markup({ ...goal, startDate: '2026-10-22' }, context(0)), /Por empezar/);
+  assert.match(markup({ ...goal, startDate: '2026-10-22' }, context(0)), /Programado/);
   assert.match(markup({ ...goal, status: 'cancelled' }, context(0)), /Cancelado/);
   const unavailable = markup(goal, []);
-  assert.match(unavailable, /Progreso no disponible/); assert.doesNotMatch(unavailable, /<progress|0\/3/);
+  assert.match(unavailable, /Evidencia insuficiente/); assert.doesNotMatch(unavailable, /<progress|0\/3/);
   const stepsGoal = { ...goal, type: 'step_days', target: 5, stepThreshold: 8000 };
   assert.match(markup(stepsGoal, context(0, 30000)), /1\/5/);
   assert.match(markup(stepsGoal, context(0, 7999)), /0\/5/);
@@ -1402,7 +1439,8 @@ test('Mis objetivos reviews edits and cancellations explicitly, saves once, refr
   await click(state, 'Descartar propuesta'); assert.equal(state.goals[0].status, 'active');
   await click(state, 'Cancelar objetivo'); await click(state, 'Confirmar cancelación');
   assert.equal(state.goals[0].status, 'cancelled'); assert.equal(state.goals[0].version, 3);
-  assert.equal(state.goalWrites, 2); assert.match(dialog.textContent, /Cancelado/);
+  assert.equal(state.goalWrites, 2); assert.match(dialog.textContent, /Objetivo cancelado/);
+  assert.equal(dialog.querySelector('.coach-goal-card'), null);
   await act(() => state.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   assert.equal(state.document.querySelector('[role="dialog"]'), null); assert.equal(state.document.activeElement, trigger);
   assert.equal(state.aiCalls, 0); assert.equal(state.logWrites, 0); assert.equal(state.workoutWrites, 0);

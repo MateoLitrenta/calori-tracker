@@ -1,14 +1,18 @@
 # Estado actual de Calori
 
-## Liquid Glass · Coach 3E en revisión
+## Coach 3F · Objetivos y logros en revisión
 
-En el PR #114, el compositor de escritorio conserva su posición durante la carga inicial, la consulta de objetivos y la bienvenida. Al iniciar una conversación se desplaza al pie con el mismo campo de escritura. La observación de bienvenida adopta la geometría y los materiales de Inicio, con la métrica, el período y las acciones en la misma tarjeta. [Comparativa y pruebas](evidence/liquid-glass-coach-3e/README.md)
+La rama de Coach 3F parte del merge de #114, `59bb9b52`. Agrega creación manual, objetivos deportivos específicos, propuestas independientes en Coach y un historial en Perfil. El cierre del período se calcula con los registros de la cuenta y preserva el resultado verificable. La migración se ensaya sobre un PostgreSQL aislado. [Calendario, alcance y plan de migración](coach-3f-goals-and-achievements.md)
 
-## Liquid Glass · Coach 3C.1 y objetivos en revisión
+## Liquid Glass · Coach 3E integrado
+
+El PR #114 se integró en `59bb9b52`. El compositor de escritorio conserva su posición durante la carga inicial, la consulta de objetivos y la bienvenida. Al iniciar una conversación se desplaza al pie con el mismo campo de escritura. La observación de bienvenida adopta la geometría y los materiales de Inicio, con la métrica, el período y las acciones en la misma tarjeta. [Comparativa y pruebas](evidence/liquid-glass-coach-3e/README.md)
+
+## Liquid Glass · Coach 3C.1 y objetivos integrados
 
 El PR #114 incorpora objetivos con progreso real, menú de fotos y cámara de Calori, y un indicador de la señal del micrófono calculado en el dispositivo. Coach restaura su posición de lectura antes del primer pintado y reserva más alto para el hilo en los estados compactos del compositor. [Evidencia y recorrido de revisión](evidence/liquid-glass-coach-3c1/README.md)
 
-## Liquid Glass · Coach 3C en revisión
+## Liquid Glass · Coach 3C integrado
 
 Las propuestas de comidas y entrenamientos permiten leer los valores, revisar los cambios y confirmar desde una misma tarjeta. El recibo llega tras el guardado y permite abrir cada registro por cuenta, fecha, tipo e identificador. La revisión incluye un lote de comidas homónimas, fallos y reintentos, teclado y fotografías sintéticas. [Auditoría, comparativas y recorrido de Coach 3C](evidence/liquid-glass-coach-3c/README.md)
 

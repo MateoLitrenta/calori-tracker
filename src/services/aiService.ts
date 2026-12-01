@@ -81,7 +81,7 @@ export async function generateAIResponse(
   attachment?: MediaAttachment,
   coachContext?: CoachContext,
   proactiveInsightId?: string
-): Promise<{ reply: string; actions: unknown; presentation: CoachPresentationHint; goalProposal?: CoachGoalProposal }> {
+): Promise<{ reply: string; actions: unknown; presentation: CoachPresentationHint; goalProposal?: CoachGoalProposal; goalProposals?: CoachGoalProposal[] }> {
   const payload = await requestAI({
     messages: messages.map(({ role, text, localTime }) => ({ role, text, localTime })),
     systemInstruction,
@@ -97,8 +97,19 @@ export async function generateAIResponse(
   const actions = payload.actions ?? [];
   const presentation = !coachContext || attachment?.kind === 'image' || (Array.isArray(actions) && actions.length > 0)
     ? 'none' : normalizeCoachPresentation(payload.presentation);
-  const goalProposal = !attachment && Array.isArray(actions) && actions.length === 0 ? parseGoalProposal(payload.goalProposal) : undefined;
-  return { reply: payload.reply.trim(), actions, presentation, ...(goalProposal ? { goalProposal } : {}) };
+  const result = { reply: payload.reply.trim(), actions, presentation };
+  if (attachment || !Array.isArray(actions) || actions.length) return result;
+  if (Array.isArray(payload.goalProposals)) {
+    if (payload.goalProposals.length < 2 || payload.goalProposals.length > 8) return result;
+    const proposals = (payload.goalProposals as unknown[]).map(parseGoalProposal);
+    if (proposals.every((proposal): proposal is CoachGoalProposal => proposal?.operation === 'accept') &&
+      new Set(proposals.map(proposal => proposal.id)).size === proposals.length) {
+      return { ...result, goalProposals: proposals };
+    }
+    return result;
+  }
+  const goalProposal = parseGoalProposal(payload.goalProposal);
+  return goalProposal ? { ...result, goalProposal } : result;
 }
 
 export async function transcribeAudio(attachment: Extract<MediaAttachment, { kind: 'audio' }>): Promise<string> {

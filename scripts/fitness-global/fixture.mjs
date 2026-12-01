@@ -68,11 +68,23 @@ export function installGlobalFixture(sessionPolish = false) {
       if(init?.method!=='POST' && qa.goalsGate) await qa.goalsGate;
       if(qa.goalError) return respond({},qa.goalError);
       const goals=qa.goals[owner]||[];
-      if(init?.method!=='POST') return respond({goals,hasMore:false});
+      if(init?.method!=='POST') {
+        if (url.searchParams.get('view') !== 'history') return respond({goals,hasMore:false});
+        const filter = url.searchParams.get('filter') || 'all';
+        const offset = Number(url.searchParams.get('offset') || 0);
+        const archive = goals.filter(goal => goal.status !== 'active');
+        const sortDate = goal => goal.status === 'cancelled' ? goal.updatedAt.slice(0,10) : goal.endDate;
+        const filtered = archive.filter(goal => filter === 'all' || goal.result?.outcome === filter)
+          .sort((a,b) => sortDate(b).localeCompare(sortDate(a)) || b.id.localeCompare(a.id));
+        return respond({
+          goals:filtered.slice(offset, offset + 12),hasMore:filtered.length > offset + 12,
+          completedCount:archive.filter(goal => goal.result?.outcome === 'fulfilled').length,
+        });
+      }
       const {proposal}=JSON.parse(init.body);
       const previous=goals.find(goal=>goal.id===proposal.id);
       const {operation,expectedVersion,...values}=proposal;
-      if(previous?expectedVersion!==previous.version:operation!=='accept') return respond({},409);
+      if(previous?previous.status!=='active'||expectedVersion!==previous.version:operation!=='accept') return respond({},409);
       const now=new Date().toISOString();
       const goal={...values,createdAt:previous?.createdAt||now,updatedAt:now,
         status:operation==='cancel'?'cancelled':'active',version:(previous?.version||0)+1};

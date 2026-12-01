@@ -16,7 +16,7 @@ import { CoachGoalCards } from './CoachGoalCard';
 import { useCoachGoals, type CoachGoalsResource } from '../hooks/useCoachGoals';
 import { goalProgressQuery } from '../utils/coachGoalPresentation';
 import { confirmCoachGoal } from '../services/coachGoals';
-import type { CoachGoalProposal } from '../utils/coachGoals';
+import { buildGoalHistory, goalEffectiveToday, WORKOUT_GOAL_ACTIVITIES } from '../utils/coachGoals';
 import { buildCoachCard, parseCoachCard } from '../utils/coachPresentation';
 import { buildCoachContext } from '../utils/coachContext';
 import { buildProactiveInsight, type ProactiveInsight } from '../utils/coachProactive';
@@ -305,7 +305,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       notify();
     });
   }, [conversation, rememberReplyAnchor]);
-  const { messages, pending, pendingGoal, isEditingProposal, operation } = useSyncExternalStore(subscribeConversation, conversation.getSnapshot);
+  const { messages, pending, pendingGoals, isEditingProposal, operation } = useSyncExternalStore(subscribeConversation, conversation.getSnapshot);
+  const hasPendingGoal = pendingGoals.length > 0;
   const isTyping = operation !== null;
   const isConfirming = operation === 'record';
   const previousOperation = useRef(operation);
@@ -323,7 +324,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const setPending = (next: SetStateAction<PendingCoachRecord | null>) => conversation.update(previous => ({
     pending: typeof next === 'function' ? next(previous.pending) : next,
   }));
-  const setPendingGoal = (next: CoachGoalProposal | null) => conversation.update({ pendingGoal: next });
+  const dismissGoal = (id: string) => conversation.update(current => ({ pendingGoals: current.pendingGoals.filter(goal => goal.id !== id) }));
   const setIsEditingProposal = (next: boolean) => conversation.update({ isEditingProposal: next });
   const hasMessages = messages.length > 0;
   const [initialMessageIds] = useState(() => new Set(messages.map(message => message.id)));
@@ -405,7 +406,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   const selectImage = async (file?: File | Blob) => {
     setShowPhotoMenu(false);
-    if (!file || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || pendingGoal || !activeProfile) return;
+    if (!file || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || hasPendingGoal || !activeProfile) return;
     if ((file instanceof File && /\.(heic|heif)$/i.test(file.name)) || /image\/(heic|heif)/i.test(file.type)) {
       toast.error('Este formato de imagen no es compatible todavía. Probá sacar la foto desde la cámara de la app o usar JPG/PNG.');
       return;
@@ -455,7 +456,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   const openCamera = async () => {
     setShowPhotoMenu(false);
-    if (!navigator.mediaDevices?.getUserMedia || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || pendingGoal) {
+    if (!navigator.mediaDevices?.getUserMedia || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || hasPendingGoal) {
       photoTriggerRef.current?.focus({ preventScroll: true });
       toast.error('No pude acceder a la cámara. Revisá los permisos o elegí una foto de la galería.');
       return;
@@ -730,18 +731,18 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     }
   };
 
-  const confirmGoal = async () => {
-    const proposal = conversation.getSnapshot().pendingGoal;
+  const confirmGoal = async (id: string) => {
+    const proposal = conversation.getSnapshot().pendingGoals.find(goal => goal.id === id);
     if (!proposal || conversation.isBusy() || isPastConversation || dateStr !== formatDateStr(new Date())) return;
     const token = conversation.begin('goal');
     if (!token) return;
     try {
-      const saved = await confirmCoachGoal(proposal, today, userId);
+      const saved = await confirmCoachGoal(proposal, goalEffectiveToday(), userId);
       if (!conversation.isCurrent(token)) return;
-      setPendingGoal(null);
+      dismissGoal(id);
       appendReply(saved.status === 'cancelled' ? 'Objetivo cancelado. Tus registros no cambiaron.'
         : proposal.operation === 'update' ? 'Objetivo actualizado y guardado. Lo usaré para evaluar tus registros del período.'
-          : 'Objetivo aceptado y guardado. Podés consultarlo en otras conversaciones para revisar tus registros del período.');
+          : `Objetivo aceptado y guardado.${saved.activity ? ` Actividad: ${WORKOUT_GOAL_ACTIVITIES[saved.activity]}.` : ''} Podés consultarlo en otras conversaciones para revisar tus registros del período.`);
     } catch (error) {
       if (conversation.isCurrent(token)) {
         appendReply(error instanceof Error ? error.message : 'No se pudo guardar el objetivo.');
@@ -877,6 +878,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   const currentContext = useMemo(() => activeProfile?.user_id === userId ? buildCoachContext(activeProfile, today) : null,
     [activeProfile, userId, today]);
+  const goalToday = goalEffectiveToday();
+  const goalHistory = useMemo(() => activeProfile?.user_id === userId ? buildGoalHistory(activeProfile.records, goalToday) : [],
+    [activeProfile, userId, goalToday]);
   // The observation waits for the first result and retains its last evidence during refresh.
   const [previousGoals, setPreviousGoals] = useState<Pick<CoachGoalsResource, 'ownerId' | 'status' | 'goals'> | null>(null);
   const { ownerId: goalOwner, status: goalStatus, goals: goalItems } = goals;
@@ -888,13 +892,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const observationStatus = observationSource?.status;
   const observationGoals = observationSource?.ownerId === userId ? observationSource.goals : undefined;
   const proactiveInsight = useMemo(() => observationStatus
-    ? buildProactiveInsight(currentContext, observationStatus === 'ready' ? observationGoals : undefined)
-    : null, [currentContext, observationStatus, observationGoals]);
+    ? buildProactiveInsight(currentContext, observationStatus === 'ready' ? observationGoals : undefined, goalHistory, goalToday)
+    : null, [currentContext, observationStatus, observationGoals, goalHistory, goalToday]);
   const suggestions = proactiveInsight?.suggestions ?? [];
 
   const startConversation = () => {
     const current = conversation.getSnapshot();
-    if (conversation.isBusy() || current.pending || current.pendingGoal || audioBusy.current || imageBusy.current || isCameraOpen || isPastConversation) return;
+    if (conversation.isBusy() || current.pending || current.pendingGoals.length || audioBusy.current || imageBusy.current || isCameraOpen || isPastConversation) return;
     try {
       localStorage.removeItem(storageKey);
       confirmationViewport.current?.release();
@@ -916,7 +920,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (reader) requestAnimationFrame(() => reader.querySelector<HTMLElement>('.chat-empty summary')?.focus({ preventScroll: true }));
   };
 
-  const hasPending = !!pending || !!pendingGoal;
+  const hasPending = !!pending || hasPendingGoal;
   useLayoutEffect(() => {
     const reader = messagesScrollRef.current;
     if (!reader) return;
@@ -935,7 +939,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const handleSend = async (text: string, { attachment, proactiveInsightId, fromComposer = false }: {
     attachment?: MediaAttachment; proactiveInsightId?: string; fromComposer?: boolean;
   } = {}) => {
-    if ((!text.trim() && !attachment) || (audioBusy.current && !attachment) || conversation.isBusy() || conversation.getSnapshot().pending || !activeProfile || isPastConversation || dateStr !== formatDateStr(new Date())) return;
+    if ((!text.trim() && !attachment) || (audioBusy.current && !attachment) || conversation.isBusy() ||
+      conversation.getSnapshot().pending || conversation.getSnapshot().pendingGoals.length > 1 || !activeProfile ||
+      isPastConversation || dateStr !== formatDateStr(new Date())) return;
     const token = conversation.begin('response');
     if (!token) return;
     const editor = textInputRef.current;
@@ -960,7 +966,6 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     
     followsLatest.current = true;
     setMessages(newHistory);
-    setPendingGoal(null);
     if (fromComposer) {
       setInputValue('');
       if (attachment) clearPendingImage();
@@ -996,6 +1001,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       const actions = validActions(response.actions, todayStr).map(action =>
         findRecordedCoachAction(action, latestRecords, latestConfirmed) ? action : prepareCoachMealAction(action));
       const requestedActions = Array.isArray(response.actions) && response.actions.length > 0;
+      const goalProposals = requestedActions ? [] : response.goalProposals ?? (response.goalProposal ? [response.goalProposal] : []);
       const proposals = actions.filter(a => a.type === 'add_meal' || a.type === 'add_workout');
       const direct = actions.filter(a => a.type !== 'add_meal' && a.type !== 'add_workout');
       const rejected = requestedActions ? response.actions as DataAction[] : [];
@@ -1010,22 +1016,24 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       if (proposals.length && /\b(?:registrar[eé]|(?:lo\s+)?voy\s+a\s+(?:registrar(?:lo)?|cargar(?:lo)?))(?!\w)/iu.test(replyText)) {
         replyText = 'Preparé este registro para que lo confirmes.';
       }
-      if (response.goalProposal && /\b(?:guard[eé]|registr[eé]|cancel[eé]|modifiqu[eé]|acept[eé]|actualic[eé])\b|objetivo (?:guardado|aceptado|cancelado|actualizado)/iu.test(response.reply)) {
-        replyText = 'Preparé esta propuesta de objetivo para que la revises y confirmes. Todavía no está guardada.';
+      if (goalProposals.length && /\b(?:guard[eé]|registr[eé]|cancel[eé]|modifiqu[eé]|acept[eé]|actualic[eé])\b|objetivo (?:guardado|aceptado|cancelado|actualizado)/iu.test(response.reply)) {
+        replyText = goalProposals.length > 1
+          ? 'Revisá y confirmá cada objetivo por separado.'
+          : 'Preparé esta propuesta de objetivo para que la revises y confirmes. Todavía no está guardada.';
       }
       
       const botMsg: Message = {
         id: (Date.now() + 1).toString(),
         role: 'bot',
         text: replyText,
-        goalProgress: !requestedActions && !response.goalProposal && !attachment ? goalProgressQuery(text) : undefined,
-        coachCard: !requestedActions && !response.goalProposal && attachment?.kind !== 'image'
+        goalProgress: !requestedActions && !goalProposals.length && !attachment ? goalProgressQuery(text) : undefined,
+        coachCard: !requestedActions && !goalProposals.length && attachment?.kind !== 'image'
           ? buildCoachCard(response.presentation, coachContext) : undefined
       };
       if (botMsg.goalProgress && mounted.current) void goals.reload();
       if (mounted.current) rememberReplyAnchor(botMsg.id);
       setMessages(prev => [...prev, botMsg]);
-      if (response.goalProposal && !requestedActions) setPendingGoal(response.goalProposal);
+      if (goalProposals.length) conversation.update({ pendingGoals: goalProposals });
       if (direct.length) await applyActions(token, direct, todayStr);
       if (conversation.isCurrent(token) && proposals.length) {
         const proposalDate = proposals[0].payload.dateStr as string;
@@ -1067,7 +1075,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       await handleSend(inputValue, { fromComposer: true });
       return;
     }
-    if (imageBusy.current || audioBusy.current || conversation.isBusy() || pending || pendingGoal) return;
+    if (imageBusy.current || audioBusy.current || conversation.isBusy() || pending || hasPendingGoal) return;
     imageBusy.current = true;
     setIsProcessingImage(true);
     const selection = imageSelection.current;
@@ -1151,7 +1159,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
   };
 
   const startRecording = async () => {
-    if (audioBusy.current || imageBusy.current || isCameraOpen || conversation.isBusy() || pending || pendingGoal || !activeProfile || isPastConversation) return;
+    if (audioBusy.current || imageBusy.current || isCameraOpen || conversation.isBusy() || pending || hasPendingGoal || !activeProfile || isPastConversation) return;
     const editor = textInputRef.current;
     const selection = editor && editor.selectionStart !== editor.value.length
       ? [editor.selectionStart, editor.selectionEnd, editor.selectionDirection] as const : undefined;
@@ -1285,7 +1293,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           </button>
         </div>
       </header>
-      {showGoals && <CoachGoalsPanel resource={goals} history={currentContext?.historyDays ?? []} today={today} userId={userId}
+      {showGoals && <CoachGoalsPanel resource={goals} history={goalHistory} today={goalToday} userId={userId}
         restoreFocusTo={goalsTriggerRef} onClose={() => setShowGoals(false)} />}
 
       {(showHistory || isPastConversation) && (
@@ -1336,8 +1344,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         }}
         role="log" aria-label="Conversación con Coach" aria-live="polite" aria-relevant="additions text">
         <div ref={messagesContentRef} className="chat-message-list">
-        {pendingGoal && <CoachGoalConfirmation proposal={pendingGoal} busy={isTyping || isPastConversation}
-          onConfirm={() => { void confirmGoal(); }} onDismiss={() => { if (!conversation.isBusy()) setPendingGoal(null); }} />}
+        {pendingGoals.map(proposal => <CoachGoalConfirmation key={proposal.id} proposal={proposal} busy={isTyping || isPastConversation}
+          onConfirm={() => { void confirmGoal(proposal.id); }} onDismiss={() => { if (!conversation.isBusy()) dismissGoal(proposal.id); }} />)}
         {pending && (
           <div className="chat-confirmation chat-record-proposal order-last" role="region" aria-label="Propuesta de registros para revisar"
             aria-busy={isConfirming} aria-describedby={pending.failureMessageId ? 'coach-error-' + pending.failureMessageId : undefined}>
@@ -1498,7 +1506,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
               )}
               {structured ? (
                 <div className="chat-coach-stack">
-                  {msg.goalProgress && (msg.goalProgress === 'all' || goals.status !== 'ready' || goals.goals.some(goal => goal.status === 'active' && goal.type === msg.goalProgress)) ? <CoachGoalCards resource={goals} history={currentContext?.historyDays ?? []} today={today}
+                  {msg.goalProgress && (msg.goalProgress === 'all' || goals.status !== 'ready' || goals.goals.some(goal => goal.status === 'active' && goal.type === msg.goalProgress)) ? <CoachGoalCards resource={goals} history={goalHistory} today={goalToday}
                     type={msg.goalProgress === 'all' ? undefined : msg.goalProgress} limit={2} /> : msg.coachCard && <CoachInsightCard card={msg.coachCard} />}
                   <div className="chat-bubble">
                     <div className="chat-markdown">
@@ -1677,7 +1685,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           </button>
           <button
             type="submit"
-            disabled={(!inputValue.trim() && !pendingImage) || isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || !!pending || !activeProfile}
+            disabled={(!inputValue.trim() && !pendingImage) || isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage ||
+              isCameraOpen || !!pending || pendingGoals.length > 1 || !activeProfile}
             aria-label="Enviar mensaje"
             className="chat-send"
             onPointerDown={event => {

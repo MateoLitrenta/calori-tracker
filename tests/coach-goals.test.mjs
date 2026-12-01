@@ -7,12 +7,12 @@ import goalsHandler from '../api/coach/goals.ts';
 import chatHandler from '../api/ai/chat.ts';
 import { buildCoachContext } from '../src/utils/coachContext.ts';
 import { coachDates } from '../src/utils/coachDates.ts';
-import { evaluateCoachGoal, isActionableCoachingQuery, parseGoalValues } from '../src/utils/coachGoals.ts';
+import { evaluateCoachGoal, goalEffectiveToday, isActionableCoachingQuery, parseGoalValues } from '../src/utils/coachGoals.ts';
 import { supabaseUrl, supabasePublishableKey } from '../src/lib/supabaseConfig.ts';
 import { normalizeGoalSuggestion } from '../server/coachGoals.ts';
 
 const own = '00000000-0000-0000-0000-000000000001', other = '00000000-0000-0000-0000-000000000002';
-const today = new Date().toISOString().slice(0, 10);
+const today = goalEffectiveToday();
 const token = id => ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({ sub: id, iss: `${supabaseUrl}/auth/v1`,
   aud: 'authenticated', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url'), 'synthetic_signature'].join('.');
 const values = (overrides = {}) => ({ type: 'workout_sessions', target: 3, startDate: today,
@@ -25,7 +25,7 @@ before(async () => {
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid$$;
     grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;`);
   await db.exec(`create table public.daily_logs (user_id uuid, date date, steps integer);
-    create table public.workouts (user_id uuid, date date);
+    create table public.workouts (user_id uuid, date date, activity_name text, log_date date);
     alter table public.daily_logs enable row level security; alter table public.workouts enable row level security;
     grant select on public.daily_logs,public.workouts to authenticated;
     create policy logs_owner on public.daily_logs for select to authenticated using(auth.uid()=user_id);
@@ -33,6 +33,9 @@ before(async () => {
   // Supabase-like default ACLs must not survive the migration's REVOKE.
   await db.exec('alter default privileges in schema public grant all on tables to authenticated,anon;');
   await db.exec(await readFile(new URL('../supabase/migrations/202610130001_coach_goals.sql', import.meta.url), 'utf8'));
+  // The legacy-schema assertions run here. The PostgreSQL rehearsal tests the
+  // lifecycle migration and closure; this harness adds the HTTP activity column.
+  await db.exec('alter table public.coach_goals add column activity text; grant insert (activity) on public.coach_goals to authenticated;');
 });
 after(() => db.close());
 beforeEach(async () => { await db.exec('reset role; truncate public.coach_goals,public.daily_logs,public.workouts;'); });
@@ -51,7 +54,7 @@ const serialize = rows => rows.map(row => Object.fromEntries(Object.entries(row)
 function infrastructure(t) {
   const envs = ['AI_COACH_GOALS_ENABLED','GEMINI_API_KEY','SUPABASE_AI_SECRET_KEY','AI_TEXT_DAILY_LIMIT'];
   const oldEnv = Object.fromEntries(envs.map(key => [key,process.env[key]])), oldFetch = globalThis.fetch, oldInfo = console.info;
-  const state = { modelCalls: 0, quotas: 0, reads: 0, writes: 0, logs: [], prompts: [], goalsDown: false,
+  const state = { modelCalls: 0, quotas: 0, reads: 0, writes: 0, closes: [], logs: [], prompts: [], goalsDown: false,
     activityDown:false, activityTruncated:false,
     result: { reply: 'Plan de prueba.', actions: [], presentation: 'none', goalProposal: null } };
   process.env.AI_COACH_GOALS_ENABLED = 'true'; process.env.GEMINI_API_KEY = 'synthetic';
@@ -64,13 +67,29 @@ function infrastructure(t) {
       catch { return new Response('', { status: 401 }); }
     }
     if (url === `${supabaseUrl}/rest/v1/rpc/reserve_ai_quota`) { state.quotas++; return Response.json({ allowed: !state.quotaDenied, retry_after_seconds: 3600 }); }
+    if (url === `${supabaseUrl}/rest/v1/rpc/regularize_coach_goals`) {
+      assert.equal(options.headers.apikey, supabasePublishableKey);
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(JSON.parse(options.body), {});
+      state.closes.push(JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1], 'base64url').toString()).sub);
+      return state.goalsDown ? new Response('', { status: 503 }) : Response.json(0);
+    }
     if (/\/rest\/v1\/(?:daily_logs|workouts)\?/.test(url)) {
       assert.equal(options.headers.apikey,supabasePublishableKey); assert.equal(options.headers.Prefer,'count=exact');
       if(state.activityDown) return new Response('private activity error',{status:500});
       const uid=JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1],'base64url').toString()).sub;
       await login(uid); const table=new URL(url).pathname.split('/').at(-1), query=new URL(url).searchParams;
-      const filters=query.getAll('date'), start=filters.find(value=>value.startsWith('gte.')).slice(4), end=filters.find(value=>value.startsWith('lte.')).slice(4);
-      const rows=serialize((await db.query(`select * from public.${table} where user_id=$1 and date >= $2 and date <= $3`,[uid,start,end])).rows);
+      const joined = table === 'workouts';
+      if (joined) {
+        assert.equal(query.get('daily_logs.user_id'), 'eq.' + uid);
+        assert.match(query.get('select'), /activity_name,daily_logs!inner/);
+      }
+      const filters = query.getAll(joined ? 'daily_logs.date' : 'date');
+      const start = filters.find(value => value.startsWith('gte.')).slice(4);
+      const end = filters.find(value => value.startsWith('lte.')).slice(4);
+      const dateColumn = joined ? 'coalesce(log_date,date)' : 'date';
+      const rows = serialize((await db.query(`select * from public.${table} where user_id=$1 and ${dateColumn} >= $2 and ${dateColumn} <= $3`, [uid,start,end])).rows);
+      if (joined) for (const row of rows) row.daily_logs = { date: row.log_date ?? row.date, user_id: row.user_id };
       return Response.json(rows,{headers:{'Content-Range':`0-${Math.max(0,rows.length-1)}/${rows.length+(state.activityTruncated?1:0)}`}});
     }
     if (url.startsWith(`${supabaseUrl}/rest/v1/coach_goals?`)) {
@@ -80,12 +99,23 @@ function infrastructure(t) {
       const uid = JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1], 'base64url').toString()).sub;
       await login(uid);
       const query = new URL(url).searchParams, method = options.method ?? 'GET';
+      if (state.archive && query.has('offset')) {
+        assert.equal(query.get('user_id'), 'eq.' + uid);
+        const rows = state.archive.filter(row => row.user_id === uid &&
+          (!query.has('outcome') || query.get('outcome') === 'eq.' + row.outcome));
+        return Response.json(rows.slice(Number(query.get('offset')), Number(query.get('offset')) + Number(query.get('limit'))));
+      }
+      if (state.archive && query.get('select') === 'id' && query.get('outcome') === 'eq.fulfilled') {
+        const rows = state.archive.filter(row => row.user_id === uid && row.outcome === 'fulfilled');
+        assert.equal(options.headers.Prefer, 'count=exact');
+        return Response.json(rows.slice(0, 1).map(row => ({ id: row.id })), { headers: { 'Content-Range': rows.length ? `0-0/${rows.length}` : '*/0' } });
+      }
       try {
         if (method === 'POST') {
           state.writes++; const row = JSON.parse(options.body);
-          const result = await db.query(`insert into public.coach_goals(id,user_id,type,target,step_threshold,start_date,end_date)
-            values($1,$2,$3,$4,$5,$6,$7) on conflict(id) do nothing returning *`,
-          [row.id,row.user_id,row.type,row.target,row.step_threshold,row.start_date,row.end_date]);
+          const result = await db.query(`insert into public.coach_goals(id,user_id,type,target,step_threshold,start_date,end_date,activity)
+            values($1,$2,$3,$4,$5,$6,$7,$8) on conflict(id) do nothing returning *`,
+          [row.id,row.user_id,row.type,row.target,row.step_threshold,row.start_date,row.end_date,row.activity]);
           return Response.json(serialize(result.rows));
         }
         const params = [query.get('user_id')?.slice(3)];
@@ -106,7 +136,7 @@ function infrastructure(t) {
   };
   t.after(() => { globalThis.fetch = oldFetch; console.info = oldInfo;
     for (const key of envs) { if (oldEnv[key] === undefined) delete process.env[key]; else process.env[key] = oldEnv[key]; } });
-  state.goals = (body, id = own, bearer = token(id)) => goalsHandler.fetch(new Request('http://local/api/coach/goals', {
+  state.goals = (body, id = own, bearer = token(id), query = '') => goalsHandler.fetch(new Request('http://local/api/coach/goals' + query, {
     method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify({ today, ...body }) } : {}) }));
   state.chat = (messages, context, id = own, localToday = today) => chatHandler.fetch(new Request('http://local/api/ai/chat', { method: 'POST',
@@ -212,16 +242,15 @@ test('SQL and shared frontend/backend contract agree on period and target bounda
     assert.equal(accepted,Boolean(parseGoalValues(value)),JSON.stringify(overrides));
   }
 });
-test('local seven-date acceptance window fits the UTC SQL envelope across timezone boundaries',async()=>{
-  for(const offset of [-1,0,1]) {
-    const localToday=coachDates(today,1,-offset)[0];
-    for(const distance of [-7,-6,30,31]) {
-      const start=coachDates(localToday,1,-distance)[0], value=values({target:1,startDate:start,endDate:start});
-      const normalized=normalizeGoalSuggestion({...value,operation:'accept'},localToday,[]);
-      assert.equal(Boolean(normalized),distance===-6||distance===30);
-      if(normalized) await insert(own,normalized);
-    }
-  }
+test('the goal window permits a current calendar month and a start 31 dates ahead, rejecting an expired period', () => {
+  const localToday = '2026-11-26';
+  for (const [startDate, endDate, valid] of [
+    ['2026-11-01', '2026-11-30', true],
+    ['2026-11-01', '2026-11-25', false],
+    ['2026-10-31', '2026-11-27', false],
+    ['2026-12-27', '2026-12-27', true],
+    ['2026-12-28', '2026-12-28', false],
+  ]) assert.equal(!!normalizeGoalSuggestion({ ...values({ startDate, endDate }), operation: 'accept' }, localToday, []), valid);
 });
 test('goal API requires verified Auth and activation; confirmation is idempotent without AI quota or provider calls', async t => {
   const state=infrastructure(t), proposed=proposal();
@@ -231,6 +260,80 @@ test('goal API requires verified Auth and activation; confirmation is idempotent
   for(let i=0;i<2;i++) { const response=await state.goals({proposal:proposed}); assert.equal(response.status,200); assert.equal((await response.json()).goal.version,1); }
   await login(); assert.equal((await db.query('select * from public.coach_goals')).rows.length,1);
   assert.equal(state.quotas,0); assert.equal(state.modelCalls,0);
+});
+
+test('the history API regularizes as the verified owner and returns paged frozen results with an unfiltered completed count', async t => {
+  const state = infrastructure(t);
+  const archive = (userId, outcome, activity = 'gym') => ({
+    user_id: userId, id: randomUUID(), type: 'workout_sessions', status: outcome ? 'closed' : 'cancelled',
+    activity, target: 12, step_threshold: null, start_date: '2026-11-01', end_date: '2026-11-30',
+    created_at: '2026-11-01T03:00:00Z', updated_at: '2026-12-01T03:00:00Z', version: 2,
+    ...(outcome ? { outcome, closed_at: '2026-12-01T03:00:00Z', final_registered: outcome === 'fulfilled' ? 14 : 0,
+      final_percent: outcome === 'fulfilled' ? 117 : 0, final_observed_days: outcome === 'insufficient_evidence' ? 0 : 30 } : {}),
+  });
+  state.archive = [archive(own, 'fulfilled'), ...Array.from({ length: 10 }, () => archive(own, 'not_reached')),
+    archive(own, null), archive(own, 'insufficient_evidence'), archive(other, 'fulfilled', 'running')];
+  const route = '?view=history';
+  assert.equal((await state.goals(undefined, own, '', route)).status, 401);
+  assert.equal((await state.goals(undefined, own, token(own), route + '&filter=unsafe')).status, 400);
+  assert.deepEqual(state.closes, []);
+  const response = await state.goals(undefined, own, token(own), route);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  const full = await response.json();
+  assert.equal(full.completedCount, 1);
+  assert.equal(full.hasMore, true);
+  assert.equal(full.goals.length, 12);
+  assert.deepEqual(full.goals[0].result, { outcome: 'fulfilled', closedAt: '2026-12-01T03:00:00Z',
+    registered: 14, observedDays: 30, percentage: 117 });
+  assert.equal(full.goals.at(-1).status, 'cancelled');
+  const second = await (await state.goals(undefined, own, token(own), route + '&offset=12')).json();
+  assert.equal(second.hasMore, false);
+  assert.equal(second.goals[0].result.outcome, 'insufficient_evidence');
+  const filtered = await (await state.goals(undefined, own, token(own), route + '&filter=not_reached')).json();
+  assert.equal(filtered.completedCount, 1);
+  assert.equal(filtered.goals.length, 10);
+  assert.ok(filtered.goals.every(goal => goal.result.outcome === 'not_reached'));
+  const otherGoals = await (await state.goals(undefined, other, token(other), route + '&filter=fulfilled')).json();
+  assert.equal(otherGoals.goals.length, 1);
+  assert.equal(otherGoals.goals[0].activity, 'running');
+  assert.deepEqual(state.closes, [own, own, own, other]);
+  assert.equal(state.writes + state.quotas + state.modelCalls, 0);
+});
+
+test('HTTP confirmation ignores a forged client date and snapshots only independently confirmed workout goals', async t => {
+  const state = infrastructure(t);
+  const distant = coachDates(today, 1, -65)[0];
+  const madeUp = proposal({ startDate: distant, endDate: distant, target: 1 });
+  assert.equal((await state.goals({ today: distant, proposal: madeUp })).status, 400);
+  assert.equal(state.writes, 0);
+  state.result = { reply: 'Ya guardé las sesiones.', actions: [], goalProposals: [{ operation: 'accept', ...values() }] };
+  const request = 'Quiero hacer 12 entrenamientos de gimnasio y 8 sesiones de running durante los próximos siete días';
+  const reply = await (await state.chat(users([request]), context({}))).json();
+  assert.deepEqual(reply.actions, []);
+  assert.equal(reply.goalProposal, undefined);
+  assert.deepEqual(reply.goalProposals.map(goal => [goal.activity, goal.target]), [['gym', 12], ['running', 8]]);
+  assert.deepEqual(reply.goalProposals.map(goal => [goal.startDate, goal.endDate]),
+    Array.from({ length: 2 }, () => [today, coachDates(today, 1, -6)[0]]));
+  const [gym, running] = reply.goalProposals;
+  assert.equal(state.writes, 0);
+  assert.deepEqual((await (await state.goals()).json()).goals, []);
+  assert.equal((await state.goals({ proposal: running })).status, 200);
+  assert.deepEqual((await (await state.goals()).json()).goals.map(goal => goal.activity), ['running']);
+  assert.equal((await state.goals({ proposal: gym })).status, 200);
+  assert.equal((await state.goals({ proposal: gym })).status, 200);
+  assert.equal((await (await state.goals()).json()).goals.length, 2);
+  assert.equal(state.modelCalls, 1);
+  assert.equal(state.quotas, 1);
+  assert.equal((await state.goals({ proposal: { ...running, operation: 'update', expectedVersion: 1, target: 4, activity: 'gym' } })).status, 400);
+  await db.exec('reset role');
+  await db.query(`insert into public.workouts values
+    ($1,$2,'Gimnasio',null),($1,null,'running',$2),($1,$2,'pesas',null),
+    ($1,$2,'gimnasio o running',null),($3,$2,'running',null),($1,$2::date-1,'running',$2)`, [own, today, other]);
+  state.result = { reply: 'Progreso', actions: [] };
+  await state.chat(users(['¿Cómo voy con mis objetivos?']), context({}));
+  assert.deepEqual(Object.fromEntries(coaching(state.prompts.at(-1)).acceptedGoals.map(goal => [goal.activity, goal.registered])),
+    { gym: 2, running: 1 });
 });
 test('confirmed modifications and cancellation reject stale versions and cross-user IDs', async t => {
   const state=infrastructure(t), proposed=proposal(); await state.goals({proposal:proposed});
@@ -420,6 +523,7 @@ test('429 on a goal request reserves quota once without provider calls or unconf
 });
 
 test('full observed conversation routes month corrections and save references through the goal contract with one call per turn', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-21T15:00:00Z') });
   const state = infrastructure(t), messages = [];
   state.result = { reply: 'Tu meta será ir al gimnasio tres veces por semana. Te ayudaré a seguir tu progreso.', actions: [],
     goalProposal: { operation: 'accept', ...values({ target: 12, startDate: '2026-11-01', endDate: '2026-11-30' }) } };

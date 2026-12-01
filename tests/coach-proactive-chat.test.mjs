@@ -32,6 +32,7 @@ const userFrom = options => JSON.parse(Buffer.from(options.headers.Authorization
 // Real handler/transport + deterministic engine; remote services are synthetic.
 // These tests prove prompt and response contracts, not live-model obedience.
 function mock(t) {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(today + 'T15:00:00Z') });
   const keys = ['GEMINI_API_KEY', 'SUPABASE_AI_SECRET_KEY', 'AI_TEXT_DAILY_LIMIT', 'AI_COACH_GOALS_ENABLED'];
   const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   const oldFetch = globalThis.fetch, oldInfo = console.info;
@@ -58,7 +59,8 @@ function mock(t) {
       assert.equal(options.method ?? 'GET', 'GET');
       if (state.activityDown) return new Response('', { status: 503 });
       const id = userFrom(options);
-      const rows = new URL(url).pathname.endsWith('/workouts') ? state.workouts.get(id) ?? [] : [];
+      const rows = new URL(url).pathname.endsWith('/workouts')
+        ? (state.workouts.get(id) ?? []).map(row => ({ ...row, daily_logs: { date: row.date, user_id: row.user_id } })) : [];
       return Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(0, rows.length - 1)}/${rows.length}` } });
     }
     assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com', 'all other external traffic is forbidden');

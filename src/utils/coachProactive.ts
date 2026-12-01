@@ -1,5 +1,5 @@
 import { buildHabitInsights } from './habitInsights.ts';
-import { evaluateCoachGoal, parseCoachGoal } from './coachGoals.ts';
+import { evaluateCoachGoal, parseCoachGoal, WORKOUT_GOAL_ACTIVITIES } from './coachGoals.ts';
 import type { CoachGoal } from './coachGoals.ts';
 import type { HabitDay, sanitizeCoachContext } from './coachContextContract.ts';
 
@@ -41,16 +41,17 @@ function identify(value: Omit<ProactiveInsight, 'id'>): ProactiveInsight {
 }
 
 /** A single, evidence-bound opening. No requests, storage or inferred activity. */
-export function buildProactiveInsight(context: CoachContext | null, goals: CoachGoal[] = [], goalHistory?: HabitDay[]): ProactiveInsight | null {
+export function buildProactiveInsight(context: CoachContext | null, goals: CoachGoal[] = [], goalHistory?: HabitDay[], goalToday?: string): ProactiveInsight | null {
   if (!context) return null;
   const today = context.today.date;
+  const effectiveGoalDate = goalToday ?? today;
   const habits = buildHabitInsights(context.historyDays, today);
   const current = habits.current;
   const previous = habits.previous;
   const days = context.historyDays.filter(day => day.date >= current.period.startDate && day.date <= today);
   const period = current.period;
   const activeGoals = goals.map(parseCoachGoal).filter((goal): goal is CoachGoal => Boolean(goal
-    && goal.status === 'active' && goal.startDate <= today && goal.endDate >= today))
+    && goal.status === 'active' && goal.startDate <= effectiveGoalDate && goal.endDate >= effectiveGoalDate))
     .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.id.localeCompare(b.id));
   // The visible recent workout entries are the source of activity names. Do
   // not elevate a conflicting historical label into an activity assertion.
@@ -84,7 +85,7 @@ export function buildProactiveInsight(context: CoachContext | null, goals: Coach
     || (day.meals.length > 0 && day.omittedMeals === 0 && day.calories !== null
       && Math.abs(day.meals.reduce((sum, meal) => sum + (meal.calories ?? 0), 0) - day.calories) > 0.01));
   const goalDays = goalHistory ?? context.historyDays;
-  const relevantGoalDays = activeGoals[0] ? goalDays.filter(day => day.date >= activeGoals[0].startDate && day.date <= today) : [];
+  const relevantGoalDays = activeGoals[0] ? goalDays.filter(day => day.date >= activeGoals[0].startDate && day.date <= effectiveGoalDate) : [];
   const validGoalHistory = relevantGoalDays.every(day => validCount(day.steps) && validCount(day.workoutCount));
   if (recentValuesInvalid || !days.every(consistentDay) || !validGoalHistory) {
     return identify({ ...base, kind: 'data_quality', title: 'Revisemos tus registros',
@@ -99,9 +100,11 @@ export function buildProactiveInsight(context: CoachContext | null, goals: Coach
 
   const goal = activeGoals[0];
   if (goal) {
-    const progress = evaluateCoachGoal(goal, goalDays, today);
+    const progress = evaluateCoachGoal(goal, goalDays, effectiveGoalDate);
     if (progress.registered !== null) {
-      const unit = goal.type === 'workout_sessions' ? 'entrenamientos' : 'días con el umbral de pasos';
+      const unit = goal.type === 'workout_sessions'
+        ? goal.activity ? `entrenamientos de ${WORKOUT_GOAL_ACTIVITIES[goal.activity]}` : 'entrenamientos'
+        : 'días con el umbral de pasos';
       const reached = progress.registered >= goal.target;
       return identify({ ...base, kind: 'goal', title: reached ? 'Tu registro alcanzó el objetivo' : 'Tu objetivo tiene un próximo paso',
         actionLabel: reached ? 'Sostener mi objetivo' : goal.type === 'step_days' ? 'Ver avance de pasos' : 'Ver avance de entrenamientos',

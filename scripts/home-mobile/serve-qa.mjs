@@ -23,7 +23,8 @@ const stage2 = process.argv.includes('--stage2');
 const stage1 = stage2 || process.argv.includes('--stage1');
 const stage1Cases = stage1 ? (await import('../ux-stage1/fixture.mjs')).cases : null;
 const beforeGlobal = process.argv.includes('--before-global');
-const globalQA = homeControls || mealFlow || visual || stage4 || stage3 || stage1 || beforeGlobal || process.argv.includes('--global');
+const goalLifecycleQA = process.argv.includes('--coach-3f');
+const globalQA = goalLifecycleQA || homeControls || mealFlow || visual || stage4 || stage3 || stage1 || beforeGlobal || process.argv.includes('--global');
 const beforeFitness = process.argv.includes('--before-fitness');
 const fitness = beforeFitness || process.argv.includes('--fitness');
 const beforeRefinement = process.argv.includes('--before-refinement');
@@ -80,7 +81,7 @@ const { default: react } = await import(pathToFileURL(path.join(repo, 'node_modu
 const { default: ts } = await import(pathToFileURL(path.join(repo, 'node_modules/typescript/lib/typescript.js')));
 // Tailwind v3 resolves content globs from cwd, including for the frozen baseline.
 process.chdir(root);
-const TODAY = weightCurrent ? '2026-11-27' : '2026-11-13';
+const TODAY = goalLifecycleQA ? '2026-12-01' : weightCurrent ? '2026-11-27' : '2026-11-13';
 const generation = '22222222-2222-4222-8222-222222222222';
 const record = (dateStr, values = {}) => ({ dateStr, date: dateStr + 'T12:00:00', meals: [], workouts: [], steps: 0, water: 0, generation, version: '1', ...values });
 const food = (id, name, calories, type = 'Almuerzo', time = '13:00') => ({ id, name, calories, type, time, details: 'Registro sintético de QA' });
@@ -158,7 +159,7 @@ export function useAppStore(){
   return {...store,habitDrafts};
 }`;
 }
-if (liquidGlass) {
+if (liquidGlass || goalLifecycleQA) {
   // Keep the real conversation owner across tab unmounts in the synthetic server.
   external['/hooks/useAppStore.ts'] = `
 import { useMemo, useSyncExternalStore } from 'react';
