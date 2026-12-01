@@ -9,6 +9,7 @@ alter table public.coach_goals
   add column closed_at timestamptz,
   add column final_registered bigint,
   add column final_observed_days integer,
+  add column final_unresolved_entries bigint,
   add column final_percent bigint,
   add column archive_date date generated always as (
     case when status = 'cancelled' then (updated_at at time zone 'America/Argentina/Buenos_Aires')::date else end_date end
@@ -20,14 +21,16 @@ alter table public.coach_goals
   ),
   add constraint coach_goals_snapshot_check check (
     (status in ('active', 'cancelled') and outcome is null and closed_at is null and final_registered is null
-      and final_observed_days is null and final_percent is null)
+      and final_observed_days is null and final_unresolved_entries is null and final_percent is null)
     or
     (status = 'closed' and outcome is not null and closed_at is not null and final_registered is not null
       and final_registered >= 0 and final_observed_days is not null
       and final_observed_days between 0 and (end_date - start_date + 1)
+      and final_unresolved_entries is not null and final_unresolved_entries >= 0
       and final_percent is not null and final_percent = round(final_registered * 100.0 / target)
       and ((outcome = 'fulfilled' and final_registered >= target)
-        or (outcome in ('not_reached', 'insufficient_evidence') and final_registered < target)))
+        or (outcome = 'not_reached' and final_registered < target and final_unresolved_entries = 0)
+        or (outcome = 'insufficient_evidence' and final_registered < target and final_unresolved_entries > 0)))
   );
 
 drop index public.coach_goals_no_duplicate_active;
@@ -78,8 +81,6 @@ as $$
 declare
   today date := coach_private.today();
   owner_id uuid := auth.uid();
-  period_length integer;
-  enough_evidence boolean;
 begin
   if tg_op = 'INSERT' then
     -- The count after the lock needs a fresh snapshot across concurrent devices.
@@ -115,33 +116,42 @@ begin
       or new.target is distinct from old.target or new.step_threshold is distinct from old.step_threshold then
       raise exception 'Goal cannot be closed with these values' using errcode = '23514';
     end if;
-    period_length := old.end_date - old.start_date + 1;
     if old.type = 'step_days' then
-      select count(*) filter (where d.steps >= old.step_threshold), count(*) filter (where d.steps > 0)
-      into new.final_registered, new.final_observed_days
+      select count(*) filter (where d.steps >= old.step_threshold),
+        count(*) filter (where d.steps > 0), count(*) filter (where d.steps < 0)
+      into new.final_registered, new.final_observed_days, new.final_unresolved_entries
       from public.daily_logs d
       where d.user_id = owner_id and d.date between old.start_date and old.end_date;
-      -- For steps there is at most one qualifying entry per date.
-      enough_evidence := new.final_registered + period_length - new.final_observed_days < old.target;
     else
-      select coalesce(sum(day.matching), 0), count(*) filter (where day.classified)
-      into new.final_registered, new.final_observed_days
+      -- Read every potentially relevant entry owned by the caller. RLS and
+      -- the ownership join keep another account's records out of the result.
+      with period_workouts as (
+        select d.date as log_date,
+          d.id is not null and (w.date is null or w.date = d.date) as consistent,
+          case when old.activity is not null then coach_private.workout_goal_activity(w.activity_name) end as category
+        from public.workouts w
+        left join public.daily_logs d on d.id = w.daily_log_id and d.user_id = w.user_id
+        where w.user_id = owner_id and (d.date between old.start_date and old.end_date
+          or w.date between old.start_date and old.end_date
+          or (d.id is null and w.date is null))
+      )
+      select coalesce(sum(day.matching), 0), count(*) filter (where day.classified),
+        coalesce(sum(day.unresolved), 0)
+      into new.final_registered, new.final_observed_days, new.final_unresolved_entries
       from (
-        select d.date, count(*) filter (where old.activity is null or workout.activity = old.activity) as matching,
-          old.activity is null or bool_and(workout.activity is not null) as classified
-        from public.daily_logs d
-        join public.workouts w on w.daily_log_id = d.id and w.user_id = d.user_id
-          and (w.date is null or w.date = d.date)
-        cross join lateral (select coach_private.workout_goal_activity(w.activity_name) as activity) workout
-        where d.user_id = owner_id and d.date between old.start_date and old.end_date
-        group by d.date
+        select count(*) filter (where consistent and (old.activity is null or category = old.activity)) as matching,
+          bool_or(consistent) and (old.activity is null or bool_and(not consistent or category is not null)) as classified,
+          count(*) filter (where (old.activity is null or category is null or category = old.activity)
+            and (not consistent or (old.activity is not null and category is null))) as unresolved
+        from period_workouts
+        group by log_date
       ) day;
-      -- A workout day with an ambiguous label does not prove adherence to a
-      -- specific category. A missing day may contain any number of sessions.
-      enough_evidence := new.final_observed_days = period_length;
     end if;
+    -- Empty dates affect coverage, not the count of recorded activity.
+    -- A verified minimum can establish fulfillment despite unresolved rows.
+    -- Query failures propagate so the caller can retry the entire closure.
     new.outcome := case when new.final_registered >= old.target then 'fulfilled'
-      when enough_evidence then 'not_reached' else 'insufficient_evidence' end;
+      when new.final_unresolved_entries > 0 then 'insufficient_evidence' else 'not_reached' end;
     new.final_percent := round(new.final_registered * 100.0 / old.target);
     new.closed_at := pg_catalog.statement_timestamp();
   elsif old.end_date < today then

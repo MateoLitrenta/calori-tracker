@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Coach 3F.1 · Verificación final en revisión
+
+El PR #115 distingue un resultado por debajo de la meta según los registros de Calori de un cierre con evidencia insuficiente. Conserva la cobertura y el resultado materializado. [Política de cierre](coach-3f-goals-and-achievements.md) · [Validación y despliegue](coach-3f1-validation-and-rollout.md)
+
 ## Coach 3F · Objetivos y logros en revisión
 
 La rama de Coach 3F parte del merge de #114, `59bb9b52`. Agrega creación manual, objetivos deportivos específicos, propuestas independientes en Coach y un historial en Perfil. El cierre del período se calcula con los registros de la cuenta y preserva el resultado verificable. La migración se ensaya sobre un PostgreSQL aislado. [Calendario, alcance y plan de migración](coach-3f-goals-and-achievements.md)

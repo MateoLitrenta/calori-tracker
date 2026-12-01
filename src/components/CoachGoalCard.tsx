@@ -36,6 +36,8 @@ export default function CoachGoalCard({ goal, history, today, children }: {
   const observedDays = result?.observedDays ?? progress?.observedDays ?? 0;
   const elapsedDays = result ? goalDates(goal).length : progress?.elapsedDays ?? 0;
   const insufficient = result?.outcome === 'insufficient_evidence';
+  const unresolved = result?.unresolvedEntries ?? 0;
+  const percentLabel = fulfilled && unresolved > 0 ? `al menos ${percent} %` : `${percent} %`;
   return <article className="coach-goal-card" data-goal-result={result?.outcome ?? goal.status} aria-label={goalLabel(goal)}>
     <div className="coach-goal-top">
       <span className="coach-goal-kind"><Icon size={18} aria-hidden="true" />{goal.activity ? WORKOUT_GOAL_ACTIVITIES[goal.activity] : workout ? 'Entrenamiento' : 'Pasos'}</span>
@@ -44,20 +46,24 @@ export default function CoachGoalCard({ goal, history, today, children }: {
     <h3 data-goal-id={children ? goal.id : undefined} tabIndex={children ? -1 : undefined}>{goalLabel(goal)}</h3>
     <CoachGoalPeriod startDate={goal.startDate} endDate={goal.endDate} />
     {goal.status !== 'active' && <p className="coach-goal-note">Última meta confirmada.</p>}
-    {insufficient && <p className="coach-goal-evidence">Los registros del período no alcanzan para determinar el resultado de la meta.</p>}
+    {result?.outcome === 'not_reached' && <p className="coach-goal-evidence">Según tus registros de Calori.</p>}
+    {insufficient && <p className="coach-goal-evidence">Los registros del período no permiten verificar el resultado completo de la meta.</p>}
     {goal.status === 'cancelled' ? <p className="coach-goal-evidence">Cancelado por vos, sin un resultado de cierre.</p>
       : progress?.phase === 'not_started' ? null
         : registered === null || percent === null ? <p className="coach-goal-evidence">Evidencia insuficiente para evaluar todo el período.</p> : <>
-      {(!insufficient || observedDays > 0) && <div className="coach-goal-progress">
-        <div className="coach-goal-count"><strong>{registered}/{goal.target}</strong><span>{unit} con registros · {percent} %</span></div>
-        <progress max={100} value={Math.min(100, percent)} aria-label={`Progreso de ${goalLabel(goal)}`}
-          aria-valuetext={`${registered} de ${goal.target} ${unit} · ${percent} %`} />
+      {(!insufficient || registered > 0) && <div className="coach-goal-progress">
+        <div className="coach-goal-count"><strong>{registered}/{goal.target}</strong>
+          <span>{insufficient ? `${unit} verificables` : `${unit} con registros · ${percentLabel}`}</span></div>
+        {!insufficient && <progress max={100} value={Math.min(100, percent)} aria-label={`Progreso de ${goalLabel(goal)}`}
+          aria-valuetext={`${registered} de ${goal.target} ${unit} · ${percentLabel}`} />}
       </div>}
       <details className="coach-goal-coverage">
         <summary><CaretDown size={16} aria-hidden="true" />Cobertura del registro</summary>
         <p>{goal.activity ? `Cuenta las sesiones registradas como ${WORKOUT_GOAL_ACTIVITIES[goal.activity]}.`
           : workout ? 'El avance se calcula con los entrenamientos que registraste.' : 'El avance cuenta los días registrados en los que alcanzaste tu umbral de pasos.'}</p>
-        {result?.outcome === 'not_reached' && <p>La meta quedó por debajo de lo previsto según los registros del período.</p>}
+        {result && <p>La cobertura muestra los días con datos. Los días sin registros en Calori no indican qué hiciste fuera de la app.</p>}
+        {unresolved > 0 && <p>{unresolved === 1 ? 'Hay 1 registro que no se pudo verificar para esta meta.'
+          : `Hay ${unresolved} registros que no se pudieron verificar para esta meta.`}</p>}
         {progress?.phase === 'in_progress' && <p>{progress.remainingToRegister === 0 ? 'Meta cubierta con tus registros. El conteo continúa hasta el cierre.'
           : `Para alcanzar la meta según tus registros: ${progress.remainingToRegister} ${progress.remainingToRegister === 1 ? workout ? 'sesión' : 'día' : unit}.`}</p>}
         <p>{observedDays} de {elapsedDays} {elapsedDays === 1 ? 'día transcurrido' : 'días transcurridos'} con registros de {workout ? 'entrenamiento' : 'pasos'}.</p>

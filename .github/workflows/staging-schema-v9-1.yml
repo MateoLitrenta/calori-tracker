@@ -30,7 +30,19 @@ jobs:
           node-version: '24.4.1'
       - run: bash scripts/integration/install-linux-v9-1.sh "$RUNNER_TEMP/tools"
       - run: npm ci
+      - name: Rehearse Coach goals with real local Auth, PostgREST and RLS
+        env:
+          COACH_TEST_POSTGRES_BIN: ${{ runner.temp }}/tools/pg17.5/bin
+          SECURITY_TEST_POSTGREST_BIN: ${{ runner.temp }}/tools/postgrest/postgrest
+          COACH_TEST_POSTGRES_TMP: ${{ runner.temp }}/staging-pg
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/coach-browser/node_modules/playwright-core/index.mjs
+        run: |
+          npm install --prefix "$RUNNER_TEMP/coach-browser" --no-package-lock --no-audit --no-fund playwright-core@1.57.0
+          mkdir -p staging-results
+          set -o pipefail
+          node --test scripts/staging/coach-goals-real-auth.mjs | tee staging-results/coach-goals-real-auth.tap
       - name: Rehearse on disposable PostgreSQL and run complete regressions
+        if: always() && !cancelled()
         env:
           COACH_TEST_POSTGRES_BIN: ${{ runner.temp }}/tools/pg17.5/bin
           SECURITY_TEST_POSTGREST_BIN: ${{ runner.temp }}/tools/postgrest/postgrest

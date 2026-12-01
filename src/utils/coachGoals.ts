@@ -12,6 +12,7 @@ export interface CoachGoalValues {
 export type GoalOutcome = 'fulfilled' | 'not_reached' | 'insufficient_evidence';
 export interface CoachGoalResult {
   outcome: GoalOutcome; closedAt: string; registered: number; observedDays: number; percentage: number;
+  unresolvedEntries?: number;
 }
 export interface CoachGoal extends CoachGoalValues {
   id: string; status: 'active' | 'cancelled' | 'closed'; version: number; createdAt: string; updatedAt: string;
@@ -75,7 +76,7 @@ export function parseGoalValues(value: unknown): CoachGoalValues | undefined {
 }
 
 function parseGoalResult(value: unknown, goal: CoachGoalValues): CoachGoalResult | undefined {
-  const { outcome, closedAt, registered, observedDays, percentage } = object(value);
+  const { outcome, closedAt, registered, observedDays, percentage, unresolvedEntries } = object(value);
   if ((outcome !== 'fulfilled' && outcome !== 'not_reached' && outcome !== 'insufficient_evidence') ||
     typeof closedAt !== 'string' || !Number.isFinite(Date.parse(closedAt)) ||
     typeof registered !== 'number' || !Number.isSafeInteger(registered) || registered < 0 ||
@@ -83,8 +84,13 @@ function parseGoalResult(value: unknown, goal: CoachGoalValues): CoachGoalResult
     observedDays > goalDates(goal).length ||
     (goal.type === 'step_days' && registered > observedDays) ||
     (outcome === 'fulfilled') !== (registered >= goal.target) ||
+    (unresolvedEntries !== undefined && (typeof unresolvedEntries !== 'number' ||
+      !Number.isSafeInteger(unresolvedEntries) || unresolvedEntries < 0 ||
+      (outcome === 'not_reached' && unresolvedEntries !== 0) ||
+      (outcome === 'insufficient_evidence' && unresolvedEntries === 0))) ||
     percentage !== Math.round(registered * 100 / goal.target)) return;
-  return { outcome, closedAt, registered, observedDays, percentage };
+  return { outcome, closedAt, registered, observedDays, percentage,
+    ...(unresolvedEntries === undefined ? {} : { unresolvedEntries: unresolvedEntries as number }) };
 }
 
 export function parseCoachGoal(value: unknown): CoachGoal | undefined {

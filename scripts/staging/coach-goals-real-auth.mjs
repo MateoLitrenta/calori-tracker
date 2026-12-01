@@ -1,0 +1,404 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { test } from 'node:test';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createClient } from '@supabase/supabase-js';
+import { createServer as createViteServer } from 'vite';
+import { disposablePostgres, delay } from '../../tests/helpers/security-postgres.mjs';
+import { startPostgrest } from '../../tests/helpers/local-postgrest.mjs';
+
+// Official Supabase Auth v2.199.0. All processes and application traffic stay
+// on the disposable runner. Only the model response is replaced in the flow.
+const authImage = 'supabase/gotrue@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f';
+const dbName = 'coach_auth_rehearsal';
+const publishableKey = 'synthetic-local-publishable-key';
+const stagingDir = 'supabase/proposals/staging-v9-1';
+const oldProjection = 'id,user_id,type,target,step_threshold,start_date,end_date,status,version,created_at,updated_at';
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const localUrl = port => 'http://127.0.0.1:' + port;
+const sqlFile = path => readFileSync(path, 'utf8');
+
+async function listen(server, port = 0) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', resolve);
+  });
+  return localUrl(server.address().port);
+}
+
+async function startAuth(t, pg, gatewayUrl, secret) {
+  const name = 'calori-coach-auth-' + randomUUID();
+  const reservation = createServer();
+  const authUrl = await listen(reservation);
+  await new Promise(resolve => reservation.close(resolve));
+  const env = {
+    GOTRUE_API_HOST: '127.0.0.1',
+    GOTRUE_API_PORT: new URL(authUrl).port,
+    API_EXTERNAL_URL: gatewayUrl + '/auth/v1',
+    GOTRUE_SITE_URL: gatewayUrl,
+    GOTRUE_DB_DRIVER: 'postgres',
+    GOTRUE_DB_DATABASE_URL: 'postgresql://integrity_admin@127.0.0.1:' + pg.port + '/' + dbName + '?sslmode=disable',
+    GOTRUE_DB_NAMESPACE: 'auth',
+    GOTRUE_JWT_SECRET: secret,
+    GOTRUE_JWT_ISSUER: gatewayUrl + '/auth/v1',
+    GOTRUE_JWT_AUD: 'authenticated',
+    GOTRUE_JWT_DEFAULT_GROUP_NAME: 'authenticated',
+    GOTRUE_JWT_ADMIN_ROLES: 'service_role',
+    GOTRUE_JWT_EXP: '3600',
+    GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true',
+    GOTRUE_MAILER_AUTOCONFIRM: 'true',
+  };
+  const docker = (args, options) => execFileSync('docker', args, { encoding: 'utf8', ...options });
+  t.after(() => {
+    try { docker(['rm', '--force', name], { timeout: 15000, stdio: 'ignore' }); }
+    catch { /* An unsuccessful launch can leave no matching container. */ }
+  });
+  docker(['run', '--detach', '--network', 'host', '--name', name,
+    ...Object.keys(env).flatMap(key => ['--env', key]), authImage],
+  { env: { ...process.env, ...env }, timeout: 180000 });
+  for (let i = 0; i < 120; i += 1) {
+    try {
+      const response = await fetch(authUrl + '/health', { signal: AbortSignal.timeout(1000) });
+      await response.body?.cancel();
+      if (response.ok) return authUrl;
+    } catch { /* The isolated Auth service migrates its own schema on startup. */ }
+    await delay(250);
+  }
+  const logs = docker(['logs', '--tail', '15', name], { timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] });
+  throw new Error('Local GoTrue did not become ready. ' + logs
+    .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, '[local connection]')
+    .replaceAll(secret, '[local signing secret]'));
+}
+
+function installLegacyApplication(sql) {
+  // GoTrue owns the users table and sessions. This claim adapter is normally
+  // installed by the Supabase PostgreSQL image. The file provides only Storage DDL.
+  const fixture = sqlFile('tests/fixtures/staging-platform-contract.sql');
+  sql(`create or replace function auth.uid() returns uuid language sql stable as $$
+    select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+      nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+  $$;
+  grant usage on schema auth to anon,authenticated,service_role;
+  grant execute on function auth.uid() to anon,authenticated,service_role;
+  ` + fixture.slice(fixture.indexOf('create schema storage;')));
+
+  const legacy = sqlFile(join(stagingDir, '010_bootstrap.psql'))
+    .split(/\r?\n/)
+    .flatMap(line => {
+      if (line.startsWith('set calori.')) return [line];
+      const include = /^\\ir (.+)$/.exec(line)?.[1];
+      return include && !include.includes('coach_goal_lifecycle') && !include.includes('preflight')
+        ? [sqlFile(join(stagingDir, include))]
+        : [];
+    });
+  sql(legacy.join('\n'));
+}
+
+async function signup(base, alias) {
+  const email = 'coach-rehearsal-' + alias + '@example.com';
+  const password = randomBytes(24).toString('hex');
+  const client = createClient(base, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await client.auth.signUp({ email, password });
+  assert.equal(error?.code, undefined, error?.message);
+  const { session, user } = data;
+  assert.match(user?.id ?? '', /^[0-9a-f-]{36}$/);
+  assert.ok(session?.access_token, 'GoTrue did not issue a session');
+  const claims = JSON.parse(Buffer.from(session.access_token.split('.')[1], 'base64url'));
+  assert.equal(claims.sub, user.id);
+  assert.equal(claims.iss, base + '/auth/v1');
+  assert.equal(claims.role, 'authenticated');
+  return { id: user.id, jwt: session.access_token, email, password };
+}
+
+function seedLegacy(sql, a, b) {
+  const ids = Object.fromEntries(['fulfilled', 'missing', 'empty', 'steps', 'ambiguous', 'cancelled', 'b'].map(name => [name, randomUUID()]));
+  sql(`
+    insert into public.profiles(id,user_id,name,age,gender,height_cm,weight_kg,onboarding_completed)
+    values ('${a.id}','${a.id}','Ensayo A',30,'male',170,70,true),
+           ('${b.id}','${b.id}','Ensayo B',30,'male',170,70,true);
+    alter table public.coach_goals disable trigger coach_goal_change;
+    insert into public.coach_goals(id,user_id,type,target,start_date,end_date,status,step_threshold,updated_at) values
+      ('${ids.fulfilled}','${a.id}','workout_sessions',12,'2026-11-01','2026-11-30','active',null,'2026-11-01 12:00Z'),
+      ('${ids.missing}','${a.id}','workout_sessions',12,'2026-11-01','2026-11-29','active',null,'2026-11-01 12:00Z'),
+      ('${ids.empty}','${a.id}','workout_sessions',12,'2026-10-01','2026-10-31','active',null,'2026-10-01 12:00Z'),
+      ('${ids.steps}','${a.id}','step_days',7,'2026-11-01','2026-11-30','active',5000,'2026-11-01 12:00Z'),
+      ('${ids.ambiguous}','${a.id}','workout_sessions',12,'2026-09-01','2026-09-30','active',null,'2026-09-01 12:00Z'),
+      ('${ids.cancelled}','${a.id}','workout_sessions',12,'2026-11-01','2026-11-30','cancelled',null,'2026-11-03 12:00Z'),
+      ('${ids.b}','${b.id}','workout_sessions',12,'2026-11-01','2026-11-30','active',null,'2026-11-01 12:00Z');
+    alter table public.coach_goals enable trigger coach_goal_change;
+    insert into public.daily_logs(user_id,date,steps)
+      select '${a.id}', date '2026-11-01' + day - 1, case when day <= 3 then 6000 else 0 end
+      from generate_series(1,14) day;
+    insert into public.daily_logs(user_id,date) values ('${b.id}','2026-11-01');
+    insert into public.workouts(user_id,daily_log_id,date,activity_name)
+      select d.user_id,d.id,d.date,activity.name from public.daily_logs d
+      cross join lateral (values ('Gimnasio'),
+        (case when extract(day from d.date) <= 8 then 'Correr' end)) activity(name)
+      where d.user_id='${a.id}' and activity.name is not null;
+  `);
+  return ids;
+}
+
+async function json(url, owner, init = {}, status = 200) {
+  const response = await fetch(url, { ...init, headers: {
+    'Content-Type': 'application/json', ...init.headers,
+    ...(owner ? { Authorization: 'Bearer ' + owner.jwt, apikey: publishableKey } : {}),
+  } });
+  const body = await response.json();
+  assert.equal(response.status, status, JSON.stringify({ url: new URL(url).pathname, status: response.status, error: body.code }));
+  return body;
+}
+
+function installCandidate(sql, ids) {
+  const lifecycle = sqlFile(join(stagingDir, '010_bootstrap.psql')).match(/^\\ir (.*coach_goal_lifecycle\.sql)$/m)?.[1];
+  assert.ok(lifecycle, 'Candidate migration not listed in staging bootstrap');
+  sql(sqlFile(join(stagingDir, lifecycle)));
+  const realClock = sql("select pg_get_functiondef('coach_private.today()'::regprocedure)");
+  const setDay = day => sql(`create or replace function coach_private.today() returns date
+    language sql stable security invoker set search_path='' as $$ select date '${day}' $$`);
+  // Historical goal types for this fixture only, before they are finalized.
+  sql(`alter table public.coach_goals disable trigger coach_goal_change;
+    update public.coach_goals set activity = case id
+      when '${ids.fulfilled}' then 'gym' when '${ids.missing}' then 'running'
+      when '${ids.ambiguous}' then 'walking' end
+    where id in ('${ids.fulfilled}','${ids.missing}','${ids.ambiguous}');
+    alter table public.coach_goals enable trigger coach_goal_change;
+    insert into public.daily_logs(user_id,date)
+      select user_id,date '2026-09-28' from public.coach_goals where id='${ids.ambiguous}';
+    insert into public.workouts(user_id,daily_log_id,date,activity_name)
+      select d.user_id,d.id,d.date,'Actividad sintética sin clasificar'
+      from public.daily_logs d join public.coach_goals g on g.id='${ids.ambiguous}' and g.user_id=d.user_id
+      where d.date='2026-09-28';
+  `);
+  return { setDay, restore: () => sql(realClock) };
+}
+
+async function browserLogin(browser, base, account, t) {
+  const context = await browser.newContext();
+  t.after(() => context.close());
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return url.origin === base ? route.continue() : route.abort();
+  });
+  const page = await context.newPage();
+  await page.goto(base + '/login');
+  await page.locator('#auth-email').fill(account.email);
+  await page.locator('#auth-password').fill(account.password);
+  const login = page.waitForResponse(response => response.url().includes('/auth/v1/token?grant_type=password'));
+  await page.locator('form button[type=submit]').click();
+  assert.equal((await login).status(), 200);
+  await page.waitForURL('**/app');
+  return page;
+}
+
+test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { timeout: 240000 }, async t => {
+  const bin = process.env.SECURITY_TEST_POSTGREST_BIN;
+  const playwright = process.env.PLAYWRIGHT_MODULE;
+  assert.ok(bin && existsSync(bin), 'Set SECURITY_TEST_POSTGREST_BIN to the real test executable');
+  assert.ok(playwright && existsSync(playwright), 'Set PLAYWRIGHT_MODULE to playwright-core/index.mjs');
+  const pg = await disposablePostgres(t);
+  pg.sql(`create role pgrst_login login noinherit; create role anon; create role authenticated;
+    create role service_role bypassrls; grant anon,authenticated,service_role to pgrst_login;
+    create database ${dbName};`);
+  const sql = query => pg.sql(query, dbName);
+  sql('create schema auth');
+  const secret = randomBytes(48).toString('hex');
+  const handlers = new Map();
+  let vite;
+  const gateway = createServer(async (incoming, outgoing) => {
+    try {
+      const path = new URL(incoming.url, base).pathname;
+      const target = path.startsWith('/auth/v1/') ? authUrl + incoming.url.slice('/auth/v1'.length)
+        : path.startsWith('/rest/v1/') ? postgrest.url + incoming.url.slice('/rest/v1'.length) : undefined;
+      const handler = handlers.get(path);
+      if (target || handler) {
+        const chunks = [];
+        for await (const chunk of incoming) chunks.push(chunk);
+        const headers = new Headers(incoming.headers);
+        headers.delete('host');
+        headers.delete('connection');
+        headers.set('accept-encoding', 'identity');
+        const method = incoming.method;
+        const request = new Request(target ?? base + incoming.url, {
+          method, headers, body: ['GET', 'HEAD'].includes(method) ? undefined : Buffer.concat(chunks),
+        });
+        const response = target ? await fetch(request, { redirect: 'error' }) : await handler.fetch(request);
+        const responseHeaders = new Headers(response.headers);
+        for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) responseHeaders.delete(name);
+        outgoing.writeHead(response.status, Object.fromEntries(responseHeaders));
+        outgoing.end(Buffer.from(await response.arrayBuffer()));
+      } else if (vite) vite.middlewares(incoming, outgoing);
+      else outgoing.writeHead(404).end();
+    } catch (error) {
+      console.error('Local rehearsal gateway:', error.message);
+      outgoing.writeHead(502).end();
+    }
+  });
+  t.after(() => new Promise(resolve => gateway.close(resolve)));
+  const base = await listen(gateway);
+  const authUrl = await startAuth(t, pg, base, secret);
+  installLegacyApplication(sql);
+  let postgrest;
+  const a = await signup(base, 'a');
+  const b = await signup(base, 'b');
+  const ids = seedLegacy(sql, a, b);
+  const clock = installCandidate(sql, ids);
+  postgrest = await startPostgrest(t, pg, dbName, bin, { secret });
+
+  const nativeFetch = globalThis.fetch;
+  const realOrigins = new Set([base, authUrl, postgrest.url]);
+  let modelCalls = 0;
+  globalThis.fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.origin === 'https://generativelanguage.googleapis.com') {
+      modelCalls += 1;
+      return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+        reply: 'Preparé los objetivos que pediste. Podés confirmar cada uno.',
+        actions: [], presentation: 'none',
+      }) }] } }] }));
+    }
+    assert.ok(realOrigins.has(url.origin), 'Unexpected network destination: ' + url.hostname);
+    return nativeFetch(input, init);
+  };
+  t.after(() => { globalThis.fetch = nativeFetch; });
+  // This executable owns its process and does not load an environment file.
+  process.env.AI_COACH_GOALS_ENABLED = 'true';
+  process.env.AI_TEXT_DAILY_LIMIT = '5';
+  process.env.GEMINI_API_KEY = 'synthetic-coach-rehearsal';
+  process.env.SUPABASE_AI_SECRET_KEY = postgrest.token(a.id, { role: 'service_role' });
+  vite = await createViteServer({
+    envFile: false,
+    plugins: [{
+      name: 'isolated-coach-rehearsal',
+      enforce: 'pre',
+      transform(_source, id) {
+        if (!id.replaceAll('\\', '/').endsWith('/src/lib/supabaseConfig.ts')) return;
+        return 'export const supabaseUrl = ' + JSON.stringify(base) + ';'
+          + 'export const supabasePublishableKey = ' + JSON.stringify(publishableKey) + ';';
+      },
+    }],
+    server: { middlewareMode: true, hmr: false },
+  });
+  t.after(() => vite.close());
+  handlers.set('/api/coach/goals', (await vite.ssrLoadModule('/api/coach/goals.ts')).default);
+  handlers.set('/api/ai/chat', (await vite.ssrLoadModule('/api/ai/chat.ts')).default);
+  const rest = base + '/rest/v1/coach_goals';
+  const goalsAPI = base + '/api/coach/goals';
+  const goalRows = (owner, query = '') => json(rest + '?select=' + oldProjection + query, owner);
+
+  await t.test('legacy projection and November automatic closure through the authenticated API', async () => {
+    const legacy = await goalRows(a);
+    assert.equal(legacy.find(goal => goal.id === ids.fulfilled)?.status, 'active');
+    assert.equal(legacy.find(goal => goal.id === ids.cancelled)?.status, 'cancelled');
+    assert.equal(legacy.find(goal => goal.id === ids.cancelled)?.version, 1);
+    clock.setDay('2026-11-30');
+    await json(goalsAPI, a);
+    assert.equal((await goalRows(a, '&id=eq.' + ids.fulfilled))[0]?.status, 'active');
+    clock.setDay('2026-12-01');
+    const { goals } = await json(goalsAPI + '?view=history', a);
+    const results = Object.fromEntries(goals.map(goal => [goal.id, goal.result]));
+    const expected = {
+      fulfilled: ['fulfilled', 14, 117, 0, 14],
+      missing: ['not_reached', 8, 67, 0, 14],
+      empty: ['not_reached', 0, 0, 0, 0],
+      steps: ['not_reached', 3, 43, 0, 3],
+      ambiguous: ['insufficient_evidence', 0, 0, 1, 0],
+    };
+    for (const [name, values] of Object.entries(expected)) {
+      const result = results[ids[name]];
+      assert.ok(result, 'Result missing: ' + name);
+      const { outcome, registered, percentage, unresolvedEntries, observedDays } = result;
+      assert.deepEqual([outcome, registered, percentage, unresolvedEntries, observedDays], values, name);
+    }
+    assert.equal((await goalRows(a, '&id=eq.' + ids.fulfilled))[0]?.status, 'closed');
+    assert.equal((await goalRows(b))[0]?.status, 'active', 'Account A must not finalize account B');
+    assert.equal(modelCalls, 0);
+    clock.restore();
+  });
+
+  const { chromium } = await import(pathToFileURL(playwright));
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  await t.test('manual creation, separate gym and running confirmations, and Profile history', async sub => {
+    const page = await browserLogin(browser, base, a, sub);
+    await button(page, 'Coach').click();
+    const active = async () => (await goalRows(a, '&status=eq.active')).length;
+    const sheet = page.getByRole('dialog', { name: 'Mis objetivos' });
+    await button(page, 'Mis objetivos').click();
+    await button(sheet, 'Nuevo objetivo').click();
+    await sheet.getByLabel('Actividad').selectOption('swimming');
+    await sheet.getByLabel('Período').selectOption('month');
+    await sheet.getByLabel('Cantidad de sesiones').fill('4');
+    await button(sheet, 'Revisar objetivo').click();
+    const confirmation = sheet.getByRole('group', { name: 'Confirmación de objetivo' });
+    assert.match(await confirmation.textContent(), /4 sesiones de Natación/);
+    assert.equal(await active(), 0);
+    await button(confirmation, 'Aceptar objetivo').click();
+    await sheet.getByText('Objetivo guardado.').waitFor();
+    assert.equal(await active(), 1);
+    await button(sheet, 'Cerrar formulario').click();
+    assert.equal(modelCalls, 0, 'The Coach and manual confirmation should not call the model');
+
+    await page.getByRole('textbox', { name: 'Mensaje para Coach' })
+      .fill('Quiero hacer 12 entrenamientos de gimnasio y 12 sesiones de running durante este mes');
+    const reply = page.waitForResponse(response => response.url() === base + '/api/ai/chat');
+    await button(page, 'Enviar mensaje').click();
+    const response = await reply;
+    assert.equal(response.status(), 200, 'Conversation API failed: ' + JSON.stringify(await response.json()));
+    const proposals = page.getByRole('group', { name: 'Confirmación de objetivo' });
+    const gym = proposals.filter({ hasText: 'sesiones de Gimnasio' });
+    const running = proposals.filter({ hasText: 'sesiones de Correr' });
+    await gym.waitFor();
+    await running.waitFor();
+    assert.equal(await proposals.count(), 2);
+    assert.equal(await active(), 1, 'Proposals should not write before confirmation');
+    await button(gym, 'Aceptar objetivo').click();
+    await gym.waitFor({ state: 'detached' });
+    await running.waitFor();
+    assert.equal(await active(), 2);
+    await button(running, 'Aceptar objetivo').click();
+    await running.waitFor({ state: 'detached' });
+    const current = await json(rest + '?select=activity,target&status=eq.active&order=activity', a);
+    assert.deepEqual(current, [
+      { activity: 'gym', target: 12 }, { activity: 'running', target: 12 }, { activity: 'swimming', target: 4 },
+    ]);
+    assert.equal(modelCalls, 1);
+    await button(page, 'Perfil').click();
+    const history = page.getByRole('region', { name: 'Logros y objetivos' });
+    await history.locator('.profile-goal-disclosure > summary').click();
+    const accomplished = history.locator('[data-goal-result=fulfilled]');
+    await accomplished.waitFor();
+    assert.match(await accomplished.textContent(), /14\/12.*117 %/);
+    assert.match(await history.locator('[data-goal-result=insufficient_evidence]').textContent(), /Evidencia insuficiente/);
+    await button(history, 'No alcanzados').click();
+    await history.getByText('67 %', { exact: false }).first().waitFor();
+    const unmet = history.locator('[data-goal-result=not_reached]').filter({ hasText: '67 %' });
+    assert.match(await unmet.textContent(), /No alcanzado.*Según tus registros de Calori/);
+  });
+
+  await t.test('second real password session and restrictive RLS for reads and writes', async sub => {
+    assert.deepEqual(await goalRows(b, '&user_id=eq.' + a.id), []);
+    assert.deepEqual(await json(rest + '?id=eq.' + ids.fulfilled, b, {
+      method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ target: 13 }),
+    }), []);
+    await json(rest, b, { method: 'POST', body: JSON.stringify({
+      id: randomUUID(), user_id: a.id, type: 'workout_sessions', target: 1,
+      start_date: '2026-11-01', end_date: '2026-11-30',
+    }) }, 403);
+    assert.equal((await goalRows(a, '&id=eq.' + ids.fulfilled))[0]?.target, 12);
+    await json(goalsAPI, null, {}, 401);
+    const page = await browserLogin(browser, base, b, sub);
+    await button(page, 'Perfil').click();
+    const section = page.getByRole('region', { name: 'Logros y objetivos' });
+    await section.locator('.profile-goal-disclosure > summary').click();
+    const { goals } = await json(goalsAPI + '?view=history', b);
+    assert.deepEqual(goals.map(goal => goal.id), [ids.b]);
+    await section.locator('[data-goal-result=not_reached]').waitFor();
+    assert.equal(await section.locator('[data-goal-result=fulfilled]').count(), 0);
+    assert.equal(modelCalls, 1);
+  });
+});

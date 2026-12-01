@@ -61,3 +61,18 @@ test('historic result beyond 60 days keeps the verified final count after edits'
     outcome: 'insufficient_evidence', percentage: 0 } });
   assert.equal(insufficient.result.outcome, 'insufficient_evidence');
 });
+
+test('archive validation distinguishes sparse coverage from unresolved entries', () => {
+  const archived = { ...goal, status: 'closed', version: 2 };
+  const result = { closedAt: '2026-12-01T14:00:00Z', registered: 8, observedDays: 8, percentage: 67 };
+  const verified = parseCoachGoal({ ...archived, result: { ...result, outcome: 'not_reached', unresolvedEntries: 0 } });
+  assert.equal(verified?.result?.percentage, 67);
+  assert.equal(verified?.result?.observedDays, 8);
+  assert.equal(parseCoachGoal({ ...archived, result: { ...result, outcome: 'not_reached', unresolvedEntries: 1 } }), undefined);
+  const partial = parseCoachGoal({ ...archived, result: { ...result, outcome: 'insufficient_evidence', unresolvedEntries: 1 } });
+  assert.equal(partial?.result?.unresolvedEntries, 1);
+  assert.equal(parseCoachGoal({ ...archived, result: { ...result, outcome: 'insufficient_evidence', unresolvedEntries: 0 } }), undefined);
+  const reached = parseCoachGoal({ ...archived,
+    result: { ...result, outcome: 'fulfilled', registered: 14, percentage: 117, unresolvedEntries: 1 } });
+  assert.equal(reached?.result?.unresolvedEntries, 1);
+});

@@ -10,7 +10,7 @@ export const coachGoalsEnabled = () => process.env.AI_COACH_GOALS_ENABLED === 't
 const unavailable = () => new AIError('goals_unavailable', 503, 'No pudimos consultar o guardar tus objetivos. Intentá nuevamente.');
 const conflict = () => new AIError('goal_conflict', 409, 'El objetivo cambió o ya existe. Consultalo nuevamente antes de confirmar.');
 const invalid = () => new AIError('invalid_goal', 400, 'Revisá el tipo, valor y período del objetivo.');
-const select = 'id,user_id,type,target,step_threshold,start_date,end_date,status,version,created_at,updated_at,activity,outcome,closed_at,final_registered,final_observed_days,final_percent';
+const select = 'id,user_id,type,target,step_threshold,start_date,end_date,status,version,created_at,updated_at,activity,outcome,closed_at,final_registered,final_observed_days,final_percent,final_unresolved_entries';
 const pageSize = 12;
 export type GoalHistoryFilter = 'all' | 'fulfilled' | 'not_reached';
 
@@ -18,7 +18,7 @@ function fromRow(row: Record<string, unknown>, userId: string): CoachGoal {
   const parsed = parseCoachGoal({ ...row, activity: row.activity ?? undefined, startDate: row.start_date, endDate: row.end_date,
     stepThreshold: row.step_threshold, createdAt: row.created_at, updatedAt: row.updated_at,
     ...(row.status === 'closed' ? { result: { outcome: row.outcome, closedAt: row.closed_at, registered: row.final_registered,
-      observedDays: row.final_observed_days, percentage: row.final_percent } } : {}) });
+      observedDays: row.final_observed_days, percentage: row.final_percent, unresolvedEntries: row.final_unresolved_entries } } : {}) });
   if (row.user_id !== userId || !parsed) throw unavailable();
   return parsed;
 }

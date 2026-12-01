@@ -6,6 +6,7 @@ import { disposablePostgres, postgresUnavailable } from './helpers/security-post
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const a = '00000000-0000-0000-0000-0000000000a1';
 const b = '00000000-0000-0000-0000-0000000000b2';
+const c = '00000000-0000-0000-0000-0000000000c3';
 const login = owner => `set role authenticated; set "request.jwt.claim.sub" = '${owner}';`;
 const id = n => '20000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const logId = n => '50000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -45,7 +46,7 @@ test('native PostgreSQL closes goals against account records and freezes the his
       assert.equal(sql("select (not prosecdef) and proconfig = array['search_path=\"\"'] from pg_proc where oid='public.regularize_coach_goals()'::regprocedure"), 't');
       assert.equal(sql(`select count(*) from information_schema.column_privileges where table_name='coach_goals'
         and grantee='authenticated' and privilege_type in ('INSERT','UPDATE')
-        and column_name in ('closed_at','outcome','final_registered','final_observed_days','final_percent','version','archive_date')`), '0');
+        and column_name in ('closed_at','outcome','final_registered','final_observed_days','final_unresolved_entries','final_percent','version','archive_date')`), '0');
     });
 
     await t.test('only canonical label aliases count, including accents and user-entered whitespace', () => {
@@ -91,7 +92,7 @@ test('native PostgreSQL closes goals against account records and freezes the his
       assert.throws(() => sql('set role authenticated; select public.regularize_coach_goals()'), /Authentication required/);
       assert.throws(() => sql(login(a) + `update public.coach_goals set status='closed' where id='${id(4)}'`), /cannot be closed/);
       assert.equal(sql(login(a) + 'select public.regularize_coach_goals()'), '1', 'Only the August goal closes on November 30');
-      assert.equal(sql(login(a) + `select outcome||':'||final_registered from public.coach_goals where id='${id(1)}'`), 'insufficient_evidence:1');
+      assert.equal(sql(login(a) + `select outcome||':'||final_registered from public.coach_goals where id='${id(1)}'`), 'not_reached:1');
       sql(changeClock('2026-12-01'));
       assert.throws(() => sql(login(a) + `update public.coach_goals set target=1 where id='${id(4)}'`), /ended goal cannot be modified/);
       assert.throws(() => sql(login(a) + `update public.coach_goals set status='closed',target=1 where id='${id(4)}'`), /cannot be closed/);
@@ -112,14 +113,15 @@ test('native PostgreSQL closes goals against account records and freezes the his
       assert.equal(replayedClosure.code, 0);
       assert.equal(replayedClosure.out, '0');
       assert.equal(sql(login(a) + 'select public.regularize_coach_goals()'), '0');
-      const snapshot = sql(login(a) + `select json_agg(array[outcome,final_registered::text,final_percent::text,final_observed_days::text,version::text] order by id)
+      const snapshot = sql(login(a) + `select json_agg(array[outcome,final_registered::text,final_percent::text,
+        final_observed_days::text,final_unresolved_entries::text,version::text] order by id)
         from public.coach_goals where id in ('${id(4)}','${id(5)}','${id(6)}','${id(7)}','${id(8)}')`);
       assert.deepEqual(JSON.parse(snapshot), [
-        ['fulfilled', '14', '117', '2', '2'],
-        ['insufficient_evidence', '2', '67', '2', '2'],
-        ['not_reached', '4', '80', '2', '2'],
-        ['not_reached', '0', '0', '1', '2'],
-        ['insufficient_evidence', '0', '0', '1', '2'],
+        ['fulfilled', '14', '117', '2', '3', '2'],
+        ['insufficient_evidence', '2', '67', '2', '1', '2'],
+        ['insufficient_evidence', '4', '80', '2', '2', '2'],
+        ['not_reached', '0', '0', '1', '0', '2'],
+        ['not_reached', '0', '0', '1', '0', '2'],
       ]);
       assert.equal(sql(login(a) + `select count(*) from public.coach_goals where user_id='${b}'`), '0');
       assert.equal(sql(login(a) + `update public.coach_goals set status='closed' where id='${id(3)}' returning id`), '');
@@ -131,6 +133,7 @@ test('native PostgreSQL closes goals against account records and freezes the his
 
     await t.test('snapshots stay immutable after ordinary updates, retries, and later record edits', () => {
       assert.throws(() => sql(login(a) + `update public.coach_goals set final_registered=100 where id='${id(4)}'`), /permission denied/);
+      assert.throws(() => sql(login(a) + `update public.coach_goals set final_unresolved_entries=0 where id='${id(4)}'`), /permission denied/);
       assert.throws(() => sql(login(a) + `update public.coach_goals set status='cancelled' where id='${id(4)}'`), /Immutable goal fields/);
       assert.equal(sql(login(a) + `update public.coach_goals set target=1
         where id='${id(4)}' and status='active' and version=1 returning id`), '');
@@ -140,6 +143,64 @@ test('native PostgreSQL closes goals against account records and freezes the his
       assert.equal(sql(login(a) + `select final_registered||':'||version||':'||archive_date from public.coach_goals where id='${id(4)}'`), '14:2:2026-11-30');
       assert.equal(sql(`begin; delete from auth.users where id='${a}';
         select count(*) filter(where user_id='${a}')||':'||count(*) filter(where user_id='${b}') from public.coach_goals; rollback;`), '0:1');
+    });
+
+    await t.test('monthly targets use verified records despite dates without activity', () => {
+      sql(`insert into auth.users values('${c}');` + changeClock('2026-11-30'));
+      sql(login(c) + [
+        accept({ n: 40, owner: c, target: 12, ...nov }),
+        accept({ n: 41, owner: c, target: 12, activity: 'gym', ...nov }),
+        accept({ n: 42, owner: c, target: 12, type: 'step_days', threshold: 8000, ...nov }),
+        accept({ n: 43, owner: c, target: 1, activity: 'swimming', ...nov }),
+      ].join(';') + ';');
+      for (let n = 1; n <= 8; n++) {
+        sql(`insert into public.daily_logs(id,user_id,date,steps)
+          values('${logId(40 + n)}','${c}',date '2026-11-01' + ${n * 3},9000);
+          insert into public.workouts(user_id,daily_log_id,date,activity_name)
+          values('${c}','${logId(40 + n)}',date '2026-11-01' + ${n * 3},'Gimnasio');`);
+      }
+      sql(`insert into public.daily_logs(id,user_id,date,steps) values
+        ('${logId(49)}','${c}','2026-11-29',null),('${logId(50)}','${c}','2026-11-30',0);` + changeClock('2026-12-01'));
+      assert.equal(sql(login(c) + 'select public.regularize_coach_goals()'), '4');
+      const snapshot = sql(login(c) + `select json_agg(array[outcome,final_registered::text,final_percent::text,
+        final_observed_days::text,final_unresolved_entries::text] order by id) from public.coach_goals`);
+      assert.deepEqual(JSON.parse(snapshot), [
+        ['not_reached', '8', '67', '8', '0'],
+        ['not_reached', '8', '67', '8', '0'],
+        ['not_reached', '8', '67', '8', '0'],
+        ['not_reached', '0', '0', '8', '0'],
+      ]);
+    });
+
+    await t.test('data errors allow retry and stored invalid values affect only relevant goals', () => {
+      sql(changeClock('2026-11-30'));
+      sql(login(c) + [
+        accept({ n: 44, owner: c, target: 13, type: 'step_days', threshold: 8000, ...nov }),
+        accept({ n: 45, owner: c, target: 4, activity: 'swimming', ...nov }),
+        accept({ n: 46, owner: c, target: 13, ...nov }),
+      ].join(';') + ';');
+      sql(`update public.daily_logs set steps=-50 where id='${logId(50)}';
+        insert into public.workouts(user_id,daily_log_id,date,activity_name)
+        values('${c}','${logId(41)}',date '2026-11-30','Gimnasio');` + changeClock('2026-12-01'));
+      sql('revoke select on public.daily_logs from authenticated');
+      try {
+        assert.throws(() => sql(login(c) + 'select public.regularize_coach_goals()'), /permission denied for table daily_logs/);
+        assert.equal(sql(login(c) + `select count(*) from public.coach_goals where status='active'
+          and outcome is null and closed_at is null and final_unresolved_entries is null`), '3');
+      } finally {
+        sql('grant select on public.daily_logs to authenticated');
+      }
+      assert.equal(sql(login(c) + 'select public.regularize_coach_goals()'), '3');
+      assert.equal(sql(login(c) + 'select public.regularize_coach_goals()'), '0');
+      const snapshot = sql(login(c) + `select json_agg(array[outcome,final_registered::text,final_unresolved_entries::text] order by id)
+        from public.coach_goals where id in ('${id(44)}','${id(45)}','${id(46)}')`);
+      assert.deepEqual(JSON.parse(snapshot), [
+        ['insufficient_evidence', '8', '1'],
+        ['not_reached', '0', '0'],
+        ['insufficient_evidence', '8', '1'],
+      ]);
+      assert.equal(sql(login(c) + `select outcome||':'||final_registered||':'||version from public.coach_goals where id='${id(42)}'`),
+        'not_reached:8:2');
     });
 
     await t.test('released slots accept new goals and the cap remains atomic across devices', async () => {

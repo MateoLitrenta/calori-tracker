@@ -268,8 +268,9 @@ test('the history API regularizes as the verified owner and returns paged frozen
     user_id: userId, id: randomUUID(), type: 'workout_sessions', status: outcome ? 'closed' : 'cancelled',
     activity, target: 12, step_threshold: null, start_date: '2026-11-01', end_date: '2026-11-30',
     created_at: '2026-11-01T03:00:00Z', updated_at: '2026-12-01T03:00:00Z', version: 2,
-    ...(outcome ? { outcome, closed_at: '2026-12-01T03:00:00Z', final_registered: outcome === 'fulfilled' ? 14 : 0,
-      final_percent: outcome === 'fulfilled' ? 117 : 0, final_observed_days: outcome === 'insufficient_evidence' ? 0 : 30 } : {}),
+    ...(outcome ? { outcome, closed_at: '2026-12-01T03:00:00Z', final_registered: outcome === 'fulfilled' ? 14 : 8,
+      final_percent: outcome === 'fulfilled' ? 117 : 67, final_observed_days: outcome === 'fulfilled' ? 12 : 8,
+      final_unresolved_entries: outcome === 'insufficient_evidence' ? 1 : 0 } : {}),
   });
   state.archive = [archive(own, 'fulfilled'), ...Array.from({ length: 10 }, () => archive(own, 'not_reached')),
     archive(own, null), archive(own, 'insufficient_evidence'), archive(other, 'fulfilled', 'running')];
@@ -285,15 +286,17 @@ test('the history API regularizes as the verified owner and returns paged frozen
   assert.equal(full.hasMore, true);
   assert.equal(full.goals.length, 12);
   assert.deepEqual(full.goals[0].result, { outcome: 'fulfilled', closedAt: '2026-12-01T03:00:00Z',
-    registered: 14, observedDays: 30, percentage: 117 });
+    registered: 14, observedDays: 12, percentage: 117, unresolvedEntries: 0 });
   assert.equal(full.goals.at(-1).status, 'cancelled');
   const second = await (await state.goals(undefined, own, token(own), route + '&offset=12')).json();
   assert.equal(second.hasMore, false);
   assert.equal(second.goals[0].result.outcome, 'insufficient_evidence');
+  assert.equal(second.goals[0].result.unresolvedEntries, 1);
   const filtered = await (await state.goals(undefined, own, token(own), route + '&filter=not_reached')).json();
   assert.equal(filtered.completedCount, 1);
   assert.equal(filtered.goals.length, 10);
   assert.ok(filtered.goals.every(goal => goal.result.outcome === 'not_reached'));
+  assert.ok(filtered.goals.every(goal => goal.result.percentage === 67 && goal.result.observedDays === 8));
   const otherGoals = await (await state.goals(undefined, other, token(other), route + '&filter=fulfilled')).json();
   assert.equal(otherGoals.goals.length, 1);
   assert.equal(otherGoals.goals[0].activity, 'running');

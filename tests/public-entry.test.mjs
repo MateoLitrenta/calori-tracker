@@ -956,13 +956,13 @@ test('Perfil groups final goals by their effective month and filters verified re
   const ownerId = 'synthetic-achievements-owner';
   const base = { type: 'workout_sessions', target: 12, version: 1, createdAt: '2026-11-01T12:00:00Z',
     startDate: '2026-11-01', endDate: '2026-11-30', updatedAt: '2026-12-01T12:00:00Z' };
-  const result = { closedAt: '2026-12-01T12:00:00Z', registered: 14, observedDays: 12, percentage: 117, outcome: 'fulfilled' };
+  const result = { closedAt: '2026-12-01T12:00:00Z', registered: 14, observedDays: 12, percentage: 117, outcome: 'fulfilled', unresolvedEntries: 0 };
   const goals = [
-    { ...base, id: 'gym', status: 'closed', activity: 'gym', result },
+    { ...base, id: 'gym', status: 'closed', activity: 'gym', result: { ...result, unresolvedEntries: 1 } },
     { ...base, id: 'running', status: 'closed', activity: 'running',
-      result: { ...result, registered: 5, observedDays: 30, percentage: 42, outcome: 'not_reached' } },
+      result: { ...result, registered: 8, observedDays: 8, percentage: 67, outcome: 'not_reached' } },
     { ...base, id: 'older', status: 'closed', startDate: '2026-08-01', endDate: '2026-08-31',
-      result: { ...result, registered: 0, observedDays: 0, percentage: 0, outcome: 'insufficient_evidence' } },
+      result: { ...result, registered: 3, observedDays: 3, percentage: 25, outcome: 'insufficient_evidence', unresolvedEntries: 1 } },
     { ...base, id: 'cancelled', status: 'cancelled' },
   ];
   globalThis.__entryHarness.goalHistory = (owner, filter) => {
@@ -974,12 +974,14 @@ test('Perfil groups final goals by their effective month and filters verified re
   assert.match(html, /Logros y objetivos/);
   assert.match(html, /noviembre de 2026/);
   assert.match(html, /agosto de 2026/);
-  assert.match(html, /14\/12/); assert.match(html, /117 %/);
+  assert.match(html, /14\/12/); assert.match(html, /al menos 117 %/);
+  assert.match(html, /Según tus registros de Calori/);
   assert.match(html, /Evidencia insuficiente/); assert.match(html, /Cancelado/);
-  assert.doesNotMatch(html, /Editar objetivo|0\/12/);
+  assert.match(html, /3\/12/); assert.match(html, /sesiones verificables/);
+  assert.doesNotMatch(html, /Editar objetivo|25 %/);
   node(view.render(), element => element.type === 'button' && element.props.children === 'No alcanzados').props.onClick();
   html = renderToStaticMarkup(view.render());
-  assert.match(html, /5\/12/);
+  assert.match(html, /8\/12/); assert.match(html, /67 %/);
   assert.doesNotMatch(html, /14\/12|agosto de 2026|Cancelado/);
 });
 
