@@ -14,9 +14,9 @@ export default function ViewSkeleton({ view }: { view: Tab }) {
           <p>Nutrición y entrenamiento</p>
         </div>
         <div className="chat-heading-actions" aria-hidden="true">
-          <button type="button" disabled><i /><span>Mis objetivos</span></button>
-          <button type="button" disabled><i /><span>Historial</span></button>
-          <button type="button" disabled><i /><span>Nueva<span className="coach-action-detail"> conversación</span></span></button>
+          <div className="coach-placeholder-tool"><i /><span>Mis objetivos</span></div>
+          <div className="coach-placeholder-tool"><i /><span>Historial</span></div>
+          <div className="coach-placeholder-tool"><i /><span>Nueva<span className="coach-action-detail"> conversación</span></span></div>
         </div>
       </header>
       <div className="coach-placeholder-observation" aria-hidden="true"><i /></div>

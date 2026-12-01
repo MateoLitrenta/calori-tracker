@@ -701,22 +701,31 @@ test('incoming cards and text replies preserve a reader above the end and follow
   globalThis.window = { matchMedia: query => ({ matches: query.includes('max-width') }) };
   globalThis.requestAnimationFrame = callback => { callback(); return 1; };
   t.after(() => { globalThis.window = oldWindow; globalThis.requestAnimationFrame = oldFrame; });
-  for (const presentation of ['today_summary', 'none']) for (const [scrollTop, expected] of [[150, 0], [1480, 1]]) {
-    let scrolled = 0;
+  for (const presentation of ['today_summary', 'none']) for (const [readingPosition, expected] of [[150, 150], [1480, 1500]]) {
+    let scrollTop = 0;
+    let completeResponse;
     const view = conversation([{ id: 'previous', role: 'bot', text: 'Anterior.' }]);
     const get = predicate => nodes(view.render(), predicate)[0];
     // No proposal field owns focus in this reading-only scenario.
     const container = { ownerDocument: { activeElement: null },
-      scrollHeight: 2000, clientHeight: 500, scrollTop, scrollTo() { scrolled++; } };
+      scrollHeight: 2000, clientHeight: 500, get scrollTop() { return scrollTop; },
+      set scrollTop(value) { scrollTop = Math.min(1500, value); } };
     get(e => hasClass(e, 'chat-messages')).props.ref.current = container;
-    globalThis.__chatViewHarness.generateAIResponse = async () => ({ reply: 'Resumen.', actions: [], presentation });
+    view.flushAnchor();
+    assert.equal(container.scrollTop, 1500);
+    globalThis.__chatViewHarness.generateAIResponse = () => new Promise(resolve => { completeResponse = resolve; });
     get(e => e.type === 'textarea').props.onChange({ target: { value: '¿Cómo vengo hoy?' } });
     get(e => e.type === 'form').props.onSubmit({ preventDefault() {} });
     await new Promise(setImmediate);
+    const log = get(e => hasClass(e, 'chat-messages'));
+    view.flushAnchor();
+    scrollTop = readingPosition;
+    log.props.onScroll({ currentTarget: container });
+    completeResponse({ reply: 'Resumen.', actions: [], presentation });
+    await new Promise(setImmediate);
     view.render();
     view.flushAnchor();
-    assert.equal(scrolled, expected);
-    assert.equal(container.scrollTop, scrollTop);
+    assert.equal(container.scrollTop, expected);
   }
 });
 
