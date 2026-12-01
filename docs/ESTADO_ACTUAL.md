@@ -2,7 +2,7 @@
 
 ## Coach 3F.4 · Ajustes finales en revisión
 
-Coach interpreta cantidades adicionales, expresiones personales de intención y plazos relativos. «Este mes» toma el mes calendario. «Antes de fin de mes» abarca desde hoy hasta el último día del mes, inclusive. Si ya hay una meta activa para la misma actividad y período con otra cantidad, Coach pide elegir entre una nueva y modificar la existente. Cada operación requiere confirmación. Las tarjetas conversacionales incorporan los controles concéntricos de Liquid Glass. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
+Coach interpreta cantidades adicionales, expresiones personales de intención y plazos relativos. «Este mes» toma el mes calendario. «Antes de fin de mes» abarca desde hoy hasta el último día del mes, inclusive. Si ya hay una meta activa para la misma actividad y período con otra cantidad, Coach pide elegir entre una nueva y modificar la existente. La respuesta breve retoma esa aclaración inmediata. «Quiero crear un nuevo objetivo» inicia una solicitud con sus propios datos. Cada operación requiere confirmación. Las tarjetas conversacionales incorporan los controles concéntricos de Liquid Glass. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
 
 ## Coach 3F.3 · Interpretación y recuperación en revisión
 

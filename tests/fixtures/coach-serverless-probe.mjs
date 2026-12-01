@@ -273,10 +273,17 @@ try {
   }
   assert.equal(modelCalls, beforeConversation + 5); assert.equal(quotaCalls, quotaBeforeConversation + 5);
   mock.timers.setTime(new Date(today + 'T15:00:00Z').getTime());
-  const clarified = await nativeFetch(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ today, messages: [{ role: 'user', text: 'Quiero entrenar 4 veces' },
-      { role: 'bot', text: '¿Qué período?' }, { role: 'user', text: 'los próximos 7 días' },
-      { role: 'bot', text: '¿Querés crear uno nuevo o modificar el existente?' }, { role: 'user', text: 'Crear uno nuevo' }] }) });
+  const requestWithPeriod = [{ role: 'user', text: 'Quiero entrenar 4 veces' },
+    { role: 'bot', text: '¿Qué período?' }, { role: 'user', text: 'los próximos 7 días' }];
+  const sendGoalTurns = messages => nativeFetch(endpoint, { method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ today, messages }) });
+  const scopeQuestion = await sendGoalTurns(requestWithPeriod);
+  assert.equal(scopeQuestion.status, 200);
+  const scopeReply = await scopeQuestion.json();
+  assert.equal(scopeReply.goalProposal, undefined);
+  assert.match(scopeReply.reply, /crear uno nuevo o modificar el existente/);
+  const clarified = await sendGoalTurns([...requestWithPeriod,
+    { role: 'bot', text: scopeReply.reply }, { role: 'user', text: 'Crear uno nuevo' }]);
   assert.equal(clarified.status, 200); const clarifiedBody = await clarified.json();
   assert.equal(clarifiedBody.goalProposal.target, 4); assert.equal(clarifiedBody.goalProposal.endDate, '2026-10-15');
   assert.equal(persistedGoals.length, 1);

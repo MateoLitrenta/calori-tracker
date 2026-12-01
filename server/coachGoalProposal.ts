@@ -31,15 +31,19 @@ type GoalMessage = { role: string; text: string };
 type GoalScopeRequest = { mode: 'new' | 'update'; messages: GoalMessage[] };
 const explicitNew = /\b(?:(?:nuev[oa]s?|otr[oa]s?) (?:objetivos?|metas?)|(?:objetivos?|metas?) (?:nuev[oa]s?|adicional(?:es)?))\b/;
 const updateLead = /^(?:(?:quiero|necesito|prefiero) )?(?:cambiar?|modificar?|actualizar?|ajustar?) (?:mi|el|la|ese|esa) (?:objetivo|meta)\b/;
+const scopeClarification = 'Ya hay un objetivo activo para esa actividad y período con otra cantidad. ¿Querés crear uno nuevo o modificar el existente?';
 
 export function goalScopeRequest(messages: GoalMessage[], today: string): GoalScopeRequest | undefined {
   const last = messages.at(-1);
   if (last?.role !== 'user') return;
   const text = normalized(stripAffirmation(last.text)).replace(/[.!]+$/, '');
   if (isNonCommittingRequest(text)) return;
-  const choice = /^(?:(?:quiero|prefiero) )?(?:(crear?|agregar?) (?:uno nuevo|una nueva|un nuevo objetivo|una nueva meta)|(modificar?|cambiar?|ajustar?|actualizar?) (?:el|la) (?:(?:objetivo|meta) )?existente)$/.exec(text);
-  if (choice) {
-    const prior = messages.slice(0, -1).filter(message => message.role === 'user');
+  const choice = /^(?:(?:quiero|prefiero) )?(?:(crear?|agregar?) (?:uno nuevo|una nueva)|(modificar?|cambiar?|ajustar?|actualizar?) (?:el|la) (?:(?:objetivo|meta) )?existente)$/.exec(text);
+  const previous = messages.at(-2);
+  // The bot turn identifies the clarification only. Goal evidence comes
+  // from the user, and the account's active goals are read again.
+  if (choice && previous?.role === 'bot' && previous.text === scopeClarification) {
+    const prior = messages.slice(0, -2);
     if (goalCreationInProgress(prior) || workoutGoalConversation(prior, today)) {
       return { mode: choice[1] ? 'new' : 'update', messages: prior };
     }
@@ -100,7 +104,7 @@ export function resolveCoachGoalProposal(input: { text: string; messages?: { rol
     if (scopeRequest?.mode !== 'new' && !explicitNew.test(text)) {
       if (newGoals.length && input.goalsTruncated) return { reply: 'No pude verificar todos tus objetivos activos. Indicame si querés crear uno nuevo o elegí el que querés modificar en «Mis objetivos».' };
       if (newGoals.some(values => matchesScope(values).length)) {
-        return { reply: 'Ya hay un objetivo activo para esa actividad y período con otra cantidad. ¿Querés crear uno nuevo o modificar el existente?' };
+        return { reply: scopeClarification };
       }
     }
     const duplicates = goals.length - newGoals.length;
