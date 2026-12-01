@@ -16,6 +16,7 @@ import { startPostgrest } from '../../tests/helpers/local-postgrest.mjs';
 const authImage = 'supabase/gotrue@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f';
 const dbName = 'coach_auth_rehearsal';
 const publishableKey = 'synthetic-local-publishable-key';
+const rehearsalTextRequests = 9;
 const stagingDir = 'supabase/proposals/staging-v9-1';
 const oldProjection = 'id,user_id,type,target,step_threshold,start_date,end_date,status,version,created_at,updated_at';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -274,7 +275,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
   t.after(() => { globalThis.fetch = nativeFetch; });
   // This executable owns its process and does not load an environment file.
   process.env.AI_COACH_GOALS_ENABLED = 'true';
-  process.env.AI_TEXT_DAILY_LIMIT = '5';
+  process.env.AI_TEXT_DAILY_LIMIT = String(rehearsalTextRequests);
   process.env.GEMINI_API_KEY = 'synthetic-coach-rehearsal';
   process.env.SUPABASE_AI_SECRET_KEY = postgrest.token(a.id, { role: 'service_role' });
   vite = await createViteServer({
@@ -480,8 +481,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.match(incomplete.reply, /\S/);
     assert.doesNotMatch(incomplete.reply, /preparé los objetivos|podés confirmar cada uno/iu);
     assert.equal(await proposals.count(), 0, 'A model promise without evidence must not create cards');
-    assert.equal(modelCalls, 9, 'Only nine new user messages should use the simulated provider');
-    assert.equal(chatRequests, 9);
+    assert.equal(modelCalls, rehearsalTextRequests, 'Only new user messages should use the simulated provider');
+    assert.equal(chatRequests, rehearsalTextRequests);
     assert.equal(goalWrites, 3);
     await button(page, 'Perfil').click();
     const history = page.getByRole('region', { name: 'Logros y objetivos' });
@@ -518,6 +519,6 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.deepEqual(goals.map(goal => goal.id), [ids.b]);
     await section.locator('[data-goal-result=not_reached]').waitFor();
     assert.equal(await section.locator('[data-goal-result=fulfilled]').count(), 0);
-    assert.equal(modelCalls, 9);
+    assert.equal(modelCalls, rehearsalTextRequests);
   });
 });
