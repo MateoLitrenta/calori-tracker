@@ -1260,6 +1260,42 @@ test('two sport goals are confirmed separately, and a double click cannot accept
   assert.equal(state.logWrites, 0);
   assert.equal(state.aiCalls, 1);
 });
+test('a user can edit, review, and discard one goal draft without modifying its sibling or saving implicitly', async t => {
+  const state = await mountApp(t, []);
+  const gym = { ...goalProposal, activity: 'gym', target: 12 };
+  const running = { ...gym, id: '00000000-0000-0000-0000-000000000066', activity: 'running' };
+  state.goalProposals = [gym, running];
+  const writes = [];
+  state.confirmGoal = async proposed => {
+    writes.push(proposed);
+    return { ...proposed, status: 'active', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Ahora sí quiero crear un objetivo para gimnasio y otro para running');
+  const cards = () => [...state.document.querySelectorAll('.coach-goal-confirmation')];
+  const action = (card, label) => [...card.querySelectorAll('button')].find(element => element.textContent === label);
+  const first = cards()[0];
+  const open = action(first, 'Editar propuesta');
+  assert.ok(open, 'Each pending proposal must expose its own inline editor');
+  await act(async () => { open.focus(); open.click(); await turn(); });
+  assert.match(state.document.activeElement.textContent, /Editar propuesta/);
+  await inputValue(state, '.chat-goal-proposal-editor input[type="number"]', '9');
+  await click(state, 'Volver');
+  assert.match(first.textContent, /12 sesiones de Gimnasio/);
+  assert.equal(state.document.activeElement, action(first, 'Editar propuesta'));
+  await act(async () => { action(first, 'Editar propuesta').click(); await turn(); });
+  await inputValue(state, '.chat-goal-proposal-editor input[type="number"]', '10');
+  await click(state, 'Revisar cambios');
+  assert.deepEqual(writes, []);
+  assert.match(first.textContent, /10 sesiones de Gimnasio/);
+  assert.match(cards()[1].textContent, /12 sesiones de Correr/);
+  await act(async () => { action(cards()[1], 'Descartar propuesta').click(); await turn(); });
+  assert.deepEqual(writes, []);
+  assert.equal(cards().length, 1);
+  await click(state, 'Aceptar objetivo');
+  assert.deepEqual(writes, [{ ...gym, target: 10 }]);
+  assert.equal(cards().length, 0);
+  assert.equal(state.aiCalls, 1);
+});
 test('failed goal persistence never claims acceptance; dismissing a proposal performs no write', async t => {
   const state = await mountApp(t, []); prepareGoal(state,true); await sendActions(state);
   await click(state,'Aceptar objetivo'); await act(async () => { state.releaseGoal(); await turn(); });

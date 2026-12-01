@@ -399,7 +399,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         acceptedGoals = stored.goals.filter(goal => goal.status === 'active' && goal.endDate >= goalsToday);
         goalsTruncated = stored.hasMore; goalAvailability = 'available';
       } catch { goalAvailability = 'unavailable'; }
-      if (acceptedGoals.some(goal => goal.startDate <= goalsToday)) {
+      if (!explicitGoal && acceptedGoals.some(goal => goal.startDate <= goalsToday)) {
         try { progressHistory = await readGoalActivity(request, userId, goalsToday); progressAvailability = 'available'; }
         catch { progressAvailability = 'unavailable'; }
       }
@@ -407,8 +407,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const calendarWeek = goalPresetRange('week', goalsToday);
     const coachingContext = goalContextRequested ? { availability: goalAvailability, goalsTruncated, progressAvailability,
       calendarWeek,
-      acceptedGoals: acceptedGoals.map(goal => evaluateCoachGoal(goal, progressHistory, goalsToday)) } : undefined;
-    const currentObservation = proactiveDiscussion && coachContext
+      acceptedGoals: explicitGoal ? [] : acceptedGoals.map(goal => evaluateCoachGoal(goal, progressHistory, goalsToday)) } : undefined;
+    const currentObservation = proactiveDiscussion && !explicitGoalOperation && coachContext
       ? buildProactiveInsight(coachContext, acceptedGoals, progressHistory, goalsToday) : null;
     const proactiveObservation = currentObservation ? {
       referenceStatus: currentObservation.id === body.proactiveInsightId ? 'current' : 'updated',
@@ -463,6 +463,15 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
             body: JSON.stringify(payload)
           }
         );
+
+        if (explicitGoal) {
+          // Keep the existing provider and quota contract. The verified user
+          // inputs, rather than the model's actions or wording, drive this reply.
+          await response.body?.cancel();
+          const proposal = resolveCoachGoalProposal({ text: lastMessage.text, conversation: explicitGoal,
+            today: goalsToday, reply: '', suggestion: null, availability: goalAvailability, goals: acceptedGoals, goalsTruncated });
+          return json({ ...proposal, actions: [], presentation: 'none' });
+        }
 
         const data = await response.json() as any;
 

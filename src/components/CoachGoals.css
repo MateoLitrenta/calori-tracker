@@ -189,6 +189,8 @@
 .coach-goal-confirmation-title { margin: 0; font-size: .875rem; font-weight: 700; color: var(--fit-accent); }
 .coach-goal-confirmation-target { margin: 4px 0 2px; font: 700 1.5rem/1.1 var(--fit-face); }
 .coach-goal-confirmation .coach-goal-actions { margin-top: 12px; }
+.coach-goal-confirmation .chat-goal-proposal-editor { padding: 0; border: 0; background: transparent; }
+.chat-goal-proposal-editor .coach-goal-actions { margin-top: 0; }
 .entry-desktop-modal[data-entry-glass]:has(> .coach-goals-panel) { max-width: 34rem; }
 .entry-sheet-root .entry-bottom-sheet[data-entry-glass]:has(> .coach-goals-panel) {
   border-radius: var(--shape-dialog) var(--shape-dialog) 0 0;

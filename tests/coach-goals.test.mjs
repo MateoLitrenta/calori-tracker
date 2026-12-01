@@ -10,6 +10,7 @@ import { coachDates } from '../src/utils/coachDates.ts';
 import { evaluateCoachGoal, goalEffectiveToday, isActionableCoachingQuery, parseGoalValues } from '../src/utils/coachGoals.ts';
 import { supabaseUrl, supabasePublishableKey } from '../src/lib/supabaseConfig.ts';
 import { normalizeGoalSuggestion } from '../server/coachGoals.ts';
+import { goalProgressQuery } from '../src/utils/coachGoalPresentation.ts';
 
 const own = '00000000-0000-0000-0000-000000000001', other = '00000000-0000-0000-0000-000000000002';
 const today = goalEffectiveToday();
@@ -577,4 +578,55 @@ test('clarified goals retain quota and database-failure guards without writes or
   const body = await (await state.chat(messages, context({}))).json();
   assert.equal(body.goalProposal, undefined); assert.match(body.reply, /No pude consultar tus objetivos/);
   assert.equal(state.writes, 0); assert.equal(state.modelCalls, 1); assert.equal(state.quotas, 2);
+});
+
+test('the reviewed December conversation prepares verified proposals even if the existing provider response is invalid', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-01T15:00:00Z') });
+  const state = infrastructure(t);
+  const opening = 'Quiero crear un nuevo objetivo';
+  const single = 'Mi objetivo sería que en diciembre quiero ir 12 veces al gimnasio';
+  const double = 'Ahora sí quiero crear 2 nuevos objetivos, uno es que quiero completar 12 sesiones de gimnasio durante el mes de diciembre y quiero también completar 12 sesiones de running durante el mes de diciembre';
+  const ask = async texts => {
+    const response = await state.chat(users(texts), undefined, own, '2026-12-01');
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.actions, []);
+    assert.equal(body.presentation, 'none');
+    return body;
+  };
+  state.result = null;
+  const first = await ask([opening]);
+  assert.equal(first.goalProposal, undefined);
+  assert.match(first.reply, /per[ií]odo|fechas/i);
+  const gym = await ask([opening, single]);
+  assert.deepEqual([gym.goalProposal.activity, gym.goalProposal.target], ['gym', 12]);
+  state.result = { reply: 'Ya registré dos entrenamientos.', actions: [
+    { type: 'add_workout', payload: { dateStr: '2026-12-01', activity: 'Fútbol' } },
+  ], goalProposal: { operation: 'accept', ...values({ target: 30, activity: 'football' }) } };
+  const paired = await ask([opening, single, double]);
+  assert.deepEqual(paired.goalProposals.map(({ activity, target, startDate, endDate }) =>
+    [activity, target, startDate, endDate]), [
+    ['gym', 12, '2026-12-01', '2026-12-31'],
+    ['running', 12, '2026-12-01', '2026-12-31'],
+  ]);
+  assert.notEqual(paired.goalProposals[0].id, paired.goalProposals[1].id);
+  assert.deepEqual(coaching(state.prompts.at(-1)).acceptedGoals, []);
+  assert.equal(state.modelCalls, 3);
+  assert.equal(state.quotas, 3);
+  assert.equal(state.writes, 0);
+  for (const text of [opening, single, double, '¿Podés crear un objetivo de gimnasio?']) {
+    assert.equal(goalProgressQuery(text), undefined, text);
+  }
+  assert.equal(goalProgressQuery('¿Cómo me fue con mi objetivo de pasos?'), 'step_days');
+
+  state.result = { reply: 'Tu objetivo está listo para guardar.', actions: [], goalProposal: {
+    ...values({ type: 'step_days', target: 2, stepThreshold: 10000, startDate: '2026-12-01', endDate: '2026-12-07' }),
+    operation: 'accept',
+  } };
+  const advice = await ask(['Organizame los próximos 7 días con 8000 pasos y 5 días de entrenamiento']);
+  assert.equal(advice.goalProposal, undefined);
+  assert.equal(advice.goalProposals, undefined);
+  assert.equal(state.writes, 0);
+  assert.equal(state.modelCalls, 4);
+  assert.equal(state.quotas, 4);
 });

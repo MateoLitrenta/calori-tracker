@@ -16,7 +16,7 @@ import { CoachGoalCards } from './CoachGoalCard';
 import { useCoachGoals, type CoachGoalsResource } from '../hooks/useCoachGoals';
 import { goalProgressQuery } from '../utils/coachGoalPresentation';
 import { confirmCoachGoal } from '../services/coachGoals';
-import { buildGoalHistory, goalEffectiveToday, WORKOUT_GOAL_ACTIVITIES } from '../utils/coachGoals';
+import { buildGoalHistory, goalEffectiveToday, WORKOUT_GOAL_ACTIVITIES, type CoachGoalProposal } from '../utils/coachGoals';
 import { buildCoachCard, parseCoachCard } from '../utils/coachPresentation';
 import { buildCoachContext } from '../utils/coachContext';
 import { buildProactiveInsight, type ProactiveInsight } from '../utils/coachProactive';
@@ -750,6 +750,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     } finally { conversation.finish(token); }
   };
 
+  const reviewGoal = (expected: CoachGoalProposal, next: CoachGoalProposal) => {
+    if (next.id !== expected.id || conversation.isBusy() || isPastConversation || dateStr !== formatDateStr(new Date()) ||
+      !conversation.getSnapshot().pendingGoals.includes(expected)) return false;
+    conversation.update(current => ({ pendingGoals: current.pendingGoals.map(goal => goal === expected ? next : goal) }));
+    return true;
+  };
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -1345,7 +1352,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         role="log" aria-label="Conversación con Coach" aria-live="polite" aria-relevant="additions text">
         <div ref={messagesContentRef} className="chat-message-list">
         {pendingGoals.map(proposal => <CoachGoalConfirmation key={proposal.id} proposal={proposal} busy={isTyping || isPastConversation}
-          onConfirm={() => { void confirmGoal(proposal.id); }} onDismiss={() => { if (!conversation.isBusy()) dismissGoal(proposal.id); }} />)}
+          onConfirm={() => { void confirmGoal(proposal.id); }} onDismiss={() => { if (!conversation.isBusy()) dismissGoal(proposal.id); }}
+          edit={proposal.operation === 'accept' && !isPastConversation
+            ? { today: goalToday, onReview: next => reviewGoal(proposal, next) } : undefined} />)}
         {pending && (
           <div className="chat-confirmation chat-record-proposal order-last" role="region" aria-label="Propuesta de registros para revisar"
             aria-busy={isConfirming} aria-describedby={pending.failureMessageId ? 'coach-error-' + pending.failureMessageId : undefined}>

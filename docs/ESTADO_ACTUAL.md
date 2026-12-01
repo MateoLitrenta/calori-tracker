@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Coach 3F.2 · Creación conversacional en revisión
+
+Coach reconoce solicitudes de objetivos con la actividad, la cantidad y el período en distinto orden. Puede conservar los datos explícitos entre turnos de una misma solicitud y preguntar por el próximo dato faltante. Cada propuesta tiene su propia edición, descarte y confirmación. Al crear una meta, la conversación reserva las tarjetas de progreso para consultas que las piden. El PR #115 sigue en revisión.
+
 ## Coach 3F.1 · Verificación final en revisión
 
 El PR #115 distingue un resultado por debajo de la meta según los registros de Calori de un cierre con evidencia insuficiente. Conserva la cobertura y el resultado materializado. [Política de cierre](coach-3f-goals-and-achievements.md) · [Validación y despliegue](coach-3f1-validation-and-rollout.md)

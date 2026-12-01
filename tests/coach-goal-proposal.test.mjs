@@ -272,6 +272,112 @@ test('one request creates two independent exact proposals for gym and running on
   }
 });
 
+const december = { today: '2026-12-01' };
+const decemberGoal = { type: 'workout_sessions', target: 12, stepThreshold: null,
+  startDate: '2026-12-01', endDate: '2026-12-31', operation: 'accept' };
+const repeatedCreationRequest = 'Ahora sí quiero crear 2 nuevos objetivos, uno es que quiero completar 12 sesiones de gimnasio durante el mes de diciembre y quiero también completar 12 sesiones de running durante el mes de diciembre';
+
+test('natural and affirmative personal requests preserve activity, count and period from the user', () => {
+  for (const [command, activity] of [
+    ['Mi objetivo sería que en diciembre quiero ir 12 veces al gimnasio', 'gym'],
+    ['Mi objetivo es ir 12 veces al gimnasio en diciembre', 'gym'],
+    ['En diciembre quiero entrenar 12 veces en el gimnasio', 'gym'],
+    ['Ahora sí, quiero crear un objetivo de running de 12 sesiones este mes', 'running'],
+    ['Dale, quiero hacer doce seciones de runing en diciemrbe', 'running'],
+    ['Sí, quiero ir doce veces al gimnacio en diciembre', 'gym'],
+  ]) {
+    const { goalProposal, reply } = resolve(command, { ...december, suggestion: { ...values, operation: 'accept' } });
+    assert.ok(goalProposal?.id, command);
+    const { id: _id, ...goal } = goalProposal;
+    assert.deepEqual(goal, { ...decemberGoal, activity }, command);
+    assert.match(reply, /todavía no está guardada/);
+  }
+});
+
+test('first-person batch introductions and both leading and trailing shared periods yield independent proposals', () => {
+  for (const command of [
+    repeatedCreationRequest,
+    'En diciembre quiero hacer 12 entrenamientos de gimnasio y 12 sesiones de running',
+    'Mi objetivo es completar doce sesiones de gimnacio y doce sesiones de runing durante diciemrbe',
+    'Quiero crear dos nuevos objetivos: uno es completar 12 sesiones de running durante diciembre; otro es que quiero completar 12 sesiones de gimnasio durante diciembre',
+  ]) {
+    const { goalProposal, goalProposals, reply } = resolve(command, december);
+    assert.equal(goalProposal, undefined);
+    assert.equal(new Set(goalProposals.map(goal => goal.id)).size, 2);
+    assert.deepEqual(goalProposals.map(({ id: _id, ...goal }) => goal).sort((a, b) => a.activity.localeCompare(b.activity)),
+      ['gym', 'running'].map(activity => ({ ...decemberGoal, activity })));
+    assert.match(reply, /Confirmalos por separado.*no se guardó/);
+  }
+});
+
+test('consecutive user turns preserve supplied fields and ask only for missing values', () => {
+  const introduction = 'Quiero crear un nuevo objetivo';
+  const generic = resolveConversation([introduction], december);
+  assert.equal(generic.goalProposal, undefined);
+  assert.match(generic.reply, /el tipo de objetivo, la meta y el período/);
+  const partial = resolveConversation([introduction, '12 sesiones de gimnasio'], december);
+  assert.equal(partial.goalProposal, undefined);
+  assert.match(partial.reply, /12 sesiones de gimnasio.*Qué período o fechas/);
+  const continuing = resolveConversation([introduction, '12 sesiones de gimnasio', 'Dale'], december);
+  assert.equal(continuing.goalProposal, undefined);
+  assert.equal(continuing.reply, partial.reply);
+  for (const turns of [
+    ['Quiero crear un objetivo', '12 sesiones de gimnasio', 'Durante diciembre'],
+    [introduction, 'Durante diciembre', '12 sesiones de gimnasio'],
+    ['Quiero crear un objetivo de gym para diciembre', 'Doce'],
+    [introduction, 'Gimnasio', 'Doce', 'Durante diciembre'],
+    ['Quiero 32 sesiones de gimnasio durante diciembre', 'Doce'],
+  ]) {
+    const { goalProposal } = resolveConversation(turns, december);
+    assert.ok(goalProposal?.id, turns.join(' → '));
+    const { id: _id, ...goal } = goalProposal;
+    assert.deepEqual(goal, { ...decemberGoal, activity: 'gym' });
+  }
+  const steps = resolveConversation([introduction, 'Pasos', '5 días', '8.000 pasos', 'diciembre'], december).goalProposal;
+  assert.deepEqual([steps.type, steps.target, steps.stepThreshold, steps.endDate], ['step_days', 5, 8000, '2026-12-31']);
+  const activityOnly = resolveConversation(['Quiero crear un objetivo de running para diciembre'], december);
+  assert.match(activityOnly.reply, /Indicame la meta/);
+  assert.doesNotMatch(activityOnly.reply, /el tipo de objetivo|el período/);
+});
+
+test('a batch clarification completes only the pending goal and preserves separate periods', () => {
+  const incompleteBatch = 'Quiero 12 sesiones de gimnasio y running durante diciembre';
+  const clarification = resolveConversation([incompleteBatch], december);
+  assert.equal(clarification.goalProposals, undefined);
+  assert.match(clarification.reply, /Indicame la cantidad del objetivo de correr/);
+  const readyBatch = resolveConversation([incompleteBatch, 'Doce'], december);
+  assert.deepEqual(readyBatch.goalProposals.map(goal => [goal.activity, goal.target]), [['gym', 12], ['running', 12]]);
+
+  const separate = resolveConversation(['Quiero 12 sesiones de gimnasio durante noviembre y 12 sesiones de running', 'Durante diciembre'],
+    { today: '2026-11-30' });
+  assert.deepEqual(separate.goalProposals.map(goal => [goal.activity, goal.startDate]), [['gym', '2026-11-01'], ['running', '2026-12-01']]);
+});
+
+test('relaxed phrases still reject conditions, negations, conflicting choices, duplicates and incomplete batches', () => {
+  for (const text of [
+    'Ahora sí, no quiero crear un objetivo de 12 sesiones de gimnasio en diciembre',
+    'Ahora si quiero crear un objetivo de 12 sesiones de gimnasio en diciembre',
+    'Ahora sí, si pudiera entrenar 12 veces en el gimnasio en diciembre',
+    'Dale, quiero 12 sesiones de running si consigo tiempo en diciembre',
+    'En diciembre quiero 12 sesiones de running o 12 de gimnasio',
+    'Quiero hacer 12 sesiones de running en noviembre o diciembre',
+    'Dale, quiero hacer 12 sesiones de gimnasio y 12 de gym en diciembre',
+    'Quiero hacer 12 sesiones de gimnasio y 12 sesiones de gym en diciembre',
+    'Quiero crear 3 objetivos, 12 sesiones de gimnasio y 12 sesiones de running en diciembre',
+    'Dale, quiero crear un objetivo de 12 sesiones de deporte en diciembre',
+    'Mi objetivo es ir 32 veces al gimnasio en diciembre',
+  ]) {
+    const result = resolve(text, { ...december, suggestion: { ...values, operation: 'accept' } });
+    assert.equal(result.goalProposal, undefined, text);
+    assert.equal(result.goalProposals, undefined, text);
+  }
+  for (const interruption of ['No quiero crear un objetivo', 'Cómo voy con mi objetivo', 'Running o gimnasio']) {
+    const result = resolveConversation(['Quiero crear un objetivo', '12 sesiones de gimnasio', interruption, 'Durante diciembre'], december);
+    assert.equal(result.goalProposal, undefined, interruption);
+  }
+  assert.equal(resolveConversation(['Mi objetivo es ir 12 veces al gimnasio en diciembre', 'Ahora sí'], december).goalProposal, undefined);
+});
+
 test('typed workout goals preserve separate periods and recognize existing canonical aliases only', () => {
   const withPeriods = resolve('Quiero hacer 2 sesiones de natación este mes y 3 entrenamientos de fútbol el próximo mes',
     { today: '2026-11-26' });
@@ -301,9 +407,12 @@ test('negations, hypotheticals, information and ambiguous yes suppress even mode
   }
 });
 test('invalid or incomplete proposals request clarification without a promise of a confirmation button',()=>{
-  for(const text of ['Quiero establecer un objetivo','Quiero establecer un objetivo de pasos']) {
+  for(const [text, fields] of [
+    ['Quiero establecer un objetivo', /Indicame el tipo de objetivo, la meta y el período/],
+    ['Quiero establecer un objetivo de pasos', /Indicame la cantidad de días, el mínimo diario de pasos y el período/],
+  ]) {
     const result=resolve(text,{suggestion:{...values,operation:'accept',startDate:'2026-02-30'}});
-    assert.equal(result.goalProposal,undefined);assert.match(result.reply,/Indicame el tipo de objetivo, la meta y el período/);
+    assert.equal(result.goalProposal,undefined);assert.match(result.reply,fields);
   }
   const invented=resolve('Quiero establecer un objetivo',{suggestion:{...values,operation:'accept'}});
   assert.equal(invented.goalProposal,undefined);assert.match(invented.reply,/Indicame/);

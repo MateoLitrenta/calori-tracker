@@ -1,6 +1,6 @@
 export function getFocusedCoachProposalField(shell: HTMLElement): HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null {
   const field = shell.ownerDocument.activeElement;
-  const proposal = field?.closest('.chat-proposal-edit');
+  const proposal = field?.closest('.chat-proposal-edit, .chat-goal-proposal-editor');
   if (!field || !proposal || !shell.contains(proposal) || !shell.contains(field) ||
       !field.matches('input, textarea, select') || field.matches(':disabled, [readonly]')) return null;
   if (field.tagName === 'INPUT' && /^(checkbox|radio|file|button|submit|reset|hidden)$/.test((field as HTMLInputElement).type)) return null;
