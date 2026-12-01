@@ -41,7 +41,7 @@ async function startAuth(t, pg, gatewayUrl, secret) {
     API_EXTERNAL_URL: gatewayUrl + '/auth/v1',
     GOTRUE_SITE_URL: gatewayUrl,
     GOTRUE_DB_DRIVER: 'postgres',
-    GOTRUE_DB_DATABASE_URL: 'postgresql://integrity_admin@127.0.0.1:' + pg.port + '/' + dbName + '?sslmode=disable',
+    GOTRUE_DB_DATABASE_URL: 'postgresql://supabase_auth_admin@127.0.0.1:' + pg.port + '/' + dbName + '?sslmode=disable',
     GOTRUE_DB_NAMESPACE: 'auth',
     GOTRUE_JWT_SECRET: secret,
     GOTRUE_JWT_ISSUER: gatewayUrl + '/auth/v1',
@@ -81,14 +81,10 @@ async function startAuth(t, pg, gatewayUrl, secret) {
 }
 
 function installLegacyApplication(sql) {
-  // GoTrue owns the users table and sessions. This claim adapter is normally
-  // installed by the Supabase PostgreSQL image. The file provides only Storage DDL.
+  // GoTrue owns the users table, sessions and auth.uid() implementation.
+  // The file provides only the unused Storage schema required by the baseline.
   const fixture = sqlFile('tests/fixtures/staging-platform-contract.sql');
-  sql(`create or replace function auth.uid() returns uuid language sql stable as $$
-    select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
-      nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
-  $$;
-  grant usage on schema auth to anon,authenticated,service_role;
+  sql(`grant usage on schema auth to anon,authenticated,service_role;
   grant execute on function auth.uid() to anon,authenticated,service_role;
   ` + fixture.slice(fixture.indexOf('create schema storage;')));
 
@@ -210,11 +206,13 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
   const pg = await disposablePostgres(t);
   // GoTrue's upstream Auth RLS migration grants read privileges to this role.
   pg.sql(`create role postgres nologin;
+    create role supabase_auth_admin login;
     create role pgrst_login login noinherit; create role anon; create role authenticated;
     create role service_role bypassrls; grant anon,authenticated,service_role to pgrst_login;
     create database ${dbName};`);
   const sql = query => pg.sql(query, dbName);
-  sql('create schema auth');
+  sql(`create schema auth authorization supabase_auth_admin;
+    alter role supabase_auth_admin in database ${dbName} set search_path = auth;`);
   const secret = randomBytes(48).toString('hex');
   const handlers = new Map();
   let vite;
