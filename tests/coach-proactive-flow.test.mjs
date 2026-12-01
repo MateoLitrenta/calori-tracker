@@ -24,6 +24,7 @@ const imports = {
   './UserAvatar': blank,
   './CoachInsightCard': blank,
   './CoachGoalConfirmation': blank,
+  './CoachGoalDecisionCard': stub('export const goalDecisionLabels = {}; export default () => null;'),
   './CoachGoalsPanel': blank,
   './CoachGoalCard': stub('export const CoachGoalCards = () => null;'),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__proactiveFlowHarness.store;'),

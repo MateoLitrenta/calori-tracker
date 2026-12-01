@@ -31,6 +31,7 @@ const imports = {
   './CoachInsightCard': await presentationComponent('CoachInsightCard'),
   './CoachRecordContent': await presentationComponent('CoachRecordContent'),
   './CoachGoalConfirmation': stub('export default () => null;'),
+  './CoachGoalDecisionCard': stub('export const goalDecisionLabels = {}; export default () => null;'),
   './CoachGoalsPanel': stub('export default () => null;'),
   './CoachGoalCard': stub('export const CoachGoalCards = () => null;'),
   '../hooks/useCoachGoals': stub('export const useCoachGoals = () => ({status:"ready",goals:[],hasMore:false,reload:async()=>{}});'),
