@@ -1,14 +1,42 @@
 import './HomeSkeleton.css';
+import './CoachFitness.css';
+import './CoachComposer.css';
 import type { Tab } from './BottomNav';
+import type { CoachConversationStore } from '../lib/coachConversation';
+import { formatDateStr } from '../utils/helpers';
 
-export default function ViewSkeleton({ view }: { view: Tab }) {
+export default function ViewSkeleton({ view, coachHistory }: {
+  view: Tab;
+  coachHistory?: { ownerId: string; conversations?: CoachConversationStore };
+}) {
   if (view === 'chat') return (
-    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="view-skeleton view-skeleton-chat">
+    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="assistant-view view-skeleton view-skeleton-chat"
+      data-desktop-welcome={!!coachHistory && !coachHistory.conversations?.hasTodayMessages(coachHistory.ownerId, formatDateStr(new Date()))}>
+      <span className="sr-only">Cargando Coach…</span>
       <header className="chat-heading">
-        <div className="chat-heading-title"><h1 className="screen-title">Coach</h1></div>
-        <span aria-hidden="true" className="coach-placeholder-tools" />
+        <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-assistant" />
+        <div className="chat-heading-title">
+          <h1 className="screen-title">Coach</h1>
+          <p>Nutrición y entrenamiento</p>
+        </div>
+        <div className="chat-heading-actions" aria-hidden="true">
+          <div className="coach-placeholder-tool"><i /><span>Mis objetivos</span></div>
+          <div className="coach-placeholder-tool"><i /><span>Historial</span></div>
+          <div className="coach-placeholder-tool"><i /><span>Nueva<span className="coach-action-detail"> conversación</span></span></div>
+        </div>
       </header>
-      <p className="coach-placeholder-status">Cargando Coach…</p>
+      <div className="coach-placeholder-observation" aria-hidden="true"><i /></div>
+      <div className="chat-messages coach-placeholder-reader" aria-hidden="true">
+        <i /><i /><i />
+        <div className="coach-placeholder-welcome">
+          <div><i /><i /><i /><i /></div>
+          <section><i /><i /><i /></section>
+        </div>
+      </div>
+      <footer className="chat-composer" aria-hidden="true">
+        <div className="coach-placeholder-suggestions"><i /></div>
+        <div className="chat-composer-frame coach-placeholder-composer"><i /><i /><i /><i /></div>
+      </footer>
     </div>
   );
   if (view === 'home') return (

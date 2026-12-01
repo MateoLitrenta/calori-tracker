@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import EntryFormShell from './EntryFormShell';
-import CoachGoalCard, { CoachGoalCards } from './CoachGoalCard';
+import CoachGoalCard, { CoachGoalCards, CoachGoalPeriod } from './CoachGoalCard';
 import CoachGoalConfirmation from './CoachGoalConfirmation';
 import { CoachGoalsError, confirmCoachGoal } from '../services/coachGoals';
 import { goalDates, parseGoalProposal, type CoachGoal, type CoachGoalProposal } from '../utils/coachGoals';
-import { goalLabel } from '../utils/coachGoalPresentation';
+import { coachGoalDateLabel, goalLabel } from '../utils/coachGoalPresentation';
 import type { HabitDay } from '../utils/coachContextContract';
 import type { CoachGoalsResource } from '../hooks/useCoachGoals';
 import './HomeVariants.css';
 import './FitnessForms.css';
 
-export default function CoachGoalsPanel({ resource, history, today, userId, onClose }: {
+export default function CoachGoalsPanel({ resource, history, today, userId, onClose, restoreFocusTo }: {
   resource: CoachGoalsResource; history: HabitDay[]; today: string; userId: string; onClose: () => void;
+  restoreFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const [editing, setEditing] = useState<CoachGoal | null>(null);
   const [target, setTarget] = useState('');
@@ -21,9 +22,13 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const lock = useRef(false), mounted = useRef(true);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const returnGoalId = useRef<string>(null);
+  const moveFocus = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const reset = () => { setEditing(null); setProposal(null); setError(''); };
+  const reset = () => { moveFocus.current = true; setEditing(null); setProposal(null); setError(''); };
   const choose = (goal: CoachGoal, cancel = false) => {
+    returnGoalId.current = goal.id;
     reset(); setNotice(''); setEditing(goal); setTarget(String(goal.target)); setThreshold(String(goal.stepThreshold ?? ''));
     if (cancel) setProposal({ ...goal, operation: 'cancel', expectedVersion: goal.version });
   };
@@ -34,7 +39,7 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
       target: Number(target), stepThreshold: editing.type === 'step_days' ? Number(threshold) : null });
     if (!next) { setError('Revisá la meta y el umbral de pasos.'); return; }
     if (next.target === editing.target && next.stepThreshold === editing.stepThreshold) { setError('Ingresá una meta diferente antes de continuar.'); return; }
-    setError(''); setProposal(next);
+    moveFocus.current = true; setError(''); setProposal(next);
   };
   const stale = editing && (resource.status !== 'ready' || !resource.goals.some(goal => goal.id === editing.id && goal.version === editing.version));
   const confirm = async () => {
@@ -49,22 +54,41 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
       if (!mounted.current) return;
       setError(failure instanceof Error ? failure.message : 'No se pudo guardar el objetivo.');
       if (failure instanceof CoachGoalsError && failure.code === 'goal_conflict') {
+        moveFocus.current = true;
         setProposal(null); setEditing(null);
       }
       // Failed reads must clear previous cards, including after a disabled flag or account change.
       await resource.reload();
     } finally { lock.current = false; if (mounted.current) setSaving(false); }
   };
-  return <EntryFormShell title="Mis objetivos" onClose={() => { if (!lock.current) onClose(); }} desktopModal fitness>
-    <div className="entry-form coach-goals-panel p-4 flex flex-col gap-4" aria-busy={saving}>
-      <div className="entry-form-content coach-goals-content">
-        {notice && <p role="status">{notice}</p>}
-        {error && <p role="alert">{error}</p>}
-        {stale ? <><p role="status">El objetivo requiere una nueva consulta antes de confirmar.</p><button type="button" onClick={reset}>Volver a objetivos</button></>
-          : editing ? <>
-            <CoachGoalCard goal={editing} history={history} today={today} />
-            {!proposal ? <form onSubmit={review} className="coach-goal-edit">
-              <p>Meta actual: {goalLabel(editing)}. Se conservan el tipo y las fechas.</p>
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!moveFocus.current || !content) return;
+    const step = content.querySelector<HTMLElement>('[data-goal-step]');
+    const card = Array.from(content.querySelectorAll<HTMLElement>('[data-goal-id]'))
+      .find(element => element.dataset.goalId === returnGoalId.current);
+    const fallback = content.closest('[role="dialog"]')?.querySelector<HTMLButtonElement>('.entry-sheet-header button');
+    moveFocus.current = false;
+    if (step) content.scrollTop = 0;
+    (step ?? card ?? fallback)?.focus();
+  }, [editing, proposal, resource.status, stale]);
+  return <EntryFormShell title="Mis objetivos" dateContext={<p className="entry-date-context">
+    Registros al <time dateTime={today}>{coachGoalDateLabel(today)}</time>
+  </p>} onClose={() => { if (!lock.current) onClose(); }} restoreFocusTo={restoreFocusTo} desktopModal fitness liquidGlass>
+    <div className="entry-form coach-goals-panel" aria-busy={saving}>
+      <div ref={contentRef} className="entry-form-content coach-goals-content">
+        {notice && <p className="coach-goal-feedback" data-tone="success" role="status">{notice}</p>}
+        {error && <p className="coach-goal-feedback" data-tone="error" role="alert">{error}</p>}
+        {stale ? <div className="coach-goal-feedback">
+          <p role="status">El objetivo requiere una nueva consulta antes de confirmar.</p>
+          <button type="button" className="coach-goal-control" onClick={reset}>Volver a objetivos</button>
+        </div> : editing ?
+            !proposal ? <form onSubmit={review} className="coach-goal-edit">
+              <div>
+                <h4 data-goal-step tabIndex={-1}>Editar objetivo</h4>
+                <p className="coach-goal-edit-target">Meta actual: {goalLabel(editing)}.</p>
+                <CoachGoalPeriod startDate={editing.startDate} endDate={editing.endDate} />
+              </div>
               <label>Nueva meta ({editing.type === 'workout_sessions' ? 'sesiones' : 'días'})
                 <input type="number" inputMode="numeric" min={1} max={editing.type === 'workout_sessions' ? 31 : goalDates(editing).length}
                   step={1} required value={target} onChange={event => setTarget(event.target.value)} />
@@ -72,21 +96,23 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
               {editing.type === 'step_days' && <label>Pasos por día
                 <input type="number" inputMode="numeric" min={100} max={100000} step={1} required value={threshold} onChange={event => setThreshold(event.target.value)} />
               </label>}
-              <div className="coach-goal-actions"><button type="submit">Revisar cambio</button><button type="button" onClick={reset}>Volver</button></div>
-            </form> : <>
-              {proposal.operation === 'update' && <p>Antes: {goalLabel(editing)}. Nueva meta: {goalLabel({ ...editing, ...proposal })}.</p>}
+              <div className="coach-goal-actions"><button type="submit">Revisar cambio</button><button type="button" className="coach-goal-back" onClick={reset}>Volver</button></div>
+            </form> : <div className="coach-goal-review">
+              {proposal.operation === 'update' && <p className="coach-goal-feedback">Antes: {goalLabel(editing)}. Nueva meta: {goalLabel(proposal)}.</p>}
               <CoachGoalConfirmation proposal={proposal} busy={saving} onConfirm={() => { void confirm(); }} onDismiss={reset} />
-            </>}
-          </> : resource.status === 'ready' ? <>
-            {!resource.goals.length && <p>No tenés objetivos aceptados. Podés proponer uno en Coach y confirmarlo.</p>}
-            <div className="coach-goal-list">{resource.goals.map(goal => <CoachGoalCard key={goal.id} goal={goal} history={history} today={today}>
+            </div>
+          : resource.status === 'ready' ? <>
+            {resource.goals.length === 0 ? <div className="coach-goal-feedback">
+              <p><strong>No tenés objetivos aceptados.</strong></p>
+              <p>Podés plantear una meta de entrenamiento o pasos en el Coach y confirmarla cuando esté lista.</p>
+            </div> : <div className="coach-goal-list">{resource.goals.map(goal => <CoachGoalCard key={goal.id} goal={goal} history={history} today={today}>
               {goal.status === 'active' && <div className="coach-goal-actions">
                 <button type="button" className="coach-goal-edit-trigger" onClick={() => choose(goal)}>Editar objetivo</button>
-                <button type="button" onClick={() => choose(goal, true)}>Cancelar objetivo</button>
+                <button type="button" className="coach-goal-cancel-trigger" onClick={() => choose(goal, true)}>Cancelar objetivo</button>
               </div>}
-            </CoachGoalCard>)}</div>
+            </CoachGoalCard>)}</div>}
             {resource.hasMore && <p className="coach-goal-note">Hay objetivos anteriores fuera de esta lista. No mostramos todo el historial.</p>}
-            <button type="button" className="coach-goal-refresh" onClick={() => { void resource.reload(); }}>Actualizar lista</button>
+            <button type="button" className="coach-goal-control coach-goal-refresh" onClick={() => { void resource.reload(); }}>Actualizar lista</button>
           </> : <CoachGoalCards resource={resource} history={history} today={today} />}
       </div>
     </div>

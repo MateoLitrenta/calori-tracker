@@ -1,0 +1,141 @@
+/* The transcript owns scrolling. The solid plate holds the data and only its
+   controls use the navigation's short reflection and contact shadow. */
+.assistant-view .chat-record-proposal,
+.assistant-view .chat-message-receipt > .chat-saved {
+  --record-inset: clamp(12px, 2.2vw, 20px);
+  min-width: 0;
+  width: min(100%, 40rem);
+  padding: 0;
+  border: 1px solid var(--fit-rule);
+  border-radius: var(--shape-surface);
+  background: var(--fit-surface);
+  color: var(--fit-ink);
+  overflow-wrap: anywhere;
+  box-shadow: 0 1px 2px var(--glass-nav-contact);
+  container-type: inline-size;
+}
+.assistant-view .chat-proposal-heading, .chat-receipt-heading {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem;
+  padding: .65rem var(--record-inset);
+}
+.assistant-view .chat-proposal-heading {
+  background: color-mix(in srgb, var(--fit-soft) 52%, var(--fit-surface));
+  border-radius: calc(var(--shape-surface) - 1px) calc(var(--shape-surface) - 1px) 0 0;
+}
+.assistant-view .chat-proposal-heading .chat-proposal-state {
+  margin: 0; color: var(--fit-accent); font: 650 .8125rem/1.4 system-ui, sans-serif;
+  text-transform: none; letter-spacing: 0;
+}
+.chat-proposal-state::before {
+  content: ''; display: inline-block; width: .47em; height: .47em; border-radius: 50%;
+  margin-inline-end: .5em; background: currentColor; vertical-align: .12em;
+}
+.chat-record-proposal[aria-busy=true] .chat-proposal-state::before { background: transparent; outline: 2px solid currentColor; }
+.assistant-view .chat-proposal-date, .chat-receipt-heading time {
+  color: var(--fit-quiet); font-size: .8125rem; font-variant-numeric: tabular-nums;
+}
+.assistant-view .chat-proposal-item { display: flow-root; padding: .875rem var(--record-inset); }
+.chat-record-proposal .chat-proposal-kind, .chat-record-detail .chat-proposal-kind {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+  color: var(--fit-quiet); font-size: .8125rem; font-weight: 600;
+}
+.chat-proposal-kind > svg { color: var(--fit-accent); flex: none; }
+.chat-record-time { margin-inline-start: .35rem; padding-inline-start: .65rem; border-inline-start: 1px solid var(--fit-rule); font-weight: 450; }
+.assistant-view .chat-proposal-name, .chat-record-detail h4 {
+  color: var(--fit-ink); margin: .35rem 0 0; font: 650 clamp(1.18rem, 2.2vw, 1.47rem)/1.24 var(--font-sans, system-ui, sans-serif);
+  letter-spacing: -.018em; overflow-wrap: anywhere;
+}
+.assistant-view .chat-proposal-metrics {
+  display: flex; flex-wrap: wrap; gap: .45rem 1.4rem; margin: .5rem 0 0;
+}
+.assistant-view .chat-proposal-metrics dt, .chat-record-detail dt {
+  color: var(--fit-quiet); font-size: .8125rem; line-height: 1.35;
+}
+.assistant-view .chat-proposal-metrics dd {
+  margin: .1em 0 0; color: var(--fit-ink);
+  font: 700 clamp(1.85rem, 3.7vw, 2.65rem)/1 var(--fit-face); font-variant-numeric: tabular-nums;
+}
+.assistant-view .chat-proposal-metrics dd span { font: 600 .875rem/1.3 system-ui,sans-serif; color: var(--fit-quiet); }
+.assistant-view .chat-proposal-estimate, .chat-record-revised {
+  margin: .4rem .65rem 0 0; padding: 0; background: transparent;
+  color: var(--fit-quiet); font-size: .8125rem;
+}
+.chat-record-revised { display: inline-block; color: var(--fit-ink); }
+.assistant-view .chat-proposal-notes { margin: .55rem 0 0; white-space: pre-wrap; font-size: .9rem; line-height: 1.5; }
+.chat-record-proposal .chat-proposal-extra { margin-top: .5rem; font-size: .875rem; }
+.chat-proposal-photo {
+  float: right; width: min(24%, 5rem); height: auto; aspect-ratio: 1; object-fit: cover;
+  margin: 0 0 .5rem .75rem; border: 1px solid var(--fit-rule); border-radius: var(--shape-control);
+}
+.chat-proposal-item:has(.chat-proposal-edit) .chat-proposal-photo { float: none; margin: 0 0 .75rem; }
+.chat-record-proposal .chat-proposal-edit { gap: .7rem 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); }
+.chat-proposal-edit label { color: var(--fit-quiet); font-size: .875rem; font-weight: 600; }
+.chat-record-proposal .chat-proposal-edit :is(.chat-field, input, select, textarea) {
+  width: 100%; min-width: 0; min-height: 44px; max-width: 100%; padding: .55rem .7rem;
+  color: var(--fit-ink); background: var(--fit-page); border: 1px solid var(--fit-control-line);
+  border-radius: var(--shape-control); font-size: 1rem; font-weight: 450; line-height: 1.35;
+}
+.chat-proposal-edit .sm\:col-span-2 { grid-column: 1 / -1; }
+.chat-proposal-edit .chat-field[aria-invalid=true] { border-color: var(--fit-danger); }
+.chat-proposal-edit .chat-proposal-name-hint { color: var(--fit-danger); font-size: .8125rem; font-weight: 500; }
+.chat-record-proposal .chat-proposal-replay-notice, .chat-record-proposal .chat-proposal-footnote { margin: .5rem var(--record-inset); }
+.chat-proposal-validation { margin: 0 var(--record-inset) .65rem; color: var(--fit-danger); font-size: .875rem; }
+.chat-record-proposal .chat-proposal-actions {
+  --action-inset: 6px;
+  margin: 0; padding: var(--action-inset); display: flex; flex-wrap: wrap; gap: var(--action-inset);
+  align-items: stretch; background: color-mix(in srgb, var(--fit-soft) 45%, var(--fit-surface));
+  border-radius: 0 0 calc(var(--shape-surface) - 1px) calc(var(--shape-surface) - 1px);
+}
+.chat-record-proposal .chat-proposal-actions button, .chat-record-link button {
+  min-width: 44px; min-height: 44px; max-width: 100%; padding: .45em .85em; overflow-wrap: anywhere;
+  border-radius: calc(var(--shape-surface) - 1px - var(--action-inset, 6px)); font-size: .9rem; line-height: 1.35;
+  transition: background-color var(--motion-control), box-shadow var(--motion-control);
+}
+.chat-record-proposal .chat-proposal-actions button { flex: 1 1 auto; }
+.chat-record-proposal .chat-proposal-confirm {
+  flex-grow: 1.6; background: var(--fit-orange); color: var(--fit-on-orange); font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
+}
+.chat-record-proposal .chat-secondary, .chat-record-link button {
+  background: var(--fit-surface); border: 1px solid var(--fit-rule); color: var(--fit-ink);
+  box-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
+}
+.chat-record-proposal .chat-proposal-discard { background: transparent; color: var(--fit-quiet); border-color: transparent; box-shadow: none; }
+.chat-record-proposal .chat-proposal-actions button:disabled { background: var(--fit-soft); color: var(--fit-quiet); opacity: 1; box-shadow: none; }
+.chat-record-proposal :is(button,input,textarea,select):focus-visible, .chat-record-link button:focus-visible {
+  outline: 2px solid var(--fit-focus); outline-offset: 2px;
+}
+.app-shell-coach .assistant-view .chat-message-receipt { width: min(100%,40rem); max-width: 100%; display: block; }
+.assistant-view .chat-message-receipt > .chat-saved { width: 100%; padding: .8rem var(--record-inset); }
+.chat-saved .chat-receipt-heading { padding: 0; align-items: center; }
+.chat-receipt-heading .chat-save-status { font-size: .875rem; font-weight: 650; }
+.chat-record-snapshot { margin-top: .35rem; font-size: 1rem; line-height: 1.47; white-space: pre-wrap; }
+.chat-record-summary-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .75rem; }
+.chat-record-summary-row + .chat-record-summary-row { margin-top: .45rem; }
+.chat-record-summary-row strong { color: var(--fit-ink); font-size: 1.05rem; font-weight: 650; }
+.chat-record-summary-meta { color: var(--fit-quiet); font-size: .875rem; }
+.chat-record-summary-meta b { color: var(--fit-ink); font: 650 1.12rem/1.1 var(--fit-face); }
+.chat-receipt-links { display: flex; flex-wrap: wrap; align-items: start; gap: .45rem; margin-top: .5rem; }
+.chat-record-link { max-width: 100%; }
+.chat-record-link:has(button[aria-expanded=true]) { width: 100%; }
+.chat-record-link button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .45rem; font-weight: 600; }
+.chat-record-link button[aria-expanded=true] svg { transform: rotate(180deg); }
+.chat-record-unavailable { color: var(--fit-quiet); font-size: .8125rem; }
+.chat-record-detail { margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--fit-rule); }
+.chat-record-detail dl { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin: .65rem 0 0; }
+.chat-record-detail dd { color: var(--fit-ink); font-size: 1rem; font-weight: 600; }
+.assistant-view .chat-record-failure { padding-inline-start: .75rem; border-inline-start: 2px solid var(--fit-danger); }
+@container (min-width: 29rem) {
+  .chat-proposal-item:has(.chat-proposal-name):not(:has(.chat-proposal-photo,.chat-already-recorded)) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.25rem;
+  }
+  .chat-proposal-item:not(:has(.chat-proposal-photo,.chat-already-recorded)) > :not(.chat-proposal-metrics) { grid-column: 1; }
+  .chat-proposal-item:not(:has(.chat-proposal-photo,.chat-already-recorded)) > .chat-proposal-metrics { grid-area: 1 / 2 / span 3; align-self: center; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-record-proposal .chat-proposal-actions button, .chat-record-link button { transition: none; }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .chat-record-proposal .chat-proposal-heading, .chat-record-proposal .chat-proposal-actions { background: var(--fit-surface); }
+  .chat-record-proposal .chat-proposal-actions button, .chat-record-link button { border: 1px solid currentColor; box-shadow: none; }
+}

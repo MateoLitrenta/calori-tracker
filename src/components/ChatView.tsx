@@ -1,7 +1,11 @@
 import './CoachFitness.css';
 import './CoachConversation.css';
 import './CoachComposer.css';
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSyncExternalStore, type RefObject, type SetStateAction } from 'react';
+import './CoachPhotos.css';
+import './CoachRecords.css';
+import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
+import { proposalFieldHint, recordDate } from '../lib/coachRecordPresentation';
+import { useState, useRef, useEffect, useId, useLayoutEffect, useCallback, useMemo, useSyncExternalStore, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUp, Camera, CaretDown, ChartLineUp, Check, CheckCircle, ClockCounterClockwise, ImageSquare, Lightbulb, Microphone, Plus, Target, X } from '@phosphor-icons/react';
 import UserAvatar from './UserAvatar';
@@ -23,57 +27,31 @@ import { changedEntryDayMessage, reviewEntryBase, snapshotEntryRecord } from '..
 import type { RecordWriter } from '../lib/recordFeedback';
 import { findRecordedCoachAction, parseRecordedCoachActions, type RecordedCoachAction } from '../lib/coachActionReview';
 import { prepareCoachMealAction } from '../lib/coachMealNames';
-import type { ActionCommitDraft, CoachConversationStore, CoachMessage as Message, PendingCoachRecord } from '../lib/coachConversation';
+import { coachHistoryKey, readStoredCoachMessages, type ActionCommitDraft, type CoachConversationStore, type CoachMessage as Message, type PendingCoachRecord } from '../lib/coachConversation';
 import { getFocusedCoachProposalField } from '../lib/coachViewport';
 import { followCoachProposalViewport, revealCoachProposalField } from '../lib/coachProposalViewport';
 import { createCoachConfirmationViewport } from '../lib/coachConfirmationViewport';
 import { sizeCoachEditor } from '../lib/coachComposerLayout';
 import { microphoneError, recordCoachDictation, type CoachDictation } from '../lib/coachDictation';
+import { watchCoachSignal } from '../lib/coachSignalMeter';
 import { generateAIResponse, transcribeAudio, validActions, isValidDateStr, type MediaAttachment, type DataAction } from '../services/aiService';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
 
-function ProposedEntrySummary({ action }: { action: DataAction }) {
-  const p = action.payload;
-  return <>
-    <p className="chat-proposal-kind">{action.type === 'add_meal' ? String(p.type) : 'Ejercicio'}</p>
-    <h4 className="chat-proposal-name">{String(action.type === 'add_meal' ? p.name || 'Comida por completar' : p.activity)}</h4>
-    <dl className="chat-proposal-metrics">
-      <div><dt>Energía</dt><dd>{formatCalories(p.calories as number)} <span>kcal</span></dd></div>
-      <div><dt>Hora</dt><dd><time dateTime={String(p.time)}>{String(p.time)}</time> <span>hs</span></dd></div>
-      {action.type === 'add_workout' && <div><dt>Duración</dt><dd>{(p.duration as number).toLocaleString('es-AR', { maximumFractionDigits: 20 })} <span>min</span></dd></div>}
-    </dl>
-    {action.estimated && <p className="chat-proposal-estimate">Propuesta con estimaciones</p>}
-    {typeof p.details === 'string' && p.details.trim() && <p className="chat-proposal-notes whitespace-pre-wrap">{p.details}</p>}
-    {(p.distance !== undefined || (typeof p.pace === 'string' && p.pace)) && <dl className="chat-proposal-extra">
-      {p.distance !== undefined && <div><dt>Distancia</dt><dd>{(p.distance as number).toLocaleString('es-AR', { maximumFractionDigits: 20 })} km</dd></div>}
-      {typeof p.pace === 'string' && p.pace && <div><dt>Ritmo</dt><dd>{p.pace} min/km</dd></div>}
-    </dl>}
-  </>;
-}
-
 function readHistory(key: string): Message[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) || '[]');
-    return Array.isArray(stored) ? stored.filter((message): message is Message =>
-      message !== null && typeof message === 'object' &&
-      typeof message.id === 'string' && typeof message.text === 'string' &&
-      (message.role === 'user' || message.role === 'bot')).map(message => {
-        const { coachCard, goalProgress, recordedActions, ...textMessage } = message;
-        const card = message.role === 'bot' ? parseCoachCard(coachCard) : undefined;
-        const recorded = message.role === 'bot' ? parseRecordedCoachActions(recordedActions) : undefined;
-        return { ...textMessage, ...(card ? { coachCard: card } : {}),
-          ...(recorded ? { recordedActions: recorded } : {}),
-          ...(message.role === 'bot' && typeof goalProgress === 'string' && ['all', 'workout_sessions', 'step_days'].includes(goalProgress) ? { goalProgress } : {}) };
-      }) : [];
-  } catch {
-    return [];
-  }
+  return readStoredCoachMessages(key).map(message => {
+    const { coachCard, goalProgress, recordedActions, ...textMessage } = message;
+    const card = message.role === 'bot' ? parseCoachCard(coachCard) : undefined;
+    const recorded = message.role === 'bot' ? parseRecordedCoachActions(recordedActions) : undefined;
+    return { ...textMessage, ...(card ? { coachCard: card } : {}),
+      ...(recorded ? { recordedActions: recorded } : {}),
+      ...(message.role === 'bot' && typeof goalProgress === 'string' && ['all', 'workout_sessions', 'step_days'].includes(goalProgress) ? { goalProgress } : {}) };
+  });
 }
 
 function readDailyHistory(userId: string, dateStr: string, today: string): Message[] {
-  const legacyKey = `calori:assistant:messages:${userId}`;
-  const key = `${legacyKey}:${dateStr}`;
+  const legacyKey = coachHistoryKey(userId);
+  const key = coachHistoryKey(userId, dateStr);
   const current = readHistory(key);
   if (dateStr !== today) return current;
   try {
@@ -91,7 +69,7 @@ function readDailyHistory(userId: string, dateStr: string, today: string): Messa
 }
 
 function conversationDates(userId: string, today: string): string[] {
-  const prefix = `calori:assistant:messages:${userId}:`;
+  const prefix = coachHistoryKey(userId) + ':';
   try {
     return [...new Set([today, ...Object.keys(localStorage)
       .filter(key => key.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}$/.test(key.slice(prefix.length)) && readHistory(key).length)
@@ -213,15 +191,22 @@ export interface CoachDraftAccess {
   save(draft: CoachComposerDraft, policy?: 'if-empty'): void;
 }
 
-function DictationClock({ startedAt }: { startedAt: number }) {
+function DictationReadout({ startedAt, stream }: { startedAt: number; stream: MediaStream }) {
+  const meter = useRef<SVGSVGElement>(null);
   const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (meter.current) return watchCoachSignal(stream, meter.current);
+  }, [stream]);
   useEffect(() => {
     const tick = () => setSeconds(Math.floor((performance.now() - startedAt) / 1000));
     tick();
     const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
   }, [startedAt]);
-  return <span className="chat-recording-time" aria-hidden="true">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>;
+  return <>
+    <svg ref={meter} className="chat-signal-meter" viewBox="0 0 64 24" role="img"><path /></svg>
+    <span className="chat-recording-time" aria-hidden="true">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+  </>;
 }
 
 export default function ChatView({ scrollContainer, readingPositions, composerDraft }: {
@@ -287,12 +272,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   composerDraft?: CoachDraftAccess;
   goals: CoachGoalsResource;
 }) {
-  const storageKey = `calori:assistant:messages:${userId}:${dateStr}`;
+  const storageKey = coachHistoryKey(userId, dateStr);
   const conversation = useMemo(() => coachConversations.open(userId, dateStr,
     () => readDailyHistory(userId, dateStr, today)), [coachConversations, userId, dateStr, today]);
   const messagesScrollRef = useRef<HTMLElement | null>(null);
   const messagesContentRef = useRef<HTMLDivElement | null>(null);
   const confirmationViewport = useRef<ReturnType<typeof createCoachConfirmationViewport> | null>(null);
+  const touchStartedInEditor = useRef(false);
   const cardScrollDecision = useRef<{ id: string; nearEnd: boolean } | null>(null);
   const rememberReplyAnchor = useCallback((id: string) => {
     const log = messagesScrollRef.current ?? scrollContainer.current;
@@ -352,8 +338,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const [showGoals, setShowGoals] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const restoredSelection = useRef<CoachComposerDraft | null>(null);
-  const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null);
-  const isRecording = recordingStartedAt !== null;
+  const [recording, setRecording] = useState<{ startedAt: number; stream: MediaStream } | null>(null);
+  const isRecording = recording !== null;
   const [isRequestingAudio, setIsRequestingAudio] = useState(false);
   const [isProcessingAudio, setIsProcessingAudio] = useState(false);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
@@ -364,7 +350,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const [isCameraReady, setIsCameraReady] = useState(false);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const photoMenuRef = useRef<HTMLDivElement | null>(null);
+  const photoOptionsRef = useRef<HTMLDivElement | null>(null);
+  const photoTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const photoOptionsId = useId();
   const finishDictationRef = useRef<HTMLButtonElement | null>(null);
+  const goalsTriggerRef = useRef<HTMLButtonElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement | null>(null);
   const cameraDialogRef = useRef<HTMLDialogElement | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -375,17 +365,14 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const draftPhoto = useRef<Blob | null>(null);
   const imageSelection = useRef(0);
   const imageBusy = useRef(false);
+  const returnFocusAfterImage = useRef(false);
   const dictation = useRef<CoachDictation | null>(null);
   const releaseMicrophoneRequest = useRef<(() => void) | null>(null);
   const removeAudioNotice = useRef<(() => void) | null>(null);
   const audioBusy = useRef(false);
   const composerRef = useRef<HTMLElement | null>(null);
-  const scrollToEnd = useCallback((behavior: ScrollBehavior) => {
-    const container = messagesScrollRef.current ?? scrollContainer.current;
-    container?.scrollTo({ top: container.scrollHeight,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : behavior });
-  }, [scrollContainer]);
   const didScroll = useRef(false);
+  const followsLatest = useRef(true);
   const mounted = useRef(true);
   const confirmedActions = messages.flatMap(message => message.role === 'bot' ? message.recordedActions ?? [] : []);
   const recordedAction = (action: DataAction) => findRecordedCoachAction(action, activeProfile?.records ?? {}, confirmedActions);
@@ -429,6 +416,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     }
     const selection = imageSelection.current;
     imageBusy.current = true;
+    returnFocusAfterImage.current = true;
     setIsProcessingImage(true);
     try {
       const blob = await prepareImage(file);
@@ -447,6 +435,14 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     }
   };
 
+  useLayoutEffect(() => {
+    if (isProcessingImage || !returnFocusAfterImage.current) return;
+    returnFocusAfterImage.current = false;
+    if (document.activeElement === document.body || document.activeElement === galleryInputRef.current) {
+      photoTriggerRef.current?.focus({ preventScroll: true });
+    }
+  }, [isProcessingImage]);
+
   const closeCamera = () => {
     cameraRequestId.current += 1;
     cameraStreamRef.current?.getTracks().forEach(track => track.stop());
@@ -460,6 +456,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const openCamera = async () => {
     setShowPhotoMenu(false);
     if (!navigator.mediaDevices?.getUserMedia || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || pendingGoal) {
+      photoTriggerRef.current?.focus({ preventScroll: true });
       toast.error('No pude acceder a la cámara. Revisá los permisos o elegí una foto de la galería.');
       return;
     }
@@ -541,21 +538,45 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     }
   };
 
-  useEffect(() => {
-    if (!showPhotoMenu) return;
-    photoMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+  useLayoutEffect(() => {
+    const options = photoOptionsRef.current;
+    const trigger = photoTriggerRef.current;
+    const frame = trigger?.closest('.chat-composer-frame');
+    if (!showPhotoMenu || !options || !trigger || !frame) return;
+    const viewport = window.visualViewport;
+    const place = () => {
+      const button = trigger.getBoundingClientRect();
+      const bounds = frame.getBoundingClientRect();
+      options.dataset.align = button.left - bounds.left <= bounds.right - button.right ? 'start' : 'end';
+      options.style.setProperty('--photo-anchor', `${bounds.bottom - button.top}px`);
+      if (button.height > 0) {
+        options.style.setProperty('--photo-room', `${Math.max(0, button.top - (viewport?.offsetTop ?? 0))}px`);
+      }
+    };
+    place();
+    options.scrollTop = 0;
+    options.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    resize?.observe(frame);
+    window.addEventListener('resize', place);
+    viewport?.addEventListener('resize', place);
+    viewport?.addEventListener('scroll', place);
     const closeOnOutside = (event: PointerEvent) => {
       if (!photoMenuRef.current?.contains(event.target as Node)) setShowPhotoMenu(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setShowPhotoMenu(false);
-        photoMenuRef.current?.querySelector<HTMLButtonElement>('.chat-image-button')?.focus();
+        trigger.focus({ preventScroll: true });
       }
     };
     document.addEventListener('pointerdown', closeOnOutside);
     document.addEventListener('keydown', closeOnEscape);
     return () => {
+      resize?.disconnect();
+      window.removeEventListener('resize', place);
+      viewport?.removeEventListener('resize', place);
+      viewport?.removeEventListener('scroll', place);
       document.removeEventListener('pointerdown', closeOnOutside);
       document.removeEventListener('keydown', closeOnEscape);
     };
@@ -565,7 +586,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const dialog = cameraDialogRef.current;
     if (!isCameraOpen || !dialog) return;
     dialog.showModal();
-    const trigger = photoMenuRef.current?.querySelector<HTMLButtonElement>('.chat-image-button');
+    const trigger = photoTriggerRef.current;
     return () => { dialog.close(); trigger?.focus({ preventScroll: true }); };
   }, [isCameraOpen]);
 
@@ -589,8 +610,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   const editProposal = (index: number, field: string, value: string | number | undefined) => {
     if (conversation.isBusy()) return;
-    setPending(prev => prev && ({ ...prev, actions: prev.actions.map((action, i) =>
-      i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action) }));
+    setPending(prev => prev && ({ ...prev, needsValidation: false, actions: prev.actions.map((action, i) =>
+      i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
+      editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
   const appendReply = (text: string, recordedActions: RecordedCoachAction[] = []) => {
@@ -598,6 +620,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (mounted.current) rememberReplyAnchor(id);
     setMessages(prev => [...prev, { id, role: 'bot', text,
       ...(recordedActions.length ? { recordedActions } : {}) }]);
+    return id;
   };
 
   const describeAction = (a: DataAction) => {
@@ -610,9 +633,6 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       case 'set_weight': return `${p.weight} kg de peso de hoy`;
     }
   };
-
-  const describeDate = (actionDate: string) =>
-    new Date(`${actionDate}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
 
   const newActionDraft = (actions: DataAction[], actionDate: string): ActionCommitDraft => {
     const profile = conversation.getProfile();
@@ -677,20 +697,23 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!await updateRecord(actionDate, record, { feedback: 'contextual', onFailure: failure => { failureMessage = failure.message; } })) {
       throw new Error(failureMessage || 'No se pudo completar el guardado. Revisá los registros de esa fecha antes de reintentar.');
     }
-    if (conversation.isCurrent(token)) appendReply(`Registrado ${actionDate === currentToday ? 'hoy' : `el ${describeDate(actionDate)}`}: ${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
+    if (conversation.isCurrent(token)) appendReply(`Registrado ${actionDate === currentToday ? 'hoy' : `el ${recordDate(actionDate)}`}: ${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
   };
 
-  const confirmActions = async () => {
+  const confirmActions = async (retainedTouchFocus = false) => {
     const proposal = conversation.getSnapshot().pending;
     if (!proposal || conversation.isBusy()) return;
     const included = proposal.actions.map((action, index) => !recordedAction(action) || proposal.registerAgain.includes(index));
     if (!included.some(Boolean)) return;
     if (validActions(proposal.actions, formatDateStr(new Date())).length !== proposal.actions.length ||
       proposal.actions.some(action => action.payload.dateStr !== proposal.dateStr)) {
-      toast.error('Revisá nombre/actividad, tipo, calorías, hora y duración. Los valores numéricos deben ser positivos.');
-      setIsEditingProposal(true);
+      conversation.update({ pending: { ...proposal, needsValidation: true }, isEditingProposal: true });
+      if (messagesContentRef.current) requestAnimationFrame(() => {
+        messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]')?.focus();
+      });
       return;
     }
+    confirmationViewport.current?.rememberFocus(retainedTouchFocus);
     const token = conversation.begin('record');
     if (!token) return;
     let confirmed = false;
@@ -698,7 +721,10 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       await applyActions(token, proposal.actions, proposal.dateStr, proposal.commit, included);
       confirmed = true;
     } catch (error) {
-      if (conversation.isCurrent(token)) appendReply(error instanceof Error ? error.message : 'No se pudo guardar.');
+      if (conversation.isCurrent(token)) {
+        const failureMessageId = appendReply(error instanceof Error ? error.message : 'No se pudo guardar.');
+        setPending(current => current && { ...current, failureMessageId });
+      }
     } finally {
       conversation.finish(token, confirmed ? { pending: null, isEditingProposal: false } : {});
     }
@@ -820,7 +846,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   useLayoutEffect(() => {
     if (!pending) confirmationViewport.current?.commit(messages.at(-1)?.id);
-  }, [messages, pending]);
+    else if (pending.failureMessageId && !isConfirming) confirmationViewport.current?.retryFocus();
+  }, [messages, pending, isConfirming]);
 
   useEffect(() => {
     const container = messagesScrollRef.current;
@@ -890,21 +917,20 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   };
 
   const hasPending = !!pending || !!pendingGoal;
-  useEffect(() => {
-    if (!messages.length && !isTyping && !hasPending) return;
-    if (confirmationViewport.current?.ownsScroll()) { didScroll.current = true; return; }
-    if (cardScrollDecision.current && cardScrollDecision.current.id === messages.at(-1)?.id && !cardScrollDecision.current.nearEnd) return;
-    const frame = requestAnimationFrame(() => {
-      const saved = didScroll.current ? undefined : readingPositions?.current.get(storageKey);
-      const container = messagesScrollRef.current;
-      if (!container || !revealCoachProposalField(container)) {
-        if (container && saved !== undefined) container.scrollTop = saved;
-        else scrollToEnd('instant');
-      }
+  useLayoutEffect(() => {
+    const reader = messagesScrollRef.current;
+    if (!reader) return;
+    if (!didScroll.current) {
+      const saved = readingPositions?.current.get(storageKey);
       didScroll.current = true;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [messages, isTyping, hasPending, isEditingProposal, readingPositions, scrollToEnd, storageKey]);
+      followsLatest.current = saved === undefined;
+      if (!revealCoachProposalField(reader)) reader.scrollTop = saved ?? (messages.length ? reader.scrollHeight : 0);
+      return;
+    }
+    if (confirmationViewport.current?.ownsScroll() || !followsLatest.current) return;
+    if (cardScrollDecision.current && cardScrollDecision.current.id === messages.at(-1)?.id && !cardScrollDecision.current.nearEnd) return;
+    if (!revealCoachProposalField(reader)) reader.scrollTop = reader.scrollHeight;
+  }, [messages, isTyping, hasPending, isEditingProposal, readingPositions, storageKey]);
 
   const handleSend = async (text: string, { attachment, proactiveInsightId, fromComposer = false }: {
     attachment?: MediaAttachment; proactiveInsightId?: string; fromComposer?: boolean;
@@ -932,6 +958,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       localTime };
     const newHistory = [...messages, userMsg];
     
+    followsLatest.current = true;
     setMessages(newHistory);
     setPendingGoal(null);
     if (fromComposer) {
@@ -1004,7 +1031,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         const proposalDate = proposals[0].payload.dateStr as string;
         if (proposals.every(action => action.payload.dateStr === proposalDate)) {
           setIsEditingProposal(proposals.some(action => action.type === 'add_meal' && !String(action.payload.name).trim()));
-          setPending({ dateStr: proposalDate, actions: proposals, registerAgain: [], commit: newActionDraft(proposals, proposalDate) });
+          setPending({ dateStr: proposalDate, actions: proposals, registerAgain: [], commit: newActionDraft(proposals, proposalDate),
+            ...(proposals.length === 1 && proposals[0].type === 'add_meal' && submittedDraft?.image ? { queryPhoto: submittedDraft.image } : {}) });
         } else {
           appendReply('Indicame una fecha por vez para confirmar esos registros.');
         }
@@ -1021,7 +1049,6 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         ? error.message
         : 'Ha ocurrido un error al intentar conectarme al servidor de IA.';
 
-      if (mounted.current) toast.error(errorMessage);
       const id = new Date().getTime().toString();
       if (mounted.current) rememberReplyAnchor(id);
       setMessages(prev => [...prev, {
@@ -1095,7 +1122,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
   const completeDictation = async (result: Blob | Error | null, selection?: DraftSelection) => {
     dictation.current = null;
     if (!mounted.current) return;
-    setRecordingStartedAt(null);
+    setRecording(null);
     if (!(result instanceof Blob)) {
       audioBusy.current = false;
       if (result) reportDictationError(result.message);
@@ -1172,7 +1199,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
     setIsRequestingAudio(false);
     try {
       dictation.current = recordCoachDictation(stream, result => completeDictation(result, selection));
-      setRecordingStartedAt(performance.now());
+      setRecording({ startedAt: performance.now(), stream });
     } catch (error) {
       audioBusy.current = false;
       toast.error(error instanceof Error ? error.message : 'No se pudo iniciar el dictado.');
@@ -1228,10 +1255,11 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
     </aside>
   );
   const welcome = !isPastConversation && !hasMessages && !!currentContext && !!proactiveInsight;
+  const desktopWelcome = !isPastConversation && !hasMessages && !isTyping && !hasPending;
   const starters = welcome ? initialSuggestions(proactiveInsight) : [];
 
   return (
-    <div className="assistant-view" data-welcome={welcome}>
+    <div className="assistant-view" data-welcome={welcome} data-desktop-welcome={desktopWelcome}>
       
       {/* Header */}
       <header className="chat-heading">
@@ -1241,7 +1269,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           <p>Nutrición y entrenamiento</p>
         </div>
         <div className="chat-heading-actions">
-          <button type="button" onClick={() => { setShowGoals(true); void goals.reload(); }}
+          <button ref={goalsTriggerRef} type="button" onClick={() => { setShowGoals(true); void goals.reload(); }}
             disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending}
             aria-label="Mis objetivos" aria-haspopup="dialog" aria-expanded={showGoals} title="Mis objetivos">
             <Target className="chat-action-icon" size={19} aria-hidden="true" /><span>Mis objetivos</span>
@@ -1258,24 +1286,27 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         </div>
       </header>
       {showGoals && <CoachGoalsPanel resource={goals} history={currentContext?.historyDays ?? []} today={today} userId={userId}
-        onClose={() => setShowGoals(false)} />}
+        restoreFocusTo={goalsTriggerRef} onClose={() => setShowGoals(false)} />}
 
       {(showHistory || isPastConversation) && (
         <div className="chat-history-picker">
           {showHistory && <label className="chat-history-field">
             <span>Conversación</span>
-            <select ref={historySelect} id="coach-history-date" value={dateStr} className="chat-field"
-              onChange={e => { setShowHistory(false); onSelectDate(e.target.value); }}
-              onKeyDown={e => {
-                if (e.key === 'Escape') {
-                  setShowHistory(false);
-                  historyTrigger.current?.focus({ preventScroll: true });
-                }
-              }}>
-              {conversationDates(userId, today).map(date => (
-                <option key={date} value={date}>{date === today ? 'Hoy' : new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</option>
-              ))}
-            </select>
+            <span className="chat-history-select">
+              <select ref={historySelect} id="coach-history-date" value={dateStr} className="chat-field"
+                onChange={e => { setShowHistory(false); onSelectDate(e.target.value); }}
+                onKeyDown={e => {
+                  if (e.key === 'Escape') {
+                    setShowHistory(false);
+                    historyTrigger.current?.focus({ preventScroll: true });
+                  }
+                }}>
+                {conversationDates(userId, today).map(date => (
+                  <option key={date} value={date}>{date === today ? 'Hoy' : new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</option>
+                ))}
+              </select>
+              <CaretDown size={18} aria-hidden="true" />
+            </span>
           </label>}
           {isPastConversation && <>
             <div className="chat-history-past">
@@ -1297,21 +1328,23 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         onScroll={event => {
           confirmationViewport.current?.scroll();
           const positions = readingPositions?.current;
-          if (!positions || !didScroll.current) return;
+          if (!didScroll.current) return;
           const log = event.currentTarget;
-          if (log.scrollHeight - log.clientHeight - log.scrollTop <= 24) positions.delete(storageKey);
-          else positions.set(storageKey, log.scrollTop);
+          followsLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 24;
+          if (followsLatest.current) positions?.delete(storageKey);
+          else positions?.set(storageKey, log.scrollTop);
         }}
         role="log" aria-label="Conversación con Coach" aria-live="polite" aria-relevant="additions text">
         <div ref={messagesContentRef} className="chat-message-list">
         {pendingGoal && <CoachGoalConfirmation proposal={pendingGoal} busy={isTyping || isPastConversation}
           onConfirm={() => { void confirmGoal(); }} onDismiss={() => { if (!conversation.isBusy()) setPendingGoal(null); }} />}
         {pending && (
-          <div className="chat-confirmation order-last" role="region" aria-label="Propuesta de registros para revisar" aria-busy={isConfirming}>
+          <div className="chat-confirmation chat-record-proposal order-last" role="region" aria-label="Propuesta de registros para revisar"
+            aria-busy={isConfirming} aria-describedby={pending.failureMessageId ? 'coach-error-' + pending.failureMessageId : undefined}>
             <div className="chat-proposal-heading">
-              <p className="chat-proposal-state" role="status">{isConfirming ? 'Confirmando el guardado…' : 'Propuesta pendiente'}</p>
-              <h3>{pending.actions.length === 1 ? 'Revisá tu registro' : 'Revisá tus registros'}</h3>
-              <p className="chat-proposal-date">{describeDate(pending.dateStr)}</p>
+              <h3 className="chat-proposal-state"><span role="status">{isConfirming ? 'Confirmando el guardado…'
+                : pending.failureMessageId ? 'Guardado pendiente de reintento' : isEditingProposal ? 'Edición de la propuesta' : 'Propuesta pendiente'}</span></h3>
+              <time className="chat-proposal-date" dateTime={pending.dateStr}>{recordDate(pending.dateStr)}</time>
             </div>
             {repeatedActions.some(Boolean) && <p className="chat-proposal-replay-notice" aria-live="polite">
               {actionsToSave.length === 1 ? 'Se guardará 1 registro nuevo.' : actionsToSave.length
@@ -1330,6 +1363,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     {action.type === 'add_meal' ? 'Registrar otra comida igual' : 'Registrar otro ejercicio igual'}
                   </label>
                 </div>}
+                {pending.queryPhoto && <ProposalPhoto photo={pending.queryPhoto} />}
                 {isEditingProposal ? (
                   <div className="chat-proposal-edit grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {(action.type === 'add_meal'
@@ -1342,23 +1376,21 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                         { field: 'time', label: 'Hora', type: 'time' },
                         { field: 'distance', label: 'Distancia (km, opcional)', type: 'number' },
                         { field: 'pace', label: 'Ritmo (min/km, opcional)', type: 'text' }]
-                    ).map(({ field, label, type }) => (
-                      <label key={field} className={`flex flex-col gap-1${field === 'name' ? ' sm:col-span-2' : ''}`}>
+                    ).map(({ field, label, type }) => {
+                      const hint = proposalFieldHint(field, action.payload[field]);
+                      const hintId = `coach-${action.type}-${field}-${index}-hint`;
+                      return <label key={field} className={`flex flex-col gap-1${field === 'name' ? ' sm:col-span-2' : ''}`}>
                         {label}
                         <input type={type} value={String(action.payload[field] ?? '')} disabled={isTyping || isPastConversation}
-                          min={type === 'number' ? '0.01' : undefined} step={type === 'number' ? 'any' : undefined}
+                          min={type === 'number' ? '0' : undefined} step={type === 'number' ? 'any' : undefined}
                           placeholder={field === 'name' ? 'Ej. milanesa con papas' : undefined}
-                          aria-invalid={field === 'name' && !String(action.payload.name ?? '').trim() ? true : undefined}
-                          aria-describedby={field === 'name' && !String(action.payload.name ?? '').trim() ? `coach-meal-name-${index}-hint` : undefined}
+                          aria-invalid={hint ? true : undefined} aria-describedby={hint ? hintId : undefined}
                           onChange={e => editProposal(index, field, type === 'number'
                             ? (e.target.value === '' ? undefined : Number(e.target.value)) : e.target.value)}
                           className="chat-field" />
-                        {field === 'name' && !String(action.payload.name ?? '').trim() && <span
-                          id={`coach-meal-name-${index}-hint`} className="chat-proposal-name-hint">
-                          Completá el nombre con los alimentos o bebidas que registraste.
-                        </span>}
-                      </label>
-                    ))}
+                        {hint && <span id={hintId} className="chat-proposal-name-hint">{hint}</span>}
+                      </label>;
+                    })}
                     {action.type === 'add_meal' && (
                       <label className="flex flex-col gap-1">
                         Tipo
@@ -1375,13 +1407,14 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     </label>
                   </div>
                 ) : (
-                  <ProposedEntrySummary action={action} />
+                  <ProposedEntrySummary action={action} reviewed={!!pending.editedEntries?.includes(index)} />
                 )}
               </div>
             ))}
-            <p className="chat-proposal-footnote">{isConfirming ? 'Esperando la confirmación del guardado.'
-              : isPastConversation ? 'El guardado no está confirmado. Esta conversación es de solo lectura.'
-                : 'Confirmá para guardar los registros seleccionados.'}</p>
+            {pending.needsValidation && !isPastConversation && <p className="chat-proposal-validation" role="alert">
+              Revisá la fecha y los campos de la propuesta antes de confirmar.
+            </p>}
+            {isPastConversation && <p className="chat-proposal-footnote">El guardado no está confirmado. Esta conversación es de solo lectura.</p>}
             <div className="chat-proposal-actions" onPointerDown={event => {
               const reader = messagesScrollRef.current;
               const shell = reader?.closest<HTMLElement>('.app-shell-coach');
@@ -1392,15 +1425,29 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 event.preventDefault();
               }
             }}>
-              <button type="button" disabled={isTyping || isPastConversation || !actionsToSave.length} onClick={confirmActions}
+              <button type="button" disabled={isTyping || isPastConversation || !actionsToSave.length}
+                onPointerDown={event => {
+                  // WebKit can blur a proposal field between touchend and click.
+                  const reader = messagesScrollRef.current;
+                  touchStartedInEditor.current = event.pointerType === 'touch' && !!reader && !!getFocusedCoachProposalField(reader);
+                }}
+                onPointerCancel={() => { touchStartedInEditor.current = false; }}
+                onClick={event => {
+                  const retained = !!event?.detail && touchStartedInEditor.current;
+                  touchStartedInEditor.current = false;
+                  return confirmActions(retained);
+                }}
                 className="chat-proposal-confirm">Confirmar</button>
-              <button type="button" disabled={isTyping || isPastConversation} onClick={() => setIsEditingProposal(true)}
-                className="chat-secondary">Editar</button>
+              <button type="button" disabled={isTyping || isPastConversation} onClick={() => {
+                const invalid = messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]');
+                if (isEditingProposal && invalid) { invalid.focus(); return; }
+                setIsEditingProposal(!isEditingProposal);
+              }} className="chat-secondary">{isEditingProposal && !isPastConversation ? 'Revisar cambios' : 'Editar'}</button>
               <button type="button" disabled={isTyping} onClick={() => {
                 if (conversation.isBusy()) return;
                 conversation.update({ pending: null, isEditingProposal: false }); appendReply('Registro cancelado.');
               }}
-                className="chat-secondary">Cancelar</button>
+                className="chat-secondary chat-proposal-discard">Cancelar</button>
             </div>
           </div>
         )}
@@ -1425,18 +1472,21 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         )}
         {messages.filter(msg => msg.id !== receiptAwaitingProposal).map((msg) => {
           const saved = !!msg.recordedActions?.length;
+          const responseError = msg.role === 'bot' && msg.text.startsWith('❌ ');
           const structured = msg.role === 'bot' && (msg.coachCard || msg.goalProgress);
           const editorial = msg.role === 'bot' && !structured && !saved;
           const messageClass = [
             'chat-message flex gap-3 min-w-0 max-w-[95%] md:max-w-[80%]', `chat-message-${msg.role}`,
             msg.role === 'user' ? 'ml-auto flex-row-reverse' : 'mr-auto',
             saved && 'chat-message-receipt', structured && 'chat-message-structured',
-            editorial && 'chat-message-editorial', !initialMessageIds.has(msg.id) && 'chat-message-new',
+            editorial && 'chat-message-editorial',
+            msg.id === pending?.failureMessageId && 'chat-record-failure', !initialMessageIds.has(msg.id) && 'chat-message-new',
           ].filter(Boolean).join(' ');
           return (
-            <div key={msg.id} data-coach-message-id={msg.id} role="group" aria-label={msg.role === 'user' ? 'Vos' : 'Coach'}
+            <div key={msg.id} id={msg.id === pending?.failureMessageId ? 'coach-error-' + msg.id : undefined} data-coach-message-id={msg.id}
+              tabIndex={saved ? -1 : undefined} role="group" aria-label={msg.role === 'user' ? 'Vos' : 'Coach'}
               className={messageClass}>
-              {editorial ? <span className="chat-byline" aria-hidden="true">Coach</span> : (
+              {saved ? null : editorial ? <span className="chat-byline" aria-hidden="true">Coach</span> : (
                 <div className="chat-message-avatar flex-shrink-0 w-8 h-8 flex items-center justify-center">
                   {msg.role === 'user' ? (
                     <UserAvatar userId={userId} path={activeProfile?.user_id === userId ? activeProfile.avatar_path : null}
@@ -1460,8 +1510,22 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 <div className={`chat-bubble ${msg.role === 'bot' && saved ? 'chat-saved' : ''} ${msg.role === 'user' ? 'chat-user' : ''}`}>
                   {msg.role === 'bot' ? (
                     <div className="chat-markdown">
-                      {msg.recordedActions?.length ? <p className="chat-save-status"><CheckCircle size={16} aria-hidden="true" />Guardado confirmado</p> : null}
-                      <ReactMarkdown>{msg.text}</ReactMarkdown>
+                      {msg.recordedActions?.length ? <>
+                        <div className="chat-receipt-heading">
+                          <p className="chat-save-status"><CheckCircle size={18} aria-hidden="true" />Guardado confirmado</p>
+                          <time dateTime={msg.recordedActions[0].dateStr}>{recordDate(msg.recordedActions[0].dateStr)}</time>
+                        </div>
+                        <ReceiptSummary text={msg.text} receipts={msg.recordedActions}
+                          records={activeProfile?.user_id === userId ? activeProfile.records : undefined} />
+                        <div className="chat-receipt-links">
+                          {msg.recordedActions.map((receipt, index, group) => <ReceiptRecord key={receipt.type + receipt.dateStr + receipt.entryId}
+                            receipt={receipt} records={activeProfile?.user_id === userId ? activeProfile.records : undefined}
+                            position={index + 1} count={group.length} />)}
+                        </div>
+                      </> : responseError ? <div className="chat-response-error">
+                        <p><span aria-hidden="true">!</span> No se completó la consulta</p>
+                        <ReactMarkdown>{msg.text.slice('❌ '.length)}</ReactMarkdown>
+                      </div> : <ReactMarkdown>{msg.text}</ReactMarkdown>}
                     </div>
                   ) : (
                     msg.text
@@ -1525,7 +1589,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         {isRecording && (
           <div className="chat-recording-bar">
             <span className="chat-recording-label"><span className="chat-recording-dot" aria-hidden="true" /><span role="status">Grabando…</span>
-              {recordingStartedAt !== null && <DictationClock startedAt={recordingStartedAt} />}
+              {recording && <DictationReadout {...recording} />}
             </span>
             <button type="button" onClick={cancelRecording} className="chat-cancel-dictation">Cancelar</button>
             <button ref={finishDictationRef} type="button" onClick={stopRecording} className="chat-finish-dictation"><Check size={16} weight="bold" aria-hidden="true" />
@@ -1560,22 +1624,25 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             className="chat-textarea"
           />
           <div ref={photoMenuRef} className="chat-photo-control relative flex-none"
-            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShowPhotoMenu(false); }}>
+            onBlur={event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowPhotoMenu(false);
+            }}>
             <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp"
               onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void selectImage(file); }}
               className="hidden" tabIndex={-1} aria-label="Elegir foto de galería" />
-            <button type="button" onClick={() => setShowPhotoMenu(previous => !previous)}
+            <button ref={photoTriggerRef} type="button" onClick={() => setShowPhotoMenu(previous => !previous)}
               disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending || !activeProfile}
               aria-label="Adjuntar foto de comida" aria-haspopup="menu" aria-expanded={showPhotoMenu}
+              aria-controls={photoOptionsId}
               className="chat-image-button">
               <ImageSquare size={21} aria-hidden="true" />
             </button>
-            {showPhotoMenu && (
-              <div className="chat-photo-menu" role="menu" aria-label="Opciones de foto"
+              <div ref={photoOptionsRef} id={photoOptionsId} className="chat-photo-menu" role="menu" aria-label="Opciones de foto"
+                data-open={showPhotoMenu} aria-hidden={!showPhotoMenu} inert={!showPhotoMenu}
                 onKeyDown={event => {
                   if (event.key === 'Tab') {
                     // Continue from the menu button in the normal document tab order.
-                    photoMenuRef.current?.querySelector<HTMLButtonElement>('.chat-image-button')?.focus();
+                    photoTriggerRef.current?.focus({ preventScroll: true });
                     setShowPhotoMenu(false);
                     return;
                   }
@@ -1586,12 +1653,21 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                   const offset = event.key === 'ArrowDown' ? 1 : -1;
                   const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
                     : (active + offset + items.length) % items.length;
-                  items[index].focus();
+                  const item = items[index];
+                  const options = event.currentTarget;
+                  item.focus({ preventScroll: true });
+                  if (item.offsetTop < options.scrollTop) options.scrollTop = item.offsetTop;
+                  if (item.offsetTop + item.offsetHeight > options.scrollTop + options.clientHeight) {
+                    options.scrollTop = item.offsetTop + item.offsetHeight - options.clientHeight;
+                  }
                 }}>
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { void openCamera(); }}><Camera size={19} aria-hidden="true" />Tomar foto</button>
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setShowPhotoMenu(false); galleryInputRef.current?.click(); }}><ImageSquare size={19} aria-hidden="true" />Elegir de galería</button>
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { void openCamera(); }}><Camera size={20} aria-hidden="true" /><span>Tomar foto</span></button>
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => {
+                  photoTriggerRef.current?.focus({ preventScroll: true });
+                  setShowPhotoMenu(false);
+                  galleryInputRef.current?.click();
+                }}><ImageSquare size={20} aria-hidden="true" /><span>Elegir de galería</span></button>
               </div>
-            )}
           </div>
           <button type="button" onClick={startRecording}
             disabled={isRecording || isRequestingAudio || isProcessingAudio || isProcessingImage || isCameraOpen || isTyping || hasPending || !activeProfile}
@@ -1626,16 +1702,16 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       {isCameraOpen && createPortal(
         <dialog ref={cameraDialogRef} className="chat-camera-panel" aria-label="Tomar foto"
           onCancel={event => { event.preventDefault(); closeCamera(); }}>
-            <h3 className="mb-3 text-lg">Tomar foto</h3>
-            <div className="chat-camera-frame relative overflow-hidden rounded-2xl">
+            <h3>Tomar foto</h3>
+            <div className="chat-camera-frame">
               <video ref={cameraVideoRef} autoPlay playsInline muted onLoadedMetadata={() => setIsCameraReady(true)}
-                className="aspect-[4/3] w-full object-contain" />
-              {isCameraLoading && <div className="chat-camera-loading absolute inset-0 flex items-center justify-center text-sm">Abriendo cámara…</div>}
+                aria-label="Vista previa de cámara" />
+              {!isCameraReady && <div className="chat-camera-loading" role="status">Abriendo cámara…</div>}
             </div>
-            <div className="mt-4 flex justify-end gap-3">
-              <button type="button" onClick={closeCamera} className="chat-camera-cancel rounded-xl px-4 py-2">Cancelar</button>
+            <div className="chat-camera-actions">
+              <button type="button" onClick={closeCamera} className="chat-camera-cancel">Cancelar</button>
               <button type="button" onClick={() => { void capturePhoto(); }} disabled={!isCameraReady}
-                className="chat-camera-capture rounded-xl px-4 py-2 disabled:opacity-50">Capturar</button>
+                className="chat-camera-capture"><Camera size={20} aria-hidden="true" />Capturar</button>
             </div>
         </dialog>, document.body
       )}

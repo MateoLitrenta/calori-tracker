@@ -11,6 +11,7 @@ export function createCoachConfirmationViewport(reader: HTMLElement, content: HT
   let anchor: ReadingAnchor | null = null;
   let receiptId: string | null = null;
   let lastAppliedScrollTop = reader.scrollTop;
+  let returnProposalFocus = false;
 
   const readerTop = () => reader.getBoundingClientRect().top + reader.clientTop;
   const offset = (element: HTMLElement) => element.getBoundingClientRect().top - readerTop();
@@ -56,6 +57,19 @@ export function createCoachConfirmationViewport(reader: HTMLElement, content: HT
   };
 
   return {
+    rememberFocus(retainedTouchFocus = false) {
+      const active = reader.ownerDocument.activeElement;
+      returnProposalFocus = !!content.querySelector('.chat-confirmation')?.contains(active)
+        || (retainedTouchFocus && active === reader.ownerDocument.body);
+    },
+    retryFocus() {
+      const confirm = content.querySelector<HTMLButtonElement>('.chat-proposal-confirm');
+      if (returnProposalFocus && reader.ownerDocument.activeElement === reader.ownerDocument.body && confirm) {
+        const box = confirm.getBoundingClientRect();
+        if (box.top >= readerTop() && box.bottom <= readerTop() + reader.clientHeight) confirm.focus({ preventScroll: true });
+      }
+      returnProposalFocus = false;
+    },
     capture(id: string) {
       if (pending?.id === id || receiptId === id || reader.clientHeight <= 0) return;
       const proposal = content.querySelector<HTMLElement>('.chat-confirmation');
@@ -82,6 +96,10 @@ export function createCoachConfirmationViewport(reader: HTMLElement, content: HT
         : pending.anchor;
       pending = null;
       restore();
+      if (returnProposalFocus && anchor.receipt && reader.ownerDocument.activeElement === reader.ownerDocument.body) {
+        element.focus({ preventScroll: true });
+      }
+      returnProposalFocus = false;
     },
     ownsScroll() {
       return pending !== null || anchor !== null;
@@ -103,6 +121,7 @@ export function createCoachConfirmationViewport(reader: HTMLElement, content: HT
       lastAppliedScrollTop = reader.scrollTop;
     },
     release() {
+      returnProposalFocus = false;
       pending = null;
       anchor = null;
       receiptId = null;

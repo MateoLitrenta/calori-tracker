@@ -1,10 +1,22 @@
 # Estado actual de Calori
 
-## Liquid Glass · Coach 3B en revisión
+## Liquid Glass · Coach 3E en revisión
+
+En el PR #114, el compositor de escritorio conserva su posición durante la carga inicial, la consulta de objetivos y la bienvenida. Al iniciar una conversación se desplaza al pie con el mismo campo de escritura. La observación de bienvenida adopta la geometría y los materiales de Inicio, con la métrica, el período y las acciones en la misma tarjeta. [Comparativa y pruebas](evidence/liquid-glass-coach-3e/README.md)
+
+## Liquid Glass · Coach 3C.1 y objetivos en revisión
+
+El PR #114 incorpora objetivos con progreso real, menú de fotos y cámara de Calori, y un indicador de la señal del micrófono calculado en el dispositivo. Coach restaura su posición de lectura antes del primer pintado y reserva más alto para el hilo en los estados compactos del compositor. [Evidencia y recorrido de revisión](evidence/liquid-glass-coach-3c1/README.md)
+
+## Liquid Glass · Coach 3C en revisión
+
+Las propuestas de comidas y entrenamientos permiten leer los valores, revisar los cambios y confirmar desde una misma tarjeta. El recibo llega tras el guardado y permite abrir cada registro por cuenta, fecha, tipo e identificador. La revisión incluye un lote de comidas homónimas, fallos y reintentos, teclado y fotografías sintéticas. [Auditoría, comparativas y recorrido de Coach 3C](evidence/liquid-glass-coach-3c/README.md)
+
+## Liquid Glass · Coach 3B integrado
 
 El compositor reúne escritura, foto y dictado. Las consultas breves comparten fila con los controles y los borradores extensos ganan ancho. El dictado distingue permiso, grabación, finalización y transcripción. Una toma interrumpida libera el micrófono y permite volver a grabar. El borrador sin enviar vuelve al navegar entre pestañas de la misma cuenta y fecha.
 
-La revisión usa servicios sintéticos y parte del merge de Coach 3A, `e3d51bc3`. [Exploración, diagnóstico de audio, pruebas y recorrido personal](evidence/liquid-glass-coach-3b/README.md)
+La integración de 3B corresponde a `250c6d0d` (PR #113). La revisión usó servicios sintéticos y partió del merge de Coach 3A, `e3d51bc3`. [Exploración, diagnóstico de audio, pruebas y recorrido personal](evidence/liquid-glass-coach-3b/README.md)
 
 ## Liquid Glass · Coach 3A integrado
 

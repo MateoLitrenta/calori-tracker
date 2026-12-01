@@ -64,6 +64,43 @@ function fixture(t, { height = 600, messageHeights = [100, 100], proposalHeight 
   };
 }
 
+test('confirmation transfers proposal focus after a keyboard or touch activation and respects a later focus change', t => {
+  for (const touchBlur of [false, true]) for (const leaveFocus of [false, true]) {
+    const state = fixture(t);
+    const doc = state.reader.ownerDocument;
+    const confirm = doc.createElement('button'), elsewhere = doc.createElement('button');
+    state.proposal.append(confirm);
+    doc.body.append(elsewhere);
+    state.reader.scrollTop = state.maxScroll();
+    confirm.focus();
+    if (touchBlur) confirm.blur();
+    state.viewport.rememberFocus(touchBlur);
+    if (leaveFocus) elsewhere.focus();
+    state.viewport.capture('receipt');
+    const receipt = state.replace();
+    receipt.tabIndex = -1;
+    state.viewport.commit('receipt');
+    assert.equal(doc.activeElement, leaveFocus ? elsewhere : receipt);
+  }
+});
+
+test('a failed confirmation returns focus only to its still-visible retry action', t => {
+  for (const visible of [true, false]) {
+    const state = fixture(t);
+    const doc = state.reader.ownerDocument;
+    const button = doc.createElement('button');
+    button.className = 'chat-proposal-confirm';
+    state.proposal.append(button);
+    const top = state.reader.getBoundingClientRect().top + (visible ? 10 : -80);
+    button.getBoundingClientRect = () => ({ top, bottom: top + 44 });
+    button.focus();
+    state.viewport.rememberFocus();
+    button.blur();
+    state.viewport.retryFocus();
+    assert.equal(doc.activeElement, visible ? button : doc.body);
+  }
+});
+
 test('a short conversation keeps the receipt at the proposal position when content stops overflowing', t => {
   const state = fixture(t);
   state.reader.scrollTop = state.maxScroll();

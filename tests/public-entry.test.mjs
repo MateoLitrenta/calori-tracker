@@ -7,6 +7,8 @@ import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import postcss from 'postcss';
+import { CoachConversationStore, coachHistoryKey } from '../src/lib/coachConversation.ts';
+import { formatDateStr } from '../src/utils/helpers.ts';
 
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 globalThis.__entryHarness = { auth: {}, db: {}, toast: { success() {} } };
@@ -888,6 +890,34 @@ test('lazy view fallback is accessible, matches the selected tab and has no inte
     const profileLoading = mount(ProfileView, {}).render();
     assert.equal(profileLoading.props.view, 'profile');
   } finally { globalThis.window = previousWindow; }
+});
+
+test('the Coach skeleton uses today’s conversation for the desktop composition', t => {
+  const previousStorage = globalThis.localStorage;
+  const fixture = new JSDOM('', { url: 'https://synthetic.calori.test' });
+  globalThis.localStorage = fixture.window.localStorage;
+  t.after(() => { globalThis.localStorage = previousStorage; fixture.window.close(); });
+  const ownerId = 'synthetic-coach-owner';
+  const conversations = new CoachConversationStore(() => null);
+  conversations.resetOwner(ownerId);
+  const today = formatDateStr(new Date());
+  const dailyKey = coachHistoryKey(ownerId, today);
+  const legacyKey = coachHistoryKey(ownerId);
+  const messages = [{ id: 'synthetic', role: 'bot', text: 'Una conversación de prueba.' }];
+  const welcome = () => ViewSkeleton({ view: 'chat', coachHistory: { ownerId, conversations } }).props['data-desktop-welcome'];
+  localStorage.setItem(coachHistoryKey('another-owner', today), JSON.stringify(messages));
+  localStorage.setItem(coachHistoryKey(ownerId, '1999-12-31'), JSON.stringify(messages));
+  localStorage.setItem(dailyKey, '[{}]');
+  assert.equal(welcome(), true);
+  localStorage.setItem(legacyKey, JSON.stringify(messages));
+  assert.equal(welcome(), false);
+  assert.equal(localStorage.getItem(legacyKey + ':migrated'), null);
+  localStorage.setItem(legacyKey + ':migrated', today);
+  assert.equal(welcome(), true);
+  localStorage.setItem(dailyKey, JSON.stringify(messages));
+  assert.equal(welcome(), false);
+  conversations.open(ownerId, today, () => []);
+  assert.equal(welcome(), true, 'An open conversation takes precedence over a stored snapshot');
 });
 
 test('Home uses the ready profile and existing record writer supplied by App without a second loading state', () => {

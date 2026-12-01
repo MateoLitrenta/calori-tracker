@@ -1,0 +1,34 @@
+{
+  "engine": "webkit",
+  "version": "26.0",
+  "cases": [
+    {
+      "theme": "light",
+      "incomingReader": 180,
+      "confirmedReader": 180,
+      "confirmAttempts": 1,
+      "writes": [
+        "failed",
+        "confirmed"
+      ],
+      "confirmedNames": 2,
+      "readback": "no disponible en la base",
+      "switchedAccountReceipts": 0,
+      "externalRequests": 0
+    },
+    {
+      "theme": "dark",
+      "incomingReader": 180,
+      "confirmedReader": 180,
+      "confirmAttempts": 1,
+      "writes": [
+        "failed",
+        "confirmed"
+      ],
+      "confirmedNames": 2,
+      "readback": "no disponible en la base",
+      "switchedAccountReceipts": 0,
+      "externalRequests": 0
+    }
+  ]
+}

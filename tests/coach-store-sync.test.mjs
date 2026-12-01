@@ -55,7 +55,7 @@ async function compile(file) {
   const specifiers = new Set([...code.matchAll(/(?:from\s+|import\()['"]([^'"]+)['"]/g)].map(match => match[1]));
   for (const specifier of specifiers) {
     let target;
-    if (specifier === 'react-hot-toast') target = url('export default { error() {}, success() {} }; export const Toaster = () => null;');
+    if (specifier === 'react-hot-toast') target = url('export default { error(message) { globalThis.__syncHarness.onToastError?.(message); }, success() {} }; export const Toaster = () => null;');
     else if (specifier === 'react-dom/client') target = url(`import {createRoot as realRoot} from ${JSON.stringify(import.meta.resolve(specifier))};
       export const createRoot = (...args) => { const root = realRoot(...args); globalThis.__syncHarness.root = root; return root; };`);
     else if (specifier.startsWith('.')) {
@@ -285,6 +285,190 @@ test('a meal without a recoverable title keeps its proposal and notes, requests 
   assert.equal(state.persisted.meals[0].details, 'Porción mediana');
   assert.equal(state.persisted.meals[0].calories, 500);
   assert.equal(state.mealWrites, 1); assert.equal(state.logWrites, 1); assert.equal(state.aiCalls, 1);
+});
+
+test('record review associates each invalid number with a local hint and commits the corrected values', async t => {
+  const workout = { type: 'add_workout', estimated: true, payload: {
+    dateStr: today, activity: 'Caminata del parque', duration: 20, calories: 120, time: '18:10', details: '',
+  } };
+  const toasts = [];
+  const state = await mountApp(t, [meal, workout], false, current => {
+    current.skipWriteGate = true;
+    current.onToastError = message => toasts.push(message);
+  });
+  await sendActions(state);
+  await click(state, 'Editar');
+  await changeProposalField(state, 0, 'Calorías (kcal)', '');
+  await changeProposalField(state, 1, 'Duración (min)', '0');
+  confirmationButton(state).focus();
+  await click(state, 'Confirmar');
+  await act(async () => { await new Promise(resolve => window.requestAnimationFrame(resolve)); });
+  assert.equal(state.logWrites, 0);
+  const proposal = state.document.querySelector('[role="region"][aria-label="Propuesta de registros para revisar"]');
+  const feedback = proposal?.querySelector('.chat-proposal-validation[role="alert"]');
+  assert.ok(feedback?.textContent.trim(), 'The validation announcement belongs inside the proposal being edited');
+  assert.deepEqual(toasts, [], 'A second, floating error must not cover Cancelar');
+  assert.ok(proposal.querySelector('.chat-proposal-actions button.chat-proposal-discard'));
+  const invalid = [proposalField(state, 0, 'Calorías (kcal)'), proposalField(state, 1, 'Duración (min)')];
+  assert.equal(state.document.activeElement, invalid[0]);
+  assert.deepEqual(invalid.map(field => field.value), ['', '0']);
+  for (const field of invalid) {
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    const hintIds = field.getAttribute('aria-describedby')?.trim().split(/\s+/);
+    assert.ok(hintIds?.some(id => state.document.getElementById(id)?.textContent.trim()),
+      'Each invalid field must expose its own explanation to assistive technology');
+  }
+  assert.notEqual(invalid[0].getAttribute('aria-describedby'), invalid[1].getAttribute('aria-describedby'));
+  await changeProposalField(state, 0, 'Calorías (kcal)', '425');
+  await changeProposalField(state, 1, 'Duración (min)', '32');
+  assert.ok(invalid.every(field => field.getAttribute('aria-invalid') !== 'true'));
+  assert.equal(proposal.querySelector('.chat-proposal-validation[role="alert"]'), null);
+  await click(state, 'Confirmar');
+  assert.equal(state.logWrites, 1);
+  assert.equal(state.aiCalls, 1);
+  assert.equal(state.persisted.meals[0].calories, 425);
+  assert.equal(state.persisted.workouts[0].duration, 32);
+});
+
+test('record review returns to reading with only the edited item marked and no write until confirmation', async t => {
+  const food = { ...meal, payload: { ...meal.payload, distance: 5, pace: '06:00', protein: 17 } };
+  const workout = { type: 'add_workout', estimated: true, payload: {
+    activity: 'Caminata del parque', duration: 20, calories: 120, time: '18:10', distance: 2, pace: '10:00',
+    details: '', dateStr: today,
+  } };
+  const state = await mountApp(t, [food, workout], false, current => { current.skipWriteGate = true; });
+  await sendActions(state);
+  const summaries = state.document.querySelectorAll('.chat-proposal-item');
+  assert.doesNotMatch(summaries[0].textContent, /Distancia|Ritmo|Proteína|5\s*km|06:00/iu);
+  assert.match(summaries[1].textContent, /2\s*km/);
+  assert.match(summaries[1].textContent, /10:00\s*min\/km/);
+  await click(state, 'Editar');
+  await changeProposalField(state, 0, 'Nombre de la comida', 'Mi almuerzo del lunes');
+  await changeProposalField(state, 0, 'Calorías (kcal)', '548');
+  await click(state, 'Revisar cambios');
+  assert.equal(state.document.querySelector('.chat-proposal-edit'), null);
+  const rows = [...state.document.querySelectorAll('.chat-proposal-item')];
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /Mi almuerzo del lunes/);
+  assert.match(rows[0].textContent, /548\s*kcal/);
+  assert.match(rows[0].textContent, /Valores editados por vos/);
+  assert.doesNotMatch(rows[1].textContent, /Valores editados por vos/);
+  assert.equal(state.logWrites, 0);
+  await click(state, 'Confirmar');
+  assert.equal(state.logWrites, 1);
+  assert.equal(state.aiCalls, 1);
+  assert.equal(state.persisted.meals[0].calories, 548);
+  assert.equal(state.persisted.meals[0].name, 'Mi almuerzo del lunes');
+  assert.ok(['distance', 'pace', 'protein'].every(field => !(field in state.persisted.meals[0])));
+  assert.equal(state.persisted.workouts[0].duration, workout.payload.duration);
+});
+
+test('record review opens the exact confirmed entry in a batch of equal names after a failed save', async t => {
+  t.mock.method(console, 'error', () => {});
+  const shared = { ...meal.payload, name: 'Arroz con lentejas', calories: 475 };
+  const details = ['Porción de mediodía con limón.', 'Segunda porción con perejil.'];
+  const actions = details.map(note => ({ ...meal, payload: { ...shared, details: note } }));
+  const state = await mountApp(t, actions, false, current => { current.recordFailures = 1; });
+  await sendActions(state);
+  await click(state, 'Confirmar');
+  assert.equal(state.document.querySelector('.chat-saved'), null);
+  assert.equal(state.document.querySelector('.chat-confirmation').getAttribute('aria-busy'), 'true');
+  await act(async () => { state.release(); await turn(); });
+  const failed = conversationMessages(state).at(-1);
+  assert.ok(failed?.text && !failed.recordedActions?.length);
+  assert.equal(state.persisted, null);
+  await act(async () => {
+    const confirm = confirmationButton(state);
+    confirm.click();
+    confirm.click();
+    await turn();
+  });
+  const receipt = state.document.querySelector('.chat-saved');
+  assert.ok(receipt);
+  assert.ok(state.document.querySelector('.chat-messages').textContent.includes(failed.text));
+  assert.equal(state.logWrites, 2, 'One rejected write and one explicit retry');
+  assert.equal(state.mealWrites, 2, 'Each confirmed item was inserted once');
+  const ids = state.persisted.meals.map(entry => entry.id);
+  assert.equal(new Set(ids).size, 2);
+  assert.deepEqual(conversationMessages(state).at(-1).recordedActions.map(entry => entry.entryId), ids);
+  const buttons = [...receipt.querySelectorAll('button')].filter(button => button.textContent.includes('Ver registro'));
+  assert.equal(buttons.length, 2);
+  const accessibleNames = buttons.map(button => button.getAttribute('aria-label') || button.textContent.trim());
+  assert.equal(new Set(accessibleNames).size, 2, 'The two entries are distinguishable even when their names and metrics coincide');
+  assert.notEqual(buttons[0].getAttribute('aria-controls'), buttons[1].getAttribute('aria-controls'));
+  for (const [index, button] of buttons.entries()) {
+    await act(async () => { button.click(); await turn(); });
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    const detail = state.document.getElementById(button.getAttribute('aria-controls'));
+    assert.ok(detail && receipt.contains(detail));
+    assert.ok(detail.textContent.includes(details[index]));
+    assert.ok(!detail.textContent.includes(details[1 - index]));
+    await act(async () => { button.click(); await turn(); });
+    assert.equal(button.getAttribute('aria-expanded'), 'false');
+  }
+  assert.equal(state.logWrites, 2, 'Opening and closing both details only reads the current record');
+  await click(state, 'Inicio');
+  const secondEntry = state.document.querySelector(`.daily-record-open[data-entry-id="${ids[1]}"]`);
+  assert.ok(secondEntry);
+  await act(async () => { secondEntry.click(); await turn(); });
+  await click(state, 'Editar');
+  await inputValue(state, '#edit-meal-calories', '590');
+  await click(state, 'Guardar cambios');
+  assert.equal(state.logWrites, 3, 'Only the explicit edit in Inicio adds a write');
+  assert.deepEqual(state.persisted.meals.map(entry => [entry.id, entry.calories]), [[ids[0], 475], [ids[1], 590]]);
+  await click(state, 'Coach');
+  const historical = state.document.querySelector('.chat-saved');
+  const frozenText = conversationMessages(state).at(-1).text;
+  assert.ok(historical.textContent.includes(frozenText), 'When current values differ the original receipt remains available');
+  assert.doesNotMatch(frozenText, /590/);
+  const updatedButton = [...historical.querySelectorAll('button')].find(button => button.getAttribute('aria-label')?.includes('2 de 2'));
+  assert.ok(updatedButton);
+  await act(async () => { updatedButton.click(); await turn(); });
+  const updatedDetail = state.document.getElementById(updatedButton.getAttribute('aria-controls'));
+  assert.ok(updatedDetail.textContent.includes(details[1]));
+  assert.match(updatedDetail.textContent, /590\s*kcal/);
+  state.currentProfile = { ...profile, id: 'second-test-profile', user_id: 'second-owner' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: 'second-owner' } });
+    await turn();
+  });
+  await click(state, 'Coach');
+  assert.equal(state.document.querySelector('.chat-saved'), null);
+  assert.ok(!state.document.querySelector('.chat-messages').textContent.includes(details[1]));
+  assert.equal(state.logWrites, 3);
+  assert.equal(state.aiCalls, 1);
+});
+
+test('record review will not resolve a historical receipt against the wrong date, kind or entry ID', async t => {
+  const otherDate = new Date(today + 'T12:00:00');
+  otherDate.setDate(otherDate.getDate() - 1);
+  const yesterday = formatDateStr(otherDate);
+  const entryId = '20000000-0000-4000-8000-000000000101';
+  const expiredId = '20000000-0000-4000-8000-000000000102';
+  const text = 'Registro confirmado anteriormente: arroz con lentejas, 475 kcal.';
+  const references = [
+    { type: 'add_meal', dateStr: yesterday, entryId },
+    { type: 'add_workout', dateStr: today, entryId },
+    { type: 'add_meal', dateStr: today, entryId: expiredId },
+  ];
+  const state = await mountApp(t, [], false, current => {
+    current.persistedUser = profile.user_id;
+    current.persisted = { dateStr: today, date: new Date(), meals: [{ id: entryId,
+      name: 'Arroz con lentejas', type: 'Almuerzo', calories: 475, time: '13:15', details: 'Registro de otra referencia' }],
+      workouts: [], steps: 0, water: 0, version: '1', generation: current.generation };
+    localStorage.setItem(`calori:assistant:messages:${profile.user_id}:${today}`, JSON.stringify(
+      references.map((reference, index) => ({ id: 'older-receipt-' + index, role: 'bot', text, recordedActions: [reference] }))));
+  });
+  await click(state, 'Coach');
+  const receipts = [...state.document.querySelectorAll('.chat-saved')];
+  assert.equal(receipts.length, references.length);
+  for (const receipt of receipts) {
+    assert.ok(receipt.textContent.includes(text));
+    assert.ok(!receipt.textContent.includes('Registro de otra referencia'));
+    assert.ok(![...receipt.querySelectorAll('button')].some(button => !button.disabled && button.textContent.includes('Ver registro')));
+  }
+  assert.equal(state.logWrites, 0);
+  assert.equal(state.aiCalls, 0);
 });
 
 async function readOlderCoachMessages(state) {
@@ -700,6 +884,37 @@ async function attachSyntheticMeal(t, state) {
   Object.defineProperty(input, 'files', { configurable: true, value: [new File([bytes], 'fixture.png', { type: 'image/png' })] });
   await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); await turn(); });
   assert.ok(state.document.querySelector('.chat-image-preview img'));
+}
+
+for (const count of [1, 2]) {
+  test(`record review associates a submitted photo with ${count} proposed meal(s) without storing it`, async t => {
+    const actions = [meal, { ...meal, payload: { ...meal.payload, name: 'Tostadas con ricota' } }].slice(0, count);
+    const state = await mountApp(t, actions, false, current => { current.skipWriteGate = true; });
+    const requests = [];
+    state.ai = async (_messages, _system, _today, attachment) => {
+      requests.push(attachment);
+      return { reply: 'Revisá la porción indicada.', actions, presentation: 'none' };
+    };
+    await click(state, 'Coach');
+    await inputValue(state, '[aria-label="Mensaje para Coach"]', 'Registrá mi almuerzo sintético a las 12:30.');
+    await attachSyntheticMeal(t, state);
+    await click(state, 'Enviar mensaje');
+    assert.deepEqual(requests, [{ kind: 'image', mimeType: 'image/jpeg', data: 'AQID' }]);
+    const photo = () => state.document.querySelectorAll('.chat-confirmation img[alt="Foto de la consulta"]');
+    assert.equal(photo().length, count === 1 ? 1 : 0);
+    await click(state, 'Perfil');
+    await click(state, 'Coach');
+    assert.equal(photo().length, count === 1 ? 1 : 0);
+    if (count === 1) assert.match(photo()[0].getAttribute('src'), /^blob:/);
+    assert.equal(state.logWrites, 0);
+    await click(state, 'Confirmar');
+    assert.equal(state.mealWrites, count);
+    assert.equal(state.logWrites, 1);
+    assert.equal(requests.length, 1);
+    assert.ok(state.persisted.meals.every(entry => !entry.photo_path));
+    assert.doesNotMatch(JSON.stringify(Object.values(state.document.defaultView.localStorage)), /AQID|data:image|blob:/);
+    assert.doesNotMatch(JSON.stringify(state.recordAttempts), /AQID|data:image|blob:/);
+  });
 }
 
 for (const scenario of ['return before failure', 'return after failure', 'different account']) {
@@ -1138,6 +1353,11 @@ test('goal cards use the official aggregator for zero/partial/reached/ended/miss
     assert.match(html, new RegExp(`${count}/3`)); assert.match(html, new RegExp(`value="${percent}"`));
     assert.ok(html.includes(remaining ? `Para alcanzar la meta según tus registros: ${remaining} sesiones` : 'Meta cubierta'));
   }
+  const exceeded = markup(goal, context(5));
+  assert.match(exceeded, /Meta superada/);
+  assert.match(exceeded, /sesiones con registros · 167 %/);
+  assert.match(exceeded, /aria-valuetext="5 de 3 sesiones · 167 %"/);
+  assert.match(exceeded, /<time dateTime="2026-10-19"/i);
   assert.match(markup(goal, context(0)), /El avance se calcula con los entrenamientos que registraste/);
   assert.match(markup({ ...goal, endDate: '2026-10-20' }, context(0)), /Período finalizado/);
   assert.match(markup({ ...goal, startDate: '2026-10-22' }, context(0)), /Por empezar/);
@@ -1153,18 +1373,23 @@ test('goal cards use the official aggregator for zero/partial/reached/ended/miss
 test('Mis objetivos reviews edits and cancellations explicitly, saves once, refreshes cards and restores focus without AI calls', async t => {
   const state = await mountApp(t, [], false, current => { current.goals = [acceptedGoal()]; });
   await goalManagement(state); await click(state, 'Coach');
-  const trigger = state.document.querySelector('[aria-label="Mis objetivos"]'); trigger.focus();
+  const trigger = state.document.querySelector('[aria-label="Mis objetivos"]');
+  assert.notEqual(state.document.activeElement, trigger, 'A pointer click need not focus the opener in WebKit');
   await click(state, 'Mis objetivos');
   const dialog = state.document.querySelector('[role="dialog"]'); assert.ok(dialog);
   assert.equal(dialog.getAttribute('aria-modal'), 'true');
   for (let ancestor = dialog.parentElement; ancestor; ancestor = ancestor.parentElement) assert.notEqual(ancestor.inert, true, 'A desktop modal must never have an inert ancestor');
   assert.equal(state.document.activeElement.getAttribute('aria-label'), 'Cerrar formulario');
   assert.match(dialog.textContent, /0\/3/);
-  await click(state, 'Editar objetivo'); await inputValue(state, '.coach-goal-edit input', '2');
+  await click(state, 'Editar objetivo');
+  assert.equal(state.document.activeElement.textContent, 'Editar objetivo');
+  await inputValue(state, '.coach-goal-edit input', '2');
   await click(state, 'Revisar cambio');
+  assert.equal(state.document.activeElement.textContent, 'Modificar objetivo aceptado');
   assert.match(dialog.textContent, /Antes: 3 entrenamientos. Nueva meta: 2 entrenamientos/);
   assert.equal(state.goalWrites, 0);
   await click(state, 'Descartar propuesta'); assert.equal(state.goalWrites, 0);
+  assert.equal(state.document.activeElement, dialog.querySelector('.coach-goal-card h3'));
   await click(state, 'Editar objetivo'); await inputValue(state, '.coach-goal-edit input', '2'); await click(state, 'Revisar cambio');
   let release; state.writeGate = new Promise(resolve => { release = resolve; });
   const confirm = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Confirmar modificación');

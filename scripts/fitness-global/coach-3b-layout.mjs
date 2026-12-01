@@ -6,12 +6,13 @@ import { before, go, open, repo, start } from './browser.mjs';
 import { contrast } from './liquid-glass-home-2c-contrast.mjs';
 import { settle } from './liquid-glass-home-2c-flows.mjs';
 import { installMicrophone } from './coach-3b-microphone.mjs';
+import { observeCoachErrors } from './coach-3c-qa-errors.mjs';
 
 const webkit = process.argv.includes('--webkit');
 const engine = webkit ? 'webkit' : 'chrome';
 const modulePath = process.env.PLAYWRIGHT_MODULE || path.resolve(repo, '../qa-tools/node_modules/playwright/index.mjs');
 const browser = webkit ? await (await import(pathToFileURL(modulePath))).webkit.launch() : await start();
-const folder = path.join(repo, 'docs/evidence/liquid-glass-coach-3b');
+const folder = path.join(repo, 'docs/evidence', process.argv.includes('--coach-3c') ? 'liquid-glass-coach-3c' : 'liquid-glass-coach-3b');
 const report = { engine, version: browser.version(), matrix: [], contrast: [], preferences: [] };
 const frames = [[320,568], [375,812], [390,844], [430,932], [768,1024], [1024,768], [1440,900]];
 const targets = 'textarea, button, summary, [role="status"]';
@@ -101,12 +102,14 @@ async function measure(page, width, theme, text, turns, state) {
 async function toolStates(theme) {
   const {page,context,errors} = await open(browser,320,theme,theme,undefined,{isMobile:true,hasTouch:true});
   try {
+    if(process.argv.includes('--coach-3c')) await page.evaluate(observeCoachErrors);
     await page.evaluate(seed,2);
     await installMicrophone(page);
     await go(page,'Coach');
     await page.locator('.chat-proactive[data-insight-kind]').waitFor();
     const editor = page.locator('.chat-textarea');
     const inspect = async state => {
+      if(process.argv.includes('--coach-3c')) await page.evaluate(s=>{window.coachQAStep=s},state);
       await resizeText(page,true);
       await measure(page,320,theme,200,2,state);
       const controls = page.locator('.chat-composer');
@@ -146,6 +149,10 @@ async function toolStates(theme) {
     assert.equal(await editor.inputValue(),longDraft);
     assert.deepEqual(await page.evaluate(()=>[window.__homeQA.aiCalls.length,window.__homeQA.writes.length,window.__homeQA.externalRequests]),[0,0,0]);
     checkBrowserErrors(errors);
+    if(process.argv.includes('--coach-3c')) {
+      (report.windowErrors??=[]).push(...await page.evaluate(()=>window.coachQAErrors));
+      assert.deepEqual(report.windowErrors,[],'window.error en las herramientas del compositor');
+    }
   } finally { await context.close(); }
 }
 

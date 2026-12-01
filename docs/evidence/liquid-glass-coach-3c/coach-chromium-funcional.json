@@ -1,0 +1,428 @@
+{
+  "engine": "chromium",
+  "browserVersion": "158.0.8127.37",
+  "origin": "http://127.0.0.1:5194",
+  "syntheticViewport": true,
+  "states": [
+    {
+      "theme": "light",
+      "composer": [
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            265,
+            355
+          ],
+          "reader": [
+            129,
+            207
+          ],
+          "visible": [
+            12,
+            414
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            87,
+            177
+          ],
+          "reader": [
+            47,
+            73
+          ],
+          "visible": [
+            0,
+            190
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 667
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            110,
+            200
+          ],
+          "reader": [
+            47,
+            94
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 768
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            112,
+            202
+          ],
+          "reader": [
+            47,
+            98
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 767
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            253,
+            343
+          ],
+          "reader": [
+            117,
+            195
+          ],
+          "visible": [
+            0,
+            402
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        }
+      ],
+      "mealGeometry": {
+        "focus": true,
+        "caret": null,
+        "field": [
+          108.21875,
+          152.21875
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "exerciseGeometry": {
+        "focus": true,
+        "caret": [
+          4,
+          8
+        ],
+        "field": [
+          256.578125,
+          319.359375
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "afterKeyboard": {
+        "clearance": 2,
+        "bottomGap": 43.328125,
+        "capsuleHeight": 56,
+        "reserved": 101.34,
+        "feedbackGap": 8
+      },
+      "shots": [],
+      "explicitWrites": 1,
+      "windowErrors": [],
+      "readingPosition": 240,
+      "receiptAnchor": {
+        "followsReceipt": true,
+        "expected": 10,
+        "actual": 9.75,
+        "reserve": "4024px",
+        "focused": true,
+        "focusAfter": [
+          "DIV",
+          "chat-message flex gap-3 min-w-0 max-w-[95%] md:max-w-[80%] chat-message-bot mr-auto chat-message-receipt chat-message-new"
+        ],
+        "focusSequence": [
+          [
+            "pointerdown",
+            "TEXTAREA",
+            "chat-field"
+          ],
+          [
+            "pointerup",
+            "TEXTAREA",
+            "chat-field"
+          ],
+          [
+            "click",
+            "TEXTAREA",
+            "chat-field"
+          ]
+        ]
+      },
+      "confirmThroughKeyboard": {
+        "active": "TEXTAREA",
+        "owner": "proposal",
+        "buttonBottom": 383.5625,
+        "keyboardTop": 414
+      },
+      "rejectedNavigation": "Perfil",
+      "confirmedNavigation": "Inicio"
+    },
+    {
+      "theme": "dark",
+      "composer": [
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            265,
+            355
+          ],
+          "reader": [
+            129,
+            207
+          ],
+          "visible": [
+            12,
+            414
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            87,
+            177
+          ],
+          "reader": [
+            47,
+            73
+          ],
+          "visible": [
+            0,
+            190
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 667
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            110,
+            200
+          ],
+          "reader": [
+            47,
+            94
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 768
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            112,
+            202
+          ],
+          "reader": [
+            47,
+            98
+          ],
+          "visible": [
+            0,
+            215
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 767
+        },
+        {
+          "focus": true,
+          "caret": [
+            52,
+            52
+          ],
+          "field": [
+            253,
+            343
+          ],
+          "reader": [
+            117,
+            195
+          ],
+          "visible": [
+            0,
+            402
+          ],
+          "keyboard": "open",
+          "owner": "composer",
+          "navPadding": 0,
+          "width": 375
+        }
+      ],
+      "mealGeometry": {
+        "focus": true,
+        "caret": null,
+        "field": [
+          108.21875,
+          152.21875
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "exerciseGeometry": {
+        "focus": true,
+        "caret": [
+          4,
+          8
+        ],
+        "field": [
+          256.578125,
+          319.359375
+        ],
+        "reader": [
+          75,
+          414
+        ],
+        "visible": [
+          12,
+          414
+        ],
+        "keyboard": "open",
+        "owner": "proposal",
+        "navPadding": 0,
+        "width": 375
+      },
+      "afterKeyboard": {
+        "clearance": 2,
+        "bottomGap": 43.328125,
+        "capsuleHeight": 56,
+        "reserved": 101.34,
+        "feedbackGap": 8
+      },
+      "shots": [],
+      "explicitWrites": 1,
+      "windowErrors": [],
+      "readingPosition": 240,
+      "receiptAnchor": {
+        "followsReceipt": true,
+        "expected": 10,
+        "actual": 9.75,
+        "reserve": "4024px",
+        "focused": true,
+        "focusAfter": [
+          "DIV",
+          "chat-message flex gap-3 min-w-0 max-w-[95%] md:max-w-[80%] chat-message-bot mr-auto chat-message-receipt chat-message-new"
+        ],
+        "focusSequence": [
+          [
+            "pointerdown",
+            "TEXTAREA",
+            "chat-field"
+          ],
+          [
+            "pointerup",
+            "TEXTAREA",
+            "chat-field"
+          ],
+          [
+            "click",
+            "TEXTAREA",
+            "chat-field"
+          ]
+        ]
+      },
+      "confirmThroughKeyboard": {
+        "active": "TEXTAREA",
+        "owner": "proposal",
+        "buttonBottom": 383.5625,
+        "keyboardTop": 414
+      },
+      "rejectedNavigation": "Perfil",
+      "confirmedNavigation": "Inicio"
+    }
+  ]
+}

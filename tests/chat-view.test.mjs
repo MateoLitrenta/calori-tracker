@@ -16,13 +16,20 @@ const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 const profile = { id: 'profile-a', user_id: 'user-a', name: 'Ana', age: 32,
   sex: 'Femenino', height: 167.5, weight: 63.2, activity: 'Moderado', goal: 'Mantenimiento', records: {} };
 globalThis.__chatViewHarness = { profile };
-const insightSource = await readFile(new URL('../src/components/CoachInsightCard.tsx', import.meta.url), 'utf8');
-const insightCode = ts.transpileModule(insightSource, { compilerOptions: {
-  module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
-} }).outputText.replace(/from ["']([^"']+)["']/g, (_, name) => 'from ' + JSON.stringify(
-  name === '../utils/helpers' ? new URL('../src/utils/helpers.ts', import.meta.url).href : import.meta.resolve(name)));
+const withoutIcons = source => source.replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
+  names.split(',').map(name => name.trim()).filter(Boolean).map(name => `const ${name} = () => null;`).join('\n'));
+async function presentationComponent(component) {
+  const file = new URL(`../src/components/${component}.tsx`, import.meta.url);
+  const source = withoutIcons(await readFile(file, 'utf8'));
+  const compiled = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
+  } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => 'from ' + JSON.stringify(
+    specifier.startsWith('.') ? new URL(specifier + '.ts', file).href : import.meta.resolve(specifier)));
+  return 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
+}
 const imports = {
-  './CoachInsightCard': 'data:text/javascript;base64,' + Buffer.from(insightCode).toString('base64'),
+  './CoachInsightCard': await presentationComponent('CoachInsightCard'),
+  './CoachRecordContent': await presentationComponent('CoachRecordContent'),
   './CoachGoalConfirmation': stub('export default () => null;'),
   './CoachGoalsPanel': stub('export default () => null;'),
   './CoachGoalCard': stub('export const CoachGoalCards = () => null;'),
@@ -33,6 +40,7 @@ const imports = {
     export const useCallback = callback => callback;
     export const useMemo = callback => callback();
     export const useSyncExternalStore = (_subscribe, getSnapshot) => getSnapshot();
+    export const useId = () => 'test-photo-options';
     export const useEffect = (...args) => globalThis.__chatViewHarness.hooks.useEffect(...args);
     export const useLayoutEffect = (...args) => globalThis.__chatViewHarness.hooks.useEffect(...args);`),
   '../hooks/useAppStore': stub(`export const useAppStore = () => ({
@@ -46,10 +54,8 @@ const imports = {
   './UserAvatar': stub('export default () => null;'),
   'react-hot-toast': stub('export default { error(message) { globalThis.__chatViewHarness.reportError?.(message); }, success() {} };'),
 };
-const source = (await readFile(new URL('../src/components/ChatView.tsx', import.meta.url), 'utf8'))
-  .replace(/import ['"][^'"]+\.css['"];?/g, '')
-  .replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
-    names.split(',').map(name => name.trim()).filter(Boolean).map(name => `const ${name} = () => null;`).join('\n'));
+const source = withoutIcons(await readFile(new URL('../src/components/ChatView.tsx', import.meta.url), 'utf8'))
+  .replace(/import ['"][^'"]+\.css['"];?/g, '');
 const code = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
 } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
@@ -508,6 +514,24 @@ test('Coach keeps header, accessible message area and composer in layout order',
   assert.ok(textarea.props['aria-label']);
 });
 
+test('Coach photo menu only exposes its choices while open and keeps the supported gallery types', () => {
+  const view = conversation();
+  const get = predicate => nodes(view.render(), predicate)[0];
+  const trigger = () => get(el => el.props['aria-label'] === 'Adjuntar foto de comida');
+  const menu = () => get(el => el.props.role === 'menu');
+
+  assert.equal(trigger().props['aria-controls'], menu().props.id);
+  assert.equal(trigger().props['aria-expanded'], false);
+  assert.equal(menu().props.inert, true);
+  assert.equal(menu().props['aria-hidden'], true);
+  trigger().props.onClick();
+  assert.equal(trigger().props['aria-expanded'], true);
+  assert.equal(menu().props.inert, false);
+  assert.equal(menu().props['aria-hidden'], false);
+  assert.equal(nodes(menu(), el => el.props.role === 'menuitem').length, 2);
+  assert.equal(get(el => el.props.type === 'file').props.accept, 'image/jpeg,image/png,image/webp');
+});
+
 test('pending proposals neutralize automatic future save claims without changing confirmation', async () => {
   const today = new Date().toLocaleDateString('en-CA');
   for (const reply of ['Registraré un café negro solo.', 'Lo registraré.', 'Voy a registrar un café.', 'Lo voy a registrar.', 'Voy a cargarlo.']) {
@@ -677,22 +701,31 @@ test('incoming cards and text replies preserve a reader above the end and follow
   globalThis.window = { matchMedia: query => ({ matches: query.includes('max-width') }) };
   globalThis.requestAnimationFrame = callback => { callback(); return 1; };
   t.after(() => { globalThis.window = oldWindow; globalThis.requestAnimationFrame = oldFrame; });
-  for (const presentation of ['today_summary', 'none']) for (const [scrollTop, expected] of [[150, 0], [1480, 1]]) {
-    let scrolled = 0;
+  for (const presentation of ['today_summary', 'none']) for (const [readingPosition, expected] of [[150, 150], [1480, 1500]]) {
+    let scrollTop = 0;
+    let completeResponse;
     const view = conversation([{ id: 'previous', role: 'bot', text: 'Anterior.' }]);
     const get = predicate => nodes(view.render(), predicate)[0];
     // No proposal field owns focus in this reading-only scenario.
     const container = { ownerDocument: { activeElement: null },
-      scrollHeight: 2000, clientHeight: 500, scrollTop, scrollTo() { scrolled++; } };
+      scrollHeight: 2000, clientHeight: 500, get scrollTop() { return scrollTop; },
+      set scrollTop(value) { scrollTop = Math.min(1500, value); } };
     get(e => hasClass(e, 'chat-messages')).props.ref.current = container;
-    globalThis.__chatViewHarness.generateAIResponse = async () => ({ reply: 'Resumen.', actions: [], presentation });
+    view.flushAnchor();
+    assert.equal(container.scrollTop, 1500);
+    globalThis.__chatViewHarness.generateAIResponse = () => new Promise(resolve => { completeResponse = resolve; });
     get(e => e.type === 'textarea').props.onChange({ target: { value: '¿Cómo vengo hoy?' } });
     get(e => e.type === 'form').props.onSubmit({ preventDefault() {} });
     await new Promise(setImmediate);
+    const log = get(e => hasClass(e, 'chat-messages'));
+    view.flushAnchor();
+    scrollTop = readingPosition;
+    log.props.onScroll({ currentTarget: container });
+    completeResponse({ reply: 'Resumen.', actions: [], presentation });
+    await new Promise(setImmediate);
     view.render();
     view.flushAnchor();
-    assert.equal(scrolled, expected);
-    assert.equal(container.scrollTop, scrollTop);
+    assert.equal(container.scrollTop, expected);
   }
 });
 

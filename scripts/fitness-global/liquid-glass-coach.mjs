@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { before, go, origin, repo } from './browser.mjs';
 import { simulateViewport } from './coach-qa-viewport.mjs';
+import { observeCoachErrors } from './coach-3c-qa-errors.mjs';
 
 const engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
 const modulePath = process.env.PLAYWRIGHT_MODULE || path.resolve(repo, '../qa-tools/node_modules/playwright/index.mjs');
@@ -13,7 +14,7 @@ const iteration2 = process.argv.includes('--iteration-2');
 const iterationFinal = process.argv.includes('--iteration-final');
 const profileAdjustment = process.argv.includes('--glass-profile');
 const navLift = process.argv.includes('--glass-nav-lift');
-const coachStage = ['coach-3a', 'coach-3b'].find(stage => process.argv.includes('--' + stage));
+const coachStage = ['coach-3a', 'coach-3b', 'coach-3c'].find(stage => process.argv.includes('--' + stage));
 assert.ok(!(iteration2 || iterationFinal || profileAdjustment || navLift || coachStage) || !before, 'Usá el candidato para el recorrido de esta iteración');
 const output = coachStage ? path.join(repo, 'docs/evidence/liquid-glass-' + coachStage) : navLift ? path.join(repo, 'docs/evidence/liquid-glass-home/ajuste-altura-nav') : path.join(repo, 'docs/evidence/liquid-glass-navigation', profileAdjustment ? 'ajuste-perfil'
   : iterationFinal ? 'iteracion-final' : iteration2 ? 'iteracion-2' : before ? 'before' : 'after');
@@ -114,6 +115,7 @@ async function run(theme) {
     return route.abort();
   });
   await context.addInitScript(simulateViewport);
+  if (coachStage==='coach-3c') await context.addInitScript(observeCoachErrors);
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on('pageerror', error => errors.push(error.message));
@@ -244,6 +246,33 @@ async function run(theme) {
     }
     assert.equal(await mealCalories.inputValue(), '235');
     assert.equal(await page.evaluate(() => window.__homeQA.writes.length), 0);
+    let confirmThroughKeyboard;
+    if (coachStage === 'coach-3c') {
+      const details = proposal(page).locator('textarea');
+      await details.focus();
+      await viewport(page, keyboard);
+      await keyboardState(page, details, 'proposal');
+      const confirm = button(proposal(page), 'Confirmar');
+      await confirm.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await frames(page);
+      await assertTappable(confirm);
+      confirmThroughKeyboard = await confirm.evaluate(el => ({
+        active: document.activeElement?.tagName,
+        owner: el.closest('.app-shell-coach').dataset.coachKeyboardOwner,
+        buttonBottom: el.getBoundingClientRect().bottom,
+        keyboardTop: visualViewport.height + visualViewport.offsetTop,
+      }));
+      assert.equal(confirmThroughKeyboard.owner, 'proposal');
+      await confirm.evaluate(el=>{
+        window.__homeQA.focusSequence=[];
+        for(const type of ['pointerdown','pointerup','click']) {
+          el.addEventListener(type,()=>{
+            const active=document.activeElement;
+            window.__homeQA.focusSequence.push([type,active?.tagName,active?.className]);
+          },{once:true,capture:true});
+        }
+      });
+    }
     if (coachStage) {
       assert.ok(await button(page, 'Nueva conversación').isDisabled());
       await button(proposal(page), 'Confirmar').evaluate(el => {
@@ -278,7 +307,14 @@ async function run(theme) {
         return { followsReceipt, expected, actual, reserve: reader.querySelector('.chat-message-list').style.minHeight };
       });
       assert.ok(Math.abs(receiptAnchor.expected - receiptAnchor.actual) <= 2, JSON.stringify(receiptAnchor));
+      if (coachStage === 'coach-3c') {
+        receiptAnchor.focused = await page.locator('.chat-message-receipt').evaluate(el => el.contains(document.activeElement));
+        receiptAnchor.focusAfter = await page.evaluate(()=>[document.activeElement?.tagName,document.activeElement?.className]);
+        receiptAnchor.focusSequence = await page.evaluate(()=>window.__homeQA.focusSequence);
+        if (receiptAnchor.followsReceipt) assert.ok(receiptAnchor.focused, 'Foco al completar la confirmación seguida: '+JSON.stringify(receiptAnchor));
+      }
     }
+    if (confirmThroughKeyboard) await viewport(page);
     await go(page, 'Inicio');
     await go(page, 'Coach');
     assert.equal(await receipt.count(), 1);
@@ -352,8 +388,10 @@ async function run(theme) {
       return [qa.aiCalls.length, qa.writes.length, qa.profileWrites.length, qa.externalRequests];
     }), [2, 1, 0, 0]);
     assert.deepEqual(errors, []);
-    return { theme, composer, mealGeometry, exerciseGeometry, afterKeyboard, shots, explicitWrites: saved.count,
-      readingPosition: 240, receiptAnchor, rejectedNavigation: 'Perfil', confirmedNavigation: 'Inicio' };
+    const windowErrors = coachStage==='coach-3c' ? await page.evaluate(()=>window.coachQAErrors) : undefined;
+    if(windowErrors) assert.deepEqual(windowErrors,[],'window.error en el recorrido de teclado');
+    return { theme, composer, mealGeometry, exerciseGeometry, afterKeyboard, shots, explicitWrites: saved.count, windowErrors,
+      readingPosition: 240, receiptAnchor, confirmThroughKeyboard, rejectedNavigation: 'Perfil', confirmedNavigation: 'Inicio' };
   } catch (error) {
     if (errors.length) console.error(errors);
     throw error;

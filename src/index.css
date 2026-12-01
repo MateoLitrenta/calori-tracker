@@ -51,7 +51,6 @@ html.dark { --scroll-thumb: #34383b; --scroll-thumb-hover: #a9abae; }
 
 :is(.app-shell, .app-main, .home-header) { transition: background-color var(--motion-control) var(--motion-ease-control), border-color var(--motion-control) var(--motion-ease-control), color var(--motion-control) var(--motion-ease-control); }
 .app-content > :is(.home-variants, .charts-view, .profile-view) { animation: calori-enter var(--motion-control) var(--motion-ease-enter); }
-.app-content > .assistant-view { animation: calori-fade var(--motion-control) var(--motion-ease-enter); }
 /* A modal must keep the viewport as its containing block, even during page entry. */
 .app-content > .home-variants:has(.fixed.inset-0), .app-content > .profile-view:has(dialog[open]) { animation: none; }
 
@@ -79,9 +78,7 @@ html.dark { --scroll-thumb: #34383b; --scroll-thumb-hover: #a9abae; }
 .skeleton-widgets > .skeleton-surface { min-height: 90px; border-radius: var(--radius-widget); }
 .skeleton-identity { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
 .view-skeleton-profile .skeleton-widgets { display: none; }
-.view-skeleton-chat { flex: 1; min-height: 0; }
-.coach-placeholder-tools { width: clamp(8.75rem, 26vw, 22rem); height: 3.25rem; margin-inline-start: auto; border-radius: var(--shape-card); background: var(--fit-soft); }
-.coach-placeholder-status { margin: auto; padding: 1rem; color: var(--fit-quiet); font-size: .9375rem; }
+.app-content > .view-skeleton-chat { animation: none !important; gap: 0; }
 @media (min-width: 640px) { .skeleton-profile .skeleton-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 768px) {
   .app-shell-coach[data-coach-keyboard="open"] {
@@ -104,9 +101,7 @@ html.dark { --scroll-thumb: #34383b; --scroll-thumb-hover: #a9abae; }
   .app-shell-coach .app-content { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; padding: 0; }
   .app-shell-coach > .app-bottom-nav { position: absolute; }
   .app-shell-coach[data-coach-keyboard="open"] > .app-bottom-nav { display: none; }
-  .app-shell-coach .view-skeleton-chat { max-width: none; gap: 12px; }
-  .app-shell-coach .view-skeleton-chat .skeleton-primary { border: 0; border-radius: 0; background: transparent; }
-  .app-shell-coach .view-skeleton-chat .skeleton-secondary { border-radius: 0; }
+  .app-shell-coach .view-skeleton-chat { max-width: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
