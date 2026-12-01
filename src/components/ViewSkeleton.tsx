@@ -2,10 +2,16 @@ import './HomeSkeleton.css';
 import './CoachFitness.css';
 import './CoachComposer.css';
 import type { Tab } from './BottomNav';
+import type { CoachConversationStore } from '../lib/coachConversation';
+import { formatDateStr } from '../utils/helpers';
 
-export default function ViewSkeleton({ view }: { view: Tab }) {
+export default function ViewSkeleton({ view, coachHistory }: {
+  view: Tab;
+  coachHistory?: { ownerId: string; conversations?: CoachConversationStore };
+}) {
   if (view === 'chat') return (
-    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="assistant-view view-skeleton view-skeleton-chat">
+    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="assistant-view view-skeleton view-skeleton-chat"
+      data-desktop-welcome={!!coachHistory && !coachHistory.conversations?.hasTodayMessages(coachHistory.ownerId, formatDateStr(new Date()))}>
       <span className="sr-only">Cargando Coach…</span>
       <header className="chat-heading">
         <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-assistant" />
@@ -22,6 +28,10 @@ export default function ViewSkeleton({ view }: { view: Tab }) {
       <div className="coach-placeholder-observation" aria-hidden="true"><i /></div>
       <div className="chat-messages coach-placeholder-reader" aria-hidden="true">
         <i /><i /><i />
+        <div className="coach-placeholder-welcome">
+          <div><i /><i /><i /><i /></div>
+          <section><i /><i /><i /></section>
+        </div>
       </div>
       <footer className="chat-composer" aria-hidden="true">
         <div className="coach-placeholder-suggestions"><i /></div>

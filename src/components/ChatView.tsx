@@ -27,7 +27,7 @@ import { changedEntryDayMessage, reviewEntryBase, snapshotEntryRecord } from '..
 import type { RecordWriter } from '../lib/recordFeedback';
 import { findRecordedCoachAction, parseRecordedCoachActions, type RecordedCoachAction } from '../lib/coachActionReview';
 import { prepareCoachMealAction } from '../lib/coachMealNames';
-import type { ActionCommitDraft, CoachConversationStore, CoachMessage as Message, PendingCoachRecord } from '../lib/coachConversation';
+import { coachHistoryKey, readStoredCoachMessages, type ActionCommitDraft, type CoachConversationStore, type CoachMessage as Message, type PendingCoachRecord } from '../lib/coachConversation';
 import { getFocusedCoachProposalField } from '../lib/coachViewport';
 import { followCoachProposalViewport, revealCoachProposalField } from '../lib/coachProposalViewport';
 import { createCoachConfirmationViewport } from '../lib/coachConfirmationViewport';
@@ -39,27 +39,19 @@ import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
 
 function readHistory(key: string): Message[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) || '[]');
-    return Array.isArray(stored) ? stored.filter((message): message is Message =>
-      message !== null && typeof message === 'object' &&
-      typeof message.id === 'string' && typeof message.text === 'string' &&
-      (message.role === 'user' || message.role === 'bot')).map(message => {
-        const { coachCard, goalProgress, recordedActions, ...textMessage } = message;
-        const card = message.role === 'bot' ? parseCoachCard(coachCard) : undefined;
-        const recorded = message.role === 'bot' ? parseRecordedCoachActions(recordedActions) : undefined;
-        return { ...textMessage, ...(card ? { coachCard: card } : {}),
-          ...(recorded ? { recordedActions: recorded } : {}),
-          ...(message.role === 'bot' && typeof goalProgress === 'string' && ['all', 'workout_sessions', 'step_days'].includes(goalProgress) ? { goalProgress } : {}) };
-      }) : [];
-  } catch {
-    return [];
-  }
+  return readStoredCoachMessages(key).map(message => {
+    const { coachCard, goalProgress, recordedActions, ...textMessage } = message;
+    const card = message.role === 'bot' ? parseCoachCard(coachCard) : undefined;
+    const recorded = message.role === 'bot' ? parseRecordedCoachActions(recordedActions) : undefined;
+    return { ...textMessage, ...(card ? { coachCard: card } : {}),
+      ...(recorded ? { recordedActions: recorded } : {}),
+      ...(message.role === 'bot' && typeof goalProgress === 'string' && ['all', 'workout_sessions', 'step_days'].includes(goalProgress) ? { goalProgress } : {}) };
+  });
 }
 
 function readDailyHistory(userId: string, dateStr: string, today: string): Message[] {
-  const legacyKey = `calori:assistant:messages:${userId}`;
-  const key = `${legacyKey}:${dateStr}`;
+  const legacyKey = coachHistoryKey(userId);
+  const key = coachHistoryKey(userId, dateStr);
   const current = readHistory(key);
   if (dateStr !== today) return current;
   try {
@@ -77,7 +69,7 @@ function readDailyHistory(userId: string, dateStr: string, today: string): Messa
 }
 
 function conversationDates(userId: string, today: string): string[] {
-  const prefix = `calori:assistant:messages:${userId}:`;
+  const prefix = coachHistoryKey(userId) + ':';
   try {
     return [...new Set([today, ...Object.keys(localStorage)
       .filter(key => key.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}$/.test(key.slice(prefix.length)) && readHistory(key).length)
@@ -280,7 +272,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   composerDraft?: CoachDraftAccess;
   goals: CoachGoalsResource;
 }) {
-  const storageKey = `calori:assistant:messages:${userId}:${dateStr}`;
+  const storageKey = coachHistoryKey(userId, dateStr);
   const conversation = useMemo(() => coachConversations.open(userId, dateStr,
     () => readDailyHistory(userId, dateStr, today)), [coachConversations, userId, dateStr, today]);
   const messagesScrollRef = useRef<HTMLElement | null>(null);
@@ -1263,10 +1255,11 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
     </aside>
   );
   const welcome = !isPastConversation && !hasMessages && !!currentContext && !!proactiveInsight;
+  const desktopWelcome = !isPastConversation && !hasMessages && !isTyping && !hasPending;
   const starters = welcome ? initialSuggestions(proactiveInsight) : [];
 
   return (
-    <div className="assistant-view" data-welcome={welcome}>
+    <div className="assistant-view" data-welcome={welcome} data-desktop-welcome={desktopWelcome}>
       
       {/* Header */}
       <header className="chat-heading">

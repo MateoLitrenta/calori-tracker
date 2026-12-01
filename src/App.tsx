@@ -38,7 +38,7 @@ function RestoreTabScroll({ children, onReady }: {
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 function App() {
-  const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, signOut } = useAppStore();
+  const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, signOut, coachConversations } = useAppStore();
   const [activeTab, setActiveTab] = useState<Tab>('home');
   // Presentation context only: no records, drafts or credentials are persisted.
   const [homeContext, setHomeContext] = useState<{ ownerId: string; value: HomeViewState } | null>(null);
@@ -180,6 +180,9 @@ function App() {
     return <><Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} /><Onboarding key={user.id} profile={activeProfile} onComplete={completeOnboarding} onSignOut={signOut} /></>;
   }
 
+  const tabSkeleton = <ViewSkeleton view={activeTab}
+    coachHistory={isCoachLayout && user ? { ownerId: user.id, conversations: coachConversations } : undefined} />;
+
   return (
     <div ref={appShellRef} className={`app-shell ${isCoachLayout ? 'app-shell-coach' : activeTab === 'home' ? 'app-shell-fitness' : ''} h-screen flex flex-col md:flex-row overflow-hidden`}>
       <Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { background: 'var(--fit-surface)', color: 'var(--fit-ink)', border: '1px solid var(--fit-rule)', maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} />
@@ -207,9 +210,9 @@ function App() {
           )}
           <div className="app-content p-4 md:p-0">
             {loading || !profileReady || !activeProfile ? (
-              <ViewSkeleton view={activeTab} />
+              tabSkeleton
             ) : (
-              <Suspense fallback={<ViewSkeleton view={activeTab} />}>
+              <Suspense fallback={tabSkeleton}>
                 <RestoreTabScroll key={`${userId}:${activeTab}`} onReady={restoreTabScroll}>
                   {activeTab === 'home' && <HomeView key={user.id} activeProfile={activeProfile} updateRecord={updateRecord} habitDrafts={habitDrafts}
                     viewState={homeContext?.ownerId === user.id ? homeContext.value : undefined}

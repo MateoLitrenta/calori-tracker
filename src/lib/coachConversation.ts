@@ -12,6 +12,22 @@ export interface CoachMessage extends ChatMessage {
   recordedActions?: RecordedCoachAction[];
 }
 
+export function coachHistoryKey(owner: string, date?: string) {
+  return `calori:assistant:messages:${owner}${date ? ':' + date : ''}`;
+}
+
+export function readStoredCoachMessages(key: string): CoachMessage[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(stored) ? stored.filter((message): message is CoachMessage =>
+      message !== null && typeof message === 'object' &&
+      typeof message.id === 'string' && typeof message.text === 'string' &&
+      (message.role === 'user' || message.role === 'bot')) : [];
+  } catch {
+    return [];
+  }
+}
+
 export interface ActionCommitDraft {
   dateStr: string;
   base: DailyRecord;
@@ -124,11 +140,24 @@ export class CoachConversationStore {
     this.owner = owner;
   }
 
+  // The lazy view uses the same history as Coach without opening or migrating it.
+  hasTodayMessages(owner: string, today: string) {
+    const open = this.owner === owner ? this.conversations.get(today) : undefined;
+    if (open) return open.getSnapshot().messages.length > 0;
+    if (readStoredCoachMessages(coachHistoryKey(owner, today)).length) return true;
+    const legacyKey = coachHistoryKey(owner);
+    try {
+      return !localStorage.getItem(`${legacyKey}:migrated`) && readStoredCoachMessages(legacyKey).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   open(owner: string, dateStr: string, loadMessages: () => CoachMessage[]) {
     if (owner !== this.owner) throw new Error('La conversación no pertenece a la sesión activa.');
     let conversation = this.conversations.get(dateStr);
     if (!conversation) {
-      const key = `calori:assistant:messages:${owner}:${dateStr}`;
+      const key = coachHistoryKey(owner, dateStr);
       conversation = new CoachConversation(loadMessages(), () => {
         const profile = this.readProfile();
         return profile?.user_id === owner ? profile : null;

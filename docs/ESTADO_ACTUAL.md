@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Liquid Glass · Coach 3E en revisión
+
+En el PR #114, el compositor de escritorio conserva su posición durante la carga inicial, la consulta de objetivos y la bienvenida. Al iniciar una conversación se desplaza al pie con el mismo campo de escritura. La observación de bienvenida adopta la geometría y los materiales de Inicio, con la métrica, el período y las acciones en la misma tarjeta. [Comparativa y pruebas](evidence/liquid-glass-coach-3e/README.md)
+
 ## Liquid Glass · Coach 3C.1 y objetivos en revisión
 
 El PR #114 incorpora objetivos con progreso real, menú de fotos y cámara de Calori, y un indicador de la señal del micrófono calculado en el dispositivo. Coach restaura su posición de lectura antes del primer pintado y reserva más alto para el hilo en los estados compactos del compositor. [Evidencia y recorrido de revisión](evidence/liquid-glass-coach-3c1/README.md)
