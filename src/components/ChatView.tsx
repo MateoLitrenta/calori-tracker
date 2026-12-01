@@ -1385,7 +1385,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         }}
         role="log" aria-label="Conversación con Coach" aria-live="polite" aria-relevant="additions text">
         <div ref={messagesContentRef} className="chat-message-list">
-        {pendingGoals.map(proposal => <CoachGoalConfirmation key={proposal.id} proposal={proposal} busy={isTyping || isPastConversation}
+        {pendingGoals.map(proposal => <CoachGoalConfirmation key={proposal.id} proposal={proposal} busy={isTyping || isPastConversation} inConversation
           onConfirm={() => { void confirmGoal(proposal.id); }} onDismiss={() => { if (!conversation.isBusy()) dismissGoal(proposal.id); }}
           edit={proposal.operation === 'accept' && !isPastConversation
             ? { today: goalToday, onReview: next => reviewGoal(proposal, next) } : undefined} />)}

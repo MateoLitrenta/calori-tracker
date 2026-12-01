@@ -275,7 +275,8 @@ try {
   mock.timers.setTime(new Date(today + 'T15:00:00Z').getTime());
   const clarified = await nativeFetch(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify({ today, messages: [{ role: 'user', text: 'Quiero entrenar 4 veces' },
-      { role: 'bot', text: '¿Qué período?' }, { role: 'user', text: 'los próximos 7 días' }] }) });
+      { role: 'bot', text: '¿Qué período?' }, { role: 'user', text: 'los próximos 7 días' },
+      { role: 'bot', text: '¿Querés crear uno nuevo o modificar el existente?' }, { role: 'user', text: 'Crear uno nuevo' }] }) });
   assert.equal(clarified.status, 200); const clarifiedBody = await clarified.json();
   assert.equal(clarifiedBody.goalProposal.target, 4); assert.equal(clarifiedBody.goalProposal.endDate, '2026-10-15');
   assert.equal(persistedGoals.length, 1);

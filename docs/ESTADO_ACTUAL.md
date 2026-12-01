@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Coach 3F.4 · Ajustes finales en revisión
+
+Coach interpreta cantidades adicionales, expresiones personales de intención y plazos relativos. «Este mes» toma el mes calendario. «Antes de fin de mes» abarca desde hoy hasta el último día del mes, inclusive. Si ya hay una meta activa para la misma actividad y período con otra cantidad, Coach pide elegir entre una nueva y modificar la existente. Cada operación requiere confirmación. Las tarjetas conversacionales incorporan los controles concéntricos de Liquid Glass. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
+
 ## Coach 3F.3 · Interpretación y recuperación en revisión
 
 Coach distingue las solicitudes de preparar objetivos de los pedidos de registrar una actividad realizada. Resuelve lo inequívoco en el servidor y puede usar el JSON de la misma consulta a Gemini para interpretar otras formulaciones. Cada propuesta semántica requiere citas del usuario que respalden su actividad, cantidad y período. La confirmación la redacta el servidor a partir de las propuestas validadas. «Me los pasás» recupera las tarjetas que siguen abiertas en la conversación actual, sin pedir otra respuesta al proveedor. El PR #115 sigue en revisión.

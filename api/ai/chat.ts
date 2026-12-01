@@ -6,7 +6,7 @@ import { buildProactiveInsight } from '../../src/utils/coachProactive.ts';
 import { evaluateCoachGoal, goalEffectiveToday, goalPresetRange, isActionableCoachingQuery, promisesGoalConfirmation, type CoachGoal } from '../../src/utils/coachGoals.ts';
 import { goalProgressQuery, goalProposalRecallQuery } from '../../src/utils/coachGoalPresentation.ts';
 import { coachGoalsEnabled, readCoachGoals, readGoalActivity } from '../../server/coachGoals.ts';
-import { resolveCoachGoalProposal } from '../../server/coachGoalProposal.ts';
+import { goalScopeRequest, resolveCoachGoalProposal } from '../../server/coachGoalProposal.ts';
 import { goalCreationInProgress, workoutGoalConversation } from '../../server/coachGoalConversation.ts';
 import { ACTIONABLE_COACHING_INSTRUCTIONS, GOAL_CREATION_EVIDENCE_INSTRUCTIONS } from '../../server/coachCoaching.ts';
 import { AIError, aiErrorResponse, authenticateAIRequest, fetchGemini, logAIRequest, readAIRequest,
@@ -374,12 +374,13 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     if (recall) {
       const prior = goalHistory.slice(0, -1).filter(message => message.role === 'user');
       while (prior.length && goalProposalRecallQuery(prior.at(-1)!.text)) prior.pop();
-      if (recall === 'explicit' || goalCreationInProgress(prior) || workoutGoalConversation(prior, goalsToday)) {
+      if (recall === 'explicit' || goalCreationInProgress(prior) || workoutGoalConversation(prior, goalsToday) || goalScopeRequest(prior, goalsToday)) {
         return json({ reply: 'En este envío no hay propuestas pendientes para recuperar. Si querés preparar una nueva, indicame cuál.', actions: [], presentation: 'none' });
       }
     }
-    const explicitGoal = !attachment ? workoutGoalConversation(goalHistory, goalsToday) : undefined;
-    const goalCreation = !attachment && (!!explicitGoal || goalCreationInProgress(goalHistory));
+    const scopeRequest = !attachment ? goalScopeRequest(goalHistory, goalsToday) : undefined;
+    const explicitGoal = !attachment ? workoutGoalConversation(scopeRequest?.messages ?? goalHistory, goalsToday) : undefined;
+    const goalCreation = !attachment && (!!explicitGoal || !!scopeRequest || goalCreationInProgress(goalHistory));
 
     // A residual observation reference must never turn an explicit registration
     // request into advice or discard its existing confirmation flow.
@@ -486,7 +487,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
             } catch { /* Retain the server's clarification when the model output is incomplete. */ }
           }
           const proposal = resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, conversation: explicitGoal,
-            creationRequest: true, semanticCandidates,
+            creationRequest: true, scopeRequest, semanticCandidates,
             today: goalsToday, reply: '', suggestion: null, availability: goalAvailability, goals: acceptedGoals, goalsTruncated });
           return json({ ...proposal, actions: [], presentation: 'none' });
         }

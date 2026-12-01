@@ -711,3 +711,35 @@ test('structured model candidates require grounded user clauses, consistent date
   assert.equal(state.quotas, 11);
   assert.equal(state.writes, 0);
 });
+
+test('a colliding goal needs a choice and an update uses the unique active goal and its revision', async t => {
+  const state = infrastructure(t);
+  const ask = async (...texts) => {
+    const response = await state.chat(users(texts), undefined);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const initial = (await ask('Quiero 10 sesiones de gimnasio este mes')).goalProposal;
+  assert.equal((await state.goals({ proposal: initial })).status, 200);
+  const request = 'Quiero 15 sesiones de gimnasio este mes';
+  const ambiguous = await ask(request);
+  assert.match(ambiguous.reply, /crear uno nuevo o modificar el existente/);
+  assert.equal(ambiguous.goalProposal, undefined);
+  assert.equal(ambiguous.goalProposals, undefined);
+  const choice = (await ask(request, 'Modificar el existente')).goalProposal;
+  assert.deepEqual([choice.operation, choice.id, choice.target, choice.expectedVersion], ['update', initial.id, 15, 1]);
+  const direct = (await ask('Quiero modificar mi objetivo de gimnasio a 16 sesiones este mes')).goalProposal;
+  assert.deepEqual([direct.operation, direct.id, direct.target], ['update', initial.id, 16]);
+  assert.equal(state.writes, 1);
+  const newGoal = (await ask(request, 'Crear uno nuevo')).goalProposal;
+  assert.equal(newGoal.operation, 'accept');
+  assert.notEqual(newGoal.id, initial.id);
+  assert.equal((await state.goals({ proposal: newGoal })).status, 200);
+  const multiple = await ask('Quiero modificar mi objetivo de gimnasio a 18 sesiones este mes');
+  assert.equal(multiple.goalProposal, undefined);
+  assert.match(multiple.reply, /un único objetivo/);
+  const duplicate = await ask(request, 'Crear uno nuevo');
+  assert.equal(duplicate.goalProposal, undefined);
+  assert.match(duplicate.reply, /ya tenés/i);
+  assert.equal(state.writes, 2);
+});

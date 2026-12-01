@@ -427,6 +427,75 @@ test('goal routing separates a future goal from past activity reports, denials, 
   assert.equal(goalCreationInProgress(conversation([pending, '¿Qué calorías tiene una pera?', 'Durante diciembre'])), false);
 });
 
+test('additive counts keep the specified quantity and a month shared across activities', () => {
+  for (const [text, targets] of [
+    ['Este mes me gustaría ir 10 veces al gimnasio y salir a correr otras 8 veces', [10, 8]],
+    ['En diciembre quisiera hacer 9 entrenamientos de gimnasio y sumar otros 6 entrenamientos de running', [9, 6]],
+    ['Este mes quiero hacer 6 sesiones de gimnasio y nadar otras cuatro', [6, 4]],
+  ]) {
+    const result = workoutGoalConversation(conversation([text]), '2026-12-17');
+    assert.deepEqual(result.valuesList?.map(({ target, startDate, endDate }) => [target, startDate, endDate]),
+      targets.map(target => [target, '2026-12-01', '2026-12-31']), text);
+    assert.equal(result.valuesList[0].activity, 'gym');
+    assert.equal(result.valuesList[1].activity, text.includes('nadar') ? 'swimming' : 'running');
+  }
+  for (const ambiguous of ['Me gustaría correr otras 8 veces este mes',
+    'Este mes me gustaría ir 10 veces al gimnasio y salir a correr otras 8 veces si puedo']) {
+    const result = workoutGoalConversation(conversation([ambiguous]), '2026-12-17');
+    assert.equal(result?.values ?? result?.valuesList, undefined, ambiguous);
+  }
+});
+
+test('setting oneself a goal with a month-end deadline starts from today', () => {
+  for (const [text, now, endDate] of [
+    ['Quiero ponerme como meta ir al gimnasio 15 veces antes de fin de mes', '2026-12-17', '2026-12-31'],
+    ['Quiero marcarme por objetivo ir al gimnasio quince veces hasta el final de este mes', '2028-02-16', '2028-02-29'],
+    ['Me quiero plantear como meta ir al gimnasio 15 veces en lo que resta del mes', '2026-04-30', '2026-04-30'],
+    ['Me gustaría fijarme una meta de ir al gimnasio quince veces antes de que termine el mes', '2026-11-22', '2026-11-30'],
+  ]) {
+    assert.equal(isGoalCreationRequest(text), true, text);
+    assert.deepEqual(workoutGoalConversation(conversation([text]), now)?.values, {
+      type: 'workout_sessions', activity: 'gym', target: 15, stepThreshold: null, startDate: now, endDate,
+    }, text);
+  }
+  const pending = 'Quiero ponerme como meta ir al gimnasio 15 veces';
+  assert.match(workoutGoalConversation(conversation([pending]), '2026-12-17').reply, /período/);
+  assert.equal(workoutGoalConversation(conversation([pending, 'Antes de fin de mes']), '2026-12-17').values.startDate, '2026-12-17');
+});
+
+test('semantic evidence supports colloquial intention, additional counts and month-end deadlines without weakening clause anchors', () => {
+  const now = '2026-12-17';
+  const deadline = 'Quiero ponerme como meta llegar a 15 visitas al gimnasio antes de fin de mes';
+  const gym = { type: 'workout_sessions', activity: 'gym', target: 15, stepThreshold: null,
+    startDate: now, endDate: '2026-12-31' };
+  const candidate = { ...gym, evidence: { clause: deadline, activity: 'gimnasio', target: '15 visitas', period: 'antes de fin de mes' } };
+  assert.deepEqual(verifySemanticGoalCandidates(conversation([deadline]), now, [candidate]), { values: gym });
+  for (const changed of [
+    { ...candidate, startDate: '2026-12-01' },
+    { ...candidate, evidence: { ...candidate.evidence, period: 'este mes' } },
+    { ...candidate, target: 14 },
+  ]) assert.equal(verifySemanticGoalCandidates(conversation([deadline]), now, [changed]), undefined);
+
+  const gymClause = 'llegar a 10 visitas al gimnasio';
+  const runningClause = 'completar otras 8 de running';
+  const shared = 'Este mes me gustaría ' + gymClause + ' y ' + runningClause;
+  const decemberGym = { ...gym, startDate: '2026-12-01', target: 10 };
+  const decemberRunning = { ...decemberGym, activity: 'running', target: 8 };
+  const gymEvidence = { ...decemberGym, evidence: { clause: gymClause, activity: 'gimnasio', target: '10 visitas', period: 'este mes' } };
+  const runningEvidence = { ...decemberRunning, evidence: { clause: runningClause, activity: 'running', target: 'otras 8', period: 'este mes' } };
+  assert.equal(goalCreationInProgress(conversation([shared])), true);
+  assert.deepEqual(verifySemanticGoalCandidates(conversation([shared]), now, [gymEvidence, runningEvidence]),
+    { valuesList: [decemberGym, decemberRunning] });
+  const gymWithLead = { ...gymEvidence, evidence: { ...gymEvidence.evidence, clause: 'Este mes me gustaría ' + gymClause } };
+  assert.deepEqual(verifySemanticGoalCandidates(conversation([shared]), now, [gymWithLead, runningEvidence]),
+    { valuesList: [decemberGym, decemberRunning] });
+  assert.equal(verifySemanticGoalCandidates(conversation([shared]), now, [
+    { ...gymWithLead, evidence: { ...gymWithLead.evidence, clause: shared } }, runningEvidence,
+  ]), undefined);
+  assert.equal(verifySemanticGoalCandidates(conversation([shared]), now, [gymEvidence,
+    { ...runningEvidence, target: 10, evidence: { ...runningEvidence.evidence, target: '10 visitas' } }]), undefined);
+});
+
 const semanticMessage = 'Agregame una meta que consista en sumar quince visitas al gimnasio en el transcurso de diciembre.';
 const semanticGym = { ...decemberGoal, target: 15, activity: 'gym',
   evidence: { clause: 'una meta que consista en sumar quince visitas al gimnasio en el transcurso de diciembre',
