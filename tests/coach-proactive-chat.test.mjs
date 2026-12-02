@@ -32,6 +32,7 @@ const userFrom = options => JSON.parse(Buffer.from(options.headers.Authorization
 // Real handler/transport + deterministic engine; remote services are synthetic.
 // These tests prove prompt and response contracts, not live-model obedience.
 function mock(t) {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(today + 'T15:00:00Z') });
   const keys = ['GEMINI_API_KEY', 'SUPABASE_AI_SECRET_KEY', 'AI_TEXT_DAILY_LIMIT', 'AI_COACH_GOALS_ENABLED'];
   const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   const oldFetch = globalThis.fetch, oldInfo = console.info;
@@ -58,7 +59,8 @@ function mock(t) {
       assert.equal(options.method ?? 'GET', 'GET');
       if (state.activityDown) return new Response('', { status: 503 });
       const id = userFrom(options);
-      const rows = new URL(url).pathname.endsWith('/workouts') ? state.workouts.get(id) ?? [] : [];
+      const rows = new URL(url).pathname.endsWith('/workouts')
+        ? (state.workouts.get(id) ?? []).map(row => ({ ...row, daily_logs: { date: row.date, user_id: row.user_id } })) : [];
       return Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(0, rows.length - 1)}/${rows.length}` } });
     }
     assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com', 'all other external traffic is forbidden');
@@ -236,4 +238,20 @@ test('client transport sends only the observation reference alongside its existi
   assert.equal(requests.length, 1); assert.equal(requests[0].proactiveInsightId, insight.id);
   assert.deepEqual(requests[0].coachContext, ctx);
   assert.equal(requests[0].proactiveObservation, undefined); assert.equal(requests[0].acceptedGoals, undefined);
+});
+
+test('client does not show confirmation claims when the goal cards fail transport validation', async t => {
+  const oldFetch = globalThis.fetch, oldSession = supabase.auth.getSession;
+  t.after(() => { globalThis.fetch = oldFetch; supabase.auth.getSession = oldSession; });
+  supabase.auth.getSession = async () => ({ data: { session: { access_token: 'synthetic-token' } }, error: null });
+  for (const goalProposals of [undefined, [{ target: 12 }], [{ target: 12 }, { target: 12 }]]) {
+    globalThis.fetch = async () => Response.json({
+      reply: 'Revisemos los objetivos que pediste. Podés confirmar cada uno por separado.',
+      actions: [], goalProposals,
+    });
+    const result = await generateAIResponse([{ role: 'user', text: 'Quiero agregar dos metas.' }], '', today);
+    assert.equal(result.goalProposals, undefined);
+    assert.match(result.reply, /No recibí una propuesta válida/);
+    assert.doesNotMatch(result.reply, /Podés confirmar/);
+  }
 });

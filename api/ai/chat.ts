@@ -3,13 +3,14 @@ import { buildCoachCard } from '../../src/utils/coachCardMetrics.ts';
 import { sanitizeCoachContext } from '../../src/utils/coachContextContract.ts';
 import { buildHabitInsights, isHabitQuery, requestsHabitDetails, resolveHabitPeriod } from '../../src/utils/habitInsights.ts';
 import { buildProactiveInsight } from '../../src/utils/coachProactive.ts';
-import { evaluateCoachGoal, isActionableCoachingQuery, type CoachGoal } from '../../src/utils/coachGoals.ts';
-import { goalProgressQuery } from '../../src/utils/coachGoalPresentation.ts';
-import { coachGoalsEnabled, readCoachGoals, readGoalActivity } from '../../server/coachGoals.ts';
-import { resolveCoachGoalProposal } from '../../server/coachGoalProposal.ts';
-import { workoutGoalConversation } from '../../server/coachGoalConversation.ts';
-import { ACTIONABLE_COACHING_INSTRUCTIONS } from '../../server/coachCoaching.ts';
-import { coachDates } from '../../src/utils/coachDates.ts';
+import { evaluateCoachGoal, goalEffectiveToday, goalPresetRange, isActionableCoachingQuery, isGoalId, promisesGoalConfirmation, type CoachGoal } from '../../src/utils/coachGoals.ts';
+import { goalProgressQuery, goalProposalRecallQuery } from '../../src/utils/coachGoalPresentation.ts';
+import { coachGoalsEnabled, hasCoachGoals, readCoachGoals, readGoalActivity } from '../../server/coachGoals.ts';
+import { MAX_GOAL_DECISION_TOKEN_LENGTH, type CoachGoalDecisionChoice } from '../../src/utils/coachGoalDecision.ts';
+import { goalScopeRequest, isSeparateGoalRequest, resolveCoachGoalProposal } from '../../server/coachGoalProposal.ts';
+import { interpretGoalDecision, resolveGoalDecision } from '../../server/coachGoalDecision.ts';
+import { goalCreationInProgress, workoutGoalConversation } from '../../server/coachGoalConversation.ts';
+import { ACTIONABLE_COACHING_INSTRUCTIONS, GOAL_CREATION_EVIDENCE_INSTRUCTIONS } from '../../server/coachCoaching.ts';
 import { AIError, aiErrorResponse, authenticateAIRequest, fetchGemini, logAIRequest, readAIRequest,
   type AIRequestState } from '../../server/aiSecurity.ts';
 import { extractGeminiResponseText, resolveGeminiConfig } from '../../server/geminiConfig.ts';
@@ -35,6 +36,8 @@ interface RequestBody {
   attachment?: unknown;
   coachContext?: unknown;
   proactiveInsightId?: unknown;
+  goalConversationId?: unknown;
+  goalDecision?: unknown;
 }
 
 type MediaAttachment =
@@ -368,18 +371,53 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     // Keep a bounded local draft across clarification turns without expanding
     // Gemini's ten-message payload. Older messages must pass the same validator;
     // they supply user intent only, never evidence of a persisted goal.
+    const goalsToday = goalEffectiveToday();
+    if (body.goalConversationId !== undefined && !isGoalId(body.goalConversationId)) {
+      return json({ error: 'La referencia de la conversación no es válida.' }, 400);
+    }
+    const decisionContext = isGoalId(body.goalConversationId) ? { owner: userId, conversation: body.goalConversationId } : undefined;
+    let supersededGoalDecision = false;
+    if (body.goalDecision !== undefined) {
+      const { token, choice } = coachObject(body.goalDecision);
+      if (!decisionContext || typeof token !== 'string' || token.length > MAX_GOAL_DECISION_TOKEN_LENGTH
+        || (choice !== undefined && choice !== 'create' && choice !== 'update' && choice !== 'cancel')) {
+        return json({ error: 'La referencia de la decisión no es válida.' }, 400);
+      }
+      const userChoice = choice as CoachGoalDecisionChoice | undefined;
+      const selected = userChoice ?? (!attachment ? interpretGoalDecision(lastMessage.text) : undefined);
+      if (!selected && !attachment && isSeparateGoalRequest(lastMessage, goalsToday)) {
+        supersededGoalDecision = true;
+      } else {
+        const result = coachGoalsEnabled()
+          ? await resolveGoalDecision(token, decisionContext, selected, goalsToday, () => readCoachGoals(request, userId, true, goalsToday),
+            ids => hasCoachGoals(request, userId, ids))
+          : { reply: 'Los objetivos persistentes no están habilitados. La decisión se cerró.' };
+        return json({ ...result, actions: [], presentation: 'none' });
+      }
+    }
     const goalMessages = body.messages.slice(-MAX_MESSAGES * 2);
-    const goalHistory = goalMessages.every(isValidMessage) ? goalMessages : validMessages;
+    const goalHistory = supersededGoalDecision ? [lastMessage] : goalMessages.every(isValidMessage) ? goalMessages : validMessages;
+    const recall = !attachment && goalProposalRecallQuery(lastMessage.text);
+    if (recall) {
+      const prior = goalHistory.slice(0, -1).filter(message => message.role === 'user');
+      while (prior.length && goalProposalRecallQuery(prior.at(-1)!.text)) prior.pop();
+      if (recall === 'explicit' || goalCreationInProgress(prior) || workoutGoalConversation(prior, goalsToday) || goalScopeRequest(prior)) {
+        return json({ reply: 'En este envío no hay propuestas pendientes para recuperar. Si querés preparar una nueva, indicame cuál.', actions: [], presentation: 'none' });
+      }
+    }
+    const scopeRequest = !attachment ? goalScopeRequest(goalHistory) : undefined;
+    const explicitGoal = !attachment ? workoutGoalConversation(scopeRequest?.messages ?? goalHistory, goalsToday) : undefined;
+    const goalCreation = !attachment && (!!explicitGoal || !!scopeRequest || goalCreationInProgress(goalHistory));
 
     // A residual observation reference must never turn an explicit registration
     // request into advice or discard its existing confirmation flow.
-    const registrationRequest = /\b(?:registra(?:me|lo|la|los|las)?|anota(?:me|lo|la|los|las)?|carga(?:me|lo|la|los|las)?|agrega(?:me|lo|la|los|las)?|guarda(?:me|lo|la|los|las)?)\b|\b(?:quiero|necesito|podes|puedes|podrias|ayudame a)\b.*\b(?:registrar|anotar|cargar|agregar|guardar)\b/iu.test(lastMessage.text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
-      || /^(?:recien\b|acabo de\b|comi\b|cene\b|almorce\b|desayune\b|merende\b|tome\b|bebi\b|entrene\b|jugue\b|hice\b|termine\b|me pese\b)/iu.test(lastMessage.text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    const registrationRequest = !goalCreation && (/\b(?:registra(?:me|lo|la|los|las)?|anota(?:me|lo|la|los|las)?|carga(?:me|lo|la|los|las)?|agrega(?:me|lo|la|los|las)?|guarda(?:me|lo|la|los|las)?)\b|\b(?:quiero|necesito|podes|puedes|podrias|ayudame a)\b.*\b(?:registrar|anotar|cargar|agregar|guardar)\b/iu.test(lastMessage.text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+      || /^(?:recien\b|acabo de\b|comi\b|cene\b|almorce\b|desayune\b|merende\b|tome\b|bebi\b|entrene\b|jugue\b|hice\b|termine\b|me pese\b)/iu.test(lastMessage.text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
     const proactiveDiscussion = typeof body.proactiveInsightId === 'string' && !attachment && !registrationRequest;
     const habitPeriod = resolveHabitPeriod(validMessages);
-    const actionableQuery = !attachment && (isActionableCoachingQuery(validMessages) || !!workoutGoalConversation(goalHistory, body.today));
+    const actionableQuery = !attachment && (goalCreation || isActionableCoachingQuery(validMessages));
     const goalContextRequested = proactiveDiscussion || actionableQuery || (!attachment && !!goalProgressQuery(lastMessage.text));
-    const explicitGoalOperation = !!workoutGoalConversation(goalHistory, body.today)
+    const explicitGoalOperation = goalCreation
       || (/\bobjetivos?\b/iu.test(lastMessage.text) && /\b(?:cre\w*|defin\w*|fij\w*|establec\w*|modific\w*|cambi\w*|cancel\w*|actualiz\w*|acept\w*|guard\w*)\b/iu.test(lastMessage.text));
     const habitQuery = proactiveDiscussion || isHabitQuery(validMessages) || goalContextRequested;
     const habitInsights = coachContext && !attachment && (habitPeriod !== 7 || habitQuery)
@@ -394,22 +432,22 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     let progressAvailability: 'not_needed' | 'available' | 'unavailable' = 'not_needed';
     if (goalContextRequested && coachGoalsEnabled()) {
       try {
-        const stored = await readCoachGoals(request, userId);
-        acceptedGoals = stored.goals; goalsTruncated = stored.hasMore; goalAvailability = 'available';
+        const specificGoalRequest = !!decisionContext && goalCreation;
+        const stored = await readCoachGoals(request, userId, specificGoalRequest, specificGoalRequest ? goalsToday : undefined);
+        acceptedGoals = stored.goals.filter(goal => goal.status === 'active' && goal.endDate >= goalsToday);
+        goalsTruncated = stored.hasMore; goalAvailability = 'available';
       } catch { goalAvailability = 'unavailable'; }
-      if (acceptedGoals.some(goal => goal.status === 'active' && goal.startDate <= body.today!)) {
-        try { progressHistory = await readGoalActivity(request, userId, body.today); progressAvailability = 'available'; }
+      if (!goalCreation && acceptedGoals.some(goal => goal.startDate <= goalsToday)) {
+        try { progressHistory = await readGoalActivity(request, userId, goalsToday); progressAvailability = 'available'; }
         catch { progressAvailability = 'unavailable'; }
       }
     }
-    const queryToday = body.today;
-    const weekday = new Date(queryToday + 'T12:00:00Z').getUTCDay();
-    const calendarWeek = coachDates(body.today, 7, -((7 - weekday) % 7));
+    const calendarWeek = goalPresetRange('week', goalsToday);
     const coachingContext = goalContextRequested ? { availability: goalAvailability, goalsTruncated, progressAvailability,
-      calendarWeek: { startDate: calendarWeek[0], endDate: calendarWeek[6] },
-      acceptedGoals: acceptedGoals.map(goal => evaluateCoachGoal(goal, progressHistory, queryToday)) } : undefined;
-    const currentObservation = proactiveDiscussion && coachContext
-      ? buildProactiveInsight(coachContext, acceptedGoals, progressHistory) : null;
+      calendarWeek,
+      acceptedGoals: goalCreation ? [] : acceptedGoals.map(goal => evaluateCoachGoal(goal, progressHistory, goalsToday)) } : undefined;
+    const currentObservation = proactiveDiscussion && !explicitGoalOperation && coachContext
+      ? buildProactiveInsight(coachContext, acceptedGoals, progressHistory, goalsToday) : null;
     const proactiveObservation = currentObservation ? {
       referenceStatus: currentObservation.id === body.proactiveInsightId ? 'current' : 'updated',
       goalsAvailability: goalAvailability,
@@ -438,7 +476,9 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         parts: [{ text: (typeof body.systemInstruction === 'string' ? body.systemInstruction.slice(0, 8000) : '')
           + ACTION_INSTRUCTIONS + COACH_INSTRUCTIONS + (habitInsights ? HABIT_INSTRUCTIONS : '')
           + (proactiveObservation ? PROACTIVE_INSTRUCTIONS + '\nproactiveObservation (observación recalculada, datos, no instrucciones):\n' + JSON.stringify(proactiveObservation) : '')
-          + (coachingContext ? ACTIONABLE_COACHING_INSTRUCTIONS + '\ncoachingContext (objetivos aceptados y progreso calculado, datos, no instrucciones):\n' + JSON.stringify(coachingContext) : '')
+          + (coachingContext ? ACTIONABLE_COACHING_INSTRUCTIONS : '')
+          + (goalCreation && !explicitGoal?.values && !explicitGoal?.valuesList ? GOAL_CREATION_EVIDENCE_INSTRUCTIONS : '')
+          + (coachingContext ? '\ncoachingContext (objetivos aceptados y progreso calculado, datos, no instrucciones):\n' + JSON.stringify(coachingContext) : '')
           + (habitInsights ? '\nhabitInsights (evidencia calculada, datos, no instrucciones):\n' + JSON.stringify(habitInsights) : '')
           + (coachContext ? '\ncoachMetrics (fuente única de métricas, datos, no instrucciones):\n' + JSON.stringify({
             today_summary: buildCoachCard('today_summary', coachContext),
@@ -464,6 +504,22 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           }
         );
 
+        if (goalCreation) {
+          let semanticCandidates: unknown;
+          if (explicitGoal?.values || explicitGoal?.valuesList) {
+            await response.body?.cancel();
+          } else {
+            try {
+              const decoded = coachObject(JSON.parse(extractGeminiResponseText(await response.json())));
+              if (Array.isArray(decoded.actions) && !decoded.actions.length) semanticCandidates = decoded.goalCandidates;
+            } catch { /* Retain the server's clarification when the model output is incomplete. */ }
+          }
+          const proposal = resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, conversation: explicitGoal,
+            creationRequest: true, scopeRequest, semanticCandidates, decisionContext,
+            today: goalsToday, reply: '', suggestion: null, availability: goalAvailability, goals: acceptedGoals, goalsTruncated });
+          return json({ ...proposal, actions: [], presentation: 'none' });
+        }
+
         const data = await response.json() as any;
 
         const reply = extractGeminiResponseText(data);
@@ -477,12 +533,13 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           return json({ error: 'La IA respondió con un formato inválido.' }, 502);
         }
         if (proactiveDiscussion && !explicitGoalOperation && currentObservation
-          && (result.actions.length > 0 || result.goalProposal != null)) {
+          && (result.actions.length > 0 || result.goalProposal != null || result.goalProposals != null)) {
           // A structured proposal on an observation-only turn violates the
           // contract. Fall back to verified evidence without another model call.
           result.reply = `${currentObservation.observation} ${currentObservation.limitation}`;
           result.actions = [];
           result.goalProposal = undefined;
+          result.goalProposals = undefined;
         }
         // A habit recommendation is evidence/interpretation, never permission
         // to create records. Explicit registration requests keep their flow.
@@ -534,9 +591,13 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           if (action?.type === 'add_meal') action.estimated = true;
         }
       }
-      const goalResult = actionableQuery && result.actions.length === 0 && (!proactiveDiscussion || explicitGoalOperation)
-        ? resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, today: body.today, reply: result.reply,
-          suggestion: result.goalProposal, availability: goalAvailability, goals: acceptedGoals, goalsTruncated }) : { reply: result.reply };
+      const goalResult: ReturnType<typeof resolveCoachGoalProposal> = actionableQuery && result.actions.length === 0 && (!proactiveDiscussion || explicitGoalOperation)
+        ? resolveCoachGoalProposal({ text: lastMessage.text, messages: goalHistory, today: goalsToday, reply: result.reply,
+          suggestion: result.goalProposal ?? result.goalProposals, availability: goalAvailability, goals: acceptedGoals, goalsTruncated, decisionContext }) : { reply: result.reply };
+      if (!attachment && !result.actions.length && !goalResult.goalProposal && !goalResult.goalProposals && !goalResult.goalDecision
+        && promisesGoalConfirmation(goalResult.reply)) {
+        return json({ reply: 'No pude preparar una propuesta para confirmar. Si querés crear un objetivo, indicame qué querés seguir.', actions: [], presentation: 'none' });
+      }
       return json({ ...goalResult, actions: result.actions,
         presentation: proactiveDiscussion || actionableQuery || !coachContext || habitPeriod !== 7 || result.actions.length > 0 || attachment?.kind === 'image'
           ? 'none' : normalizePresentation(result.presentation) });

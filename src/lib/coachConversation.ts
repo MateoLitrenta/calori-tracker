@@ -2,6 +2,7 @@ import type { DailyRecord, UserProfile } from '../types';
 import type { ChatMessage, DataAction } from '../services/aiService';
 import type { CoachCardSnapshot } from '../utils/coachPresentation';
 import type { CoachGoalProposal } from '../utils/coachGoals';
+import type { CoachGoalDecision } from '../utils/coachGoalDecision';
 import type { RecordedCoachAction } from './coachActionReview';
 
 export interface CoachMessage extends ChatMessage {
@@ -50,7 +51,9 @@ export interface PendingCoachRecord {
 interface ConversationState {
   messages: CoachMessage[];
   pending: PendingCoachRecord | null;
-  pendingGoal: CoachGoalProposal | null;
+  pendingGoals: CoachGoalProposal[];
+  goalDecision: CoachGoalDecision | null;
+  goalOfferIsCurrent: boolean;
   isEditingProposal: boolean;
   operation: 'response' | 'record' | 'goal' | null;
 }
@@ -64,17 +67,20 @@ export class CoachConversation {
   private listeners = new Set<() => void>();
   private active = true;
   private operationToken: symbol | null = null;
+  private goalConversationId = crypto.randomUUID();
   private readProfile: () => UserProfile | null;
   private persistMessages: (messages: CoachMessage[]) => void;
 
   constructor(messages: CoachMessage[], readProfile: () => UserProfile | null,
     persistMessages: (messages: CoachMessage[]) => void) {
-    this.state = { messages, pending: null, pendingGoal: null, isEditingProposal: false, operation: null };
+    this.state = { messages, pending: null, pendingGoals: [], goalDecision: null,
+      goalOfferIsCurrent: false, isEditingProposal: false, operation: null };
     this.readProfile = readProfile;
     this.persistMessages = persistMessages;
   }
 
   getSnapshot = () => this.state;
+  getGoalConversationId = () => this.goalConversationId;
   getProfile = () => this.active ? this.readProfile() : null;
   isBusy = () => !this.active || this.state.operation !== null;
   subscribe = (listener: () => void) => {
@@ -92,6 +98,12 @@ export class CoachConversation {
   update(change: ConversationUpdate | ((previous: ConversationState) => ConversationUpdate)) {
     if (!this.active) return;
     this.publish({ ...this.state, ...(typeof change === 'function' ? change(this.state) : change) });
+  }
+
+  restart() {
+    if (this.isBusy()) return;
+    this.goalConversationId = crypto.randomUUID();
+    this.update({ messages: [], goalDecision: null, goalOfferIsCurrent: false });
   }
 
   begin(operation: NonNullable<ConversationState['operation']>) {

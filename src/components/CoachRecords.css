@@ -1,6 +1,7 @@
 /* The transcript owns scrolling. The solid plate holds the data and only its
    controls use the navigation's short reflection and contact shadow. */
 .assistant-view .chat-record-proposal,
+.assistant-view .coach-goal-confirmation.chat-goal-offer,
 .assistant-view .chat-message-receipt > .chat-saved {
   --record-inset: clamp(12px, 2.2vw, 20px);
   min-width: 0;
@@ -80,13 +81,13 @@
 .chat-proposal-edit .chat-proposal-name-hint { color: var(--fit-danger); font-size: .8125rem; font-weight: 500; }
 .chat-record-proposal .chat-proposal-replay-notice, .chat-record-proposal .chat-proposal-footnote { margin: .5rem var(--record-inset); }
 .chat-proposal-validation { margin: 0 var(--record-inset) .65rem; color: var(--fit-danger); font-size: .875rem; }
-.chat-record-proposal .chat-proposal-actions {
+:is(.chat-record-proposal, .chat-goal-offer) .chat-proposal-actions {
   --action-inset: 6px;
   margin: 0; padding: var(--action-inset); display: flex; flex-wrap: wrap; gap: var(--action-inset);
   align-items: stretch; background: color-mix(in srgb, var(--fit-soft) 45%, var(--fit-surface));
   border-radius: 0 0 calc(var(--shape-surface) - 1px) calc(var(--shape-surface) - 1px);
 }
-.chat-record-proposal .chat-proposal-actions button, .chat-record-link button {
+:is(.chat-record-proposal, .chat-goal-offer) .chat-proposal-actions button, .chat-record-link button {
   min-width: 44px; min-height: 44px; max-width: 100%; padding: .45em .85em; overflow-wrap: anywhere;
   border-radius: calc(var(--shape-surface) - 1px - var(--action-inset, 6px)); font-size: .9rem; line-height: 1.35;
   transition: background-color var(--motion-control), box-shadow var(--motion-control);
@@ -102,6 +103,33 @@
 }
 .chat-record-proposal .chat-proposal-discard { background: transparent; color: var(--fit-quiet); border-color: transparent; box-shadow: none; }
 .chat-record-proposal .chat-proposal-actions button:disabled { background: var(--fit-soft); color: var(--fit-quiet); opacity: 1; box-shadow: none; }
+.chat-goal-offer-body { padding: .8rem var(--record-inset); }
+.chat-goal-offer > .chat-proposal-actions { border-top: 0; }
+.chat-goal-offer .chat-proposal-actions button {
+  border: 0;
+  box-shadow: none;
+  border-radius: min(var(--shape-capsule), calc(var(--shape-surface) - 1px - var(--action-inset)));
+}
+.chat-goal-offer .chat-proposal-confirm { flex: 1 0 9rem; font-weight: 700; }
+.chat-goal-offer .chat-secondary { flex: 0 1 auto; background: var(--fit-surface); color: var(--fit-ink); }
+.chat-goal-offer .chat-proposal-discard { background: transparent; color: var(--fit-quiet); }
+.chat-goal-offer .chat-secondary:hover:not(:disabled) { background: var(--fit-soft); }
+.chat-goal-offer .chat-proposal-actions button:disabled {
+  background: var(--fit-soft); color: var(--fit-quiet); opacity: 1; cursor: wait;
+}
+.coach-goal-decision[aria-busy="false"] .chat-secondary:disabled { cursor: default; }
+.coach-goal-decision-matches { display: grid; gap: .65rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+.coach-goal-decision-matches li + li { padding-top: .65rem; border-top: 1px solid var(--fit-rule); }
+.coach-goal-decision-activity { margin: 0; color: var(--fit-ink); font-weight: 700; }
+.coach-goal-decision-values {
+  display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; margin: .4rem 0 0; color: var(--fit-ink);
+}
+.coach-goal-decision-values dt { color: var(--fit-quiet); font-size: .8125rem; }
+.coach-goal-decision-values dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+@container (max-width: 25rem) {
+  .chat-goal-offer .chat-proposal-confirm { flex-basis: 100%; }
+  .chat-goal-offer .chat-secondary { flex: 1 1 auto; }
+}
 .chat-record-proposal :is(button,input,textarea,select):focus-visible, .chat-record-link button:focus-visible {
   outline: 2px solid var(--fit-focus); outline-offset: 2px;
 }
@@ -133,9 +161,9 @@
   .chat-proposal-item:not(:has(.chat-proposal-photo,.chat-already-recorded)) > .chat-proposal-metrics { grid-area: 1 / 2 / span 3; align-self: center; margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-record-proposal .chat-proposal-actions button, .chat-record-link button { transition: none; }
+  :is(.chat-record-proposal, .chat-goal-offer) .chat-proposal-actions button, .chat-record-link button { transition: none; }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .chat-record-proposal .chat-proposal-heading, .chat-record-proposal .chat-proposal-actions { background: var(--fit-surface); }
-  .chat-record-proposal .chat-proposal-actions button, .chat-record-link button { border: 1px solid currentColor; box-shadow: none; }
+  .chat-record-proposal .chat-proposal-heading, :is(.chat-record-proposal, .chat-goal-offer) .chat-proposal-actions { background: var(--fit-surface); }
+  :is(.chat-record-proposal, .chat-goal-offer) .chat-proposal-actions button, .chat-record-link button { border: 1px solid currentColor; box-shadow: none; }
 }

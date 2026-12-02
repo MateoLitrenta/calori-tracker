@@ -97,12 +97,13 @@ test('staging: real PostgreSQL bootstrap sequence with explicit Auth/Storage SQL
     (select duration_min is null and calories_burned is null from workouts));rollback;`,'catalog');
   assert.deepEqual(out.split(/\r?\n/).map(s=>JSON.parse(s)),[[true,true,true,true],[true,true,true]]);
  });
- await t.test('initial schema plus all seven real migrations install the full application contract',()=>{
+ await t.test('initial schema plus all real migrations install the full application contract',()=>{
   sql(expand(proposal+'010_bootstrap.psql'),'stage');
   verifyColumns('stage');
   assert.equal(sql("select count(*) from pg_tables where schemaname='public' and tablename in('profiles','daily_logs','meals','workouts','coach_goals')",'stage'),'5');
   assert.equal(sql("select count(*) from pg_class where oid in('public.profiles'::regclass,'public.daily_logs'::regclass,'public.meals'::regclass,'public.workouts'::regclass,'public.coach_goals'::regclass,'ai_private.daily_usage'::regclass) and relrowsecurity",'stage'),'6');
   assert.equal(sql("select count(*) from pg_proc where oid in('public.delete_my_daily_records()'::regprocedure,'public.reserve_ai_quota(uuid,text,integer)'::regprocedure,'public.validate_coach_goal_change()'::regprocedure)",'stage'),'3');
+  assert.equal(sql("select has_function_privilege('authenticated','public.regularize_coach_goals()','EXECUTE') and not has_function_privilege('anon','public.regularize_coach_goals()','EXECUTE')",'stage'),'t');
   assert.equal(sql("select count(*) from pg_policies where schemaname='storage'",'stage'),'8');
   assert.equal(sql("select string_agg(id||':'||public::text||':'||file_size_limit,',' order by id) from storage.buckets",'stage'),'avatars:false:524288,meal-photos:false:1048576');
   assert.equal(sql("select column_default from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='onboarding_completed'",'stage'),'false');
@@ -160,6 +161,11 @@ test('staging: real PostgreSQL bootstrap sequence with explicit Auth/Storage SQL
  await t.test('real local PostgREST confirms nested reads and own writes after the NEW bootstrap; GoTrue/Storage HTTP still pending',
   {skip:!existsSync(binary)?'PostgREST binary required':false},async http=>{
   const api=await startPostgrest(http,pg,'stage',binary),ca=api.client(a),cb=api.client(b);
+  const deniedClosure=await fetch(api.url+'/rpc/regularize_coach_goals',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
+  });
+  assert.ok(!deniedClosure.ok);
+  const closure=await ca.rpc('regularize_coach_goals');assert.ifError(closure.error);assert.equal(closure.data,0);
   const {data,error}=await ca.from('daily_logs').select('id,meals(*),workouts(*)');assert.ifError(error);assert.equal(data.length,2);assert.equal(data[0].meals.length,1);assert.equal(data[0].workouts.length,1);
   assert.deepEqual((await cb.from('profiles').select('id').eq('id',a)).data,[]);
   assert.ifError((await ca.from('meals').update({meal_details:'Synthetic edit'}).eq('id',fa.meals[0].id).select('id').single()).error);

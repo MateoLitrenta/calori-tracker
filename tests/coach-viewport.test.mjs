@@ -12,7 +12,8 @@ function fixture(t, { touch = true, height = 812 } = {}) {
         <input id="proposal-time" type="time" class="chat-field">
         <select id="proposal-type" class="chat-field"><option>Almuerzo</option></select>
         <textarea id="proposal-details" class="chat-field"></textarea>
-      </div><button id="proposal-confirm" type="button">Confirmar</button></section>
+      </div><button id="proposal-confirm" type="button">Confirmar</button>
+      <form class="chat-goal-proposal-editor"><input id="goal-proposal-target" type="number"></form></section>
       <form class="chat-composer"><textarea class="chat-textarea"></textarea><button type="button">Enviar</button></form>
     </main>`,
   );
@@ -71,7 +72,7 @@ test('Coach reserves nav space only until a touch keyboard occludes the focused 
   assert.equal(shell.style.getPropertyValue('--coach-viewport-height'), '');
 });
 
-for (const fieldId of ['proposal-name', 'proposal-calories', 'proposal-time', 'proposal-type', 'proposal-details']) {
+for (const fieldId of ['proposal-name', 'proposal-calories', 'proposal-time', 'proposal-type', 'proposal-details', 'goal-proposal-target']) {
   test(`Coach recognizes a keyboard opened directly in ${fieldId}`, t => {
     const { shell, composer, resize } = fixture(t);
     composer.disabled = true;

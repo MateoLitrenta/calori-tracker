@@ -106,7 +106,8 @@ async function mountApp(t, actions, fail = false, setup) {
   state.subscribe = callback => { state.listeners.add(callback); return { data: { subscription: {
     unsubscribe: () => state.listeners.delete(callback) } } }; };
   state.ai = async () => { state.aiCalls++; return { reply: 'Revisá esta propuesta.', actions, presentation: 'none',
-    ...(state.goalProposal ? { goalProposal: state.goalProposal } : {}) }; };
+    ...(state.goalProposal ? { goalProposal: state.goalProposal } : {}),
+    ...(state.goalProposals ? { goalProposals: state.goalProposals } : {}) }; };
   state.db = {
     fetchUserData: async () => { state.reads++; return structuredClone({ ...state.currentProfile,
       recordGeneration: state.persistedUser === state.currentProfile.user_id ? state.generation : profile.recordGeneration,
@@ -1180,6 +1181,99 @@ test('dictation appends to the draft without losing its existing text selection'
 
 const goalProposal = { operation: 'accept', id: '00000000-0000-0000-0000-000000000055', type: 'workout_sessions',
   target: 3, startDate: today, endDate: today, stepThreshold: null };
+const gymDecision = {
+  token: 'synthetic-decision-token',
+  matches: [{
+    existing: { id: goalProposal.id, version: 7, type: 'workout_sessions', activity: 'gym',
+      target: 12, startDate: today, endDate: today, stepThreshold: null },
+    requested: { type: 'workout_sessions', activity: 'gym', target: 15, startDate: today, endDate: today, stepThreshold: null },
+  }],
+  canModify: true,
+};
+const decisionPrompt = { reply: 'Elegí cómo querés continuar.', actions: [], presentation: 'none', goalDecision: gymDecision };
+const decisionCard = state => state.document.querySelector('[aria-label="Decisión sobre el objetivo"]');
+
+test('a pending decision survives an ambiguous reply and navigation, and its buttons only prepare or dismiss', async t => {
+  const state = await mountApp(t, []);
+  const requests = [];
+  const writes = [];
+  const updated = { ...gymDecision.matches[0].requested, id: goalProposal.id, expectedVersion: 7, operation: 'update' };
+  state.ai = async (messages, _instruction, _today, _attachment, _context, _insight, goalContext) => {
+    const text = messages.at(-1).text;
+    requests.push({ text, ...goalContext });
+    if (text.startsWith('Quiero')) return decisionPrompt;
+    if (text === 'sí') return { ...decisionPrompt, reply: '¿Crear otro o modificar el existente?' };
+    if (goalContext.decision?.choice === 'update') return { ...decisionPrompt, goalDecision: undefined, goalProposal: updated };
+    return { reply: 'Entendido.', actions: [], presentation: 'none' };
+  };
+  state.confirmGoal = async proposal => {
+    writes.push(proposal);
+    return { ...proposal, status: 'active', version: 8, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Quiero hacer 15 sesiones de gimnasio');
+  assert.match(decisionCard(state).textContent, /Objetivo existente12 entrenamientos.*Nueva cantidad solicitada15 entrenamientos/);
+  await sendActions(state, true, 'sí');
+  assert.deepEqual(requests.at(-1).decision, { token: gymDecision.token });
+  await click(state, 'Inicio');
+  await click(state, 'Coach');
+  const choose = decisionCard(state).querySelector('.chat-goal-confirm');
+  await act(async () => { choose.click(); choose.click(); await turn(); });
+  assert.equal(requests.filter(request => request.decision?.choice === 'update').length, 1);
+  assert.equal(requests.at(-1).conversationId, requests[0].conversationId);
+  assert.equal(decisionCard(state), null);
+  assert.deepEqual(writes, []);
+  assert.match(state.document.querySelector('.coach-goal-confirmation').textContent, /15 sesiones de Gimnasio/);
+  await click(state, 'Confirmar modificación');
+  assert.deepEqual(writes, [updated]);
+
+  await sendActions(state, true, 'Quiero hacer otra meta de gimnasio');
+  await click(state, 'Cancelar');
+  assert.equal(requests.at(-1).decision.choice, 'cancel');
+  assert.equal(decisionCard(state), null);
+  await sendActions(state, false, 'crear');
+  assert.equal(requests.at(-1).decision, undefined);
+  assert.equal(decisionCard(state), null);
+  assert.equal(writes.length, 1);
+  assert.ok(!JSON.stringify(conversationMessages(state)).includes(gymDecision.token));
+});
+
+test('a late previous-account decision response is ignored and a new conversation rotates the decision context', async t => {
+  const state = await mountApp(t, []);
+  const requests = [];
+  let resolveChoice;
+  const choiceResponse = new Promise(resolve => { resolveChoice = resolve; });
+  state.ai = async (messages, _instruction, _today, _attachment, _context, _insight, goalContext) => {
+    const text = messages.at(-1).text;
+    requests.push({ text, ...goalContext });
+    if (goalContext.decision?.choice === 'create') return choiceResponse;
+    return text.startsWith('Quiero') ? decisionPrompt : { reply: 'Faltan los datos de la meta.', actions: [], presentation: 'none' };
+  };
+  await sendActions(state, true, 'Quiero hacer 15 sesiones de gimnasio');
+  await click(state, 'Crear otro objetivo');
+  state.currentProfile = { ...profile, id: 'profile-other', user_id: 'user-other' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: state.currentProfile.user_id } });
+    await turn();
+  });
+  await act(async () => {
+    resolveChoice({ ...decisionPrompt, goalDecision: undefined, goalProposal });
+    await turn();
+  });
+  await click(state, 'Coach');
+  assert.equal(state.document.querySelector('.chat-confirmation'), null);
+  await sendActions(state, true, 'Quiero hacer 15 sesiones de gimnasio');
+  const previousId = requests.at(-1).conversationId;
+  assert.notEqual(previousId, requests[0].conversationId);
+  assert.equal(requests.at(-1).decision, undefined);
+  await click(state, 'Nueva conversación');
+  assert.equal(decisionCard(state), null);
+  await sendActions(state, false, 'modificar');
+  assert.notEqual(requests.at(-1).conversationId, previousId);
+  assert.equal(requests.at(-1).decision, undefined);
+  assert.equal(state.document.querySelector('.chat-confirmation'), null);
+  assert.equal(state.logWrites, 0);
+});
+
 function prepareGoal(state, failure = false) {
   state.goalProposal = goalProposal; state.goalWrites = 0;
   state.confirmGoal = async (proposed, _today, userId) => {
@@ -1222,6 +1316,142 @@ test('a suggested goal writes once only after confirmation and does not create a
   await click(state,'Inicio'); await click(state,'Datos'); await click(state,'Coach');
   assert.equal(state.logWrites,0); assert.equal(state.workoutWrites,0); assert.equal(state.mealWrites,0);
   assert.equal(state.aiCalls,1); assert.equal(state.goalWrites,1);
+});
+test('two sport goals are confirmed separately, and a double click cannot accept the other proposal', async t => {
+  const state = await mountApp(t, []);
+  const gym = { ...goalProposal, activity: 'gym', target: 12 };
+  const running = { ...gym, id: '00000000-0000-0000-0000-000000000066', activity: 'running' };
+  state.goalProposals = [gym, running];
+  const writes = [];
+  let saveFirst;
+  const gate = new Promise(resolve => { saveFirst = resolve; });
+  state.confirmGoal = async proposed => {
+    writes.push(proposed);
+    if (writes.length === 1) await gate;
+    return { ...proposed, status: 'active', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Quiero hacer 12 entrenamientos de gimnasio y 12 sesiones de running durante diciembre');
+  const cards = () => [...state.document.querySelectorAll('.coach-goal-confirmation')];
+  assert.equal(cards().length, 2);
+  assert.match(cards()[0].textContent, /12 sesiones de Gimnasio/);
+  assert.match(cards()[1].textContent, /12 sesiones de Correr/);
+  assert.deepEqual(writes, []);
+  await act(async () => {
+    const accept = cards()[0].querySelector('.chat-goal-confirm');
+    accept.click();
+    accept.click();
+    cards()[1].querySelector('.chat-goal-confirm').click();
+    await turn();
+  });
+  assert.deepEqual(writes, [gym]);
+  await act(async () => { saveFirst(); await turn(); });
+  assert.equal(cards().length, 1);
+  assert.match(cards()[0].textContent, /12 sesiones de Correr/);
+  await click(state, 'Aceptar objetivo');
+  assert.deepEqual(writes, [gym, running]);
+  assert.equal(cards().length, 0);
+  assert.equal(state.logWrites, 0);
+  assert.equal(state.aiCalls, 1);
+});
+test('goal recall focuses the same pending cards, then excludes confirmed and discarded goals without another request', async t => {
+  const state = await mountApp(t, []);
+  const gym = { ...goalProposal, activity: 'gym', target: 12 };
+  const running = { ...gym, id: '00000000-0000-0000-0000-000000000066', activity: 'running' };
+  state.goalProposals = [gym, running];
+  const writes = [];
+  state.confirmGoal = async proposed => {
+    writes.push(proposed.id);
+    return { ...proposed, status: 'active', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Quiero cargar dos objetivos deportivos');
+  await click(state, 'Inicio');
+  await click(state, 'Coach');
+  const cards = () => [...state.document.querySelectorAll('.coach-goal-confirmation')];
+  const [first, second] = cards();
+  const fillDraft = async text => {
+    const input = state.document.querySelector('.chat-textarea');
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    await act(async () => { setValue.call(input, text); input.dispatchEvent(new window.Event('input', { bubbles: true })); });
+  };
+  await fillDraft('Quiero empezar otro tema');
+  assert.equal(state.document.querySelector('.chat-send').disabled, true);
+  assert.equal(state.document.querySelector('.chat-textarea').disabled, false);
+  await fillDraft('¿Me los pasás?');
+  assert.equal(state.document.querySelector('.chat-send').disabled, false);
+  await click(state, 'Enviar mensaje');
+  assert.deepEqual(cards(), [first, second]);
+  assert.equal(state.document.activeElement, first.querySelector('[data-goal-step]'));
+  assert.equal(conversationMessages(state).at(-1).text, 'Siguen pendientes 2 propuestas en esta conversación.');
+  assert.equal(state.aiCalls, 1);
+  assert.deepEqual(writes, []);
+
+  await click(state, 'Aceptar objetivo');
+  await sendActions(state, true, 'Pasámelas de nuevo');
+  assert.deepEqual(cards(), [second]);
+  assert.equal(conversationMessages(state).at(-1).text, 'Sigue pendiente una propuesta en esta conversación.');
+  await click(state, 'Descartar propuesta');
+  await sendActions(state, false, 'me los pasas');
+  assert.equal(cards().length, 0);
+  assert.equal(conversationMessages(state).at(-1).text, 'No quedan propuestas de objetivos pendientes en esta conversación.');
+  assert.deepEqual(writes, [gym.id]);
+  assert.equal(state.aiCalls, 1);
+
+  await click(state, 'Nueva conversación');
+  state.goalProposals = undefined;
+  await sendActions(state, false, '¿Me los pasás?');
+  assert.equal(state.aiCalls, 2, 'A bare reference in a new conversation does not inherit the previous topic');
+  assert.equal(cards().length, 0);
+});
+test('an explicit recall in another account cannot reveal drafts or write objectives from the first account', async t => {
+  const state = await mountApp(t, []);
+  prepareGoal(state);
+  await sendActions(state, true, 'Quiero crear un objetivo de entrenamiento');
+  state.currentProfile = { ...profile, id: 'profile-other', user_id: 'user-other' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: state.currentProfile.user_id } });
+    await turn();
+  });
+  await sendActions(state, false, 'Mostrame las propuestas de objetivos pendientes');
+  assert.equal(state.document.querySelectorAll('.coach-goal-confirmation').length, 0);
+  assert.match(state.document.querySelector('.chat-messages').textContent, /No quedan propuestas de objetivos pendientes/);
+  assert.equal(state.goalWrites, 0);
+  assert.equal(state.aiCalls, 1);
+});
+test('a user can edit, review, and discard one goal draft without modifying its sibling or saving implicitly', async t => {
+  const state = await mountApp(t, []);
+  const gym = { ...goalProposal, activity: 'gym', target: 12 };
+  const running = { ...gym, id: '00000000-0000-0000-0000-000000000066', activity: 'running' };
+  state.goalProposals = [gym, running];
+  const writes = [];
+  state.confirmGoal = async proposed => {
+    writes.push(proposed);
+    return { ...proposed, status: 'active', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  };
+  await sendActions(state, true, 'Ahora sí quiero crear un objetivo para gimnasio y otro para running');
+  const cards = () => [...state.document.querySelectorAll('.coach-goal-confirmation')];
+  const action = (card, label) => [...card.querySelectorAll('button')].find(element => element.textContent === label);
+  const first = cards()[0];
+  const open = action(first, 'Editar propuesta');
+  assert.ok(open, 'Each pending proposal must expose its own inline editor');
+  await act(async () => { open.focus(); open.click(); await turn(); });
+  assert.match(state.document.activeElement.textContent, /Editar propuesta/);
+  await inputValue(state, '.chat-goal-proposal-editor input[type="number"]', '9');
+  await click(state, 'Volver');
+  assert.match(first.textContent, /12 sesiones de Gimnasio/);
+  assert.equal(state.document.activeElement, action(first, 'Editar propuesta'));
+  await act(async () => { action(first, 'Editar propuesta').click(); await turn(); });
+  await inputValue(state, '.chat-goal-proposal-editor input[type="number"]', '10');
+  await click(state, 'Revisar cambios');
+  assert.deepEqual(writes, []);
+  assert.match(first.textContent, /10 sesiones de Gimnasio/);
+  assert.match(cards()[1].textContent, /12 sesiones de Correr/);
+  await act(async () => { action(cards()[1], 'Descartar propuesta').click(); await turn(); });
+  assert.deepEqual(writes, []);
+  assert.equal(cards().length, 1);
+  await click(state, 'Aceptar objetivo');
+  assert.deepEqual(writes, [{ ...gym, target: 10 }]);
+  assert.equal(cards().length, 0);
+  assert.equal(state.aiCalls, 1);
 });
 test('failed goal persistence never claims acceptance; dismissing a proposal performs no write', async t => {
   const state = await mountApp(t, []); prepareGoal(state,true); await sendActions(state);
@@ -1271,6 +1501,12 @@ test('conversational weekly choice passes real API/client validation into confir
     if(url==='/api/ai/chat') return chatHandler.fetch(new Request('http://local/api/ai/chat',options));
     if(url===`${supabaseUrl}/auth/v1/user`) return Response.json({id:owner});
     if(url===`${supabaseUrl}/rest/v1/rpc/reserve_ai_quota`){state.quotaCalls++;return Response.json({allowed:!state.quotaDenied,retry_after_seconds:3600});}
+    if(url===`${supabaseUrl}/rest/v1/rpc/regularize_coach_goals`){
+      assert.equal(options.method,'POST');
+      assert.equal(options.headers.Authorization,`Bearer ${token}`);
+      assert.deepEqual(JSON.parse(options.body),{});
+      return Response.json(0);
+    }
     if(url.startsWith(`${supabaseUrl}/rest/v1/coach_goals?`)){
       if(options.method==='POST'){
         state.goalWrites++;persisted={...JSON.parse(options.body),status:'active',version:1,created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
@@ -1298,12 +1534,12 @@ test('conversational weekly choice passes real API/client validation into confir
     await sendActions(state,false,text);assert.equal(state.document.querySelector('.chat-confirmation'),null);
   }
   await sendActions(state,true,'Prefiero la opción semanal');
-  assert.match(state.document.querySelector('.chat-confirmation').textContent,/3 sesiones de entrenamiento/);
+  assert.match(state.document.querySelector('.chat-confirmation').textContent,/3 sesiones de Gimnasio/);
   assert.equal(state.goalWrites,0);assert.equal(state.modelCalls,6);assert.equal(state.quotaCalls,6);
   state.quotaDenied=true;await click(state,'Aceptar objetivo');
   assert.match(state.document.querySelector('.chat-messages').textContent,/Objetivo aceptado y guardado/);
   assert.equal(state.goalWrites,1);assert.equal(state.modelCalls,6);assert.equal(state.quotaCalls,6);
-  assert.equal(persisted.user_id,owner);assert.equal(state.logWrites,0);assert.equal(state.workoutWrites,0);
+  assert.equal(persisted.user_id,owner);assert.equal(persisted.activity,'gym');assert.equal(state.logWrites,0);assert.equal(state.workoutWrites,0);
   await click(state,'Mis objetivos');assert.match(state.document.querySelector('.coach-goal-card').textContent,/0\/3/);
   await click(state,'Cerrar formulario');await click(state,'Nueva conversación');
   await click(state,'Mis objetivos');assert.match(state.document.querySelector('.coach-goal-card').textContent,/0\/3/);
@@ -1360,10 +1596,10 @@ test('goal cards use the official aggregator for zero/partial/reached/ended/miss
   assert.match(exceeded, /<time dateTime="2026-10-19"/i);
   assert.match(markup(goal, context(0)), /El avance se calcula con los entrenamientos que registraste/);
   assert.match(markup({ ...goal, endDate: '2026-10-20' }, context(0)), /Período finalizado/);
-  assert.match(markup({ ...goal, startDate: '2026-10-22' }, context(0)), /Por empezar/);
+  assert.match(markup({ ...goal, startDate: '2026-10-22' }, context(0)), /Programado/);
   assert.match(markup({ ...goal, status: 'cancelled' }, context(0)), /Cancelado/);
   const unavailable = markup(goal, []);
-  assert.match(unavailable, /Progreso no disponible/); assert.doesNotMatch(unavailable, /<progress|0\/3/);
+  assert.match(unavailable, /Evidencia insuficiente/); assert.doesNotMatch(unavailable, /<progress|0\/3/);
   const stepsGoal = { ...goal, type: 'step_days', target: 5, stepThreshold: 8000 };
   assert.match(markup(stepsGoal, context(0, 30000)), /1\/5/);
   assert.match(markup(stepsGoal, context(0, 7999)), /0\/5/);
@@ -1402,7 +1638,8 @@ test('Mis objetivos reviews edits and cancellations explicitly, saves once, refr
   await click(state, 'Descartar propuesta'); assert.equal(state.goals[0].status, 'active');
   await click(state, 'Cancelar objetivo'); await click(state, 'Confirmar cancelación');
   assert.equal(state.goals[0].status, 'cancelled'); assert.equal(state.goals[0].version, 3);
-  assert.equal(state.goalWrites, 2); assert.match(dialog.textContent, /Cancelado/);
+  assert.equal(state.goalWrites, 2); assert.match(dialog.textContent, /Objetivo cancelado/);
+  assert.equal(dialog.querySelector('.coach-goal-card'), null);
   await act(() => state.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   assert.equal(state.document.querySelector('[role="dialog"]'), null); assert.equal(state.document.activeElement, trigger);
   assert.equal(state.aiCalls, 0); assert.equal(state.logWrites, 0); assert.equal(state.workoutWrites, 0);

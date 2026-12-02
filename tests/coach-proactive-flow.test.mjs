@@ -24,6 +24,7 @@ const imports = {
   './UserAvatar': blank,
   './CoachInsightCard': blank,
   './CoachGoalConfirmation': blank,
+  './CoachGoalDecisionCard': stub('export const goalDecisionLabels = {}; export default () => null;'),
   './CoachGoalsPanel': blank,
   './CoachGoalCard': stub('export const CoachGoalCards = () => null;'),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__proactiveFlowHarness.store;'),
@@ -72,6 +73,7 @@ const ownerFrom = options => JSON.parse(Buffer.from(new Headers(options.headers)
 const observationFrom = prompt => JSON.parse(prompt.split('\nproactiveObservation (observación recalculada, datos, no instrucciones):\n')[1].split('\n')[0]);
 
 async function mountFlow(t, initial = trainingProfile(), goals = []) {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(today + 'T15:00:00Z') });
   const dom = new JSDOM('<div id="root"></div>', { url: 'https://synthetic.calori.test/app', pretendToBeVisual: true });
   const previous = {};
   for (const name of ['window', 'document', 'HTMLElement', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT']) {
@@ -116,7 +118,11 @@ async function mountFlow(t, initial = trainingProfile(), goals = []) {
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/api/ai/chat') {
       const body = JSON.parse(options.body); state.clientBodies.push(body);
-      if (state.failTransport) { state.pendingRequest = Promise.resolve(); throw new TypeError('Synthetic offline transport'); }
+      if (state.failTransport) {
+        t.mock.timers.tick(2);
+        state.pendingRequest = Promise.resolve();
+        throw new TypeError('Synthetic offline transport');
+      }
       state.pendingRequest = oldFetch(endpoint, { ...options, body: JSON.stringify(state.transformBody(body)) })
         .then(async response => new Response(await response.text(), { status: response.status, headers: response.headers }));
       return state.pendingRequest;
@@ -132,7 +138,8 @@ async function mountFlow(t, initial = trainingProfile(), goals = []) {
       return Response.json((state.goals.get(owner) ?? []).map(value => goalRow(value, owner)));
     }
     if (/\/rest\/v1\/(?:daily_logs|workouts)\?/.test(url)) {
-      const rows = new URL(url).pathname.endsWith('/workouts') ? state.workouts.get(ownerFrom(options)) ?? [] : [];
+      const rows = new URL(url).pathname.endsWith('/workouts')
+        ? (state.workouts.get(ownerFrom(options)) ?? []).map(row => ({ ...row, daily_logs: { date: row.date, user_id: row.user_id } })) : [];
       assert.equal(options.method ?? 'GET', 'GET');
       return Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(0, rows.length - 1)}/${rows.length}` } });
     }

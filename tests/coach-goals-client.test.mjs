@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confirmCoachGoal, fetchCoachGoals, CoachGoalsError } from '../src/services/coachGoals.ts';
+import { confirmCoachGoal, fetchCoachGoals, fetchCoachGoalHistory, CoachGoalsError } from '../src/services/coachGoals.ts';
 import { supabase } from '../src/lib/supabase.ts';
 
 const proposal={operation:'accept',id:'00000000-0000-0000-0000-000000000055',type:'step_days',target:5,
@@ -22,6 +22,22 @@ test('confirmed goal uses the current owner session, compact whitelisted payload
 test('session changes reject goal confirmation before any write',async t=>{
   const state=mock(t);state.session.user.id='other';
   await assert.rejects(()=>confirmCoachGoal(proposal,'2026-10-13','owner'),/sesión cambió/);assert.equal(state.calls,0);
+});
+test('history reads the requested filter and rejects an active or mismatched result', async t => {
+  const state = mock(t);
+  const closed = { ...saved, status: 'closed', version: 2, result: {
+    outcome: 'fulfilled', closedAt: '2026-10-20T03:00:00Z', registered: 6, observedDays: 6, percentage: 120,
+  } };
+  state.response = Response.json({ goals: [closed], completedCount: 15, hasMore: true });
+  const history = await fetchCoachGoalHistory('owner', 'fulfilled', 12);
+  assert.equal(state.url, '/api/coach/goals?view=history&filter=fulfilled&offset=12');
+  assert.equal(state.options.headers.Authorization, 'Bearer synthetic-token');
+  assert.equal(history.completedCount, 15);
+  assert.equal(history.goals[0].result.percentage, 120);
+  state.response = Response.json({ goals: [saved], completedCount: 15, hasMore: false });
+  await assert.rejects(() => fetchCoachGoalHistory('owner', 'all', 0), { code: 'goals_unavailable' });
+  state.response = Response.json({ goals: [closed], completedCount: 15, hasMore: false });
+  await assert.rejects(() => fetchCoachGoalHistory('owner', 'not_reached', 0), { code: 'goals_unavailable' });
 });
 test('Auth refresh exceptions do not expose session details or send a goal write',async t=>{
   const state=mock(t);supabase.auth.getSession=async()=>{throw new Error('private token details');};

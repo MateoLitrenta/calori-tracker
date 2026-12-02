@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Barbell, CaretDown, Footprints } from '@phosphor-icons/react';
+import { Barbell, CaretDown, Footprints, Trophy } from '@phosphor-icons/react';
 import type { HabitDay } from '../utils/coachContextContract';
-import { evaluateCoachGoal, type CoachGoal } from '../utils/coachGoals';
+import { evaluateCoachGoal, goalDates, WORKOUT_GOAL_ACTIVITIES, type CoachGoal } from '../utils/coachGoals';
 import type { CoachGoalsResource } from '../hooks/useCoachGoals';
 import { coachGoalDateLabel, goalLabel } from '../utils/coachGoalPresentation';
 import './CoachGoals.css';
@@ -14,39 +14,61 @@ export function CoachGoalPeriod({ startDate, endDate }: Pick<CoachGoal, 'startDa
 }
 
 export default function CoachGoalCard({ goal, history, today, children }: {
-  goal: CoachGoal; history: HabitDay[]; today: string; children?: ReactNode;
+  goal: CoachGoal; history?: HabitDay[]; today: string; children?: ReactNode;
 }) {
-  const progress = evaluateCoachGoal(goal, history, today);
+  const progress = goal.status === 'active' && history ? evaluateCoachGoal(goal, history, today) : undefined;
+  const result = goal.status === 'closed' ? goal.result : undefined;
   const workout = goal.type === 'workout_sessions';
-  const percent = progress.registered === null ? null : Math.round(progress.registered / goal.target * 100);
-  const exceeded = progress.registered !== null && progress.registered > goal.target;
-  const reached = progress.classification === 'registered_target_reached';
+  const registered = result?.registered ?? progress?.registered ?? null;
+  const percent = result ? result.percentage : registered === null ? null : Math.round(registered / goal.target * 100);
+  const reached = progress?.classification === 'registered_target_reached';
+  const fulfilled = result?.outcome === 'fulfilled';
   const unit = workout ? 'sesiones' : 'días';
-  const Icon = workout ? Barbell : Footprints;
-  const state = goal.status === 'cancelled' ? 'Cancelado' : progress.classification === 'history_unavailable' ? 'Progreso no disponible'
-    : reached ? exceeded ? 'Meta superada' : 'Meta alcanzada'
-      : progress.phase === 'ended' ? 'Período finalizado' : progress.phase === 'not_started' ? 'Por empezar' : 'En curso';
-  return <article className="coach-goal-card" aria-label={goalLabel(goal)}>
+  const Icon = fulfilled ? Trophy : workout ? Barbell : Footprints;
+  const state = goal.status === 'cancelled' ? 'Cancelado'
+    : fulfilled ? 'Cumplido'
+      : result?.outcome === 'not_reached' ? 'No alcanzado'
+        : result?.outcome === 'insufficient_evidence' ? 'Evidencia insuficiente'
+          : progress?.phase === 'not_started' ? 'Programado'
+            : progress?.phase === 'ended' || goal.status === 'closed' ? 'Período finalizado'
+              : reached ? registered !== null && registered > goal.target ? 'Meta superada' : 'Meta alcanzada'
+                : 'En progreso';
+  const observedDays = result?.observedDays ?? progress?.observedDays ?? 0;
+  const elapsedDays = result ? goalDates(goal).length : progress?.elapsedDays ?? 0;
+  const insufficient = result?.outcome === 'insufficient_evidence';
+  const unresolved = result?.unresolvedEntries ?? 0;
+  const percentLabel = fulfilled && unresolved > 0 ? `al menos ${percent} %` : `${percent} %`;
+  return <article className="coach-goal-card" data-goal-result={result?.outcome ?? goal.status} aria-label={goalLabel(goal)}>
     <div className="coach-goal-top">
-      <span className="coach-goal-kind"><Icon size={18} aria-hidden="true" />{workout ? 'Entrenamiento' : 'Pasos'}</span>
-      <span className="coach-goal-state" data-reached={(goal.status !== 'cancelled' && reached) || undefined}>{state}</span>
+      <span className="coach-goal-kind"><Icon size={18} aria-hidden="true" />{goal.activity ? WORKOUT_GOAL_ACTIVITIES[goal.activity] : workout ? 'Entrenamiento' : 'Pasos'}</span>
+      <span className="coach-goal-state" data-reached={fulfilled || reached || undefined}>{state}</span>
     </div>
     <h3 data-goal-id={children ? goal.id : undefined} tabIndex={children ? -1 : undefined}>{goalLabel(goal)}</h3>
     <CoachGoalPeriod startDate={goal.startDate} endDate={goal.endDate} />
-    {progress.registered === null || percent === null ? <p className="coach-goal-evidence">No hay registros verificables para evaluar todo este período.</p> : <>
-      <div className="coach-goal-progress">
-        <div className="coach-goal-count"><strong>{progress.registered}/{goal.target}</strong><span>{unit} con registros · {percent} %</span></div>
-        <progress max={100} value={Math.min(100, percent)} aria-label={`Progreso de ${goalLabel(goal)}`}
-          aria-valuetext={`${progress.registered} de ${goal.target} ${unit} · ${percent} %`} />
-      </div>
+    {goal.status !== 'active' && <p className="coach-goal-note">Última meta confirmada.</p>}
+    {result?.outcome === 'not_reached' && <p className="coach-goal-evidence">Según tus registros de Calori.</p>}
+    {insufficient && <p className="coach-goal-evidence">Los registros del período no permiten verificar el resultado completo de la meta.</p>}
+    {goal.status === 'cancelled' ? <p className="coach-goal-evidence">Cancelado por vos, sin un resultado de cierre.</p>
+      : progress?.phase === 'not_started' ? null
+        : registered === null || percent === null ? <p className="coach-goal-evidence">Evidencia insuficiente para evaluar todo el período.</p> : <>
+      {(!insufficient || registered > 0) && <div className="coach-goal-progress">
+        <div className="coach-goal-count"><strong>{registered}/{goal.target}</strong>
+          <span>{insufficient ? `${unit} verificables` : `${unit} con registros · ${percentLabel}`}</span></div>
+        {!insufficient && <progress max={100} value={Math.min(100, percent)} aria-label={`Progreso de ${goalLabel(goal)}`}
+          aria-valuetext={`${registered} de ${goal.target} ${unit} · ${percentLabel}`} />}
+      </div>}
       <details className="coach-goal-coverage">
         <summary><CaretDown size={16} aria-hidden="true" />Cobertura del registro</summary>
-        <p>{workout ? 'El avance se calcula con los entrenamientos que registraste.' : 'El avance cuenta los días registrados en los que alcanzaste tu umbral de pasos.'}</p>
-        <p>{progress.remainingToRegister === 0 ? 'Meta cubierta con tus registros.' : `Para alcanzar la meta según tus registros: ${progress.remainingToRegister} ${progress.remainingToRegister === 1 ? goal.type === 'workout_sessions' ? 'sesión' : 'día' : unit}.`}</p>
-        <p>{progress.observedDays} de {progress.elapsedDays} {progress.elapsedDays === 1 ? 'día transcurrido' : 'días transcurridos'} con registros de {goal.type === 'workout_sessions' ? 'entrenamiento' : 'pasos'}.</p>
+        <p>{goal.activity ? `Cuenta las sesiones registradas como ${WORKOUT_GOAL_ACTIVITIES[goal.activity]}.`
+          : workout ? 'El avance se calcula con los entrenamientos que registraste.' : 'El avance cuenta los días registrados en los que alcanzaste tu umbral de pasos.'}</p>
+        {result && <p>La cobertura muestra los días con datos. Los días sin registros en Calori no indican qué hiciste fuera de la app.</p>}
+        {unresolved > 0 && <p>{unresolved === 1 ? 'Hay 1 registro que no se pudo verificar para esta meta.'
+          : `Hay ${unresolved} registros que no se pudieron verificar para esta meta.`}</p>}
+        {progress?.phase === 'in_progress' && <p>{progress.remainingToRegister === 0 ? 'Meta cubierta con tus registros. El conteo continúa hasta el cierre.'
+          : `Para alcanzar la meta según tus registros: ${progress.remainingToRegister} ${progress.remainingToRegister === 1 ? workout ? 'sesión' : 'día' : unit}.`}</p>}
+        <p>{observedDays} de {elapsedDays} {elapsedDays === 1 ? 'día transcurrido' : 'días transcurridos'} con registros de {workout ? 'entrenamiento' : 'pasos'}.</p>
       </details>
     </>}
-    {progress.phase === 'ended' && state !== 'Período finalizado' && <p className="coach-goal-note">Período finalizado.</p>}
     {children}
   </article>;
 }

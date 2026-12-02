@@ -34,6 +34,8 @@
   font-weight: 650;
 }
 .coach-goal-state[data-reached] { color: var(--fit-success); }
+.coach-goal-card[data-goal-result="insufficient_evidence"] .coach-goal-state { border: 1px dashed var(--fit-control-line); }
+.coach-goal-card[data-goal-result="fulfilled"] .coach-goal-kind svg { color: var(--fit-success); }
 .coach-goal-period, .coach-goal-note, .coach-goal-evidence, .coach-goal-coverage, .coach-goal-count > span {
   color: var(--fit-quiet);
   font-size: .875rem;
@@ -61,6 +63,8 @@
 .coach-goal-card progress::-webkit-progress-bar { background: var(--fit-track); }
 .coach-goal-card progress::-webkit-progress-value { background: var(--fit-accent); border-radius: var(--shape-capsule); }
 .coach-goal-card progress::-moz-progress-bar { background: var(--fit-accent); border-radius: var(--shape-capsule); }
+.coach-goal-card[data-goal-result="fulfilled"] progress::-webkit-progress-value { background: var(--fit-success); }
+.coach-goal-card[data-goal-result="fulfilled"] progress::-moz-progress-bar { background: var(--fit-success); }
 .coach-goal-coverage summary {
   display: flex;
   align-items: center;
@@ -115,7 +119,7 @@
   box-shadow: none;
   cursor: wait;
 }
-.coach-goals-panel :is(button, input, summary):focus-visible,
+.coach-goals-panel :is(button, input, select, summary):focus-visible,
 .coach-goal-control:focus-visible, .coach-goal-confirmation button:focus-visible, .coach-goal-coverage summary:focus-visible,
 .coach-goal-card h3[tabindex]:focus-visible {
   outline: 2px solid var(--fit-focus);
@@ -129,7 +133,7 @@
 .coach-goal-edit h4 { margin: 0 0 6px; }
 .coach-goal-edit-target { margin: 0 0 3px; }
 .coach-goal-edit label { display: grid; gap: 4px; min-width: 0; font-size: .875rem; font-weight: 600; }
-.coach-goal-edit input {
+.coach-goal-edit :is(input, select) {
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -140,10 +144,53 @@
   background: var(--fit-page);
   font-size: max(1rem, 16px);
 }
+.coach-goal-date-fields, .coach-goal-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.coach-goal-date-fields > label { flex: 1 1 11rem; }
+.coach-goal-toolbar { align-items: center; justify-content: space-between; }
+.coach-goal-toolbar .coach-goal-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: transparent;
+  background: var(--fit-orange);
+  color: var(--fit-on-orange);
+}
+.coach-goal-new svg { flex: none; }
+.profile-goal-history { min-width: 0; }
+.profile-goal-history > .profile-muted { margin-block-start: 8px; }
+.profile-goal-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin: 10px 0;
+  color: var(--fit-quiet);
+}
+.profile-goal-total strong { color: var(--fit-ink); font: 700 2.25rem/1 var(--fit-face); font-variant-numeric: tabular-nums; }
+.profile-goal-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  border-top: 1px solid var(--fit-rule);
+  cursor: pointer;
+  font-weight: 650;
+}
+.profile-goal-disclosure > summary::-webkit-details-marker { display: none; }
+.profile-goal-disclosure > summary svg { flex: none; }
+.profile-goal-disclosure[open] > summary svg { rotate: 180deg; }
+.profile-goal-disclosure > summary:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: 2px; }
+.profile-goal-disclosure > :not(summary) { margin-block: 8px 0; }
+.profile-goal-month h3 { margin-block: 14px 6px; color: var(--fit-quiet); font-size: .875rem; font-weight: 650; }
+.profile-goal-filters { border-radius: var(--shape-control); }
+.profile-goal-filters > button { padding-inline: 4px; font-size: .875rem; }
 .coach-goal-confirmation.chat-confirmation { font-size: .9375rem; }
 .coach-goal-confirmation-title { margin: 0; font-size: .875rem; font-weight: 700; color: var(--fit-accent); }
 .coach-goal-confirmation-target { margin: 4px 0 2px; font: 700 1.5rem/1.1 var(--fit-face); }
 .coach-goal-confirmation .coach-goal-actions { margin-top: 12px; }
+.coach-goal-confirmation .chat-goal-proposal-editor { padding: 0; border: 0; background: transparent; }
+.chat-goal-proposal-editor .coach-goal-actions { margin-top: 0; }
 .entry-desktop-modal[data-entry-glass]:has(> .coach-goals-panel) { max-width: 34rem; }
 .entry-sheet-root .entry-bottom-sheet[data-entry-glass]:has(> .coach-goals-panel) {
   border-radius: var(--shape-dialog) var(--shape-dialog) 0 0;

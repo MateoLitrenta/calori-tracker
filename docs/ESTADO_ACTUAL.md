@@ -1,14 +1,40 @@
 # Estado actual de Calori
 
-## Liquid Glass · Coach 3E en revisión
+## Coach 3F.5 · Continuidad de decisiones en revisión
 
-En el PR #114, el compositor de escritorio conserva su posición durante la carga inicial, la consulta de objetivos y la bienvenida. Al iniciar una conversación se desplaza al pie con el mismo campo de escritura. La observación de bienvenida adopta la geometría y los materiales de Inicio, con la métrica, el período y las acciones en la misma tarjeta. [Comparativa y pruebas](evidence/liquid-glass-coach-3e/README.md)
+Cuando una meta activa coincide con la actividad y el período solicitados, Coach mantiene una decisión pendiente con la meta solicitada y la versión vigente. La tarjeta y las respuestas escritas permiten elegir entre modificar, crear otra meta o cancelar. «Sí» conserva los datos y vuelve a preguntar cuál de las opciones elegís. La decisión se mantiene al navegar en la misma sesión del Coach. Una conversación nueva, el cambio de cuenta o la recarga completa empiezan sin decisiones pendientes.
 
-## Liquid Glass · Coach 3C.1 y objetivos en revisión
+La referencia de la decisión caduca en 30 minutos. El servidor verifica la cuenta y la conversación asociadas y vuelve a leer los objetivos antes de preparar la propuesta. La confirmación posterior usa la comprobación de propiedad, alcance y versión del guardado de objetivos. La resolución de la decisión no consulta a Gemini. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
+
+## Coach 3F.4 · Ajustes finales en revisión
+
+Coach interpreta cantidades adicionales, expresiones personales de intención y plazos relativos. «Este mes» toma el mes calendario. «Antes de fin de mes» abarca desde hoy hasta el último día del mes, inclusive. Si ya hay una meta activa para la misma actividad y período con otra cantidad, Coach pide elegir entre una nueva y modificar la existente. La respuesta breve retoma esa aclaración inmediata. «Quiero crear un nuevo objetivo» inicia una solicitud con sus propios datos. Cada operación requiere confirmación. Las tarjetas conversacionales incorporan los controles concéntricos de Liquid Glass. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
+
+## Coach 3F.3 · Interpretación y recuperación en revisión
+
+Coach distingue las solicitudes de preparar objetivos de los pedidos de registrar una actividad realizada. Resuelve lo inequívoco en el servidor y puede usar el JSON de la misma consulta a Gemini para interpretar otras formulaciones. Cada propuesta semántica requiere citas del usuario que respalden su actividad, cantidad y período. La confirmación la redacta el servidor a partir de las propuestas validadas. «Me los pasás» recupera las tarjetas que siguen abiertas en la conversación actual, sin pedir otra respuesta al proveedor. El PR #115 sigue en revisión.
+
+## Coach 3F.2 · Creación conversacional en revisión
+
+Coach reconoce solicitudes de objetivos con la actividad, la cantidad y el período en distinto orden. Puede conservar los datos explícitos entre turnos de una misma solicitud y preguntar por el próximo dato faltante. Cada propuesta tiene su propia edición, descarte y confirmación. Al crear una meta, la conversación reserva las tarjetas de progreso para consultas que las piden. El PR #115 sigue en revisión.
+
+## Coach 3F.1 · Verificación final en revisión
+
+El PR #115 distingue un resultado por debajo de la meta según los registros de Calori de un cierre con evidencia insuficiente. Conserva la cobertura y el resultado materializado. [Política de cierre](coach-3f-goals-and-achievements.md) · [Validación y despliegue](coach-3f1-validation-and-rollout.md)
+
+## Coach 3F · Objetivos y logros en revisión
+
+La rama de Coach 3F parte del merge de #114, `59bb9b52`. Agrega creación manual, objetivos deportivos específicos, propuestas independientes en Coach y un historial en Perfil. El cierre del período se calcula con los registros de la cuenta y preserva el resultado verificable. La migración se ensaya sobre un PostgreSQL aislado. [Calendario, alcance y plan de migración](coach-3f-goals-and-achievements.md)
+
+## Liquid Glass · Coach 3E integrado
+
+El PR #114 se integró en `59bb9b52`. El compositor de escritorio conserva su posición durante la carga inicial, la consulta de objetivos y la bienvenida. Al iniciar una conversación se desplaza al pie con el mismo campo de escritura. La observación de bienvenida adopta la geometría y los materiales de Inicio, con la métrica, el período y las acciones en la misma tarjeta. [Comparativa y pruebas](evidence/liquid-glass-coach-3e/README.md)
+
+## Liquid Glass · Coach 3C.1 y objetivos integrados
 
 El PR #114 incorpora objetivos con progreso real, menú de fotos y cámara de Calori, y un indicador de la señal del micrófono calculado en el dispositivo. Coach restaura su posición de lectura antes del primer pintado y reserva más alto para el hilo en los estados compactos del compositor. [Evidencia y recorrido de revisión](evidence/liquid-glass-coach-3c1/README.md)
 
-## Liquid Glass · Coach 3C en revisión
+## Liquid Glass · Coach 3C integrado
 
 Las propuestas de comidas y entrenamientos permiten leer los valores, revisar los cambios y confirmar desde una misma tarjeta. El recibo llega tras el guardado y permite abrir cada registro por cuenta, fecha, tipo e identificador. La revisión incluye un lote de comidas homónimas, fallos y reintentos, teclado y fotografías sintéticas. [Auditoría, comparativas y recorrido de Coach 3C](evidence/liquid-glass-coach-3c/README.md)
 

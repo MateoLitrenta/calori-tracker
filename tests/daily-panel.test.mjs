@@ -38,6 +38,7 @@ globalThis.__entryServices = { estimateMeal: async () => ({}), estimateWorkout: 
 const imports = {
   '@phosphor-icons/react': stub('export const ForkKnife=()=>null, Flame=()=>null, Barbell=()=>null, Drop=()=>null, Trash=()=>null, Check=()=>null, PencilSimple=()=>null, Scales=()=>null, Sneaker=()=>null, X=()=>null, CaretRight=()=>null, Clock=()=>null, Sparkle=()=>null;'),
   '../utils/helpers': new URL('../src/utils/helpers.ts', import.meta.url).href,
+  '../utils/workoutCategories': new URL('../src/utils/workoutCategories.ts', import.meta.url).href,
   '../services/aiService': stub('export const estimateMeal = (...args) => globalThis.__entryServices.estimateMeal(...args); export const estimateWorkout = (...args) => globalThis.__entryServices.estimateWorkout(...args);'),
   '../services/aiTransport': new URL('../src/services/aiTransport.ts', import.meta.url).href,
   '../lib/supabase': stub('export const supabase = { storage: { from: () => globalThis.__entryServices.storage } };'),
