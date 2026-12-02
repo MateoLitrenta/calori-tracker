@@ -1,17 +1,28 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/brand/calori-logo-symbol.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/brand/calori-favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Calori — Nutrición y entrenamiento con IA</title>
-    <meta name="description" content="Registrá comidas, entrenamientos y progreso con menos carga manual. Calori usa IA para ayudarte a estimar, organizar y entender tus hábitos." />
+    <link rel="canonical" href="https://caloritracker.app/" />
+    <title>Calori Tracker | Nutrición, entrenamiento y Coach IA</title>
+    <meta name="description" content="Registrá comidas con texto, foto o voz, seguí tus entrenamientos y entendé tu evolución con un Coach IA que conoce tus registros." />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_AR" />
-    <meta property="og:title" content="Calori — Nutrición y entrenamiento con IA" />
-    <meta property="og:description" content="Registrá comidas, entrenamientos y progreso con menos carga manual. Calori te ayuda a estimar, organizar y entender tus hábitos." />
-    <meta property="og:image" content="/brand/calori-logo-symbol.png" />
-    <meta property="og:image:alt" content="Calori" />
+    <meta property="og:site_name" content="Calori Tracker" />
+    <meta property="og:url" content="https://caloritracker.app/" />
+    <meta property="og:title" content="Calori Tracker | Nutrición, entrenamiento y Coach IA" />
+    <meta property="og:description" content="Registrá comidas con texto, foto o voz, seguí tus entrenamientos y entendé tu evolución con un Coach IA que conoce tus registros." />
+    <meta property="og:image" content="https://caloritracker.app/landing/product/compartir.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Inicio de Calori Tracker con un balance energético y hábitos de ejemplo" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Calori Tracker | Nutrición, entrenamiento y Coach IA" />
+    <meta name="twitter:description" content="Registrá comidas con texto, foto o voz, seguí tus entrenamientos y entendé tu evolución con un Coach IA que conoce tus registros." />
+    <meta name="twitter:image" content="https://caloritracker.app/landing/product/compartir.jpg" />
+    <meta name="twitter:image:alt" content="Inicio de Calori Tracker con un balance energético y hábitos de ejemplo" />
     <script>
       (function() {
         try {
@@ -26,9 +37,67 @@
         } catch (e) {}
       })();
     </script>
+    <script>
+      // A persisted session keeps the normal application loading screen.
+      // This presentation hint never reads session values or decides the route.
+      let showPublicStartup = false;
+      try {
+        showPublicStartup = window.location.pathname === '/' && !Object.keys(localStorage).some(
+          name => name.startsWith('sb-') && name.endsWith('-auth-token'),
+        );
+      } catch (e) {}
+      // Match the landing picture and the theme resolved above before React starts.
+      if (showPublicStartup) {
+        const mobile = window.matchMedia('(max-width: 640px)').matches;
+        const size = mobile ? 'mobile' : 'desktop';
+        const width = mobile ? 390 : 992;
+        const tone = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+        const hero = document.createElement('link');
+        hero.rel = 'preload';
+        hero.as = 'image';
+        const base = '/landing/product/inicio-' + size + '-' + tone;
+        hero.imageSrcset = base + '.webp ' + width + 'w, ' + base + '@2x.webp ' + width * 2 + 'w';
+        hero.imageSizes = mobile ? '(max-width: 420px) calc(100vw - 3rem), 390px' :
+          '(min-width: 1260px) 850px, (min-width: 64rem) 69vw, 88vw';
+        hero.fetchPriority = 'high';
+        document.head.append(hero);
+
+        for (const file of ['bold-latin', 'bold-italic-latin']) {
+          const font = document.createElement('link');
+          font.rel = 'preload';
+          font.as = 'font';
+          font.type = 'font/woff2';
+          font.crossOrigin = 'anonymous';
+          font.href = '/fonts/barlow-condensed/' + file + '.woff2';
+          document.head.append(font);
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- landing-startup -->
+    <script>
+      if (showPublicStartup) {
+        const tone = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+        const template = document.getElementById('landing-' + tone);
+        if (template) {
+          const root = document.getElementById('root');
+          const startup = document.createElement('div');
+          startup.id = 'landing-startup';
+          startup.append(template.content.cloneNode(true));
+          root.after(startup);
+          const handoff = new MutationObserver(() => {
+            const view = root.firstElementChild;
+            if (view && !view.hasAttribute('data-entry-pending')) {
+              startup.remove();
+              handoff.disconnect();
+            }
+          });
+          handoff.observe(root, { childList: true });
+        }
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

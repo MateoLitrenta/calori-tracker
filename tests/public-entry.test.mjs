@@ -9,6 +9,7 @@ import ts from 'typescript';
 import postcss from 'postcss';
 import { CoachConversationStore, coachHistoryKey } from '../src/lib/coachConversation.ts';
 import { formatDateStr } from '../src/utils/helpers.ts';
+import { landingAnchorTop } from '../src/utils/landingAnchor.ts';
 
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 globalThis.__entryHarness = { auth: {}, db: {}, toast: { success() {} } };
@@ -84,6 +85,9 @@ const { default: ProfileAchievements } = await loadModule('../src/components/Pro
 const { resolveEntryRoute } = await loadModule('../src/utils/entryRoute.ts');
 const { default: AuthModal } = await loadModule('../src/components/AuthModal.tsx');
 const { default: Onboarding } = await loadModule('../src/components/Onboarding.tsx');
+imports['./LandingNavigation'] = await moduleURL('../src/components/LandingNavigation.tsx', {
+  '../utils/landingAnchor': new URL('../src/utils/landingAnchor.ts', import.meta.url).href,
+});
 const { default: LandingPage } = await loadModule('../src/components/LandingPage.tsx');
 const { AppStoreProvider } = await loadModule('../src/hooks/useAppStore.ts');
 // Exercise the provider's persistence methods with the existing hook harness.
@@ -271,16 +275,38 @@ test('authenticated routing handles new, completed, and legacy profiles without 
   }
 });
 
-test('landing renders visible content and working account links before reveal effects run', () => {
+test('landing renders the product, FAQ and working account links before effects run', t => {
   const destinations = [];
   const view = mount(LandingPage, { onNavigate(path) { destinations.push(path); } });
   const tree = view.render();
-  const html = markup(tree);
-  assert.match(html, /<h1[^>]*>Tu alimentación y entrenamiento,/);
-  assert.match(html, /href="\/register"/);
-  assert.match(html, /href="\/login"/);
-  assert.doesNotMatch(html, /lp-reveal-pending/);
-  assert.match(html, /Vista de ejemplo/);
+  const dom = new JSDOM(markup(tree));
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const text = element => element.textContent.replace(/\s+/g, ' ').trim();
+  const headings = [...document.querySelectorAll('h1')];
+  assert.equal(headings.length, 1);
+  assert.equal(text(headings[0]), 'Más que contar calorías. Entendé tu progreso.');
+  assert.equal(text(document.querySelector('main a[href="/register"]')), 'Empezá gratis');
+  assert.equal(text(document.querySelector('header a[href="/login"]')), 'Iniciar sesión');
+  assert.equal(text(document.querySelector('main a[href="#registro"]')), 'Cómo funciona');
+  assert.equal(document.querySelectorAll('.lp-reveal-pending').length, 0);
+  for (const anchor of document.querySelectorAll('a[href^="#"]')) {
+    assert.ok(document.getElementById(anchor.getAttribute('href').slice(1)), `Missing target for ${anchor.getAttribute('href')}`);
+  }
+  const product = [...document.querySelectorAll('main img[src^="/landing/product/"]')];
+  assert.ok(product.length >= 4, 'Show the current app in the commercial sections');
+  assert.ok(product.every(image => image.hasAttribute('alt') && image.width > 0 && image.height > 0));
+  assert.ok(product.filter(image => image.alt.trim()).length >= 4);
+  const faq = [...document.querySelectorAll('#preguntas details')];
+  assert.deepEqual(faq.map(item => text(item.firstElementChild)), [
+    '¿Qué es Calori?',
+    '¿Cómo funcionan las estimaciones mediante IA?',
+    '¿Puedo corregir una estimación antes de guardarla?',
+    '¿Puedo registrar entrenamientos?',
+    '¿Cómo funciona el Coach?',
+    '¿Puedo empezar gratis?',
+  ]);
+  assert.ok(faq.every(item => item.firstElementChild.tagName === 'SUMMARY' && text(item).length > text(item.firstElementChild).length));
   const links = nodes(tree, element => typeof element.type === 'function' && ['/login', '/register'].includes(element.props.path));
   assert.ok(links.some(link => link.props.path === '/login'));
   assert.ok(links.some(link => link.props.path === '/register'));
@@ -297,6 +323,144 @@ test('landing renders visible content and working account links before reveal ef
       anchor.props.onClick({ button: 0, ...modifier, preventDefault() { assert.fail('Native modified links must remain available'); } });
     }
     assert.equal(destinations.length, count);
+  }
+});
+
+test('landing anchor geometry centers compact content and clears the sticky menu for long sections', () => {
+  assert.equal(landingAnchorTop({ top: 1000, bottom: 1400, heading: 1050 }, 88, 888), 712);
+  assert.equal(landingAnchorTop({ top: 1000, bottom: 1800, heading: 1050 }, 88, 888), 912);
+  assert.equal(landingAnchorTop({ top: 1000, bottom: 2050, heading: 1060 }, 88, 888), 972);
+  assert.equal(landingAnchorTop({ top: 40, bottom: 240, heading: 45 }, 88, 888), 0);
+});
+
+test('landing metadata names the canonical site and uses existing branded images', async t => {
+  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const dom = new JSDOM(entry);
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const meta = (attribute, name) => document.querySelector(`meta[${attribute}="${name}"]`)?.content;
+  const canonical = document.querySelector('link[rel="canonical"]').href;
+  const social = new URL(meta('property', 'og:image'));
+  assert.equal(document.documentElement.lang, 'es-AR');
+  assert.equal(canonical, 'https://caloritracker.app/');
+  assert.equal(meta('property', 'og:url'), canonical);
+  assert.equal(meta('property', 'og:title'), document.title);
+  assert.equal(meta('name', 'twitter:title'), document.title);
+  assert.equal(meta('property', 'og:description'), meta('name', 'description'));
+  assert.equal(social.origin, new URL(canonical).origin);
+  assert.deepEqual(['type', 'width', 'height'].map(key => meta('property', `og:image:${key}`)), ['image/jpeg', '1200', '630']);
+  assert.equal(meta('name', 'twitter:image'), social.href);
+  assert.equal(meta('name', 'twitter:card'), 'summary_large_image');
+  const socialImage = await readFile(new URL(`../public${social.pathname}`, import.meta.url));
+  assert.equal(socialImage.readUInt16BE(0), 0xFFD8);
+  const favicon = document.querySelector('link[rel="icon"]');
+  assert.equal(favicon.getAttribute('sizes'), '64x64');
+  const icon = await readFile(new URL(`../public${favicon.getAttribute('href')}`, import.meta.url));
+  assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20), icon[25]], [64, 64, 6]);
+});
+
+test('only the landing preloads one responsive hero and two fonts for the initial theme and viewport', async t => {
+  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  for (const [path, width, preference, systemDark, expectedHero] of [
+    ['/', 390, 'light', true, 'inicio-mobile-light'],
+    ['/', 1440, 'dark', false, 'inicio-desktop-dark'],
+    ['/', 640, 'system', true, 'inicio-mobile-dark'],
+    ['/', 641, 'system', false, 'inicio-desktop-light'],
+    ['/login', 390, 'system', true, null],
+  ]) {
+    const dom = new JSDOM(entry, {
+      url: `https://calori.test${path}`,
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        window.localStorage.setItem('calori-theme', preference);
+        window.matchMedia = query => ({ matches: query === '(max-width: 640px)' ? width <= 640 :
+          query === '(prefers-color-scheme: dark)' && systemDark });
+      },
+    });
+    t.after(() => dom.window.close());
+    const preloads = [...dom.window.document.querySelectorAll('link[rel="preload"]')];
+    if (!expectedHero) {
+      assert.equal(preloads.length, 0, `Direct entry at ${path} must not preload landing assets`);
+      continue;
+    }
+    assert.deepEqual(preloads.map(link => [link.as, link.getAttribute('href')]), [
+      ['image', null],
+      ['font', '/fonts/barlow-condensed/bold-latin.woff2'],
+      ['font', '/fonts/barlow-condensed/bold-italic-latin.woff2'],
+    ], `${preference} at ${width}px`);
+    const [hero, ...fonts] = preloads;
+    const base = `/landing/product/${expectedHero}`;
+    const sourceWidth = width <= 640 ? 390 : 992;
+    assert.equal(hero.imageSrcset, `${base}.webp ${sourceWidth}w, ${base}@2x.webp ${sourceWidth * 2}w`);
+    assert.equal(hero.imageSizes, width <= 640 ? '(max-width: 420px) calc(100vw - 3rem), 390px' :
+      '(min-width: 1260px) 850px, (min-width: 64rem) 69vw, 88vw');
+    assert.equal(hero.fetchPriority, 'high');
+    assert.ok(fonts.every(font => font.type === 'font/woff2' && font.crossOrigin === 'anonymous'));
+  }
+});
+
+const publicStartupTemplate = '<template id="landing-light"><main><a href="/register">Empezá gratis</a></main></template>';
+
+test('landing startup offers a native CTA until the application finishes loading', async t => {
+  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const dom = new JSDOM(entry.replace('<!-- landing-startup -->', publicStartupTemplate), {
+    url: 'https://calori.test/',
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      window.localStorage.setItem('calori-theme', 'light');
+      window.matchMedia = () => ({ matches: false });
+    },
+  });
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const root = document.getElementById('root');
+  const startup = document.getElementById('landing-startup');
+  assert.equal(startup.previousElementSibling, root);
+  const cta = startup.querySelector('a');
+  assert.equal(cta.textContent, 'Empezá gratis');
+  assert.equal(cta.href, 'https://calori.test/register');
+  assert.equal(cta.onclick, null);
+
+  const pending = document.createElement('main');
+  pending.setAttribute('data-entry-pending', '');
+  root.append(pending);
+  await Promise.resolve();
+  assert.ok(startup.isConnected);
+
+  const ready = document.createElement('main');
+  root.replaceChildren(ready);
+  await Promise.resolve();
+  assert.equal(root.firstElementChild, ready);
+  assert.equal(document.getElementById('landing-startup'), null);
+});
+
+test('landing startup stays separate from session contents and direct login', async t => {
+  const entry = (await readFile(new URL('../index.html', import.meta.url), 'utf8'))
+    .replace('<!-- landing-startup -->', publicStartupTemplate);
+  const sessionKey = 'sb-synthetic-project-auth-token';
+  for (const [path, persisted] of [['/', true], ['/login', false]]) {
+    const reads = [];
+    const dom = new JSDOM(entry, {
+      url: `https://calori.test${path}`,
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        const storage = {
+          'calori-theme': 'light',
+          getItem(name) { reads.push(name); return this[name] ?? null; },
+        };
+        if (persisted) Object.defineProperty(storage, sessionKey, {
+          enumerable: true,
+          get() { reads.push(sessionKey); return 'arbitrary synthetic value'; },
+        });
+        Object.defineProperty(window, 'localStorage', { value: storage });
+        window.matchMedia = () => ({ matches: false });
+      },
+    });
+    t.after(() => dom.window.close());
+    const { document } = dom.window;
+    assert.deepEqual(reads, ['calori-theme']);
+    assert.equal(document.getElementById('landing-startup'), null);
+    assert.equal(document.querySelectorAll('link[rel="preload"]').length, 0);
   }
 });
 
@@ -457,18 +621,18 @@ test('entry and onboarding respect reduced motion without hiding content', async
   }
 });
 
-test('reduced-motion landing content stays visible even with a pending reveal class', async () => {
+test('landing content stays visible and optional motion respects the system preference', async () => {
   const css = postcss.parse(await readFile(new URL('../src/components/LandingPage.css', import.meta.url), 'utf8'));
-  const declarations = {};
+  assert.doesNotMatch(css.toString(), /lp-reveal-pending/);
+  css.walkDecls(/^(animation|transition)$/, declaration => {
+    if (declaration.value !== 'none') assert.match(declaration.parent.parent?.params ?? '', /prefers-reduced-motion:\s*no-preference/);
+  });
+  let instantScroll = false;
   css.walkAtRules('media', media => {
     if (!/prefers-reduced-motion:\s*reduce/.test(media.params)) return;
-    media.walkRules(rule => {
-      if (!rule.selector.includes('.lp-reveal-pending')) return;
-      rule.walkDecls(declaration => { declarations[declaration.prop] = declaration.value; });
-    });
+    media.walkDecls('scroll-behavior', declaration => { instantScroll ||= declaration.value === 'auto'; });
   });
-  assert.equal(declarations.opacity, '1');
-  assert.equal(declarations.transform, 'none');
+  assert.ok(instantScroll);
 });
 
 // Render the actual trigger returned by the screen and its portal with React DOM.

@@ -78,6 +78,27 @@ html.dark .auth-entry, html.dark .auth-modal {
 .auth-page-intro { padding: 12px 24px 20px; }
 .auth-page-intro h1 { font-size: clamp(23px, 4vw, 30px); font-weight: 600; letter-spacing: -.04em; line-height: 1.2; }
 .auth-page-intro p { font-size: 14px; line-height: 1.7; margin-top: 12px; }
+html .auth-page, html .auth-page .auth-modal {
+  --auth-surface: var(--fit-surface);
+  --auth-input: var(--fit-page);
+  --auth-text: var(--fit-ink);
+  --auth-muted: var(--fit-quiet);
+  --auth-border: var(--fit-rule);
+  --auth-input-border: var(--fit-control-line);
+  --auth-accent-text: var(--fit-accent);
+  --auth-hover: var(--fit-soft);
+}
+.auth-page {
+  background: radial-gradient(ellipse 40rem 28rem at 50% 10rem, var(--fit-board), transparent), var(--fit-page);
+}
+.auth-page .auth-modal {
+  border-radius: var(--shape-surface);
+  box-shadow: 0 20px 54px -38px rgb(0 0 0 / 40%);
+}
+.auth-page .auth-page-brand { font: italic 700 1.75rem/1 var(--fit-face); }
+.auth-page .auth-page-intro h1 { font: 700 clamp(2rem, 5vw, 2.625rem)/1.04 var(--fit-face); }
+.auth-page .auth-primary { border-radius: var(--shape-capsule); }
+.auth-page :is(button, a, input, select):focus-visible { outline: 2px solid var(--fit-focus); outline-offset: 3px; }
 .auth-error { color: #b91c1c; font-size: 14px; line-height: 1.5; }
 html.dark .auth-error { color: #fca5a5; }
 .auth-confirmation { display: grid; gap: 16px; font-size: 14px; line-height: 1.6; }

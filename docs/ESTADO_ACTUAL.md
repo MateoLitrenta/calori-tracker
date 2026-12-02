@@ -1,6 +1,16 @@
 # Estado actual de Calori
 
-## Liquid Glass · Perfil 5.1 en revisión
+## Liquid Glass · Landing 1.1 en revisión
+
+El refinamiento del PR #118 parte del candidato `47e33fc74bdac7c3239728298a685f6971d41a9d`. La página usa recortes de la aplicación capturados a DPR 2 con datos sintéticos y ajusta la composición del hero, el registro inteligente y las demostraciones del Coach. La navegación persistente marca la sección consultada y centra el contenido que entra en pantalla. En secciones largas alinea el título por debajo del menú. Las comparativas muestran la llegada de las anclas, los recortes a su tamaño real y el protocolo de rendimiento. [PR #118](https://github.com/MateoLitrenta/calori-tracker/pull/118) · [Comparativas y medición](evidence/liquid-glass-landing-1-1/README.md)
+
+## Liquid Glass · Landing pública
+
+La landing traslada los materiales de Calori a una página pública que muestra la aplicación actual con capturas de datos sintéticos. El recorrido conecta registro por texto, foto y voz, Coach, entrenamiento, objetivos y evolución. Las preguntas frecuentes explican cómo revisar las estimaciones antes de guardar. «Empezá gratis» abre `/register` e «Iniciar sesión» abre `/login`. [Sistema geométrico](design-system-geometria.md) · [Capturas, video y pruebas de la landing](evidence/liquid-glass-landing/README.md)
+
+## Liquid Glass · Perfil 5.1 publicado
+
+El PR #117 se integró en `main` como `f2e206f10241519903c1c45ccd24ae0532e0484f` y su despliegue Production está READY. La CI del candidato aprobado pasó 905 pruebas de regresión, 14 de esquema y 5 del ensayo autenticado. Navegación, Inicio, Coach, Datos y Perfil están publicados. [PR #117](https://github.com/MateoLitrenta/calori-tracker/pull/117) · [CI del candidato](https://github.com/MateoLitrenta/calori-tracker/actions/runs/46891288701) · [Despliegue de Perfil](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/8CNLD1goBCesCdJKPzYyKYxp5mY4)
 
 Perfil compacta la tarjeta personal en escritorio y reúne la explicación del gasto con las métricas. «Mi objetivo» permite consultar y editar la preferencia energética del perfil. Logros y objetivos acerca el total al título y destaca el objetivo cumplido cuya fecha de fin es la más reciente de la cuenta. [PR #117](https://github.com/MateoLitrenta/calori-tracker/pull/117) · [Orden del historial](../server/coachGoals.ts) · [Evidencia de Perfil 5.1](evidence/liquid-glass-perfil-5-1/README.md)
 

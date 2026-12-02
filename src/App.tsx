@@ -154,7 +154,7 @@ function App() {
   }, [isCoachLayout]);
 
   if (loading && !user) {
-    return <main className="auth-entry min-h-dvh flex items-center justify-center p-4"><p role="status" className="auth-secondary text-sm">Cargando sesión…</p></main>;
+    return <main data-entry-pending className="auth-entry min-h-dvh flex items-center justify-center p-4"><p role="status" className="auth-secondary text-sm">Cargando sesión…</p></main>;
   }
 
   if (!user) {

@@ -145,10 +145,11 @@ async function mountApp(t, actions, fail = false, setup) {
     for (const [name, value] of Object.entries(savedGlobals)) globalThis[name] = value;
     globalThis.IS_REACT_ACT_ENVIRONMENT = previousAct;
   });
-  const main = await compile(path.join(rootDir, 'main.tsx'));
+  // This suite mounts the real application while the public bootstrap is tested separately.
+  const appEntry = await compile(path.join(rootDir, 'AppEntry.tsx'));
   const mountId = instance;
   instance += 1;
-  await act(async () => { await import(main + `#mount-${mountId}`); await turn(); });
+  await act(async () => { await import(appEntry + `#mount-${mountId}`); await turn(); });
   state.document = dom.window.document;
   state.initialReads = state.reads;
   return state;
@@ -1737,8 +1738,8 @@ test('goals follow shared Home workout add/edit/delete and step changes across n
   assert.equal(state.document.querySelectorAll('.coach-goal-card').length, 0);
   await sendActions(state, false, '¿Cuál es mi objetivo?');
   assert.equal(state.document.querySelectorAll('.coach-goal-card').length, 2);
-  const main = await compile(path.join(rootDir, 'main.tsx'));
-  await act(async () => { state.root.unmount(); instance++; await import(main + `#reload-${instance}`); await turn(); });
+  const appEntry = await compile(path.join(rootDir, 'AppEntry.tsx'));
+  await act(async () => { state.root.unmount(); instance++; await import(appEntry + `#reload-${instance}`); await turn(); });
   await click(state, 'Coach');
   assert.equal(state.document.querySelectorAll('.coach-goal-card').length, 2);
   assert.match(state.document.querySelector('.chat-messages').textContent, /0\/3[\s\S]*1\/1/);
