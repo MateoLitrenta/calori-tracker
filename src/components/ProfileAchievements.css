@@ -3,13 +3,14 @@
   overflow-wrap: anywhere;
 }
 
+.profile-achievements-overview { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px 24px; }
+
 .profile-achievements-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   min-block-size: 58px;
-  gap: 10px 24px;
+  gap: 6px 16px;
 }
 
 .profile-achievements-heading .profile-section-title {
@@ -38,9 +39,26 @@
 }
 
 .profile-achievements-total strong {
-  font: 700 clamp(2.625rem, 5vw, 3.75rem)/.95 var(--fit-face);
+  font: 700 clamp(2.375rem, 4vw, 3.125rem)/1 var(--fit-face);
   font-variant-numeric: tabular-nums;
   color: var(--fit-ink);
+}
+
+.profile-achievements-featured {
+  min-inline-size: 0;
+  padding: clamp(12px, 1.9vw, 18px);
+  border-radius: var(--shape-card);
+  background: var(--fit-board);
+}
+
+.profile-achievements-featured-label { margin-block-end: 6px; color: var(--fit-success); font-size: .875rem; font-weight: 700; }
+
+.profile-achievements-featured > .coach-goal-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .profile-achievements-disclosure { margin-block-start: 12px; }
@@ -106,7 +124,7 @@
 }
 
 .profile-achievements-list > .coach-goal-card {
-  padding: clamp(12px, 2.2vw, 18px);
+  padding: clamp(11px, 1.6vw, 15px);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -114,10 +132,13 @@
 }
 
 .profile-achievements-list > .coach-goal-card + .coach-goal-card { border-block-start: 1px solid var(--fit-rule); }
-.profile-achievements-list .coach-goal-card h3 { font-size: clamp(1.375rem, 2vw, 1.625rem); }
-.profile-achievements-list .coach-goal-progress { border-radius: var(--shape-small); }
-.profile-achievements-list .coach-goal-card[data-goal-result="fulfilled"] .coach-goal-progress { background: color-mix(in srgb, var(--fit-success) 9%, var(--fit-surface)); }
-.profile-achievements-list .coach-goal-card[data-goal-result="fulfilled"] .coach-goal-count strong { color: var(--fit-success); }
+.profile-achievements .coach-goal-card h3 { margin-block: 4px 2px; font-size: clamp(1.375rem, 2vw, 1.625rem); }
+.profile-achievements .coach-goal-card > :is(.coach-goal-note, .coach-goal-evidence) { margin-block-start: 5px; }
+.profile-achievements .coach-goal-progress { padding: 6px 9px 8px; margin-block-start: 7px; border-radius: var(--shape-small); }
+.profile-achievements .coach-goal-card[data-goal-result="fulfilled"] .coach-goal-progress { background: color-mix(in srgb, var(--fit-success) 9%, var(--fit-surface)); }
+.profile-achievements .coach-goal-card[data-goal-result="fulfilled"] .coach-goal-count strong { color: var(--fit-success); }
+.profile-achievements .coach-goal-state[data-reached] { background: color-mix(in srgb, var(--fit-success) 12%, var(--fit-surface)); }
+.profile-achievements .coach-goal-card[data-goal-result="cancelled"] .coach-goal-state { color: var(--fit-quiet); }
 
 @container profile-achievements (max-width: 28em) {
   .profile-achievements-toggle { inline-size: 100%; }
@@ -134,6 +155,7 @@
 }
 
 @container profile-achievements (min-width: 44em) {
+  .profile-achievements-overview:has(.profile-achievements-featured) { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; }
   .profile-achievements-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profile-achievements-list > .coach-goal-card:nth-child(2) { border-block-start: 0; }
   .profile-achievements-list > .coach-goal-card:nth-child(even) { border-inline-start: 1px solid var(--fit-rule); }

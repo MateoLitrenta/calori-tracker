@@ -94,11 +94,11 @@ function renderProfileSkeleton() {
           <div className="profile-avatar-frame"><span className="profile-avatar profile-skeleton-avatar" /></div>
           <div className="profile-identity-copy">
             <h2><span className="profile-skeleton-copy">Perfil</span></h2>
-            <div className="profile-actions profile-photo-actions">
-              <span className="profile-button">
-                <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Cambiar foto</span>
-              </span>
-            </div>
+          </div>
+          <div className="profile-actions profile-photo-actions">
+            <span className="profile-button">
+              <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Cambiar foto</span>
+            </span>
           </div>
         </div>
         <div className="profile-personal">
@@ -135,14 +135,30 @@ function renderProfileSkeleton() {
         </div>
       </section>
 
+      <section aria-hidden="true" className="profile-panel profile-main-goal" data-editing="false">
+        <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> Mi objetivo</h2>
+        <div className="profile-main-goal-summary">
+          <strong className="profile-main-goal-value"><span className="profile-skeleton-copy">Mantenimiento</span></strong>
+          <p className="profile-muted"><span className="profile-skeleton-copy">La ingesta recomendada coincide con tu gasto estimado.</span></p>
+        </div>
+        <span className="profile-button profile-main-goal-action">
+          <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Editar</span>
+        </span>
+      </section>
+
       <section aria-hidden="true" className="profile-panel profile-achievements">
-        <header className="profile-achievements-heading">
-          <h2 className="profile-section-title">
-            <span className="profile-achievements-icon"><span className="profile-skeleton-icon" /></span>
-            Logros y objetivos
-          </h2>
-          <p className="profile-achievements-total"><strong><span className="profile-skeleton-mark profile-skeleton-value" /></strong><span>objetivos cumplidos</span></p>
-        </header>
+        <div className="profile-achievements-overview">
+          <header className="profile-achievements-heading">
+            <h2 className="profile-section-title">
+              <span className="profile-achievements-icon"><span className="profile-skeleton-icon" /></span>
+              Logros y objetivos
+            </h2>
+            <p className="profile-achievements-total"><strong><span className="profile-skeleton-mark profile-skeleton-value" /></strong><span>objetivos cumplidos</span></p>
+          </header>
+        </div>
+        <p className="profile-achievements-feedback profile-achievements-unavailable">
+          <span className="profile-skeleton-copy">Acá vas a ver tu último logro cuando cumplas un objetivo.</span>
+        </p>
         <div className="profile-achievements-disclosure">
           <div className="profile-achievements-toggle">Historial de objetivos <span className="profile-skeleton-icon profile-skeleton-caret" /></div>
         </div>

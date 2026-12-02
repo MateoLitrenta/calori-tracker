@@ -1,5 +1,22 @@
 # Estado actual de Calori
 
+## Liquid Glass · Perfil 5.1 en revisión
+
+Perfil compacta la tarjeta personal en escritorio y reúne la explicación del gasto con las métricas. «Mi objetivo» permite consultar y editar la preferencia energética del perfil. Logros y objetivos acerca el total al título y destaca el objetivo cumplido cuya fecha de fin es la más reciente de la cuenta. [PR #117](https://github.com/MateoLitrenta/calori-tracker/pull/117) · [Orden del historial](../server/coachGoals.ts) · [Evidencia de Perfil 5.1](evidence/liquid-glass-perfil-5-1/README.md)
+
+Cambiar la preferencia ajusta la recomendación diaria que ya calcula Calori. Déficit resta 400 kcal al gasto estimado, Mantenimiento usa el gasto y Superávit suma 300 kcal. El guardado actualiza el perfil de la cuenta y conserva sus registros. Coach recibe `profile.goal` y `today.target` actualizados en las consultas nuevas. Inicio recibe el perfil actualizado y su lectura sigue mostrando consumo, gasto y balance. [Cálculo de la recomendación](../src/utils/helpers.ts) · [Guardado del perfil](../src/hooks/useAppStore.ts) · [Contexto de Coach](../src/utils/coachContext.ts) · [Lectura de Inicio](../src/components/DailyPanel.tsx)
+
+La preferencia energética reside en el perfil. Si se consulta el total `target` del agregador para fechas pasadas, la recomendación se recalcula con la preferencia vigente. Los paneles históricos de Inicio y Datos muestran consumo, gasto estimado y balance. Los resultados deportivos cerrados se guardan por separado con la meta vigente al cierre, el conteo final, la cobertura, el porcentaje y el estado. El cierre utiliza pasos o sesiones de entrenamiento del período. [Perfil y registros diarios](../src/types/index.ts) · [Agregación de fechas](../src/utils/helpers.ts) · [Cierres materializados](../supabase/migrations/20261201131600_coach_goal_lifecycle.sql)
+
+### Pendientes de futuras etapas
+
+- **Suscripciones.** Plan actual, gestión de la suscripción, beneficios y límites del Coach, cambio de plan y renovación.
+- **Preparación para el lanzamiento.** Ayuda y soporte, preguntas frecuentes, política de privacidad, términos y condiciones, eliminación completa de cuenta y exportación de datos personales.
+- **Aplicación móvil.** Recordatorios y notificaciones, Apple Health y Health Connect.
+- **Internacionalización.** Idiomas, unidades de medida y adaptación regional.
+- **Futuras mejoras.** Peso objetivo e integraciones deportivas adicionales.
+- **Auditoría global.** Unificar la metodología energética entre Inicio, Datos y Coach. Las diferencias vigentes de cobertura y períodos se documentan en Datos 4.1.
+
 ## Liquid Glass · Etapa 5 de Perfil
 
 Identidad y datos personales abren Perfil con el peso vigente y su fecha de medición. El peso base para estimaciones tiene su propia lectura. Logros y objetivos sigue en una superficie de ancho completo, con total e historial por mes y año. Apariencia y Cuenta y seguridad comparten una superficie. Gestión de datos conserva su acceso separado y su confirmación. La carga usa la misma composición. [Sistema geométrico](design-system-geometria.md) · [Evidencia y recorrido de Perfil](evidence/liquid-glass-perfil-5/README.md)

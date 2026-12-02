@@ -43,6 +43,7 @@
   background: var(--profile-placeholder);
 }
 .profile-skeleton-caret { inline-size: 16px; block-size: 16px; }
+.profile-main-goal > .profile-section-title .profile-skeleton-icon { inline-size: 22px; block-size: 22px; }
 .profile-info-toggle .profile-skeleton-caret, .profile-skeleton-management .profile-skeleton-icon { inline-size: 18px; block-size: 18px; }
 
 .profile-skeleton-theme { --option-count: 3; }

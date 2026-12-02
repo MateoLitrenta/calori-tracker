@@ -3,8 +3,8 @@ import './FitnessProfile.css';
 import { useState, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useAppStore } from '../hooks/useAppStore';
 import { useTheme } from './ThemeProvider';
-import type { UserProfile, UserSex } from '../types';
-import { Check, Camera, Trash, PencilSimple, LockKey, SignOut, Info, CaretDown, SlidersHorizontal } from '@phosphor-icons/react';
+import type { UserGoal, UserProfile, UserSex } from '../types';
+import { Check, Camera, Trash, PencilSimple, LockKey, SignOut, Info, CaretDown, SlidersHorizontal, Target } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabase';
 import { prepareAvatar } from '../lib/avatar';
 import UserAvatar from './UserAvatar';
@@ -23,6 +23,16 @@ const themeOptions = [
   { value: 'light', label: 'Claro' },
   { value: 'dark', label: 'Oscuro' },
 ] as const;
+const goalOptions = [
+  { value: 'Déficit', label: 'Déficit' },
+  { value: 'Mantenimiento', label: 'Mantenimiento' },
+  { value: 'Superávit', label: 'Superávit' },
+] as const;
+const goalDescriptions: Record<UserGoal, string> = {
+  Déficit: 'La ingesta recomendada queda por debajo de tu gasto estimado.',
+  Mantenimiento: 'La ingesta recomendada coincide con tu gasto estimado.',
+  Superávit: 'La ingesta recomendada queda por encima de tu gasto estimado.',
+};
 
 type Personal = Pick<UserProfile, 'name' | 'sex' | 'age' | 'weight' | 'height'>;
 type LeaveGuard = (leave: () => void) => void;
@@ -53,6 +63,16 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const isEditing = base !== null;
   const dirty = Object.keys(changes).length > 0;
+  const [goalDraft, setGoalDraft] = useState<UserGoal | null>(null);
+  const [savingGoal, setSavingGoal] = useState(false);
+  const [goalError, setGoalError] = useState(false);
+  const goalEditButton = useRef<HTMLButtonElement>(null);
+  const goalForm = useRef<HTMLFormElement>(null);
+  const goalSaveButton = useRef<HTMLButtonElement>(null);
+  const restoreGoalFocus = useRef(false);
+  const editingGoal = goalDraft !== null;
+  const goalDirty = editingGoal && goalDraft !== activeProfile?.goal;
+  const profileSaving = saving || savingGoal;
   const [resetError, setResetError] = useState('');
   const resetLock = useRef(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -79,6 +99,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
   const restorePasswordFocus = useRef(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [showEnergyInfo, setShowEnergyInfo] = useState(false);
+  const goalBusy = profileSaving || photoBusy || passwordBusy || isResetting || isSigningOut;
 
   useEffect(() => () => {
     if (draftAvatar) URL.revokeObjectURL(draftAvatar.url);
@@ -93,12 +114,12 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
     beforeLeave.current = leave => {
       if (saveLock.current || photoBusy || passwordBusy || isResetting || isSigningOut) {
         toast.error('Esperá a que termine la operación antes de cambiar de sección.');
-      } else if (dirty || draftAvatar || newPassword || repeatPassword) {
+      } else if (dirty || goalDirty || draftAvatar || newPassword || repeatPassword) {
         setDiscard(() => leave);
       } else leave();
     };
     return () => { beforeLeave.current = null; };
-  }, [beforeLeave, dirty, draftAvatar, photoBusy, passwordBusy, isResetting, isSigningOut, newPassword, repeatPassword]);
+  }, [beforeLeave, dirty, goalDirty, draftAvatar, photoBusy, passwordBusy, isResetting, isSigningOut, newPassword, repeatPassword]);
 
   useLayoutEffect(() => {
     if (isEditing) nameInput.current?.focus({ preventScroll: true });
@@ -113,6 +134,20 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
       saveButton.current?.focus({ preventScroll: true });
     }
   }, [saveError, saving]);
+
+  useLayoutEffect(() => {
+    if (editingGoal) goalForm.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    else if (restoreGoalFocus.current) {
+      goalEditButton.current?.focus({ preventScroll: true });
+      restoreGoalFocus.current = false;
+    }
+  }, [editingGoal]);
+
+  useLayoutEffect(() => {
+    if (goalError && !savingGoal && document.activeElement === document.body) {
+      goalSaveButton.current?.focus({ preventScroll: true });
+    }
+  }, [goalError, savingGoal]);
 
   useLayoutEffect(() => {
     const action = nextPhotoFocus.current;
@@ -195,8 +230,34 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
     }
   };
 
+  const closeGoalEdit = () => {
+    restoreGoalFocus.current = true;
+    setGoalError(false);
+    setGoalDraft(null);
+  };
+
+  const handleSaveGoal = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!goalDraft || !goalDirty || goalBusy || saveLock.current || resetLock.current) return;
+    saveLock.current = true;
+    setGoalError(false);
+    setSavingGoal(true);
+    try {
+      await updateProfile({ ...activeProfile, goal: goalDraft });
+      if (mounted.current) {
+        closeGoalEdit();
+        toast.success('Objetivo actualizado.');
+      }
+    } catch {
+      if (mounted.current) setGoalError(true);
+    } finally {
+      saveLock.current = false;
+      if (mounted.current) setSavingGoal(false);
+    }
+  };
+
   const handleReset = async () => {
-    if (resetLock.current) return;
+    if (resetLock.current || saveLock.current) return;
     resetLock.current = true;
     setIsResetting(true);
     setResetError('');
@@ -215,7 +276,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
   };
 
   const handlePhotoSelected = async (file?: File) => {
-    if (!file || photoBusy) return;
+    if (!file || photoBusy || saveLock.current) return;
     nextPhotoFocus.current = 'choose';
     setPhotoOperation('preparing');
     try {
@@ -230,7 +291,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
   };
 
   const handleSavePhoto = async () => {
-    if (!draftAvatar || photoBusy) return;
+    if (!draftAvatar || photoBusy || saveLock.current) return;
     nextPhotoFocus.current = 'save';
     setPhotoOperation('saving');
     const previousPath = activeProfile.avatar_path;
@@ -257,7 +318,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
 
   const handleRemovePhoto = async () => {
     const previousPath = activeProfile.avatar_path;
-    if (!previousPath || photoBusy) return;
+    if (!previousPath || photoBusy || saveLock.current) return;
     nextPhotoFocus.current = 'remove';
     setPhotoOperation('removing');
     try {
@@ -332,35 +393,35 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
                 event.target.value = '';
                 void handlePhotoSelected(file);
               }} />
-            <div ref={photoActionsRef} className="profile-actions profile-photo-actions">
-              {!draftAvatar ? (
-                <button type="button" disabled={photoBusy || saving} onClick={() => photoInputRef.current?.click()}
-                  data-photo-action="choose" aria-busy={photoOperation === 'preparing'}
-                  className="profile-button profile-button-photo">
-                  <Camera size={17} aria-hidden="true" />{photoOperation === 'preparing' ? 'Preparando…' : 'Cambiar foto'}
+          </div>
+          <div ref={photoActionsRef} className="profile-actions profile-photo-actions">
+            {!draftAvatar ? (
+              <button type="button" disabled={photoBusy || profileSaving} onClick={() => photoInputRef.current?.click()}
+                data-photo-action="choose" aria-busy={photoOperation === 'preparing'}
+                className="profile-button profile-button-photo">
+                <Camera size={17} aria-hidden="true" />{photoOperation === 'preparing' ? 'Preparando…' : 'Cambiar foto'}
+              </button>
+            ) : (
+              <>
+                <button type="button" disabled={photoBusy || profileSaving} onClick={handleSavePhoto}
+                  data-photo-action="save" aria-busy={photoOperation === 'saving'}
+                  className="profile-button profile-button-primary">
+                  {photoBusy ? 'Guardando…' : 'Guardar foto'}
                 </button>
-              ) : (
-                <>
-                  <button type="button" disabled={photoBusy || saving} onClick={handleSavePhoto}
-                    data-photo-action="save" aria-busy={photoOperation === 'saving'}
-                    className="profile-button profile-button-primary">
-                    {photoBusy ? 'Guardando…' : 'Guardar foto'}
-                  </button>
-                  <button type="button" disabled={photoBusy || saving} onClick={() => {
-                    nextPhotoFocus.current = 'choose';
-                    setDraftAvatar(null);
-                  }}
-                    className="profile-button profile-button-neutral">Cancelar foto</button>
-                </>
-              )}
-              {!draftAvatar && (activeProfile.avatar_path || photoOperation === 'removing') && (
-                <button type="button" disabled={photoBusy || saving} onClick={handleRemovePhoto}
-                  data-photo-action="remove" aria-busy={photoOperation === 'removing'}
-                  className="profile-button profile-button-photo-delete">
-                  {photoOperation === 'removing' ? 'Eliminando…' : 'Eliminar foto'}
-                </button>
-              )}
-            </div>
+                <button type="button" disabled={photoBusy || profileSaving} onClick={() => {
+                  nextPhotoFocus.current = 'choose';
+                  setDraftAvatar(null);
+                }}
+                  className="profile-button profile-button-neutral">Cancelar foto</button>
+              </>
+            )}
+            {!draftAvatar && (activeProfile.avatar_path || photoOperation === 'removing') && (
+              <button type="button" disabled={photoBusy || profileSaving} onClick={handleRemovePhoto}
+                data-photo-action="remove" aria-busy={photoOperation === 'removing'}
+                className="profile-button profile-button-photo-delete">
+                {photoOperation === 'removing' ? 'Eliminando…' : 'Eliminar foto'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -368,7 +429,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
           <div className="profile-personal">
             <div className="profile-personal-heading">
               <h3 className="profile-subheading">Datos personales</h3>
-              <button type="button" ref={editButton} disabled={isResetting} onClick={() => setBase({ name, sex, age, weight, height })}
+              <button type="button" ref={editButton} disabled={isResetting || savingGoal} onClick={() => setBase({ name, sex, age, weight, height })}
                 className="profile-button profile-button-primary">
                 <PencilSimple size={16} aria-hidden="true" /> Editar perfil
               </button>
@@ -396,7 +457,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
         ) : (
           <form onSubmit={handleSave} className="profile-form profile-personal">
             <h3 className="profile-subheading">Editar datos personales</h3>
-            <fieldset disabled={saving} className="profile-field-grid">
+            <fieldset disabled={profileSaving} className="profile-field-grid">
               <label className="profile-field sm:col-span-2">Nombre
                 <input ref={nameInput} required type="text" value={name} onChange={e => change('name', e.target.value)} />
               </label>
@@ -421,8 +482,8 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
             </fieldset>
             {saveError && <p role="alert" className="profile-save-error">No se pudieron guardar los datos. Tu borrador se conserva. Volvé a intentar con Guardar cambios.</p>}
             <div className="profile-actions profile-form-actions">
-              <button type="button" disabled={saving} onClick={cancelEdit} className="profile-button profile-button-neutral">Cancelar</button>
-              <button ref={saveButton} type="submit" disabled={saving || photoBusy} aria-busy={saving} className="profile-button profile-button-primary">
+              <button type="button" disabled={profileSaving} onClick={cancelEdit} className="profile-button profile-button-neutral">Cancelar</button>
+              <button ref={saveButton} type="submit" disabled={profileSaving || photoBusy} aria-busy={saving} className="profile-button profile-button-primary">
                 <Check size={18} aria-hidden="true" /> {saving ? 'Guardando…' : 'Guardar cambios'}
               </button>
             </div>
@@ -443,6 +504,45 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
             </div>
           )}
         </div>
+      </section>
+
+      <section className="profile-panel profile-main-goal" aria-labelledby="profile-main-goal-heading" data-editing={editingGoal}>
+        <h2 id="profile-main-goal-heading" className="profile-section-title"><Target size={22} aria-hidden="true" /> Mi objetivo</h2>
+        {goalDraft === null ? (
+          <>
+            <div className="profile-main-goal-summary">
+              <strong className="profile-main-goal-value">{activeProfile.goal}</strong>
+              <p className="profile-muted">{goalDescriptions[activeProfile.goal]}</p>
+            </div>
+            <button type="button" ref={goalEditButton} className="profile-button profile-button-neutral profile-main-goal-action"
+              disabled={goalBusy} aria-label="Editar objetivo energético" onClick={() => setGoalDraft(activeProfile.goal)}>
+              <PencilSimple size={16} aria-hidden="true" /> Editar
+            </button>
+          </>
+        ) : (
+          <form ref={goalForm} className="profile-main-goal-editor" onSubmit={handleSaveGoal}>
+            <fieldset disabled={goalBusy}>
+              <SegmentedControl className="profile-main-goal-control segmented-control--glass" label="Objetivo energético"
+                options={goalOptions} value={goalDraft} onChange={value => {
+                  if (saveLock.current) return;
+                  setGoalError(false);
+                  setGoalDraft(value);
+                }} />
+            </fieldset>
+            <div className="profile-main-goal-summary">
+              <p className="profile-muted">{goalDescriptions[goalDraft]}</p>
+              <p className="profile-muted">Al guardar, Calori ajusta tu recomendación energética a este objetivo.</p>
+            </div>
+            {goalError && <p role="alert" className="profile-save-error">No se pudo guardar el objetivo. Tu selección se conserva para que puedas reintentar.</p>}
+            <div className="profile-actions profile-form-actions">
+              <button type="button" className="profile-button profile-button-neutral" disabled={savingGoal} onClick={closeGoalEdit}>Cancelar</button>
+              <button ref={goalSaveButton} type="submit" disabled={!goalDirty || goalBusy} aria-busy={savingGoal}
+                className="profile-button profile-button-primary">
+                <Check size={18} aria-hidden="true" /> {savingGoal ? 'Guardando…' : 'Guardar cambios'}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
 
       <ProfileAchievements key={user.id} userId={user.id} />
@@ -467,7 +567,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
               {!showPasswordForm ? (
                 <>
                   <p className="profile-label">Contraseña</p>
-                  <button ref={passwordTrigger} type="button" aria-label="Cambiar contraseña" onClick={() => {
+                <button ref={passwordTrigger} type="button" aria-label="Cambiar contraseña" disabled={savingGoal} onClick={() => {
                     restorePasswordFocus.current = true;
                     setShowPasswordForm(true);
                   }}
@@ -493,7 +593,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
                   <div className="profile-actions profile-form-actions">
                     <button type="button" disabled={passwordBusy} onClick={closePasswordForm}
                       className="profile-button profile-button-neutral">Cancelar</button>
-                    <button ref={passwordSubmit} type="submit" disabled={passwordBusy} aria-busy={passwordBusy}
+                  <button ref={passwordSubmit} type="submit" disabled={passwordBusy || savingGoal} aria-busy={passwordBusy}
                       className="profile-button profile-button-primary">
                       {passwordBusy ? 'Guardando…' : 'Guardar contraseña'}
                     </button>
@@ -502,8 +602,8 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
               )}
             </div>
             <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut}
-              disabled={saving || photoBusy || passwordBusy || isResetting}
-              hasDraft={!!(dirty || draftAvatar || newPassword || repeatPassword)}
+              disabled={profileSaving || photoBusy || passwordBusy || isResetting}
+              hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword)}
               className="profile-button profile-button-neutral profile-signout">
               <SignOut size={20} aria-hidden="true" />
               {isSigningOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
@@ -517,7 +617,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
           <summary className="profile-section-title" onClick={event => { if (isResetting) event.preventDefault(); }}><Trash size={18} aria-hidden="true" /> Gestión de datos <CaretDown size={18} aria-hidden="true" /></summary>
           <p>Podés borrar de forma permanente las comidas, ejercicios, pasos, agua y mediciones de peso de todos los días de esta cuenta.</p>
           {!isResetConfirm ? (
-            <button ref={resetTrigger} onClick={() => {
+            <button ref={resetTrigger} disabled={savingGoal} onClick={() => {
               restoreResetFocus.current = true;
               setResetError('');
               setIsResetConfirm(true);
@@ -531,7 +631,7 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
               <div className="profile-actions">
                 <button ref={resetCancel} disabled={isResetting} onClick={() => setIsResetConfirm(false)}
                   type="button" className="profile-button profile-button-neutral">Cancelar</button>
-                <button ref={resetSubmit} disabled={isResetting} aria-busy={isResetting} onClick={handleReset}
+              <button ref={resetSubmit} disabled={isResetting || savingGoal} aria-busy={isResetting} onClick={handleReset}
                   type="button" className="profile-button profile-button-danger">
                   {isResetting ? 'Borrando…' : 'Borrar registros'}
                 </button>

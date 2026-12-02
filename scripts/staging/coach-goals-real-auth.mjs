@@ -489,15 +489,21 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal(goalWrites, 3);
     await button(page, 'Perfil').click();
     const history = page.getByRole('region', { name: 'Logros y objetivos' });
+    const featured = history.getByRole('group', { name: 'Último logro' }).locator('[data-goal-result=fulfilled]');
+    await featured.waitFor();
+    assert.match(await featured.textContent(), /14\/12.*117 %/);
     await history.locator('.profile-goal-disclosure > summary').click();
-    const accomplished = history.locator('[data-goal-result=fulfilled]');
+    const disclosure = history.locator('.profile-goal-disclosure');
+    const accomplished = disclosure.locator('[data-goal-result=fulfilled]');
     await accomplished.waitFor();
     assert.match(await accomplished.textContent(), /14\/12.*117 %/);
-    assert.match(await history.locator('[data-goal-result=insufficient_evidence]').textContent(), /Evidencia insuficiente/);
-    await button(history, 'No alcanzados').click();
-    await history.getByText('67 %', { exact: false }).first().waitFor();
-    const unmet = history.locator('[data-goal-result=not_reached]').filter({ hasText: '67 %' });
+    assert.match(await disclosure.locator('[data-goal-result=insufficient_evidence]').textContent(), /Evidencia insuficiente/);
+    await button(disclosure, 'No alcanzados').click();
+    await disclosure.getByText('67 %', { exact: false }).first().waitFor();
+    const unmet = disclosure.locator('[data-goal-result=not_reached]').filter({ hasText: '67 %' });
     assert.match(await unmet.textContent(), /No alcanzado.*Según tus registros de Calori/);
+    assert.equal(await accomplished.count(), 0);
+    assert.match(await featured.textContent(), /14\/12.*117 %/);
   });
 
   await t.test('pending decisions preserve user intent and recheck the matching goal', async sub => {

@@ -109,10 +109,11 @@ async function achievements(page, stem) {
   await progress.waitFor();
   assert.match(await progress.textContent(), /1\s*objetivo cumplido/);
   await section.locator('.profile-goal-disclosure > summary').click();
-  const accomplished = section.locator('[data-goal-result="fulfilled"]');
-  const unfinished = section.locator('[data-goal-result="not_reached"]');
-  const insufficient = section.locator('[data-goal-result="insufficient_evidence"]');
-  const cancelled = section.locator('[data-goal-result="cancelled"]');
+  const disclosure = section.locator('.profile-goal-disclosure');
+  const accomplished = disclosure.locator('[data-goal-result="fulfilled"]');
+  const unfinished = disclosure.locator('[data-goal-result="not_reached"]');
+  const insufficient = disclosure.locator('[data-goal-result="insufficient_evidence"]');
+  const cancelled = disclosure.locator('[data-goal-result="cancelled"]');
   await accomplished.waitFor();
   assert.match(await accomplished.textContent(), /14\/12.*117 %/);
   assert.match(await insufficient.textContent(), /Evidencia insuficiente/);
