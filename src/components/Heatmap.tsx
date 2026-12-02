@@ -477,7 +477,7 @@ export default function Heatmap({
     >
       <header className="ah-header">
         <h2>Tu actividad</h2>
-        <SegmentedControl className="ah-view-switch" label="Período del historial" options={views}
+        <SegmentedControl className="ah-view-switch segmented-control--glass" label="Período del historial" options={views}
           value={state.view} onChange={view => change({ view, anchor: selected })} />
       </header>
       <div className="ah-layout">

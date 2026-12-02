@@ -10,7 +10,7 @@ const record = (dateStr, overrides = {}) => ({ dateStr, date: new Date(`${dateSt
 const profile = records => ({ id: 'test', name: 'Mateo', age: 30, sex: 'Masculino',
   height: 180, weight: 80, goal: 'Mantenimiento', activity: 'Activo', records });
 
-test('week averages use their actual samples and every energetic day counts as registered', () => {
+test('the primary week averages share meal coverage and broad expenditure uses every energetic day', () => {
   const user = profile({
     '2026-09-28': record('2026-09-28', { meals: [meal(2000)], steps: 5000 }),
     '2026-09-29': record('2026-09-29', { meals: [meal(2200)], workouts: [workout(300)] }),
@@ -26,14 +26,50 @@ test('week averages use their actual samples and every energetic day counts as r
   assert.equal(stats.summary.consumed, 2100);
   const expenditures = ['2026-09-28', '2026-09-29', '2026-09-30']
     .map(date => calculateDailyExpenditure(user, user.records[date]));
-  assert.equal(stats.summary.expenditure, Math.round(expenditures.reduce((sum, value) => sum + value, 0) / 3));
+  assert.equal(stats.summary.expenditure, Math.round((expenditures[0] + expenditures[1]) / 2));
+  assert.equal(stats.summary.energyExpenditure, Math.round(expenditures.reduce((sum, value) => sum + value, 0) / 3));
   assert.equal(stats.summary.balance, Math.round(((2000 - expenditures[0]) + (2200 - expenditures[1])) / 2));
   assert.equal(stats.summary.mealDays, 2);
   assert.equal(stats.summary.energyDays, 3);
   assert.equal(stats.buckets[2].summary.consumed, null);
   assert.equal(stats.buckets[2].summary.balance, null);
-  assert.equal(stats.buckets[2].summary.expenditure, expenditures[2]);
+  assert.equal(stats.buckets[2].summary.expenditure, null);
+  assert.equal(stats.buckets[2].summary.energyExpenditure, expenditures[2]);
   assert.equal(stats.buckets[3].summary.energyDays, 0, 'future records are ignored');
+});
+
+test('the week crossing into December and the December month keep their observed meal and activity coverage', () => {
+  const user = profile({
+    '2026-11-30': record('2026-11-30', { meals: [meal(2720)], workouts: [workout(1286)] }),
+    '2026-12-01': record('2026-12-01', { meals: [meal(2380)], workouts: [workout(846)] }),
+    '2026-12-02': record('2026-12-02', { workouts: [workout(6)] }),
+    '2026-12-03': record('2026-12-03', { meals: [meal(9000)], workouts: [workout(1500)] }),
+  });
+  const today = '2026-12-02';
+  const energyMetrics = ({ consumed, expenditure, energyExpenditure, balance, mealDays, energyDays }) =>
+    ({ consumed, expenditure, energyExpenditure, balance, mealDays, energyDays });
+  const week = buildChartStats(user, 'Semana', today);
+  assert.deepEqual([week.start, week.end], ['2026-11-30', '2026-12-06']);
+  assert.deepEqual(energyMetrics(week.summary), {
+    consumed: 2550, expenditure: 2846, energyExpenditure: 2493, balance: -296, mealDays: 2, energyDays: 3,
+  });
+  assert.deepEqual(week.buckets.slice(0, 4).map(({ summary }) => energyMetrics(summary)), [
+    { consumed: 2720, expenditure: 3066, energyExpenditure: 3066, balance: -346, mealDays: 1, energyDays: 1 },
+    { consumed: 2380, expenditure: 2626, energyExpenditure: 2626, balance: -246, mealDays: 1, energyDays: 1 },
+    { consumed: null, expenditure: null, energyExpenditure: 1786, balance: null, mealDays: 0, energyDays: 1 },
+    { consumed: null, expenditure: null, energyExpenditure: null, balance: null, mealDays: 0, energyDays: 0 },
+  ]);
+  const month = buildChartStats(user, 'Mes', today);
+  assert.deepEqual([month.start, month.end], ['2026-12-01', '2026-12-31']);
+  const december = { consumed: 2380, expenditure: 2626, energyExpenditure: 2206, balance: -246, mealDays: 1, energyDays: 2 };
+  assert.deepEqual(energyMetrics(month.summary), december);
+  assert.deepEqual(energyMetrics(month.buckets[0].summary), december);
+  assert.equal(month.comparison, null);
+
+  const year = buildChartStats(user, 'Año', today);
+  assert.deepEqual(energyMetrics(year.summary), energyMetrics(week.summary));
+  assert.deepEqual(energyMetrics(year.buckets[10].summary), energyMetrics(week.buckets[0].summary));
+  assert.deepEqual(energyMetrics(year.buckets[11].summary), december);
 });
 
 test('calendar month clips weekly buckets and excludes previous months', () => {
@@ -96,7 +132,8 @@ test('year has twelve calendar months and monthly daily means rather than totals
 test('workout-only expenditure exists without invented consumption or balance', () => {
   const user = profile({ '2026-09-30': record('2026-09-30', { workouts: [workout(350)] }) });
   const { summary } = buildChartStats(user, 'Semana', '2026-09-30');
-  assert.equal(summary.expenditure, calculateBMR(user) + 350);
+  assert.equal(summary.expenditure, null);
+  assert.equal(summary.energyExpenditure, calculateBMR(user) + 350);
   assert.equal(summary.consumed, null);
   assert.equal(summary.balance, null);
   assert.equal(summary.energyDays, 1);
@@ -112,12 +149,13 @@ test('empty, water-only and weight-only dates never dilute means', () => {
     '2026-09-30': record('2026-09-30'),
   });
   const stats = buildChartStats(user, 'Semana', '2026-09-30');
-  assert.deepEqual(stats.summary, { consumed: null, expenditure: null, balance: null,
+  assert.deepEqual(stats.summary, { consumed: null, expenditure: null, energyExpenditure: null, balance: null,
     mealDays: 0, energyDays: 0, stepDays: 0, steps: null, workoutCalories: null, workoutCount: 0 });
   user.records['2026-09-30'].meals = [meal(2000)];
   const updated = buildChartStats(user, 'Semana', '2026-09-30').summary;
   assert.equal(updated.consumed, 2000);
   assert.equal(updated.expenditure, 1770);
+  assert.equal(updated.energyExpenditure, 1770);
   assert.equal(updated.energyDays, 1);
 });
 
@@ -132,10 +170,29 @@ test('Datos carries weight into the period from earlier dates and uses the weigh
   const { summary, buckets } = buildChartStats(user, 'Semana', '2026-09-30');
   assert.deepEqual(buckets.slice(0, 4).map(bucket => bucket.summary.expenditure), [1750, null, 2165, null]);
   assert.equal(summary.expenditure, 1958);
+  assert.equal(summary.energyExpenditure, 1958);
   assert.equal(summary.balance, 143);
+  assert.equal(summary.consumed - summary.expenditure, 142, 'rounding displayed means does not recalculate the balance');
   assert.equal(summary.mealDays, 2);
   assert.equal(summary.energyDays, 2);
   assert.equal(summary.workoutCalories, 385);
+});
+
+test('recorded zero intake and zero balance stay distinct from missing meal days', () => {
+  const user = profile({
+    '2026-09-28': record('2026-09-28', { meals: [meal(0)] }),
+    '2026-09-29': record('2026-09-29', { meals: [meal(1780)] }),
+    '2026-09-30': record('2026-09-30', { steps: 250 }),
+  });
+  const { buckets } = buildChartStats(user, 'Semana', '2026-09-30');
+  assert.equal(buckets[0].summary.consumed, 0);
+  assert.equal(buckets[0].summary.expenditure, 1780);
+  assert.equal(buckets[0].summary.balance, -1780);
+  assert.equal(buckets[1].summary.balance, 0);
+  assert.equal(buckets[2].summary.consumed, null);
+  assert.equal(buckets[2].summary.expenditure, null);
+  assert.equal(buckets[2].summary.energyExpenditure, 1790);
+  assert.equal(buckets[2].summary.balance, null);
 });
 
 test('balance output uses existing product thresholds and registered activity arithmetic', () => {
@@ -164,14 +221,19 @@ test('activity averages positive step entries and totals recorded workout calori
   assert.equal(summary.workoutCount, 3);
 });
 
-test('comparison requires at least two meal dates in each current and previous period', () => {
+test('comparison uses comparable expenditure and requires at least two meal dates in each period', () => {
   const user = profile({
     '2026-09-21': record('2026-09-21', { meals: [meal(2000)], steps: 5000 }),
     '2026-09-22': record('2026-09-22', { meals: [meal(1800)] }),
+    '2026-09-23': record('2026-09-23', { workouts: [workout(900)] }),
     '2026-09-28': record('2026-09-28', { meals: [meal(2100)], steps: 10000 }),
     '2026-09-29': record('2026-09-29', { meals: [meal(1900)] }),
+    '2026-09-30': record('2026-09-30', { steps: 2000 }),
   });
-  const comparison = buildChartStats(user, 'Semana', '2026-09-30').comparison;
+  const { summary, previousSummary, comparison } = buildChartStats(user, 'Semana', '2026-09-30');
+  assert.equal(summary.energyDays, 3);
+  assert.equal(previousSummary.energyDays, 3);
+  assert.notEqual(summary.energyExpenditure - previousSummary.energyExpenditure, comparison.expenditure);
   assert.deepEqual(comparison, { consumed: 100, expenditure: 100, balance: 0 });
   user.records['2026-09-29'].meals = [];
   user.records['2026-09-29'].workouts = [workout(200)];

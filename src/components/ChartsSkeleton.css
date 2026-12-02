@@ -1,0 +1,75 @@
+.view-skeleton.view-skeleton-charts {
+  --charts-placeholder: var(--fit-rule);
+  display: grid;
+  gap: var(--fit-space);
+}
+
+.app-content > .view-skeleton-charts {
+  animation: calori-fade var(--motion-fast) var(--motion-ease-enter) 140ms both;
+}
+
+.view-skeleton-charts .charts-summary {
+  --charts-placeholder: color-mix(in srgb, var(--fit-board-ink) 15%, var(--fit-board));
+}
+
+.charts-skeleton-block {
+  display: inline-block;
+  max-width: 100%;
+  height: .54em;
+  vertical-align: middle;
+  border-radius: var(--shape-small);
+  background: var(--charts-placeholder);
+}
+
+.charts-skeleton-date { width: 12rem; height: .75em; }
+.charts-skeleton-label { width: min(100%, 6rem); }
+.charts-skeleton-value { width: 2ch; height: .7em; }
+.charts-skeleton-unit { width: 3.75rem; }
+.charts-skeleton-caption { width: 12rem; }
+.charts-skeleton-tick { width: 1.3em; }
+
+.view-skeleton-charts .charts-range { min-block-size: 1lh; }
+.charts-skeleton-summary-foot > * { min-width: 0; }
+.charts-skeleton-method { display: flex; align-items: center; min-block-size: 44px; }
+.charts-skeleton-method > span { width: 7rem; }
+.view-skeleton-charts .charts-legend i,
+.view-skeleton-charts .charts-summary-metrics dt::before { background: var(--charts-placeholder); }
+.view-skeleton-charts .charts-detail-header { min-block-size: 44px; }
+.view-skeleton-charts .charts-plot-scroll { overflow: hidden; }
+.view-skeleton-charts .charts-bucket { pointer-events: none; }
+.view-skeleton-charts .charts-scale { min-width: 2.5em; align-items: flex-end; }
+.view-skeleton-charts .charts-bar { height: 64%; }
+.view-skeleton-charts .charts-bar-track:nth-child(2) .charts-bar { height: 78%; opacity: .66; }
+.charts-skeleton-icon { width: 21px; height: 21px; margin-bottom: 2px; }
+
+.charts-skeleton-period { --option-count: 3; --active-index: 0; pointer-events: none; }
+.charts-skeleton-segment {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px var(--space-small);
+  font-size: .875rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.charts-skeleton-segment-label { visibility: hidden; }
+.charts-skeleton-segment::after {
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  height: .38em;
+  margin: auto;
+  border-radius: var(--shape-small);
+  background: var(--charts-placeholder);
+  content: '';
+}
+.charts-skeleton-period > .segmented-control-indicator { opacity: .22; }
+@container (max-width: 12em) {
+  .charts-skeleton-segment { padding-inline: 2px; }
+}
+
+@container energy (max-width: 21em) {
+  .view-skeleton-charts .charts-skeleton-scroll-hint { display: block; }
+}

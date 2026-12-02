@@ -1034,50 +1034,33 @@ html.dark .activity-history-v2 {
   .ah-calendar-surface--month .ah-day:has(.ah-day-balance) .ah-day-marks { display: none; }
 }
 
-/* A stationary reflection across each track lets the indicator move independently. */
 .home-variants.fitness-home .home-history .ah-detail {
   background: var(--fit-surface);
   border-radius: var(--home-glass-radius);
   border-color: transparent;
   box-shadow: inset 0 0 0 1px var(--ah-sheet-rule);
 }
-.home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) {
+.home-variants.fitness-home .home-history .ah-nav-actions {
   border: 1px solid var(--glass-nav-rim);
   border-radius: var(--ah-glass-radius);
   background: var(--ah-track-light), var(--ah-glass-surface);
   box-shadow: inset 0 -1px 0 var(--glass-nav-edge-shade), 0 2px 4px var(--glass-nav-contact);
 }
-.home-variants.fitness-home .home-history .ah-view-switch :is(button, .segmented-control-indicator) {
-  border-radius: var(--ah-glass-radius);
-}
-.home-variants.fitness-home .home-history .ah-view-switch > button {
-  padding-inline: var(--space-small);
-  font-size: .875rem;
-}
-.home-variants.fitness-home .home-history .ah-view-switch .segmented-control-indicator {
-  box-shadow: 0 1px 2px -1px var(--glass-nav-contact);
-}
-.home-variants.fitness-home .home-history .ah-view-switch > button:active {
-  background: color-mix(in srgb, var(--fit-quiet) 14%, transparent);
-}
-.home-variants.fitness-home .home-history .ah-view-switch > button[aria-pressed='true']:active {
-  background: color-mix(in srgb, var(--fit-on-orange) 9%, transparent);
+.home-variants.fitness-home .home-history .ah-view-switch {
+  --segment-narrow-padding-inline: var(--space-small);
 }
 .home-variants.fitness-home .home-history .ah-nav-actions > button:active:not(:disabled) {
   background: color-mix(in srgb, var(--fit-ink) 7%, transparent);
   box-shadow: inset 0 1px 2px var(--glass-nav-edge-shade);
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  .home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) {
+  .home-variants.fitness-home .home-history .ah-nav-actions {
     background: var(--fit-surface);
     border-color: var(--fit-control-line);
   }
 }
-.home-variants.fitness-home .home-history :is(.ah-view-switch, .ah-nav-actions) > button:focus-visible {
+.home-variants.fitness-home .home-history .ah-nav-actions > button:focus-visible {
   outline-offset: -3px;
-}
-.home-variants.fitness-home .home-history .ah-view-switch > button[aria-pressed='true']:focus-visible {
-  outline-color: var(--fit-on-orange);
 }
 .home-variants.fitness-home .home-history .ah-compact-week > div {
   gap: 2px;
@@ -1092,10 +1075,6 @@ html.dark .activity-history-v2 {
   outline-offset: -3px;
 }
 @media (hover: hover) {
-  .home-variants.fitness-home .home-history .ah-view-switch > button:not([aria-pressed='true'], :active):hover {
-    background: color-mix(in srgb, var(--fit-quiet) 8%, transparent);
-    color: var(--fit-ink);
-  }
   .ah-month:not(:disabled, [data-selected='true']):hover {
     background: var(--fit-soft);
   }

@@ -6,7 +6,10 @@ export type ChartPeriod = 'Semana' | 'Mes' | 'Año';
 
 export interface ChartSummary {
   consumed: number | null;
+  /** Estimated expenditure on the same dates as consumption and balance. */
   expenditure: number | null;
+  /** Estimated expenditure across every date with an energy record. */
+  energyExpenditure: number | null;
   balance: number | null;
   mealDays: number;
   energyDays: number;
@@ -59,11 +62,14 @@ function summarize(records: DailyRecordsMap, dates: string[], profile: UserProfi
   const mealDates = energyDates.filter(date => records[date].meals.length > 0);
   const stepDates = energyDates.filter(date => records[date].steps > 0);
   const energy = aggregateEnergy(records, energyDates, profile, today, weightAt);
-  const meals = aggregateEnergy(records, mealDates, profile, today, weightAt);
+  const meals = mealDates.length === energyDates.length
+    ? energy
+    : aggregateEnergy(records, mealDates, profile, today, weightAt);
   const workoutCount = energyDates.reduce((sum, date) => sum + records[date].workouts.length, 0);
   return {
     consumed: meals.days ? Math.round(meals.consumed / meals.days) : null,
-    expenditure: energy.days ? Math.round(energy.expenditure / energy.days) : null,
+    expenditure: meals.days ? Math.round(meals.expenditure / meals.days) : null,
+    energyExpenditure: energy.days ? Math.round(energy.expenditure / energy.days) : null,
     balance: meals.averageBalance,
     mealDays: meals.days,
     energyDays: energy.days,

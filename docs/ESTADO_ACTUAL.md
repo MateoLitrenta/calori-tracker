@@ -1,30 +1,48 @@
 # Estado actual de Calori
 
-## Coach 3F.5 · Continuidad de decisiones en revisión
+## Liquid Glass · Datos 4.1 y metodología energética
+
+El gasto diario estima la TMB con el peso vigente en esa fecha, la altura y la edad. La TMB redondea `10 × peso en kg + 6,25 × altura en cm − 5 × edad`, con un ajuste de `+5` para Masculino y `−161` para Femenino. El gasto redondea la suma de esa TMB, `0,04 kcal × pasos` redondeadas y las calorías registradas en entrenamientos. Pasos y entrenamientos pueden solaparse. [Cálculo diario](../src/utils/helpers.ts) · [Peso por fecha](../src/utils/profileWeight.ts)
+
+- **Datos 4.1.** El resumen principal, los grupos de Mes y Año y las diferencias entre períodos usan fechas con comidas para las tres medias. La vista semanal muestra por separado el gasto de los días con actividad y sin comidas. El gasto sobre todos los días energéticos queda como dato complementario. El cero de una comida registrada cuenta en la muestra. [Estadísticas de Datos](../src/utils/chartStats.ts)
+- **Inicio.** Tu actividad informa un balance provisional del período cuando hay pasos o entrenamientos en fechas sin comidas. Esas fechas aportan gasto y cero calorías registradas al cálculo. Inicio divide el saldo acumulado ya redondeado por la cantidad de días energéticos hasta hoy y redondea el resultado. El detalle diario identifica la falta de comidas. [Resumen de Inicio](../src/utils/historyPresentation.ts) · [Detalle diario](../src/components/DailyPanel.tsx)
+- **Coach.** Las tarjetas recientes consultan los últimos siete días locales, incluido hoy. El análisis de hábitos usa ventanas móviles de 7, 14 o 30 días. La ingesta media usa días con comidas. El detalle histórico por fecha muestra gasto si hay comidas, pasos positivos o un entrenamiento. En la tarjeta específica de hoy, el gasto puede limitarse a la TMB cuando el día está vacío. La ingesta y el balance de esa tarjeta quedan sin valor si faltan comidas. [Contexto por fecha](../src/utils/coachContext.ts) · [Tarjetas](../src/utils/coachCardMetrics.ts) · [Ventanas de hábitos](../src/utils/habitInsights.ts)
+
+El contexto diario en texto de Coach todavía envía ingesta cero y un saldo numérico cuando no hay comidas. La API también envía las métricas oficiales, que deben prevalecer para las respuestas numéricas. La divergencia está en los datos enviados al modelo. Su efecto en una respuesta queda pendiente de verificación. [Contexto en texto](../src/utils/helpers.ts) · [Contrato de métricas de Coach](../api/ai/chat.ts)
+
+El caso sintético del 2 de diciembre de 2026 da 2.380 consumidas, 2.626 de gasto comparable y −246 de balance en diciembre, en kcal/día. La semana del 30 de noviembre da 2.550, 2.846 y −296. El gasto complementario es de 2.206 kcal/día en diciembre y de 2.493 en la semana. Los registros del día actual pueden estar incompletos. Las diferencias frente al período anterior se obtienen de las medias redondeadas de cada período. [Caso de regresión](../tests/chart-stats.test.mjs) · [Capturas de Datos 4.1](evidence/datos-4-1/README.md)
+
+## Liquid Glass · Etapa 4 de Datos
+
+La primera entrega partió del merge del PR #115 y conservó las reglas de cálculo de esa base. El rediseño abarcó el selector Semana/Mes/Año, la lectura del balance y la cobertura, el gráfico de consumo y gasto con detalle seleccionable, la actividad física y la comparación con el período anterior. [Sistema geométrico](design-system-geometria.md) · [Evidencia y recorrido de Datos](evidence/liquid-glass-datos-4/README.md)
+
+## Coach 3F.5 · Continuidad de decisiones publicada
 
 Cuando una meta activa coincide con la actividad y el período solicitados, Coach mantiene una decisión pendiente con la meta solicitada y la versión vigente. La tarjeta y las respuestas escritas permiten elegir entre modificar, crear otra meta o cancelar. «Sí» conserva los datos y vuelve a preguntar cuál de las opciones elegís. La decisión se mantiene al navegar en la misma sesión del Coach. Una conversación nueva, el cambio de cuenta o la recarga completa empiezan sin decisiones pendientes.
 
 La referencia de la decisión caduca en 30 minutos. El servidor verifica la cuenta y la conversación asociadas y vuelve a leer los objetivos antes de preparar la propuesta. La confirmación posterior usa la comprobación de propiedad, alcance y versión del guardado de objetivos. La resolución de la decisión no consulta a Gemini. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
 
-## Coach 3F.4 · Ajustes finales en revisión
+## Coach 3F.4 · Ajustes finales publicados
 
 Coach interpreta cantidades adicionales, expresiones personales de intención y plazos relativos. «Este mes» toma el mes calendario. «Antes de fin de mes» abarca desde hoy hasta el último día del mes, inclusive. Si ya hay una meta activa para la misma actividad y período con otra cantidad, Coach pide elegir entre una nueva y modificar la existente. La respuesta breve retoma esa aclaración inmediata. «Quiero crear un nuevo objetivo» inicia una solicitud con sus propios datos. Cada operación requiere confirmación. Las tarjetas conversacionales incorporan los controles concéntricos de Liquid Glass. [Protocolo de validación con Gemini real](coach-3f1-validation-and-rollout.md#ensayo-local-con-gemini-real)
 
-## Coach 3F.3 · Interpretación y recuperación en revisión
+## Coach 3F.3 · Interpretación y recuperación publicada
 
-Coach distingue las solicitudes de preparar objetivos de los pedidos de registrar una actividad realizada. Resuelve lo inequívoco en el servidor y puede usar el JSON de la misma consulta a Gemini para interpretar otras formulaciones. Cada propuesta semántica requiere citas del usuario que respalden su actividad, cantidad y período. La confirmación la redacta el servidor a partir de las propuestas validadas. «Me los pasás» recupera las tarjetas que siguen abiertas en la conversación actual, sin pedir otra respuesta al proveedor. El PR #115 sigue en revisión.
+Coach distingue las solicitudes de preparar objetivos de los pedidos de registrar una actividad realizada. Resuelve lo inequívoco en el servidor y puede usar el JSON de la misma consulta a Gemini para interpretar otras formulaciones. Cada propuesta semántica requiere citas del usuario que respalden su actividad, cantidad y período. La confirmación la redacta el servidor a partir de las propuestas validadas. «Me los pasás» recupera las tarjetas que siguen abiertas en la conversación actual, sin pedir otra respuesta al proveedor.
 
-## Coach 3F.2 · Creación conversacional en revisión
+## Coach 3F.2 · Creación conversacional publicada
 
-Coach reconoce solicitudes de objetivos con la actividad, la cantidad y el período en distinto orden. Puede conservar los datos explícitos entre turnos de una misma solicitud y preguntar por el próximo dato faltante. Cada propuesta tiene su propia edición, descarte y confirmación. Al crear una meta, la conversación reserva las tarjetas de progreso para consultas que las piden. El PR #115 sigue en revisión.
+Coach reconoce solicitudes de objetivos con la actividad, la cantidad y el período en distinto orden. Puede conservar los datos explícitos entre turnos de una misma solicitud y preguntar por el próximo dato faltante. Cada propuesta tiene su propia edición, descarte y confirmación. Al crear una meta, la conversación reserva las tarjetas de progreso para consultas que las piden.
 
-## Coach 3F.1 · Verificación final en revisión
+## Coach 3F.1 · Verificación final
 
 El PR #115 distingue un resultado por debajo de la meta según los registros de Calori de un cierre con evidencia insuficiente. Conserva la cobertura y el resultado materializado. [Política de cierre](coach-3f-goals-and-achievements.md) · [Validación y despliegue](coach-3f1-validation-and-rollout.md)
 
-## Coach 3F · Objetivos y logros en revisión
+## Coach 3F · Objetivos y logros publicados en Production
 
-La rama de Coach 3F parte del merge de #114, `59bb9b52`. Agrega creación manual, objetivos deportivos específicos, propuestas independientes en Coach y un historial en Perfil. El cierre del período se calcula con los registros de la cuenta y preserva el resultado verificable. La migración se ensaya sobre un PostgreSQL aislado. [Calendario, alcance y plan de migración](coach-3f-goals-and-achievements.md)
+El PR #115 se integró en `main` con el merge `4e50f6a45596b45c23fa0d68b2f7f515b976c446` y su despliegue Production está READY. La validación anterior a la publicación aprobó 899 pruebas de regresión, 14 de esquema y 5 del ensayo autenticado. Las Previews mantienen los objetivos suspendidos y la protección de acceso de Vercel. [PR #115](https://github.com/MateoLitrenta/calori-tracker/pull/115) · [CI del candidato aprobado](https://github.com/MateoLitrenta/calori-tracker/actions/runs/46765821262)
+
+Coach 3F incorpora creación manual, objetivos deportivos específicos, propuestas independientes en Coach y un historial en Perfil. El cierre del período se calcula con los registros de la cuenta y preserva el resultado verificable. La migración se ensayó sobre un PostgreSQL aislado. [Calendario, alcance y plan de migración](coach-3f-goals-and-achievements.md)
 
 ## Liquid Glass · Coach 3E integrado
 

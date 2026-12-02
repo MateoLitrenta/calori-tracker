@@ -37,6 +37,75 @@
 @media (max-width: 400px) {
   .segmented-control > button { padding-inline: 6px; }
 }
+
+/* Keep the reflection on the track while the selected segment moves underneath the labels. */
+.segmented-control--glass {
+  --segment-glass-surface: color-mix(in srgb, var(--fit-soft) 78%, transparent);
+  --segment-track-light: radial-gradient(ellipse 84% 16px at 22% 0%, var(--glass-nav-glint), transparent),
+    linear-gradient(to bottom, var(--glass-nav-reflection), transparent 52%);
+  border-color: var(--glass-nav-rim);
+  border-radius: var(--shape-capsule);
+  background: var(--segment-track-light), var(--segment-glass-surface);
+  box-shadow: inset 0 -1px 0 var(--glass-nav-edge-shade), 0 2px 4px var(--glass-nav-contact);
+}
+html.dark .segmented-control--glass {
+  --segment-glass-surface: color-mix(in srgb, var(--fit-soft) 92%, transparent);
+  --segment-track-light: radial-gradient(ellipse 76% 4px at 27% 0%, var(--glass-nav-glint), transparent);
+}
+.segmented-control--glass :is(button, .segmented-control-indicator) {
+  border-radius: var(--shape-capsule);
+}
+.segmented-control--glass > button {
+  padding-inline: var(--space-small);
+  font-size: .875rem;
+}
+.segmented-control--glass .segmented-control-indicator {
+  border: 1px solid var(--fit-accent);
+  box-shadow: 0 1px 2px -1px var(--glass-nav-contact);
+}
+.segmented-control--glass > button:active {
+  background: color-mix(in srgb, var(--fit-quiet) 14%, transparent);
+}
+.segmented-control--glass > button[aria-pressed='true']:active {
+  background: color-mix(in srgb, var(--fit-on-orange) 9%, transparent);
+}
+.segmented-control.segmented-control--glass > button:focus-visible { outline-offset: -3px; }
+.segmented-control--glass > button[aria-pressed='true']:focus-visible { outline-color: var(--fit-on-orange); }
+@media (hover: hover) {
+  .segmented-control--glass > button:not([aria-pressed='true'], :active):hover {
+    background: color-mix(in srgb, var(--fit-quiet) 8%, transparent);
+    color: var(--fit-ink);
+  }
+}
+@supports (background: color-mix(in srgb, white, transparent)) {
+  .segmented-control--glass .segmented-control-indicator {
+    border-color: color-mix(in srgb, var(--fit-accent) 64%, transparent);
+    background: radial-gradient(ellipse 72% 7px at 26% 0%, var(--glass-nav-tint-glint), transparent),
+      linear-gradient(155deg, color-mix(in srgb, var(--fit-orange) 96%, transparent),
+        color-mix(in srgb, var(--fit-orange) 78%, transparent));
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .segmented-control--glass {
+    background: var(--fit-surface);
+    border-color: var(--fit-control-line);
+  }
+  .segmented-control--glass .segmented-control-indicator {
+    background: var(--fit-orange);
+    border-color: var(--fit-accent);
+  }
+}
+@media (forced-colors: active) {
+  .segmented-control--glass .segmented-control-indicator {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .segmented-control--glass > button[aria-pressed='true'] {
+    --fit-on-orange: HighlightText;
+    forced-color-adjust: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .segmented-control-indicator { transition: none; }
 }
@@ -50,7 +119,7 @@
     grid-template-columns: var(--week-track) var(--short-track) var(--short-track);
     padding: 0;
   }
-  :is(.ah-view-switch, .charts-period) > button { padding-inline: 2px; }
+  :is(.ah-view-switch, .charts-period) > button { padding-inline: var(--segment-narrow-padding-inline, 2px); }
   :is(.ah-view-switch, .charts-period):has(button:nth-of-type(2)[aria-pressed='true']) {
     --indicator-start: var(--week-track);
     --indicator-width: var(--short-track);

@@ -78,6 +78,7 @@ function nodes(tree, predicate) {
 }
 
 const html = element => renderToStaticMarkup(element);
+const text = element => html(element).replace(/<[^>]+>/g, '');
 const weeklyRecords = {
   '2026-09-28': record('2026-09-28', { meals: [meal(2000)], steps: 1000 }),
   '2026-09-29': record('2026-09-29', { workouts: [workout(300)] }),
@@ -103,7 +104,8 @@ test('the reading order leads from the summary to the legend, interactive plot a
   const energy = nodes(tree, node => node.props['aria-labelledby'] === 'charts-energy-heading')[0];
   const legend = nodes(energy, node => node.props.className === 'charts-legend')[0];
   assert.match(html(legend), /Consumidas/);
-  assert.match(html(legend), /Gasto estimado/);
+  assert.match(html(legend), /Gasto comparable/);
+  assert.match(html(legend), /Gasto sin comidas/);
   assert.ok(markup.indexOf('class="charts-legend"') < markup.indexOf('class="charts-plot"'));
   assert.ok(markup.indexOf('class="charts-plot"') < markup.indexOf('id="charts-bucket-detail"'));
   const detail = nodes(energy, node => node.props.id === 'charts-bucket-detail')[0];
@@ -115,15 +117,16 @@ test('the visible calorie scale matches the plotted bars and exact amounts acros
   for (const period of ['Semana', 'Mes', 'Año']) {
     const { tree } = render(weeklyRecords, period);
     const scale = nodes(tree, item => item.props.className === 'charts-scale')[0];
-    const [top, middle, bottom] = nodes(scale, item => item.type === 'span').map(
+    const ticks = nodes(scale, item => item.type === 'span').map(
       item => Number(String(item.props.children).replaceAll('.', ''))
     );
-    assert.equal(top, middle * 2);
-    assert.equal(bottom, 0);
+    const [top] = ticks;
+    assert.deepEqual(ticks, [top, top * .75, top * .5, top * .25, 0]);
     for (const bucket of nodes(tree, item => item.props.className === 'charts-bucket')) {
       const label = bucket.props['aria-label'];
       for (const [series, metric] of [['consumed', /Consumidas(?: promedio)?: ([\d.]+) kcal/],
-        ['expenditure', /Gasto (?:estimado|promedio): ([\d.]+) kcal/]]) {
+        ['expenditure', /Gasto (?:estimado|comparable)(?: promedio)?: ([\d.]+) kcal/],
+        ['activity', /Gasto sin comidas: ([\d.]+) kcal(?!\/día)/]]) {
         const bar = nodes(bucket, item => item.props.className === `charts-bar charts-bar-${series}`)[0];
         const amount = metric.exec(label)?.[1];
         assert.equal(Boolean(bar), amount !== undefined);
@@ -133,7 +136,7 @@ test('the visible calorie scale matches the plotted bars and exact amounts acros
   }
 });
 
-test('visible KPIs belong to the selected period with clear meal and activity denominators', () => {
+test('visible KPIs share meal coverage in each period and broad expenditure is shown separately', () => {
   const records = { ...weeklyRecords,
     '2026-09-01': record('2026-09-01', { meals: [meal(1000)] }),
     '2026-08-31': record('2026-08-31', { meals: [meal(10000)] }),
@@ -143,49 +146,101 @@ test('visible KPIs belong to the selected period with clear meal and activity de
   assert.deepEqual(kpis(week.tree), [
     { label: 'Balance promedio', value: '+290' },
     { label: 'Consumidas', value: '2.250' },
-    { label: 'Gasto estimado', value: '2.000' },
+    { label: 'Gasto comparable', value: '1.960' },
   ]);
-  assert.match(week.html, /2 días con comidas/);
-  assert.match(week.html, /3 días con datos/);
-  assert.match(week.html, /Balance y consumidas usan días con comidas/);
-  assert.match(week.html, /Gasto usa días con cualquier registro energético/);
+  assert.match(text(week.tree), /Las tres medias usan 2 días con comidas/);
+  assert.match(text(week.tree), /Gasto en todos los días con datos2\.000 kcal\/día · 3 días con datos energéticos/);
   assert.doesNotMatch(week.html, /Promedio Diario|Meta|TDEE/);
 
   const month = render(records, 'Mes');
   assert.deepEqual(kpis(month.tree), [
     { label: 'Balance promedio', value: '-67' },
     { label: 'Consumidas', value: '1.833' },
-    { label: 'Gasto estimado', value: '1.945' },
+    { label: 'Gasto comparable', value: '1.900' },
   ]);
+  assert.match(text(month.tree), /Gasto en todos los días con datos1\.945 kcal\/día · 4 días con datos energéticos/);
   assert.equal(nodes(month.tree, element => element.props.role === 'listitem').length, 5);
   assert.match(month.html, /1 sep – 30 sep 2026/);
 
   const year = render(records, 'Año');
   assert.equal(nodes(year.tree, element => element.props.role === 'listitem').length, 12);
   assert.deepEqual(kpis(year.tree)[1], { label: 'Consumidas', value: '3.875' });
-  assert.match(year.html, /5 días con datos · 4 días con comidas/);
+  assert.match(text(year.tree), /Las tres medias usan 4 días con comidas/);
+  assert.match(text(year.tree), /Gasto en todos los días con datos1\.912 kcal\/día · 5 días con datos energéticos/);
 });
 
-test('workout-only data show expenditure without invented consumption or balance', () => {
+test('the December example keeps the summary, grouped chart and detail on the same meal dates', () => {
+  const records = {
+    '2026-11-30': record('2026-11-30', { meals: [meal(2720)], workouts: [workout(1286)] }),
+    '2026-12-01': record('2026-12-01', { meals: [meal(2380)], workouts: [workout(846)] }),
+    '2026-12-02': record('2026-12-02', { workouts: [workout(6)] }),
+    '2026-12-03': record('2026-12-03', { meals: [meal(9000)], workouts: [workout(1500)] }),
+  };
+  const referenceDay = '2026-12-02';
+  for (const [period, values, sharedDays, broadValue, broadDays] of [
+    ['Semana', ['-296', '2.550', '2.846'], '2 días', '2.493', '3 días'],
+    ['Mes', ['-246', '2.380', '2.626'], '1 día', '2.206', '2 días'],
+    ['Año', ['-296', '2.550', '2.846'], '2 días', '2.493', '3 días'],
+  ]) {
+    const { tree } = render(records, period, '2026-12-01', referenceDay);
+    assert.deepEqual(kpis(tree).map(item => item.value), values);
+    const coverage = nodes(tree, item => item.props.className === 'charts-summary-note')[0];
+    assert.equal(text(coverage), `Las tres medias usan ${sharedDays} con comidas.`);
+    const supplemental = nodes(tree, item => item.props.className === 'charts-summary-supplemental')[0];
+    assert.equal(text(supplemental), `Gasto en todos los días con datos${broadValue} kcal/día · ${broadDays} con datos energéticos`);
+    const selected = nodes(tree, item => item.props.className === 'charts-bucket' && item.props['aria-pressed'])[0];
+    const unit = period === 'Semana' ? 'kcal' : 'kcal/día';
+    assert.ok(selected.props['aria-label'].includes(`Gasto comparable: 2.626 ${unit}`));
+    assert.match(html(selected), /charts-bar-expenditure/);
+    const detail = nodes(tree, item => item.props.id === 'charts-bucket-detail')[0];
+    assert.deepEqual(nodes(detail, item => item.type === 'dd').map(text), [`2.380 ${unit}`, `2.626 ${unit}`, `-246 ${unit}`]);
+    assert.match(text(detail), /1 día con comidas/);
+    const detailSupplemental = nodes(detail, item => item.props.className?.includes('charts-detail-supplemental'));
+    if (period === 'Semana') assert.equal(detailSupplemental.length, 0);
+    else assert.equal(text(detailSupplemental[0]), 'Gasto en todos los días con datos · 2.206 kcal/día · 2 días con datos energéticos');
+  }
+});
+
+test('workout-only data show separate expenditure without inventing a comparable average', () => {
   const { tree, html: markup } = render({ '2026-09-29': weeklyRecords['2026-09-29'] });
   assert.deepEqual(kpis(tree), [
     { label: 'Balance promedio', value: 'Sin datos' },
     { label: 'Consumidas', value: 'Sin datos' },
-    { label: 'Gasto estimado', value: '2.080' },
+    { label: 'Gasto comparable', value: 'Sin datos' },
   ]);
-  assert.match(markup, /1 día con datos · 0 días con comidas/);
+  const supplemental = nodes(tree, element => element.props.className === 'charts-summary-supplemental')[0];
+  assert.match(text(supplemental), /Gasto en todos los días con datos2\.080 kcal\/día · 1 día con datos energéticos/);
+  assert.match(markup, /Sin comidas registradas hasta hoy/);
   const hero = nodes(tree, element => element.props.className === 'charts-summary-balance')[0];
-  assert.match(html(hero), /El balance requiere comidas registradas hasta hoy\./);
   assert.doesNotMatch(html(hero), /0 kcal|Mantenimiento|charts-balance-label/);
   const tuesday = nodes(tree, element => element.type === 'button' &&
-    element.props['aria-label']?.startsWith('Martes.'))[0];
+    element.props['aria-label']?.startsWith('Martes, 29 sep 2026.'))[0];
   assert.ok(tuesday);
   assert.match(tuesday.props['aria-label'], /Consumidas: Sin comidas registradas/);
-  assert.match(tuesday.props['aria-label'], /Gasto estimado: 2\.080 kcal/);
+  assert.equal(tuesday.props['data-state'], 'activity-only');
+  assert.match(tuesday.props['aria-label'], /Gasto sin comidas: 2\.080 kcal/);
   assert.match(tuesday.props['aria-label'], /Balance: Sin datos/);
-  assert.match(html(tuesday), /charts-bar-expenditure/);
+  assert.match(html(tuesday), /charts-bar-activity/);
+  assert.doesNotMatch(html(tuesday), /charts-bar-expenditure/);
   assert.doesNotMatch(html(tuesday), /charts-bar-consumed/);
   assert.doesNotMatch(markup, /Comparado con el período anterior/);
+});
+
+test('groups with activity and no meals have a selectable marker and separate expenditure in the detail', () => {
+  const records = { '2026-09-29': weeklyRecords['2026-09-29'] };
+  for (const [period, date] of [['Mes', '2026-09-29'], ['Año', '2026-09-01']]) {
+    const { tree } = render(records, period, date);
+    const group = nodes(tree, element => element.props.className === 'charts-bucket' && element.props['aria-pressed'])[0];
+    assert.equal(group.props['data-state'], 'activity-only');
+    assert.match(group.props['aria-label'], /Gasto comparable: Sin datos/);
+    assert.match(group.props['aria-label'], /Sin balance comparable/);
+    assert.match(html(group), /charts-bar-empty/);
+    assert.doesNotMatch(html(group), /charts-bar-(consumed|expenditure|activity)"/);
+    const detail = nodes(tree, element => element.props.id === 'charts-bucket-detail')[0];
+    assert.deepEqual(nodes(detail, element => element.type === 'dd').map(text), ['Sin comidas registradas', 'Sin datos', 'Sin datos']);
+    const supplemental = nodes(detail, element => element.props.className?.includes('charts-detail-supplemental'))[0];
+    assert.match(text(supplemental), /2\.080 kcal\/día · 1 día con datos energéticos/);
+  }
 });
 
 test('empty periods expose an honest accessible empty state without fake calorie values', () => {
@@ -203,9 +258,9 @@ test('only activation opens the detail while each focusable bar names its exact 
   const initialDetail = nodes(view.tree, element => element.props.id === 'charts-bucket-detail')[0];
   assert.equal(initialDetail.props['data-selected'], false);
   assert.equal(nodes(initialDetail, element => element.type === 'dd')[0].props.children, '—');
-  assert.match(view.html, /Tocá un período para ver el detalle/);
+  assert.match(view.html, /Elegí un período del gráfico para ver su detalle/);
   const monday = nodes(view.tree, element => element.type === 'button' &&
-    element.props['aria-label']?.startsWith('Lunes.'))[0];
+    element.props['aria-label']?.startsWith('Lunes, 28 sep 2026.'))[0];
   assert.ok(monday);
   assert.equal(monday.props.onFocus, undefined);
   assert.equal(monday.props.onMouseEnter, undefined);
@@ -218,20 +273,21 @@ test('only activation opens the detail while each focusable bar names its exact 
   assert.equal(detail.props.role, 'group');
   assert.equal(detail.props['data-selected'], true);
   assert.match(html(detail), /Consumidas<\/dt><dd>2\.000 kcal/);
-  assert.match(html(detail), /Gasto estimado<\/dt><dd>1\.820 kcal/);
+  assert.match(html(detail), /Gasto comparable<\/dt><dd>1\.820 kcal/);
   assert.match(html(detail), /\+180 kcal/);
   assert.match(html(detail), /Superávit Leve/);
   const focused = nodes(selected.tree, element => element.type === 'button' &&
-    element.props['aria-label']?.startsWith('Lunes.'))[0];
+    element.props['aria-label']?.startsWith('Lunes, 28 sep 2026.'))[0];
   assert.equal(focused.props['aria-describedby'], detail.props.id);
   assert.equal(focused.props['aria-pressed'], true);
 
   const month = render(weeklyRecords, 'Mes', '2026-09-29');
   const monthDetail = nodes(month.tree, element => element.props.id === 'charts-bucket-detail')[0];
   assert.match(html(monthDetail), /Consumidas promedio/);
-  assert.match(html(monthDetail), /Gasto promedio/);
+  assert.match(html(monthDetail), /Gasto comparable<\/dt><dd>2\.100 kcal\/día/);
   assert.match(html(monthDetail), /Balance promedio/);
-  assert.match(html(monthDetail), /2\.090 kcal/);
+  const supplemental = nodes(monthDetail, element => element.props.className?.includes('charts-detail-supplemental'))[0];
+  assert.match(text(supplemental), /2\.090 kcal\/día · 2 días con datos energéticos/);
   const periodButton = nodes(month.tree, element => element.type === 'button' && element.props.children === 'Año')[0];
   periodButton.props.onClick();
   assert.equal(globalThis.__chartsHarness.period, 'Año');
@@ -252,14 +308,17 @@ test('only activation opens the detail while each focusable bar names its exact 
   assert.equal(nodes(summary, element => element.props.className === 'charts-kpis')[0].key, 'summary-Año');
 });
 
-test('chart selection updates the same compact metric strip without a reserved empty panel or changing other data', () => {
+test('chart selection uses the reserved detail and keeps its inactive controls inaccessible', () => {
   for (const period of ['Semana', 'Mes', 'Año']) {
     const initial = render(weeklyRecords, period);
     const strip = nodes(initial.tree, element => element.props.id === 'charts-bucket-detail')[0];
     assert.ok(strip);
     assert.equal(strip.props['data-selected'], false);
-    assert.equal(strip.props.hidden, true, 'The reading instructions already appear above the plot');
-    assert.equal(nodes(initial.tree, element => element.props.className === 'charts-detail-slot').length, 0);
+    assert.equal(strip.props['aria-hidden'], true);
+    assert.equal(strip.props.inert, true);
+    const slot = nodes(initial.tree, element => element.props.className === 'charts-detail-slot')[0];
+    assert.ok(slot);
+    assert.equal(nodes(slot, element => element.props.className === 'charts-detail-prompt')[0].props.hidden, false);
     assert.equal(nodes(strip, element => element.type === 'dd').length, 3);
     const clear = nodes(strip, element => element.props['aria-label'] === 'Quitar selección del gráfico')[0];
     assert.equal(clear.props.disabled, true);
@@ -270,7 +329,9 @@ test('chart selection updates the same compact metric strip without a reserved e
     assert.equal(selectedStrip.type, strip.type);
     assert.equal(selectedStrip.key, strip.key);
     assert.equal(selectedStrip.props['data-selected'], true);
-    assert.equal(selectedStrip.props.hidden, false);
+    assert.equal(selectedStrip.props['aria-hidden'], false);
+    assert.equal(selectedStrip.props.inert, false);
+    assert.equal(nodes(selected.tree, element => element.props.className === 'charts-detail-prompt')[0].props.hidden, true);
     assert.equal(nodes(selectedStrip, element => element.type === 'dd').length, 3);
     assert.equal(nodes(selectedStrip, element => element.type === 'h3').length, 1);
     const activity = tree => nodes(tree, element => element.props['aria-labelledby'] === 'charts-activity-heading')[0];
@@ -298,7 +359,8 @@ test('chart detail keeps missing values honest in the compact strip', () => {
   const consumed = nodes(detail, element => element.type === 'dd')[0];
   assert.equal(consumed.props.children, 'Sin comidas registradas');
   assert.equal(consumed.props.title, 'Sin comidas registradas');
-  assert.match(html(detail), /2\.080 kcal/);
+  assert.match(html(detail), /Gasto sin comidas<\/dt><dd>2\.080 kcal/);
+  assert.match(html(detail), /Sin balance comparable/);
   assert.match(html(detail), /Sin datos/);
   assert.doesNotMatch(html(detail), />0 kcal</);
 });
@@ -309,29 +371,29 @@ test('one summary surface places balance first, two secondary averages and cover
   assert.equal(summaries.length, 1);
   const summary = summaries[0];
   assert.ok(summary);
-  assert.deepEqual(kpis(summary).map(metric => metric.label), ['Balance promedio', 'Consumidas', 'Gasto estimado']);
+  assert.deepEqual(kpis(summary).map(metric => metric.label), ['Balance promedio', 'Consumidas', 'Gasto comparable']);
   const body = nodes(summary, element => element.props.className === 'charts-summary-body')[0];
   assert.equal(body.props.children[0].props.className, 'charts-summary-balance');
-  const coverage = nodes(summary, element => element.props.className === 'charts-coverage')[0];
-  assert.match(html(coverage), /3 días con datos · 2 días con comidas/);
+  const coverage = nodes(summary, element => element.props.className === 'charts-summary-note')[0];
+  assert.match(text(coverage), /Las tres medias usan 2 días con comidas/);
   assert.doesNotMatch(html(summary), /charts-kpi[ "-]|charts-registered/);
 });
 
-test('each displayed average names its own denominator beside its unit without changing values', () => {
-  const text = element => html(element).replace(/<[^>]+>/g, '');
+test('the three comparable averages share a coverage note and retain explicit daily units', () => {
   for (const period of ['Semana', 'Mes', 'Año']) {
     const { tree } = render(weeklyRecords, period);
     const hero = nodes(tree, element => element.props.className === 'charts-summary-balance')[0];
     const metrics = nodes(tree, element => element.props.className === 'charts-summary-metrics')[0];
     const [consumed, expenditure] = nodes(metrics, element => element.type === 'dd');
-    assert.match(text(hero), /kcal\/día · 2 días con comidas/);
-    assert.match(text(consumed), /2\.250kcal\/día · 2 días con comidas/);
-    assert.match(text(expenditure), /2\.000kcal\/día · 3 días con datos energéticos/);
-    assert.doesNotMatch(text(consumed), /3 días con datos/);
-    assert.deepEqual(kpis(tree).map(item => item.value), ['+290', '2.250', '2.000']);
+    assert.match(text(hero), /\+290kcal\/día/);
+    assert.equal(text(consumed), '2.250kcal/día');
+    assert.equal(text(expenditure), '1.960kcal/día');
+    const coverage = nodes(tree, element => element.props.className === 'charts-summary-note')[0];
+    assert.equal(text(coverage), 'Las tres medias usan 2 días con comidas.');
+    assert.deepEqual(kpis(tree).map(item => item.value), ['+290', '2.250', '1.960']);
   }
   const empty = render({ '2026-09-30': record('2026-09-30', { water: 500 }) });
-  assert.equal(nodes(empty.tree, element => element.props.className === 'charts-average-base').length, 0);
+  assert.equal(nodes(empty.tree, element => element.props.className === 'charts-summary-supplemental').length, 0);
 });
 
 test('selected daily values and aggregated daily averages expose different units and selection-only copy', () => {
@@ -350,7 +412,7 @@ test('selected daily values and aggregated daily averages expose different units
     assert.doesNotMatch(view.html, /Limpiar/);
     const plot = nodes(view.tree, element => element.props.role === 'list')[0];
     const guidance = nodes(view.tree, element => element.props.id === plot.props['aria-describedby'])[0];
-    assert.match(html(guidance), /Elegí una barra para ver el detalle/);
+    assert.match(html(guidance), /Elegí un período para ver el detalle/);
     clear.props.onClick();
     assert.equal(globalThis.__chartsHarness.selectedBucket, null);
   }
@@ -367,8 +429,9 @@ test('activity metrics and previous comparison stay visible only for real record
   assert.match(html(activity), />2\.000<\/p>/);
   assert.match(html(activity), /500 kcal/);
   assert.match(html(activity), /Entrenamientos registrados/);
-  assert.match(html(activity), /kcal registradas en entrenamientos/);
-  assert.match(html(activity), /Racha de comidas · 1 día/);
+  assert.match(html(activity), /Gasto en entrenamientos/);
+  const activityValues = nodes(activity, element => element.props.className === 'charts-activity-value');
+  assert.deepEqual(activityValues.map(element => element.props.children), ['2.000', '500 kcal', '2', '1 día']);
   assert.match(markup, /Comparado con el período anterior/);
   assert.doesNotMatch(markup, /Mejor|Peor/);
   const sparse = render({ ...weeklyRecords, '2026-09-21': records['2026-09-21'] });
@@ -432,8 +495,10 @@ test('comparison needs two meal days in both periods and future data never enter
   };
   const complete = render(records);
   assert.match(complete.html, /Comparado con el período anterior/);
-  const coverage = nodes(complete.tree, element => element.props.className === 'charts-coverage')[0];
-  assert.match(html(coverage), /3 días con datos · 2 días con comidas/);
+  const coverage = nodes(complete.tree, element => element.props.className === 'charts-summary-note')[0];
+  assert.match(text(coverage), /Las tres medias usan 2 días con comidas/);
+  const supplemental = nodes(complete.tree, element => element.props.className === 'charts-summary-supplemental')[0];
+  assert.match(text(supplemental), /3 días con datos energéticos/);
   assert.equal(kpis(complete.tree)[0].value, '+290');
   assert.doesNotMatch(render({ ...current, ...previous }).html, /Comparado con el período anterior/);
   assert.doesNotMatch(render({ ...weeklyRecords, '2026-09-21': previous['2026-09-21'] }).html, /Comparado con el período anterior/);
@@ -469,23 +534,25 @@ test('desktop and mobile navigation use Datos and Coach while preserving destina
 });
 
 
-test('the calculation disclosure explains unequal samples and changes its explanation with actual coverage', () => {
+test('the calculation disclosure explains the common coverage, separate broader metric, and partial records', () => {
   const summary = tree => nodes(tree, element => element.props.className === 'charts-panel charts-summary')[0];
   const note = tree => nodes(nodes(summary(tree), element => element.type === 'details')[0], element => element.props.className === 'charts-method-note')[0];
   const mixed = render(weeklyRecords);
-  assert.match(html(note(mixed.tree)), /balance usa sólo días con comidas/);
-  assert.match(html(note(mixed.tree)), /gasto también incluye días de actividad sin comidas/);
-  assert.match(html(note(mixed.tree)), /resta de estas dos medias puede diferir del balance/);
-  assert.equal(nodes(nodes(summary(mixed.tree), element => element.type === 'details')[0],
-    element => element.props.className === 'charts-summary-note').length, 0);
+  assert.match(text(note(mixed.tree)), /Consumidas, gasto comparable y balance usan los mismos días con comidas/);
+  assert.match(text(note(mixed.tree)), /El balance promedia la diferencia diaria entre consumo y gasto estimado/);
+  assert.match(text(note(mixed.tree)), /El redondeo puede producir pequeñas diferencias/);
+  const disclosure = nodes(summary(mixed.tree), element => element.type === 'details')[0];
+  assert.match(text(disclosure), /gasto de todos los días con datos incluye además los días con actividad sin comidas/);
+  assert.match(text(disclosure), /Se excluyen las fechas futuras/);
+  assert.match(text(disclosure), /Los registros pueden ser parciales, especialmente durante el día de hoy/);
   const withMeals = render({ '2026-09-28': weeklyRecords['2026-09-28'], '2026-09-30': weeklyRecords['2026-09-30'] });
-  assert.match(html(nodes(summary(withMeals.tree), el => el.props.className === 'charts-summary-note')[0]), /Las tres medias usan 2 días con comidas/);
-  assert.match(html(note(withMeals.tree)), /sobre 2 días con comidas/);
-  assert.match(html(note(withMeals.tree)), /tener registros no implica que estén completos/);
-  assert.doesNotMatch(html(note(withMeals.tree)), /días de actividad sin comidas/);
+  assert.match(text(nodes(summary(withMeals.tree), el => el.props.className === 'charts-summary-note')[0]), /Las tres medias usan 2 días con comidas/);
+  assert.equal(nodes(summary(withMeals.tree), el => el.props.className === 'charts-summary-supplemental').length, 0);
+  assert.equal(text(note(withMeals.tree)), text(note(mixed.tree)));
   const activity = render({ '2026-09-29': weeklyRecords['2026-09-29'] });
-  assert.match(html(note(activity.tree)), /1 día con gasto estimado y ninguno con comidas/);
-  assert.doesNotMatch(html(note(render({}).tree)), /0 kcal|días de actividad sin comidas/);
+  assert.match(text(summary(activity.tree)), /Sin comidas registradas hasta hoy/);
+  assert.equal(text(note(activity.tree)), text(note(mixed.tree)));
+  assert.doesNotMatch(text(note(render({}).tree)), /0 kcal/);
 });
 
 test('monthly labels identify the exact statistical groups including the clipped last interval', () => {
@@ -522,6 +589,7 @@ test('zero consumption gets a visible marker while absent consumption stays abse
   assert.equal(zero.length, 1);
   assert.equal(zero[0].props.style.height, '0%');
   assert.equal(zero[0].props.children.props.children, '0');
+  assert.equal(buckets[0].props['data-state'], 'recorded');
   assert.match(buckets[0].props['aria-label'], /Consumidas: 0 kcal/);
   assert.equal(nodes(buckets[1], element => element.props['data-zero'] === true).length, 0);
   assert.equal(nodes(buckets[1], element => element.props.className === 'charts-bar charts-bar-consumed').length, 0);
@@ -541,12 +609,16 @@ test('comparison discloses current cutoff, full previous interval and each actua
   const periods = nodes(section, element => element.props.className === 'charts-comparison-periods')[0];
   const current = periods.props.children[0], previous = periods.props.children[1];
   assert.match(html(current), /1 ene 2026 – 3 ene 2026/);
-  assert.match(html(current), /2 días con comidas · 3 días con gasto estimado/);
+  assert.match(html(current), /2 días con comidas/);
   assert.match(html(previous), /1 dic 2025 – 31 dic 2025/);
-  assert.match(html(previous), /2 días con comidas · 2 días con gasto estimado/);
+  assert.match(html(previous), /2 días con comidas/);
+  assert.doesNotMatch(html(periods), /días con gasto estimado/);
+  assert.deepEqual(nodes(section, element => element.type === 'dd').map(text), ['+200 kcal/día', '0 kcal/día', '+200 kcal/día']);
+  assert.match(html(section), /Gasto comparable/);
   assert.match(html(section), /Actual menos anterior/);
   assert.match(html(section), /período actual está en curso/);
   assert.match(html(section), /anterior abarca el calendario completo/);
+  assert.match(html(section), /Cada período usa sus días con comidas registradas/);
   assert.doesNotMatch(html(section), /mejor|peor/i);
 });
 
@@ -555,10 +627,12 @@ test('future, empty, and recorded days stay distinct in the weekly detail', () =
   for (const [day, label] of [['2026-10-01', 'Fecha futura'], ['2026-09-29', 'Sin registros']]) {
     const { tree, html: screen } = render(records, 'Semana', day);
     const detail = html(nodes(tree, e => e.props.id === 'charts-bucket-detail')[0]);
+    const active = nodes(tree, e => e.type === 'button' && e.props.className === 'charts-bucket' && e.props['aria-pressed'])[0];
+    assert.equal(active.props['data-state'], label === 'Fecha futura' ? 'future' : 'missing');
     assert.ok(detail.includes(label));
     assert.doesNotMatch(detail, /Sin comidas|0 kcal/);
     assert.match(screen, /567 pasos/);
-    assert.match(screen, /sobre 1 día con comidas/);
+    assert.match(text(tree), /Las tres medias usan 1 día con comidas/);
   }
 });
 
@@ -575,5 +649,5 @@ test('a future-only week shows the dated meal separately and explains the cutoff
   assert.match(html(status), /Hasta hoy no hay comidas, pasos ni ejercicio registrados en este período/);
   const summary = nodes(view.tree, el => el.props.className === 'charts-panel charts-summary')[0];
   assert.match(html(summary), /Sin comidas registradas hasta hoy/);
-  assert.match(html(summary), /Sin registros energéticos hasta hoy/);
+  assert.equal(nodes(summary, el => el.props.className === 'charts-summary-supplemental').length, 0);
 });
