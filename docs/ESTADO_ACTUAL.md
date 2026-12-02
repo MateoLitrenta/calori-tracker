@@ -1,5 +1,11 @@
 # Estado actual de Calori
 
+## Liquid Glass · Etapa 5 de Perfil
+
+Identidad y datos personales abren Perfil con el peso vigente y su fecha de medición. El peso base para estimaciones tiene su propia lectura. Logros y objetivos sigue en una superficie de ancho completo, con total e historial por mes y año. Apariencia y Cuenta y seguridad comparten una superficie. Gestión de datos conserva su acceso separado y su confirmación. La carga usa la misma composición. [Sistema geométrico](design-system-geometria.md) · [Evidencia y recorrido de Perfil](evidence/liquid-glass-perfil-5/README.md)
+
+La etapa parte del PR #116, integrado en `main` como `9570031df24a70fdf1c6a9b4016b2025ce6c91a6` y publicado en Production con estado READY. Navegación, Inicio, Coach y Datos están publicados. La última CI de Datos aprobó 903 pruebas de regresión, 14 de esquema y 5 del ensayo autenticado. [PR #116](https://github.com/MateoLitrenta/calori-tracker/pull/116) · [Despliegue de Datos](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/EdmDXSa8BQarbhdiFbCPcivCpFeF) · [CI de Datos](https://github.com/MateoLitrenta/calori-tracker/actions/runs/46877597260)
+
 ## Liquid Glass · Datos 4.1 y metodología energética
 
 El gasto diario estima la TMB con el peso vigente en esa fecha, la altura y la edad. La TMB redondea `10 × peso en kg + 6,25 × altura en cm − 5 × edad`, con un ajuste de `+5` para Masculino y `−161` para Femenino. El gasto redondea la suma de esa TMB, `0,04 kcal × pasos` redondeadas y las calorías registradas en entrenamientos. Pasos y entrenamientos pueden solaparse. [Cálculo diario](../src/utils/helpers.ts) · [Peso por fecha](../src/utils/profileWeight.ts)

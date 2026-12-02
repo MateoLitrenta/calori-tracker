@@ -634,8 +634,12 @@ test('profile derives the displayed weight from each refreshed record snapshot w
 
   assert.match(markup(displayed()), /80.*kg/);
   const fact = node(view.render(), el => el.props.className === 'profile-fact-weight');
+  assert.match(markup(fact), /Peso actual registrado/);
   assert.equal(nodes(fact, el => el.props.className === 'profile-weight-value').length, 1);
   assert.doesNotMatch(markup(fact), /77/);
+  const baseFact = () => nodes(view.render(), el => el.props.className === 'profile-fact-base');
+  assert.equal(baseFact().length, 1);
+  assert.match(markup(baseFact()[0]), /Peso base para estimaciones.*77.*kg/);
   assert.deepEqual(selectedDate(), [recentDate]);
 
   const changed = { ...records, [recentDate]: { ...records[recentDate], weight: 81.5 } };
@@ -660,6 +664,8 @@ test('profile derives the displayed weight from each refreshed record snapshot w
   assert.deepEqual(selectedDate(), [oldDate]);
   store.activeProfile = { ...store.activeProfile, records: {} };
   assert.match(markup(displayed()), /78.*kg/);
+  assert.match(markup(node(view.render(), el => el.props.className === 'profile-fact-weight')), /Peso base para estimaciones/);
+  assert.equal(baseFact().length, 0);
   assert.deepEqual(selectedDate(), []);
 
   store.user = { id: 'user-b' };
@@ -777,10 +783,8 @@ test('profile save failure retains entered fields and only confirms after a succ
 });
 
 test('profile v2 password form preserves validation, loading and cancel behavior', async () => {
-  const errors = [];
   const calls = [];
   let finish;
-  globalThis.__entryHarness.toast.error = message => errors.push(message);
   globalThis.__entryHarness.auth.updateUser = value => {
     calls.push(value); return new Promise(resolve => { finish = resolve; });
   };
@@ -788,19 +792,26 @@ test('profile v2 password form preserves validation, loading and cancel behavior
   const view = mount(ProfileView, {});
   const open = () => node(view.render(), element => element.props['aria-label'] === 'Cambiar contraseña').props.onClick();
   const form = () => node(view.render(), element => element.type === 'form');
+  const inputs = () => nodes(form(), element => element.type === 'input');
+  const validation = () => node(form(), element => element.props.role === 'alert');
   const setPasswords = (first, second) => {
-    const inputs = nodes(form(), element => element.type === 'input');
-    assert.ok(inputs.every(input => input.props.minLength === 8 && input.props.required));
-    inputs[0].props.onChange({ target: { value: first } });
-    inputs[1].props.onChange({ target: { value: second } });
+    const [password, repeated] = inputs();
+    assert.ok([password, repeated].every(input => input.props.minLength === 8 && input.props.required));
+    password.props.onChange({ target: { value: first } });
+    repeated.props.onChange({ target: { value: second } });
   };
   open();
   setPasswords('short', 'short');
   await submit(view.render());
+  assert.match(markup(validation()), /La contraseña debe tener al menos 8 caracteres/);
+  assert.equal(inputs()[0].props['aria-invalid'], true);
+  assert.equal(inputs()[0].props['aria-describedby'], validation().props.id);
   setPasswords('preview-password', 'other-password');
   await submit(view.render());
+  assert.match(markup(validation()), /Las contraseñas no coinciden/);
+  assert.equal(inputs()[1].props['aria-invalid'], true);
+  assert.equal(inputs()[1].props['aria-describedby'], validation().props.id);
   assert.equal(calls.length, 0);
-  assert.equal(errors.length, 2);
   setPasswords('preview-password', 'preview-password');
   const pending = submit(view.render());
   assert.ok(nodes(form(), element => element.type === 'button').every(button => button.props.disabled));

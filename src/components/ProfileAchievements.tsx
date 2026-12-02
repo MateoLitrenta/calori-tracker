@@ -5,6 +5,7 @@ import type { CoachGoalHistoryFilter } from '../services/coachGoals';
 import { goalEffectiveToday, type CoachGoal } from '../utils/coachGoals';
 import CoachGoalCard from './CoachGoalCard';
 import SegmentedControl from './SegmentedControl';
+import './ProfileAchievements.css';
 
 const filters = [
   { value: 'all', label: 'Todos' },
@@ -31,30 +32,46 @@ export default function ProfileAchievements({ userId }: { userId: string }) {
   const today = goalEffectiveToday();
   const grouped = byClosingMonth(history.goals);
 
-  return <section className="profile-panel profile-goal-history" aria-labelledby="profile-goals-heading">
-    <h2 id="profile-goals-heading" className="profile-section-title"><Trophy size={20} aria-hidden="true" /> Logros y objetivos</h2>
-    {history.status === 'ready' && <p className="profile-goal-total"><strong>{history.completedCount}</strong>
-      {history.completedCount === 1 ? 'objetivo cumplido' : 'objetivos cumplidos'}</p>}
-    {history.status === 'loading' && <p className="profile-muted" role="status">Consultando tus objetivos…</p>}
-    {history.status === 'disabled' ? <p className="profile-muted">El historial de objetivos todavía no está habilitado.</p>
+  return <section className="profile-panel profile-achievements" aria-labelledby="profile-goals-heading">
+    <header className="profile-achievements-heading">
+      <h2 id="profile-goals-heading" className="profile-section-title">
+        <span className="profile-achievements-icon"><Trophy size={24} weight="duotone" aria-hidden="true" /></span>
+        Logros y objetivos
+      </h2>
+      {history.status === 'ready' && <p className="profile-achievements-total profile-goal-total">
+        <strong>{history.completedCount.toLocaleString('es-AR')}</strong>{' '}
+        <span>{history.completedCount === 1 ? 'objetivo cumplido' : 'objetivos cumplidos'}</span>
+      </p>}
+      {history.status === 'loading' && <p className="profile-achievements-feedback" role="status">Consultando tus objetivos…</p>}
+    </header>
+    {history.status === 'disabled' ? <p className="profile-achievements-feedback profile-achievements-unavailable">El historial de objetivos todavía no está habilitado.</p>
       : <>
-          {history.error && <p className="profile-muted" role="alert">{history.error}</p>}
-          {history.status === 'error' && <button type="button" className="coach-goal-control" onClick={() => { void history.reload(); }}>Reintentar</button>}
-          <details className="profile-goal-disclosure">
-            <summary>Historial de objetivos <CaretDown size={18} aria-hidden="true" /></summary>
-            <SegmentedControl className="profile-goal-filters" label="Filtrar objetivos" options={filters} value={filter} onChange={setFilter} />
-            {history.loadError && <p className="profile-muted" role="alert">{history.loadError}</p>}
-            {history.status === 'ready' && grouped.length === 0 && <p className="profile-muted">
-              {filter === 'all' ? 'Acá vas a ver tus objetivos finalizados o cancelados.' : 'Todavía no hay objetivos que coincidan con este filtro.'}
-            </p>}
-            {grouped.map(([month, goals]) => <div key={month} className="profile-goal-month">
-              <h3><time dateTime={month}>{monthName.format(new Date(month + '-01T12:00:00Z'))}</time></h3>
-              <div className="coach-goal-list">
-                {goals.map(goal => <CoachGoalCard key={goal.id} goal={goal} today={today} />)}
+          {history.status === 'error' && <div className="profile-achievements-error">
+            <p role="alert">{history.error || 'No pudimos consultar tu historial de objetivos.'}</p>
+            <button type="button" className="coach-goal-control" onClick={() => { void history.reload(); }}>Reintentar</button>
+          </div>}
+          <details className="profile-achievements-disclosure profile-goal-disclosure">
+            <summary className="profile-achievements-toggle">Historial de objetivos <CaretDown size={16} aria-hidden="true" /></summary>
+            <div className="profile-achievements-history">
+              <SegmentedControl className="profile-achievements-filters segmented-control--glass"
+                label="Filtrar objetivos" options={filters} value={filter} onChange={setFilter} />
+              <div className="profile-achievements-results" aria-busy={history.status === 'loading' || history.loadingMore || undefined}>
+                {history.status === 'ready' && grouped.length === 0 && <p className="profile-achievements-feedback">
+                  {filter === 'all' ? 'Acá vas a ver tus objetivos finalizados o cancelados.' : 'Todavía no hay objetivos que coincidan con este filtro.'}
+                </p>}
+                {grouped.map(([month, goals]) => <div key={month} role="group" aria-labelledby={`profile-achievements-month-${month}`} className="profile-achievements-month">
+                  <p id={`profile-achievements-month-${month}`} className="profile-achievements-month-name">
+                    <time dateTime={month}>{monthName.format(new Date(month + '-01T12:00:00Z'))}</time>
+                  </p>
+                  <div className="coach-goal-list profile-achievements-list">
+                    {goals.map(goal => <CoachGoalCard key={goal.id} goal={goal} today={today} />)}
+                  </div>
+                </div>)}
               </div>
-            </div>)}
-            {history.hasMore && <button type="button" className="coach-goal-control" disabled={history.loadingMore}
-              onClick={() => { void history.loadMore(); }}>{history.loadingMore ? 'Cargando…' : 'Cargar más objetivos'}</button>}
+              {history.loadError && <p className="profile-achievements-error" role="alert">{history.loadError}</p>}
+              {history.hasMore && <button type="button" className="coach-goal-control" disabled={history.loadingMore}
+                onClick={() => { void history.loadMore(); }}>{history.loadingMore ? 'Cargando…' : 'Cargar más objetivos'}</button>}
+            </div>
           </details>
         </>}
   </section>;

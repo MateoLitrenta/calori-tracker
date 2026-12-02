@@ -46,7 +46,7 @@ function view(t, width, height = 900, containerWidth = width) {
     '<div class="ah-year"><button class="ah-month">Noviembre</button></div></div><div class="ah-detail"><h3>Jueves 12 de noviembre</h3><button class="ah-open">Abrir registros del día</button></div></div>' +
     '<details class="ah-energy"><summary>Ver resumen energético</summary><div>Promedios con datos reales</div></details></section></div>' +
     '<div class="charts-view charts-insights"><section class="charts-panel charts-summary"></section></div>' +
-    '<div class="profile-view profile-v2"><section class="profile-panel profile-account-panel"></section></div>' +
+    '<div class="profile-view"><section class="profile-panel profile-settings"><div class="profile-settings-grid"><section class="profile-account-panel"></section></div></section></div>' +
     '</div></div></div>');
   t.after(() => dom.window.close());
   const style = selector => dom.window.getComputedStyle(dom.window.document.querySelector(selector));
@@ -92,7 +92,7 @@ test('dashboard row follows its tallest content and analysis/settings share spac
   assert.equal(style('.habit-card').height, 'auto');
   assert.ok(parseInt(style('.habit-controls button').minHeight) >= 44);
   assert.equal(style('.charts-view').gap, style('.profile-view').gap);
-  assert.equal(style('.charts-panel').padding, style('.profile-panel').padding);
+  assert.equal(style('.charts-panel').padding, style('.profile-settings').padding);
   assert.equal(style('.charts-summary').alignSelf, 'stretch');
   assert.equal(style('.charts-summary').height, '');
 });
