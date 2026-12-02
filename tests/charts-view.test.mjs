@@ -115,11 +115,11 @@ test('the visible calorie scale matches the plotted bars and exact amounts acros
   for (const period of ['Semana', 'Mes', 'Año']) {
     const { tree } = render(weeklyRecords, period);
     const scale = nodes(tree, item => item.props.className === 'charts-scale')[0];
-    const [top, middle, bottom] = nodes(scale, item => item.type === 'span').map(
+    const ticks = nodes(scale, item => item.type === 'span').map(
       item => Number(String(item.props.children).replaceAll('.', ''))
     );
-    assert.equal(top, middle * 2);
-    assert.equal(bottom, 0);
+    const [top] = ticks;
+    assert.deepEqual(ticks, [top, top * .75, top * .5, top * .25, 0]);
     for (const bucket of nodes(tree, item => item.props.className === 'charts-bucket')) {
       const label = bucket.props['aria-label'];
       for (const [series, metric] of [['consumed', /Consumidas(?: promedio)?: ([\d.]+) kcal/],
@@ -178,7 +178,7 @@ test('workout-only data show expenditure without invented consumption or balance
   assert.match(html(hero), /El balance requiere comidas registradas hasta hoy\./);
   assert.doesNotMatch(html(hero), /0 kcal|Mantenimiento|charts-balance-label/);
   const tuesday = nodes(tree, element => element.type === 'button' &&
-    element.props['aria-label']?.startsWith('Martes.'))[0];
+    element.props['aria-label']?.startsWith('Martes, 29 sep 2026.'))[0];
   assert.ok(tuesday);
   assert.match(tuesday.props['aria-label'], /Consumidas: Sin comidas registradas/);
   assert.match(tuesday.props['aria-label'], /Gasto estimado: 2\.080 kcal/);
@@ -203,9 +203,9 @@ test('only activation opens the detail while each focusable bar names its exact 
   const initialDetail = nodes(view.tree, element => element.props.id === 'charts-bucket-detail')[0];
   assert.equal(initialDetail.props['data-selected'], false);
   assert.equal(nodes(initialDetail, element => element.type === 'dd')[0].props.children, '—');
-  assert.match(view.html, /Tocá un período para ver el detalle/);
+  assert.match(view.html, /Elegí un período del gráfico para ver su detalle/);
   const monday = nodes(view.tree, element => element.type === 'button' &&
-    element.props['aria-label']?.startsWith('Lunes.'))[0];
+    element.props['aria-label']?.startsWith('Lunes, 28 sep 2026.'))[0];
   assert.ok(monday);
   assert.equal(monday.props.onFocus, undefined);
   assert.equal(monday.props.onMouseEnter, undefined);
@@ -222,7 +222,7 @@ test('only activation opens the detail while each focusable bar names its exact 
   assert.match(html(detail), /\+180 kcal/);
   assert.match(html(detail), /Superávit Leve/);
   const focused = nodes(selected.tree, element => element.type === 'button' &&
-    element.props['aria-label']?.startsWith('Lunes.'))[0];
+    element.props['aria-label']?.startsWith('Lunes, 28 sep 2026.'))[0];
   assert.equal(focused.props['aria-describedby'], detail.props.id);
   assert.equal(focused.props['aria-pressed'], true);
 
@@ -252,14 +252,17 @@ test('only activation opens the detail while each focusable bar names its exact 
   assert.equal(nodes(summary, element => element.props.className === 'charts-kpis')[0].key, 'summary-Año');
 });
 
-test('chart selection updates the same compact metric strip without a reserved empty panel or changing other data', () => {
+test('chart selection uses the reserved detail and keeps its inactive controls inaccessible', () => {
   for (const period of ['Semana', 'Mes', 'Año']) {
     const initial = render(weeklyRecords, period);
     const strip = nodes(initial.tree, element => element.props.id === 'charts-bucket-detail')[0];
     assert.ok(strip);
     assert.equal(strip.props['data-selected'], false);
-    assert.equal(strip.props.hidden, true, 'The reading instructions already appear above the plot');
-    assert.equal(nodes(initial.tree, element => element.props.className === 'charts-detail-slot').length, 0);
+    assert.equal(strip.props['aria-hidden'], true);
+    assert.equal(strip.props.inert, true);
+    const slot = nodes(initial.tree, element => element.props.className === 'charts-detail-slot')[0];
+    assert.ok(slot);
+    assert.equal(nodes(slot, element => element.props.className === 'charts-detail-prompt')[0].props.hidden, false);
     assert.equal(nodes(strip, element => element.type === 'dd').length, 3);
     const clear = nodes(strip, element => element.props['aria-label'] === 'Quitar selección del gráfico')[0];
     assert.equal(clear.props.disabled, true);
@@ -270,7 +273,9 @@ test('chart selection updates the same compact metric strip without a reserved e
     assert.equal(selectedStrip.type, strip.type);
     assert.equal(selectedStrip.key, strip.key);
     assert.equal(selectedStrip.props['data-selected'], true);
-    assert.equal(selectedStrip.props.hidden, false);
+    assert.equal(selectedStrip.props['aria-hidden'], false);
+    assert.equal(selectedStrip.props.inert, false);
+    assert.equal(nodes(selected.tree, element => element.props.className === 'charts-detail-prompt')[0].props.hidden, true);
     assert.equal(nodes(selectedStrip, element => element.type === 'dd').length, 3);
     assert.equal(nodes(selectedStrip, element => element.type === 'h3').length, 1);
     const activity = tree => nodes(tree, element => element.props['aria-labelledby'] === 'charts-activity-heading')[0];
@@ -367,8 +372,9 @@ test('activity metrics and previous comparison stay visible only for real record
   assert.match(html(activity), />2\.000<\/p>/);
   assert.match(html(activity), /500 kcal/);
   assert.match(html(activity), /Entrenamientos registrados/);
-  assert.match(html(activity), /kcal registradas en entrenamientos/);
-  assert.match(html(activity), /Racha de comidas · 1 día/);
+  assert.match(html(activity), /Gasto en entrenamientos/);
+  const activityValues = nodes(activity, element => element.props.className === 'charts-activity-value');
+  assert.deepEqual(activityValues.map(element => element.props.children), ['2.000', '500 kcal', '2', '1 día']);
   assert.match(markup, /Comparado con el período anterior/);
   assert.doesNotMatch(markup, /Mejor|Peor/);
   const sparse = render({ ...weeklyRecords, '2026-09-21': records['2026-09-21'] });
@@ -522,6 +528,7 @@ test('zero consumption gets a visible marker while absent consumption stays abse
   assert.equal(zero.length, 1);
   assert.equal(zero[0].props.style.height, '0%');
   assert.equal(zero[0].props.children.props.children, '0');
+  assert.equal(buckets[0].props['data-state'], 'recorded');
   assert.match(buckets[0].props['aria-label'], /Consumidas: 0 kcal/);
   assert.equal(nodes(buckets[1], element => element.props['data-zero'] === true).length, 0);
   assert.equal(nodes(buckets[1], element => element.props.className === 'charts-bar charts-bar-consumed').length, 0);
@@ -555,6 +562,8 @@ test('future, empty, and recorded days stay distinct in the weekly detail', () =
   for (const [day, label] of [['2026-10-01', 'Fecha futura'], ['2026-09-29', 'Sin registros']]) {
     const { tree, html: screen } = render(records, 'Semana', day);
     const detail = html(nodes(tree, e => e.props.id === 'charts-bucket-detail')[0]);
+    const active = nodes(tree, e => e.type === 'button' && e.props.className === 'charts-bucket' && e.props['aria-pressed'])[0];
+    assert.equal(active.props['data-state'], label === 'Fecha futura' ? 'future' : 'missing');
     assert.ok(detail.includes(label));
     assert.doesNotMatch(detail, /Sin comidas|0 kcal/);
     assert.match(screen, /567 pasos/);

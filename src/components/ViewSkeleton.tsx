@@ -1,6 +1,9 @@
 import './HomeSkeleton.css';
 import './CoachFitness.css';
 import './CoachComposer.css';
+import './FitnessCharts.css';
+import './SegmentedControl.css';
+import './ChartsSkeleton.css';
 import type { Tab } from './BottomNav';
 import type { CoachConversationStore } from '../lib/coachConversation';
 import { formatDateStr } from '../utils/helpers';
@@ -74,29 +77,143 @@ export default function ViewSkeleton({ view, coachHistory }: {
       <div className="home-placeholder-history" aria-hidden="true"><i className="placeholder-label" /></div>
     </div>
   );
+  if (view === 'charts') return <ChartsSkeleton />;
   return (
     <div key={view} role="status" aria-live="polite" aria-label="Cargando"
       className={`view-skeleton view-skeleton-${view}`}>
       <span className="sr-only">Cargando…</span>
-      {view === 'charts' ? (
-        <header className="charts-header">
-          <div className="charts-heading">
-            <h1 className="screen-title">Datos</h1>
-            <p aria-hidden="true" className="charts-range skeleton-block skeleton-caption" />
-          </div>
-          <span aria-hidden="true" className="charts-period skeleton-block skeleton-period" />
-        </header>
-      ) : <h1 className="screen-title">Perfil</h1>}
-      {view === 'profile' ? (
-        <div aria-hidden="true" className="skeleton-surface skeleton-profile">
-          <div className="skeleton-identity"><span className="skeleton-block skeleton-avatar" /><span className="skeleton-block skeleton-line" /></div>
-          <div className="skeleton-grid"><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /></div>
-        </div>
-      ) : (
-        <div aria-hidden="true" className="skeleton-surface skeleton-primary"><span className="skeleton-block skeleton-line" /></div>
-      )}
+      <h1 className="screen-title">Perfil</h1>
+      <div aria-hidden="true" className="skeleton-surface skeleton-profile">
+        <div className="skeleton-identity"><span className="skeleton-block skeleton-avatar" /><span className="skeleton-block skeleton-line" /></div>
+        <div className="skeleton-grid"><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /></div>
+      </div>
       <div aria-hidden="true" className="skeleton-grid skeleton-widgets"><span className="skeleton-surface" /><span className="skeleton-surface" /><span className="skeleton-surface" /></div>
       <div aria-hidden="true" className="skeleton-surface skeleton-secondary"><span className="skeleton-block skeleton-line" /></div>
+    </div>
+  );
+}
+
+function ChartsSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="charts-view view-skeleton view-skeleton-charts">
+      <span className="sr-only">Cargando Datos…</span>
+      <header className="charts-header">
+        <div className="charts-heading">
+          <h1 className="screen-title">Datos</h1>
+          <p aria-hidden="true" className="charts-range"><span className="charts-skeleton-block charts-skeleton-date" /></p>
+        </div>
+        <div aria-hidden="true" className="segmented-control segmented-control--glass charts-period charts-skeleton-period">
+          <span className="segmented-control-indicator" />
+          {['Semana', 'Mes', 'Año'].map((period, index) => <button key={period} type="button" disabled aria-pressed={index === 0}>
+            <span>{period}</span>
+          </button>)}
+        </div>
+      </header>
+
+      <section aria-hidden="true" className="charts-panel charts-summary">
+        <div className="charts-summary-body">
+          <div className="charts-summary-balance">
+            <h3><span className="charts-skeleton-block charts-skeleton-label" /></h3>
+            <p className="charts-balance-value"><span className="charts-skeleton-block charts-skeleton-value" /></p>
+            <span className="charts-unit"><span className="charts-skeleton-block charts-skeleton-unit" /></span>
+            <p className="charts-balance-label"><span className="charts-skeleton-block charts-skeleton-unit" /></p>
+          </div>
+          <div className="charts-summary-secondary">
+            <dl className="charts-summary-metrics">
+              {['Consumidas', 'Gasto estimado'].map((metric, index) => <div key={metric}>
+                <dt><i />{metric}</dt>
+                <dd><span className="charts-skeleton-block charts-skeleton-value" />
+                  <span className="charts-unit"><span className="charts-skeleton-block charts-skeleton-unit" />
+                    <span className="charts-average-base"><span className="charts-skeleton-block charts-skeleton-label" />
+                      {index === 1 && <span className="charts-skeleton-extra-line"><span className="charts-skeleton-block charts-skeleton-unit" /></span>}
+                    </span>
+                  </span>
+                </dd>
+              </div>)}
+            </dl>
+          </div>
+        </div>
+        <div className="charts-summary-foot charts-skeleton-summary-foot">
+          <p className="charts-summary-note"><span className="charts-skeleton-block charts-skeleton-caption" />
+            <span className="charts-skeleton-extra-line"><span className="charts-skeleton-block charts-skeleton-label" /></span>
+          </p>
+          <span className="charts-method charts-skeleton-method"><span className="charts-skeleton-block" /></span>
+        </div>
+      </section>
+
+      <section aria-hidden="true" className="charts-panel charts-energy">
+        <div className="charts-plot-heading">
+          <div>
+            <h2>Consumidas vs gasto</h2>
+            <p className="charts-secondary"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
+          </div>
+          <div className="charts-legend"><span><i />Consumidas</span><span><i />Gasto estimado</span></div>
+        </div>
+        <div className="charts-plot" data-period="Semana">
+          <div className="charts-scale">
+            {[0, 1, 2, 3, 4].map(tick => <span key={tick}><span className="charts-skeleton-block charts-skeleton-tick" /></span>)}
+          </div>
+          <div className="charts-plot-scroll">
+            <div className="charts-bars">
+              {[0, 1, 2, 3, 4, 5, 6].map(day => <div key={day}>
+                <div className="charts-bucket">
+                  <div className="charts-bar-pair">
+                    <span className="charts-bar-track"><span className="charts-bar charts-skeleton-block" /></span>
+                    <span className="charts-bar-track"><span className="charts-bar charts-skeleton-block" /></span>
+                  </div>
+                  <span className="charts-bucket-label"><span className="charts-skeleton-block charts-skeleton-tick" /></span>
+                  <span className="charts-bucket-balance"><span className="charts-skeleton-block charts-skeleton-tick" /></span>
+                </div>
+              </div>)}
+            </div>
+          </div>
+        </div>
+        <div className="charts-plot-footer">
+          <p className="charts-axis-caption"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
+          <p className="charts-scroll-hint charts-skeleton-scroll-hint"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
+        </div>
+        <div className="charts-detail-slot">
+          <div className="charts-detail">
+            <div className="charts-detail-header"><h3><span className="charts-skeleton-block charts-skeleton-label" /></h3></div>
+            <dl>
+              {[0, 1, 2].map(metric => <div key={metric}>
+                <dt><span className="charts-skeleton-block charts-skeleton-unit" /></dt>
+                <dd><span className="charts-skeleton-block charts-skeleton-label" /></dd>
+              </div>)}
+            </dl>
+            <p className="charts-secondary charts-detail-caption"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-hidden="true" className="charts-panel charts-activity-panel">
+        <h2>Actividad</h2>
+        <div className="charts-activity">
+          {[0, 1, 2, 3].map(metric => <div key={metric}>
+            <span className="charts-skeleton-block charts-skeleton-icon" />
+            <h3><span className="charts-skeleton-block charts-skeleton-label" /></h3>
+            <p className="charts-activity-value"><span className="charts-skeleton-block charts-skeleton-unit" /></p>
+            <p className="charts-secondary"><span className="charts-skeleton-block charts-skeleton-unit" /></p>
+          </div>)}
+        </div>
+      </section>
+
+      <section aria-hidden="true" className="charts-panel charts-comparison">
+        <h2>Comparado con el período anterior</h2>
+        <div className="charts-comparison-periods">
+          {[0, 1].map(period => <div key={period}>
+            <h3><span className="charts-skeleton-block charts-skeleton-label" /></h3>
+            <p><span className="charts-skeleton-block charts-skeleton-caption" /></p>
+          </div>)}
+        </div>
+        <dl>
+          {[0, 1, 2].map(metric => <div key={metric}>
+            <dt><span className="charts-skeleton-block charts-skeleton-unit" /></dt>
+            <dd><span className="charts-skeleton-block charts-skeleton-label" /></dd>
+          </div>)}
+        </dl>
+        <p className="charts-secondary"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
+      </section>
     </div>
   );
 }
