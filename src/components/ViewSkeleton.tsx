@@ -4,6 +4,9 @@ import './CoachComposer.css';
 import './FitnessCharts.css';
 import './SegmentedControl.css';
 import './ChartsSkeleton.css';
+import './FitnessProfile.css';
+import './ProfileAchievements.css';
+import './ProfileSkeleton.css';
 import type { Tab } from './BottomNav';
 import type { CoachConversationStore } from '../lib/coachConversation';
 import { formatDateStr } from '../utils/helpers';
@@ -78,17 +81,125 @@ export default function ViewSkeleton({ view, coachHistory }: {
     </div>
   );
   if (view === 'charts') return renderChartsSkeleton();
+  return renderProfileSkeleton();
+}
+
+function renderProfileSkeleton() {
   return (
-    <div key={view} role="status" aria-live="polite" aria-label="Cargando"
-      className={`view-skeleton view-skeleton-${view}`}>
-      <span className="sr-only">Cargando…</span>
-      <h1 className="screen-title">Perfil</h1>
-      <div aria-hidden="true" className="skeleton-surface skeleton-profile">
-        <div className="skeleton-identity"><span className="skeleton-block skeleton-avatar" /><span className="skeleton-block skeleton-line" /></div>
-        <div className="skeleton-grid"><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /></div>
+    <div key="profile" role="status" aria-live="polite" aria-label="Cargando" className="view-skeleton view-skeleton-profile">
+      <span className="sr-only">Cargando Perfil…</span>
+      <h1 className="screen-title profile-page-title">Perfil</h1>
+      <section aria-hidden="true" className="profile-panel profile-personal-panel">
+        <div className="profile-identity">
+          <div className="profile-avatar-frame"><span className="profile-avatar profile-skeleton-avatar" /></div>
+          <div className="profile-identity-copy">
+            <h2><span className="profile-skeleton-copy">Perfil</span></h2>
+          </div>
+          <div className="profile-actions profile-photo-actions">
+            <span className="profile-button">
+              <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Cambiar foto</span>
+            </span>
+          </div>
+        </div>
+        <div className="profile-personal">
+          <div className="profile-personal-heading">
+            <h3 className="profile-subheading">Datos personales</h3>
+            <span className="profile-button">
+              <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Editar perfil</span>
+            </span>
+          </div>
+          <dl className="profile-facts">
+            <div className="profile-fact-weight">
+              <dt>Peso actual registrado</dt>
+              <dd>
+                <span className="profile-weight-value profile-skeleton-weight">
+                  <span className="profile-skeleton-mark profile-skeleton-value" /> <small>kg</small>
+                </span>
+                <span className="profile-muted profile-weight-note"><span className="profile-skeleton-copy">Medición del 1 de diciembre de 2026</span></span>
+              </dd>
+            </div>
+            <div className="profile-fact-base">
+              <dt>Peso base para estimaciones</dt><dd><span className="profile-skeleton-copy">00 kg</span></dd>
+            </div>
+            {['Altura', 'Edad', 'Sexo'].map(label => <div key={label}>
+              <dt>{label}</dt><dd><span className="profile-skeleton-mark profile-skeleton-value" /></dd>
+            </div>)}
+          </dl>
+        </div>
+        <div className="profile-energy">
+          <div className="profile-info-toggle">
+            <span className="profile-skeleton-icon" />
+            <span>Cómo calculamos tu gasto</span>
+            <span className="profile-skeleton-icon profile-skeleton-caret" />
+          </div>
+        </div>
+      </section>
+
+      <section aria-hidden="true" className="profile-panel profile-main-goal" data-editing="false">
+        <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> Mi objetivo</h2>
+        <div className="profile-main-goal-summary">
+          <strong className="profile-main-goal-value"><span className="profile-skeleton-copy">Mantenimiento</span></strong>
+          <p className="profile-muted"><span className="profile-skeleton-copy">La ingesta recomendada coincide con tu gasto estimado.</span></p>
+        </div>
+        <span className="profile-button profile-main-goal-action">
+          <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Editar</span>
+        </span>
+      </section>
+
+      <section aria-hidden="true" className="profile-panel profile-achievements">
+        <div className="profile-achievements-overview">
+          <header className="profile-achievements-heading">
+            <h2 className="profile-section-title">
+              <span className="profile-achievements-icon"><span className="profile-skeleton-icon" /></span>
+              Logros y objetivos
+            </h2>
+            <p className="profile-achievements-total"><strong><span className="profile-skeleton-mark profile-skeleton-value" /></strong><span>objetivos cumplidos</span></p>
+          </header>
+        </div>
+        <p className="profile-achievements-feedback profile-achievements-unavailable">
+          <span className="profile-skeleton-copy">Acá vas a ver tu último logro cuando cumplas un objetivo.</span>
+        </p>
+        <div className="profile-achievements-disclosure">
+          <div className="profile-achievements-toggle">Historial de objetivos <span className="profile-skeleton-icon profile-skeleton-caret" /></div>
+        </div>
+      </section>
+
+      <section aria-hidden="true" className="profile-panel profile-settings">
+        <div className="profile-settings-grid">
+          <div className="profile-information">
+            <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> Apariencia</h2>
+            <div className="profile-appearance-row">
+              <p className="profile-muted profile-appearance-copy">Elegí cómo querés ver Calori.</p>
+              <div className="segmented-control segmented-control--glass profile-theme-control profile-skeleton-theme">
+                {['Sistema', 'Claro', 'Oscuro'].map(label => <span key={label} className="profile-skeleton-segment">
+                  <span>{label}</span>
+                </span>)}
+              </div>
+            </div>
+          </div>
+          <div className="profile-account-panel">
+            <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> Cuenta y seguridad</h2>
+            <div className="profile-setting-row">
+              <div className="min-w-0"><p className="profile-label">Correo electrónico</p>
+                <p className="profile-setting-value profile-email"><span className="profile-skeleton-copy">persona@example.test</span></p>
+              </div>
+            </div>
+            <div className="profile-setting-row profile-password-row">
+              <p className="profile-label">Contraseña</p>
+              <span className="profile-button"><span className="profile-skeleton-copy">Cambiar</span></span>
+            </div>
+            <span className="profile-button profile-signout">
+              <span className="profile-skeleton-icon" /><span className="profile-skeleton-copy">Cerrar sesión</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <div aria-hidden="true" className="profile-panel profile-management">
+        <div className="profile-section-title profile-skeleton-management">
+          <span className="profile-skeleton-icon" /> Gestión de datos <span className="profile-skeleton-icon profile-skeleton-caret" />
+        </div>
       </div>
-      <div aria-hidden="true" className="skeleton-grid skeleton-widgets"><span className="skeleton-surface" /><span className="skeleton-surface" /><span className="skeleton-surface" /></div>
-      <div aria-hidden="true" className="skeleton-surface skeleton-secondary"><span className="skeleton-block skeleton-line" /></div>
     </div>
   );
 }

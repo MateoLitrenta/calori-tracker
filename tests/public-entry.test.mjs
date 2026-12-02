@@ -634,8 +634,12 @@ test('profile derives the displayed weight from each refreshed record snapshot w
 
   assert.match(markup(displayed()), /80.*kg/);
   const fact = node(view.render(), el => el.props.className === 'profile-fact-weight');
+  assert.match(markup(fact), /Peso actual registrado/);
   assert.equal(nodes(fact, el => el.props.className === 'profile-weight-value').length, 1);
   assert.doesNotMatch(markup(fact), /77/);
+  const baseFact = () => nodes(view.render(), el => el.props.className === 'profile-fact-base');
+  assert.equal(baseFact().length, 1);
+  assert.match(markup(baseFact()[0]), /Peso base para estimaciones.*77.*kg/);
   assert.deepEqual(selectedDate(), [recentDate]);
 
   const changed = { ...records, [recentDate]: { ...records[recentDate], weight: 81.5 } };
@@ -660,6 +664,8 @@ test('profile derives the displayed weight from each refreshed record snapshot w
   assert.deepEqual(selectedDate(), [oldDate]);
   store.activeProfile = { ...store.activeProfile, records: {} };
   assert.match(markup(displayed()), /78.*kg/);
+  assert.match(markup(node(view.render(), el => el.props.className === 'profile-fact-weight')), /Peso base para estimaciones/);
+  assert.equal(baseFact().length, 0);
   assert.deepEqual(selectedDate(), []);
 
   store.user = { id: 'user-b' };
@@ -777,10 +783,8 @@ test('profile save failure retains entered fields and only confirms after a succ
 });
 
 test('profile v2 password form preserves validation, loading and cancel behavior', async () => {
-  const errors = [];
   const calls = [];
   let finish;
-  globalThis.__entryHarness.toast.error = message => errors.push(message);
   globalThis.__entryHarness.auth.updateUser = value => {
     calls.push(value); return new Promise(resolve => { finish = resolve; });
   };
@@ -788,19 +792,26 @@ test('profile v2 password form preserves validation, loading and cancel behavior
   const view = mount(ProfileView, {});
   const open = () => node(view.render(), element => element.props['aria-label'] === 'Cambiar contraseña').props.onClick();
   const form = () => node(view.render(), element => element.type === 'form');
+  const inputs = () => nodes(form(), element => element.type === 'input');
+  const validation = () => node(form(), element => element.props.role === 'alert');
   const setPasswords = (first, second) => {
-    const inputs = nodes(form(), element => element.type === 'input');
-    assert.ok(inputs.every(input => input.props.minLength === 8 && input.props.required));
-    inputs[0].props.onChange({ target: { value: first } });
-    inputs[1].props.onChange({ target: { value: second } });
+    const [password, repeated] = inputs();
+    assert.ok([password, repeated].every(input => input.props.minLength === 8 && input.props.required));
+    password.props.onChange({ target: { value: first } });
+    repeated.props.onChange({ target: { value: second } });
   };
   open();
   setPasswords('short', 'short');
   await submit(view.render());
+  assert.match(markup(validation()), /La contraseña debe tener al menos 8 caracteres/);
+  assert.equal(inputs()[0].props['aria-invalid'], true);
+  assert.equal(inputs()[0].props['aria-describedby'], validation().props.id);
   setPasswords('preview-password', 'other-password');
   await submit(view.render());
+  assert.match(markup(validation()), /Las contraseñas no coinciden/);
+  assert.equal(inputs()[1].props['aria-invalid'], true);
+  assert.equal(inputs()[1].props['aria-describedby'], validation().props.id);
   assert.equal(calls.length, 0);
-  assert.equal(errors.length, 2);
   setPasswords('preview-password', 'preview-password');
   const pending = submit(view.render());
   assert.ok(nodes(form(), element => element.type === 'button').every(button => button.props.disabled));
@@ -815,6 +826,64 @@ test('profile v2 password form preserves validation, loading and cancel behavior
   node(form(), element => element.type === 'button' && element.props.children === 'Cancelar').props.onClick();
   open();
   assert.ok(nodes(form(), element => element.type === 'input').every(input => input.props.value === ''));
+});
+
+test('the energy goal only saves an explicit change, preserves a failed draft and guards pending writes', async () => {
+  const original = { ...profile, goal: 'Mantenimiento' };
+  const writes = [];
+  const notices = [];
+  const previousSuccess = globalThis.__entryHarness.toast.success;
+  let finish;
+  const store = {
+    user: { id: 'user-a' }, activeProfile: original,
+    updateProfile: async value => {
+      writes.push(value);
+      if (writes.length === 1) throw new Error('Synthetic save failure');
+      await new Promise(resolve => { finish = resolve; });
+      store.activeProfile = value;
+    },
+  };
+  globalThis.__entryHarness.profileStore = store;
+  globalThis.__entryHarness.toast.success = message => notices.push(message);
+  try {
+    const view = mount(ProfileView, {});
+    const section = () => node(view.render(), e => e.props['aria-labelledby'] === 'profile-main-goal-heading');
+    const open = () => node(section(), e => e.props['aria-label'] === 'Editar objetivo energético').props.onClick();
+    const choice = label => node(section(), e => e.type === 'button' && e.props.children === label);
+    const save = () => node(section(), e => e.props.type === 'submit');
+    const value = () => node(section(), e => e.props.className === 'profile-main-goal-value').props.children;
+    assert.equal(value(), 'Mantenimiento');
+    open();
+    assert.equal(choice('Mantenimiento').props['aria-pressed'], true);
+    assert.equal(save().props.disabled, true);
+    await submit(section());
+    assert.equal(writes.length, 0);
+    choice('Déficit').props.onClick();
+    assert.match(markup(section()), /ajusta tu recomendación energética/);
+    choice('Cancelar').props.onClick();
+    assert.equal(value(), 'Mantenimiento');
+    assert.equal(writes.length, 0);
+
+    open();
+    choice('Superávit').props.onClick();
+    await submit(section());
+    assert.equal(choice('Superávit').props['aria-pressed'], true);
+    assert.match(markup(node(section(), e => e.props.role === 'alert')), /Tu selección se conserva/);
+    assert.deepEqual(writes, [{ ...original, goal: 'Superávit' }]);
+    assert.equal(writes[0].records, original.records);
+    const pending = submit(section());
+    assert.equal(save().props['aria-busy'], true);
+    assert.equal(node(section(), e => e.type === 'fieldset').props.disabled, true);
+    await submit(section());
+    assert.equal(writes.length, 2);
+    finish();
+    await pending;
+    assert.equal(value(), 'Superávit');
+    assert.deepEqual(notices, ['Objetivo actualizado.']);
+    assert.equal(store.activeProfile.records, original.records);
+  } finally {
+    globalThis.__entryHarness.toast.success = previousSuccess;
+  }
 });
 
 test('profile v2 expands energy information and preserves the record deletion confirmation', async () => {
@@ -966,12 +1035,15 @@ test('Perfil groups final goals by their effective month and filters verified re
     { ...base, id: 'cancelled', status: 'cancelled' },
   ];
   globalThis.__entryHarness.goalHistory = (owner, filter) => {
+    if (!owner) return { status: 'loading', completedCount: 0, goals: [] };
     assert.equal(owner, ownerId);
     return { status: 'ready', completedCount: 1, goals: filter === 'all' ? goals : goals.filter(goal => goal.result?.outcome === filter) };
   };
   const view = mount(ProfileAchievements, { userId: ownerId });
-  let html = renderToStaticMarkup(view.render());
-  assert.match(html, /Logros y objetivos/);
+  const disclosure = () => node(view.render(), element => element.type === 'details' && element.props.className?.includes('profile-goal-disclosure'));
+  assert.match(markup(view.render()), /Logros y objetivos/);
+  disclosure().props.onToggle({ currentTarget: { open: true } });
+  let html = markup(disclosure());
   assert.match(html, /noviembre de 2026/);
   assert.match(html, /agosto de 2026/);
   assert.match(html, /14\/12/); assert.match(html, /al menos 117 %/);
@@ -980,9 +1052,60 @@ test('Perfil groups final goals by their effective month and filters verified re
   assert.match(html, /3\/12/); assert.match(html, /sesiones verificables/);
   assert.doesNotMatch(html, /Editar objetivo|25 %/);
   node(view.render(), element => element.type === 'button' && element.props.children === 'No alcanzados').props.onClick();
-  html = renderToStaticMarkup(view.render());
+  html = markup(disclosure());
   assert.match(html, /8\/12/); assert.match(html, /67 %/);
   assert.doesNotMatch(html, /14\/12|agosto de 2026|Cancelado/);
+});
+
+test('Perfil features the latest fulfilled result independently from paged history and current filter', () => {
+  const ownerId = 'synthetic-featured-owner';
+  const empty = { status: 'ready', completedCount: 0, goals: [] };
+  const latest = { id: 'latest-gym', type: 'workout_sessions', activity: 'gym', target: 12, version: 1,
+    startDate: '2026-10-01', endDate: '2026-10-31', createdAt: '2026-10-01T12:00:00Z',
+    updatedAt: '2026-11-01T12:00:00Z', status: 'closed',
+    result: { closedAt: '2026-11-01T12:00:00Z', registered: 14, observedDays: 14, percentage: 117, outcome: 'fulfilled', unresolvedEntries: 0 } };
+  const older = { ...latest, id: 'older-gym', startDate: '2026-09-01', endDate: '2026-09-30',
+    result: { ...latest.result, registered: 12, percentage: 100 } };
+  const newerUnmet = { ...latest, id: 'newer-run', activity: 'running', startDate: '2026-11-01', endDate: '2026-11-30',
+    result: { ...latest.result, registered: 8, percentage: 67, outcome: 'not_reached' } };
+  const reads = [];
+  let pageLoads = 0;
+  globalThis.__entryHarness.goalHistory = (owner, filter) => {
+    if (!owner) return { status: 'loading', completedCount: 0, goals: [] };
+    reads.push([owner, filter]);
+    if (owner !== ownerId) return empty;
+    return { status: 'ready', completedCount: 2, goals: filter === 'fulfilled' ? [latest, older] : [newerUnmet],
+      hasMore: filter === 'all', loadMore() { pageLoads++; } };
+  };
+  const props = { userId: ownerId };
+  const view = mount(ProfileAchievements, props);
+  const featured = tree => node(tree, element => element.props.className === 'profile-achievements-featured');
+  const disclosure = tree => node(tree, element => element.type === 'details' && element.props.className?.includes('profile-goal-disclosure'));
+  const select = (tree, label) => node(tree, element => element.type === 'button' && element.props.children === label).props.onClick();
+  let tree = view.render();
+  assert.deepEqual(reads, [[ownerId, 'fulfilled']]);
+  assert.equal(disclosure(tree).props.open, undefined);
+  assert.match(markup(featured(tree)), /Último logro.*14\/12.*117 %/);
+  assert.doesNotMatch(markup(featured(tree)), /100 %|67 %/);
+  disclosure(tree).props.onToggle({ currentTarget: { open: true } });
+  tree = view.render();
+  assert.deepEqual(reads.slice(-2), [[ownerId, 'fulfilled'], [ownerId, 'all']]);
+  assert.doesNotMatch(markup(disclosure(tree)), /14\/12/);
+  select(tree, 'Cargar más objetivos');
+  assert.equal(pageLoads, 1);
+  select(tree, 'No alcanzados');
+  tree = view.render();
+  assert.match(markup(disclosure(tree)), /8\/12.*67 %/);
+  assert.match(markup(featured(tree)), /14\/12.*117 %/);
+  select(tree, 'Cumplidos');
+  reads.length = 0;
+  tree = view.render();
+  assert.deepEqual(reads, [[ownerId, 'fulfilled']]);
+  assert.match(markup(disclosure(tree)), /14\/12.*117 %/);
+  props.userId = 'synthetic-empty-owner';
+  const nextAccount = markup(view.render());
+  assert.match(nextAccount, /Acá vas a ver tu último logro/);
+  assert.doesNotMatch(nextAccount, /14\/12|8\/12|117 %|67 %/);
 });
 
 test('Home uses the ready profile and existing record writer supplied by App without a second loading state', () => {
