@@ -120,23 +120,17 @@ function renderChartsSkeleton() {
           </div>
           <div className="charts-summary-secondary">
             <dl className="charts-summary-metrics">
-              {['Consumidas', 'Gasto estimado'].map((metric, index) => <div key={metric}>
-                <dt><i />{metric}</dt>
+              {['Consumidas', 'Gasto comparable'].map(metric => <div key={metric}>
+                <dt>{metric}</dt>
                 <dd><span className="charts-skeleton-block charts-skeleton-value" />
-                  <span className="charts-unit"><span className="charts-skeleton-block charts-skeleton-unit" />
-                    <span className="charts-average-base"><span className="charts-skeleton-block charts-skeleton-label" />
-                      {index === 1 && <span className="charts-skeleton-extra-line"><span className="charts-skeleton-block charts-skeleton-unit" /></span>}
-                    </span>
-                  </span>
+                  <span className="charts-unit"><span className="charts-skeleton-block charts-skeleton-unit" /></span>
                 </dd>
               </div>)}
             </dl>
           </div>
         </div>
         <div className="charts-summary-foot charts-skeleton-summary-foot">
-          <p className="charts-summary-note"><span className="charts-skeleton-block charts-skeleton-caption" />
-            <span className="charts-skeleton-extra-line"><span className="charts-skeleton-block charts-skeleton-label" /></span>
-          </p>
+          <p className="charts-summary-note"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
           <span className="charts-method charts-skeleton-method"><span className="charts-skeleton-block" /></span>
         </div>
       </section>
@@ -147,7 +141,7 @@ function renderChartsSkeleton() {
             <h2>Consumidas vs gasto</h2>
             <p className="charts-secondary"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
           </div>
-          <div className="charts-legend"><span><i />Consumidas</span><span><i />Gasto estimado</span></div>
+          <div className="charts-legend"><span><i />Consumidas</span><span><i />Gasto comparable</span></div>
         </div>
         <div className="charts-plot" data-period="Semana">
           <div className="charts-scale">

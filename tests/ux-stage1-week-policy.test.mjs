@@ -59,7 +59,7 @@ test('monthly chart groups and rolling observation windows retain their distinct
   assert.deepEqual(bounds(coachDates('2027-01-03')), ['2026-12-28', '2027-01-03']);
 });
 
-test('the existing previous-month comparison uses the whole prior calendar month and separate samples', () => {
+test('the previous-month comparison uses the whole prior calendar month and matches each period’s meal dates', () => {
   const records = {
     '2026-10-01': record(1600), '2026-10-02': record(null, 5000),
     '2026-10-31': record(2400), '2026-11-01': record(1700),
@@ -68,12 +68,13 @@ test('the existing previous-month comparison uses the whole prior calendar month
   };
   const current = buildChartStats({ ...profile, records }, 'Mes', '2026-11-17');
   const previous = buildChartStats({ ...profile, records }, 'Mes', '2026-10-31');
+  assert.deepEqual([current.previousStart, current.previousEnd], ['2026-10-01', '2026-10-31']);
   assert.deepEqual([current.summary.mealDays, current.summary.energyDays], [2, 3]);
   assert.deepEqual([previous.summary.mealDays, previous.summary.energyDays], [2, 3]);
-  assert.deepEqual([current.summary.consumed, current.summary.expenditure, current.summary.balance], [1900, 1631, 282]);
-  assert.deepEqual([previous.summary.consumed, previous.summary.expenditure, previous.summary.balance], [2000, 1685, 382]);
-  assert.deepEqual(current.comparison, { consumed: -100, expenditure: -54, balance: -100 });
-  assert.notEqual(current.summary.balance, current.summary.consumed - current.summary.expenditure);
+  assert.deepEqual([current.summary.consumed, current.summary.expenditure, current.summary.balance], [1900, 1618, 282]);
+  assert.deepEqual([previous.summary.consumed, previous.summary.expenditure, previous.summary.balance], [2000, 1618, 382]);
+  assert.deepEqual([current.summary.energyExpenditure, previous.summary.energyExpenditure], [1631, 1685]);
+  assert.deepEqual(current.comparison, { consumed: -100, expenditure: 0, balance: -100 });
   const sparse = { ...records, '2026-10-31': record(null) };
   assert.equal(buildChartStats({ ...profile, records: sparse }, 'Mes', '2026-11-17').comparison, null);
 });

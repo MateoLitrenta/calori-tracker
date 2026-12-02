@@ -1,8 +1,20 @@
 # Estado actual de Calori
 
+## Liquid Glass · Datos 4.1 y metodología energética
+
+El gasto diario estima la TMB con el peso vigente en esa fecha, la altura y la edad. La TMB redondea `10 × peso en kg + 6,25 × altura en cm − 5 × edad`, con un ajuste de `+5` para Masculino y `−161` para Femenino. El gasto redondea la suma de esa TMB, `0,04 kcal × pasos` redondeadas y las calorías registradas en entrenamientos. Pasos y entrenamientos pueden solaparse. [Cálculo diario](../src/utils/helpers.ts) · [Peso por fecha](../src/utils/profileWeight.ts)
+
+- **Datos 4.1.** El resumen principal, los grupos de Mes y Año y las diferencias entre períodos usan fechas con comidas para las tres medias. La vista semanal muestra por separado el gasto de los días con actividad y sin comidas. El gasto sobre todos los días energéticos queda como dato complementario. El cero de una comida registrada cuenta en la muestra. [Estadísticas de Datos](../src/utils/chartStats.ts)
+- **Inicio.** Tu actividad informa un balance provisional del período cuando hay pasos o entrenamientos en fechas sin comidas. Esas fechas aportan gasto y cero calorías registradas al cálculo. Inicio divide el saldo acumulado ya redondeado por la cantidad de días energéticos hasta hoy y redondea el resultado. El detalle diario identifica la falta de comidas. [Resumen de Inicio](../src/utils/historyPresentation.ts) · [Detalle diario](../src/components/DailyPanel.tsx)
+- **Coach.** Las tarjetas recientes consultan los últimos siete días locales, incluido hoy. El análisis de hábitos usa ventanas móviles de 7, 14 o 30 días. La ingesta media usa días con comidas. El detalle histórico por fecha muestra gasto si hay comidas, pasos positivos o un entrenamiento. En la tarjeta específica de hoy, el gasto puede limitarse a la TMB cuando el día está vacío. La ingesta y el balance de esa tarjeta quedan sin valor si faltan comidas. [Contexto por fecha](../src/utils/coachContext.ts) · [Tarjetas](../src/utils/coachCardMetrics.ts) · [Ventanas de hábitos](../src/utils/habitInsights.ts)
+
+El contexto diario en texto de Coach todavía envía ingesta cero y un saldo numérico cuando no hay comidas. La API también envía las métricas oficiales, que deben prevalecer para las respuestas numéricas. La divergencia está en los datos enviados al modelo. Su efecto en una respuesta queda pendiente de verificación. [Contexto en texto](../src/utils/helpers.ts) · [Contrato de métricas de Coach](../api/ai/chat.ts)
+
+El caso sintético del 2 de diciembre de 2026 da 2.380 consumidas, 2.626 de gasto comparable y −246 de balance en diciembre, en kcal/día. La semana del 30 de noviembre da 2.550, 2.846 y −296. El gasto complementario es de 2.206 kcal/día en diciembre y de 2.493 en la semana. Los registros del día actual pueden estar incompletos. Las diferencias frente al período anterior se obtienen de las medias redondeadas de cada período. [Caso de regresión](../tests/chart-stats.test.mjs) · [Capturas de Datos 4.1](evidence/datos-4-1/README.md)
+
 ## Liquid Glass · Etapa 4 de Datos
 
-Esta etapa parte del merge del PR #115. El rediseño abarca el selector Semana/Mes/Año, la lectura del balance y la cobertura, el gráfico de consumo y gasto con detalle seleccionable, la actividad física y la comparación con el período anterior. Los cálculos, las fechas y los registros mantienen sus reglas vigentes. [Sistema geométrico](design-system-geometria.md) · [Evidencia y recorrido de Datos](evidence/liquid-glass-datos-4/README.md)
+La primera entrega partió del merge del PR #115 y conservó las reglas de cálculo de esa base. El rediseño abarcó el selector Semana/Mes/Año, la lectura del balance y la cobertura, el gráfico de consumo y gasto con detalle seleccionable, la actividad física y la comparación con el período anterior. [Sistema geométrico](design-system-geometria.md) · [Evidencia y recorrido de Datos](evidence/liquid-glass-datos-4/README.md)
 
 ## Coach 3F.5 · Continuidad de decisiones publicada
 

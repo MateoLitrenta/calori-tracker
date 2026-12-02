@@ -32,8 +32,8 @@
 .charts-skeleton-summary-foot > * { min-width: 0; }
 .charts-skeleton-method { display: flex; align-items: center; min-block-size: 44px; }
 .charts-skeleton-method > span { width: 7rem; }
-.view-skeleton-charts :is(.charts-legend, .charts-summary-metrics) i { background: var(--charts-placeholder); }
-.charts-skeleton-extra-line { display: none; }
+.view-skeleton-charts .charts-legend i,
+.view-skeleton-charts .charts-summary-metrics dt::before { background: var(--charts-placeholder); }
 .view-skeleton-charts .charts-detail-header { min-block-size: 44px; }
 .view-skeleton-charts .charts-plot-scroll { overflow: hidden; }
 .view-skeleton-charts .charts-bucket { pointer-events: none; }
@@ -70,9 +70,6 @@
   .charts-skeleton-segment { padding-inline: 2px; }
 }
 
-@container averages (max-width: 18em) {
-  .charts-skeleton-extra-line { display: block; }
-}
 @container energy (max-width: 21em) {
   .view-skeleton-charts .charts-skeleton-scroll-hint { display: block; }
 }
