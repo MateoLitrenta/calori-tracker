@@ -1,0 +1,28 @@
+.landing-page .lp-header[data-landing-navigation] {
+  position: sticky;
+}
+
+.landing-page :is(main, section)[id] {
+  scroll-margin-block-start: var(--lp-anchor-offset, 5.5rem);
+}
+
+.landing-page [data-landing-navigation] .lp-section-links a {
+  border-radius: var(--shape-capsule);
+}
+
+.landing-page [data-landing-navigation] .lp-section-links a[aria-current="location"] {
+  background: color-mix(in srgb, var(--fit-orange) 18%, var(--fit-soft));
+  box-shadow: inset 0 0 0 1px var(--fit-accent);
+  color: var(--fit-ink);
+  text-decoration: none;
+}
+
+.landing-page [data-landing-navigation] .lp-mobile-links {
+  max-block-size: calc(100dvh - var(--lp-anchor-offset, 5.5rem) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+@media (forced-colors: active) {
+  .landing-page [data-landing-navigation] .lp-section-links a[aria-current="location"]:not(:focus-visible) { outline: 1px solid Highlight; }
+}

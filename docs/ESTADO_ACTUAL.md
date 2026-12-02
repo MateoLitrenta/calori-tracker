@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Liquid Glass · Landing 1.1 en revisión
+
+El refinamiento del PR #118 parte del candidato `47e33fc74bdac7c3239728298a685f6971d41a9d`. La página usa recortes de la aplicación capturados a DPR 2 con datos sintéticos y ajusta la composición del hero, el registro inteligente y las demostraciones del Coach. La navegación persistente marca la sección consultada y centra el contenido que entra en pantalla. En secciones largas alinea el título por debajo del menú. Las comparativas muestran la llegada de las anclas, los recortes a su tamaño real y el protocolo de rendimiento. [PR #118](https://github.com/MateoLitrenta/calori-tracker/pull/118) · [Comparativas y medición](evidence/liquid-glass-landing-1-1/README.md)
+
 ## Liquid Glass · Landing pública
 
 La landing traslada los materiales de Calori a una página pública que muestra la aplicación actual con capturas de datos sintéticos. El recorrido conecta registro por texto, foto y voz, Coach, entrenamiento, objetivos y evolución. Las preguntas frecuentes explican cómo revisar las estimaciones antes de guardar. «Empezá gratis» abre `/register` e «Iniciar sesión» abre `/login`. [Sistema geométrico](design-system-geometria.md) · [Capturas, video y pruebas de la landing](evidence/liquid-glass-landing/README.md)

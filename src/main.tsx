@@ -1,22 +1,29 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
-import { ThemeProvider } from './components/ThemeProvider'
-import { AppStoreProvider } from './hooks/useAppStore'
+import './components/BottomNavGesture.css'
+import './components/AuthEntry.css'
+import './components/LandingNavigation.css'
+import './components/LandingPage.css'
+import './DesktopExperience.css'
+import './FitnessSystem.css'
+import './components/NavigationGlass.css'
 
-declare const __CALORI_PREVIEW_COMMIT__: string;
-if (typeof __CALORI_PREVIEW_COMMIT__ !== 'undefined' && __CALORI_PREVIEW_COMMIT__ && new URLSearchParams(location.search).get('diagnostico') === 'teclado') {
-  document.documentElement.dataset.keyboardDiagnostics = 'active';
-  void import('./previewKeyboardGeometry').then(m => m.captureKeyboardGeometry(__CALORI_PREVIEW_COMMIT__));
+const publicHero = document.querySelector<HTMLImageElement>('#landing-startup .lp-hero-screen img')
+let started = false
+function startApplication() {
+  if (started) return
+  started = true
+  void import('./AppEntry')
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ThemeProvider defaultTheme="dark" storageKey="calori-theme">
-      <AppStoreProvider>
-        <App />
-      </AppStoreProvider>
-    </ThemeProvider>
-  </StrictMode>,
-)
+if (publicHero) {
+  // Let the public hero paint before loading the application runtime.
+  // A slow or broken image must not hold up the handoff indefinitely.
+  const timeout = window.setTimeout(startApplication, 1200)
+  const afterPaint = () => window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+    window.clearTimeout(timeout)
+    startApplication()
+  }))
+  void publicHero.decode().then(afterPaint, afterPaint)
+} else {
+  startApplication()
+}

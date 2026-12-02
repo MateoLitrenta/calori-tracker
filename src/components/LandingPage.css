@@ -1,7 +1,10 @@
+#root:has(+ #landing-startup) > [data-entry-pending],
+#root:has(> :not([data-entry-pending])) + #landing-startup { display: none; }
+
 .landing-page {
   --lp-gutter: clamp(0.75rem, 3.4vw, 2.5rem);
   --lp-width: 72rem;
-  --lp-space: clamp(4rem, 9vw, 8.5rem);
+  --lp-space: clamp(3.4rem, 6.4vw, 6.25rem);
   --lp-stage-radius: clamp(1.5rem, 3.7vw, 3rem);
   --lp-warm: #ede1d2;
   --lp-cool: #dce5db;
@@ -162,18 +165,18 @@
 }
 .landing-page .lp-button-quiet:hover { background: var(--fit-surface); }
 
-.landing-page .lp-hero { padding-block: clamp(3.4rem, 5.65vw, 5.5rem) 0; }
+.landing-page .lp-hero { padding-block: clamp(2.5rem, 4.6vw, 4.15rem) 0; }
 .landing-page .lp-hero-copy {
   display: grid;
   justify-items: center;
-  gap: clamp(1rem, 2.4vw, 1.6rem);
+  gap: clamp(0.875rem, 1.65vw, 1.3rem);
   margin-inline: auto;
   text-align: center;
 }
 .landing-page h1, .landing-page h2 { font-family: var(--fit-face); font-weight: 700; }
 .landing-page h1 {
   max-inline-size: 64rem;
-  font-size: clamp(3rem, 2.1rem + 5.65vw, 7rem);
+  font-size: clamp(3rem, 2.1rem + 4.9vw, 6.35rem);
   letter-spacing: -0.027em;
   line-height: 0.9;
 }
@@ -186,7 +189,7 @@
 .landing-page .lp-intro { max-inline-size: 39rem; color: var(--fit-quiet); font-size: clamp(1rem, 0.94rem + 0.45vw, 1.25rem); }
 
 .landing-page .lp-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 0.625rem; }
-.landing-page .lp-hero-visual { margin-block-start: clamp(1.75rem, 3.6vw, 3.25rem); text-align: center; }
+.landing-page .lp-hero-visual { margin-block-start: clamp(1.4rem, 2.75vw, 2.625rem); text-align: center; }
 .landing-page figcaption { margin-block-start: 0.65rem; color: var(--fit-quiet); font-size: 0.875rem; }
 
 .landing-page :is(.lp-hero-stage, .lp-device-stage, .lp-coach-stage, .lp-shot-frame, .lp-final-surface) {
@@ -197,8 +200,10 @@
 .landing-page .lp-hero-stage {
   position: relative;
   display: grid;
-  justify-items: start;
-  padding: clamp(1rem, 4.5vw, 4.25rem) clamp(1rem, 5.65vw, 5rem);
+  grid-template-columns: minmax(0, 1fr) clamp(9.75rem, 16vw, 12.5rem);
+  align-items: end;
+  gap: clamp(0.75rem, 2.25vw, 2rem);
+  padding: clamp(1rem, 2.9vw, 2.625rem);
   background:
     radial-gradient(ellipse at 22% 12%, color-mix(in srgb, var(--fit-orange) 32%, transparent), transparent 70%),
     linear-gradient(139deg, var(--lp-warm) 16%, var(--lp-cool));
@@ -210,12 +215,9 @@
   background: var(--fit-page);
   box-shadow: 0 18px 42px -18px var(--lp-shadow);
 }
-.landing-page .lp-hero-screen { inline-size: min(88%, 56rem); }
+.landing-page .lp-hero-screen { inline-size: 100%; }
 .landing-page .lp-hero-phone {
-  position: absolute;
-  inset-inline-end: clamp(1.5rem, 5vw, 4rem);
-  inset-block-end: clamp(1rem, 3vw, 2.65rem);
-  inline-size: clamp(6rem, 17vw, 12.5rem);
+  margin-block-end: clamp(0.5rem, 1.3vw, 1.125rem);
   border-radius: clamp(1rem, 2.1vw, 1.75rem);
 }
 .landing-page .lp-product-shot, .landing-page .lp-product-shot img { display: block; inline-size: 100%; border-radius: inherit; }
@@ -228,6 +230,7 @@
   align-items: center;
   gap: clamp(1.75rem, 7.5vw, 7rem);
 }
+.landing-page .lp-register { align-items: start; }
 .landing-page .lp-feature-copy h2 { max-inline-size: 12ch; }
 .landing-page .lp-feature-copy > p:not(.lp-section-label) { max-inline-size: 34rem; }
 .landing-page .lp-feature-copy > p:not(.lp-section-label), .landing-page .lp-section-heading > p {
@@ -257,10 +260,15 @@
   place-items: center;
   padding: clamp(0.85rem, 3.5vw, 3rem);
 }
-.landing-page .lp-device-stage .lp-product-shot { max-inline-size: 19rem; border-radius: clamp(1rem, 2.1vw, 1.75rem); }
+.landing-page .lp-device-stage .lp-product-shot { max-inline-size: 24.375rem; border-radius: clamp(1rem, 2.1vw, 1.75rem); }
 .landing-page .lp-register-stage {
-  background: radial-gradient(ellipse at 72% 12%, color-mix(in srgb, var(--fit-orange) 25%, transparent), transparent 60%), var(--lp-warm);
+  align-content: center;
+  gap: clamp(1rem, 3vw, 1.7rem);
+  text-align: center;
+  background: radial-gradient(ellipse at 72% 12%, color-mix(in srgb, var(--fit-orange) 25%, transparent), transparent 70%), var(--lp-warm);
 }
+.landing-page .lp-register-stage figure { inline-size: min(100%, 24.375rem); }
+.landing-page .lp-register-stage .lp-register-receipt { max-inline-size: 21.25rem; }
 .landing-page .lp-training-stage {
   background: radial-gradient(ellipse at 15% 85%, color-mix(in srgb, var(--fit-orange) 20%, transparent), transparent 65%), var(--lp-cool);
 }
@@ -290,18 +298,19 @@
   padding: clamp(1rem, 3.75vw, 3.5rem);
   background: color-mix(in srgb, var(--fit-surface) 76%, var(--lp-cool));
 }
-.landing-page .lp-coach-stage .lp-product-shot { max-inline-size: 58rem; }
+.landing-page .lp-coach-stage .lp-product-shot { max-inline-size: 55.625rem; }
 
 .landing-page .lp-training .lp-feature-copy { grid-column: 2; grid-row: 1; }
 .landing-page .lp-training .lp-device-stage { grid-column: 1; grid-row: 1; }
-.landing-page .lp-goal-spread { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.25rem, 3vw, 2rem); }
+.landing-page .lp-goal-spread { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: clamp(1rem, 2.7vw, 2rem); }
 .landing-page .lp-shot-frame {
   padding: clamp(0.65rem, 2vw, 1.5rem);
   background: linear-gradient(155deg, var(--fit-surface), var(--lp-cool));
 }
-.landing-page .lp-goal-spread .lp-shot-frame { border-radius: clamp(1rem, 3.25vw, 1.85rem); }
+.landing-page .lp-goal-spread .lp-shot-frame { padding: clamp(0.55rem, 1.4vw, 1rem); border-radius: clamp(1rem, 3.25vw, 1.85rem); }
 .landing-page .lp-evolution-stage { text-align: center; }
 .landing-page .lp-evolution-stage .lp-shot-frame { padding: clamp(0.75rem, 3.1vw, 2.5rem); }
+.landing-page .lp-evolution-stage .lp-product-shot { max-inline-size: 62rem; margin-inline: auto; }
 
 .landing-page .lp-faq {
   display: grid;
@@ -353,10 +362,14 @@
 .landing-page .lp-footer p { color: var(--fit-quiet); font-size: 0.875rem; }
 .landing-page .lp-footer nav { display: flex; flex-wrap: wrap; margin-inline-start: auto; }
 
-@media (max-width: 60rem) {
+@media (max-width: 63.5rem) {
   .landing-page .lp-desktop-nav,
   .landing-page .lp-header .lp-nav-login { display: none; }
   .landing-page .lp-mobile-menu { display: block; }
+}
+@media (max-width: 63.99rem) {
+  .landing-page .lp-hero-stage { grid-template-columns: minmax(0, 1fr); }
+  .landing-page .lp-hero-phone { display: none; }
 }
 @media (max-width: 48rem) {
   .landing-page :is(.lp-feature, .lp-section-heading, .lp-faq) { grid-template-columns: minmax(0, 1fr); }
@@ -366,10 +379,10 @@
 }
 @media (max-width: 640px) {
   .landing-page h1 { font-size: clamp(2.5rem, 1.28rem + 7.2vw, 4rem); }
-  .landing-page .lp-hero-stage { justify-items: center; padding: clamp(0.75rem, 5vw, 1.75rem); }
-  .landing-page .lp-hero-screen { inline-size: min(100%, 20rem); }
-  .landing-page .lp-hero-phone { display: none; }
-  .landing-page :is(.lp-coach-stage, .lp-shot-frame) .lp-product-shot { max-inline-size: 19rem; margin-inline: auto; }
+  .landing-page .lp-hero-stage { justify-items: center; padding: clamp(0.65rem, 3vw, 1.15rem); }
+  .landing-page .lp-hero-screen { inline-size: min(100%, 24.375rem); }
+  .landing-page :is(.lp-coach-stage, .lp-shot-frame) { padding: clamp(0.625rem, 2.4vw, 1.25rem); }
+  .landing-page :is(.lp-coach-stage, .lp-shot-frame) .lp-product-shot { max-inline-size: 24.375rem; margin-inline: auto; }
 }
 @media (max-width: 23rem) {
   .landing-page .lp-header .lp-brand { gap: 0.2rem; font-size: 1.625rem; }

@@ -38,14 +38,27 @@
       })();
     </script>
     <script>
+      // A persisted session keeps the normal application loading screen.
+      // This presentation hint never reads session values or decides the route.
+      let showPublicStartup = false;
+      try {
+        showPublicStartup = window.location.pathname === '/' && !Object.keys(localStorage).some(
+          name => name.startsWith('sb-') && name.endsWith('-auth-token'),
+        );
+      } catch (e) {}
       // Match the landing picture and the theme resolved above before React starts.
-      if (window.location.pathname === '/') {
-        const size = window.matchMedia('(max-width: 640px)').matches ? 'mobile' : 'desktop';
+      if (showPublicStartup) {
+        const mobile = window.matchMedia('(max-width: 640px)').matches;
+        const size = mobile ? 'mobile' : 'desktop';
+        const width = mobile ? 390 : 992;
         const tone = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
         const hero = document.createElement('link');
         hero.rel = 'preload';
         hero.as = 'image';
-        hero.href = '/landing/product/inicio-' + size + '-' + tone + '.webp';
+        const base = '/landing/product/inicio-' + size + '-' + tone;
+        hero.imageSrcset = base + '.webp ' + width + 'w, ' + base + '@2x.webp ' + width * 2 + 'w';
+        hero.imageSizes = mobile ? '(max-width: 420px) calc(100vw - 3rem), 390px' :
+          '(min-width: 1260px) 850px, (min-width: 64rem) 69vw, 88vw';
         hero.fetchPriority = 'high';
         document.head.append(hero);
 
@@ -63,6 +76,28 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- landing-startup -->
+    <script>
+      if (showPublicStartup) {
+        const tone = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+        const template = document.getElementById('landing-' + tone);
+        if (template) {
+          const root = document.getElementById('root');
+          const startup = document.createElement('div');
+          startup.id = 'landing-startup';
+          startup.append(template.content.cloneNode(true));
+          root.after(startup);
+          const handoff = new MutationObserver(() => {
+            const view = root.firstElementChild;
+            if (view && !view.hasAttribute('data-entry-pending')) {
+              startup.remove();
+              handoff.disconnect();
+            }
+          });
+          handoff.observe(root, { childList: true });
+        }
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

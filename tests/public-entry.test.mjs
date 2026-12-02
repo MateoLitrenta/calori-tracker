@@ -9,6 +9,7 @@ import ts from 'typescript';
 import postcss from 'postcss';
 import { CoachConversationStore, coachHistoryKey } from '../src/lib/coachConversation.ts';
 import { formatDateStr } from '../src/utils/helpers.ts';
+import { landingAnchorTop } from '../src/utils/landingAnchor.ts';
 
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 globalThis.__entryHarness = { auth: {}, db: {}, toast: { success() {} } };
@@ -84,6 +85,9 @@ const { default: ProfileAchievements } = await loadModule('../src/components/Pro
 const { resolveEntryRoute } = await loadModule('../src/utils/entryRoute.ts');
 const { default: AuthModal } = await loadModule('../src/components/AuthModal.tsx');
 const { default: Onboarding } = await loadModule('../src/components/Onboarding.tsx');
+imports['./LandingNavigation'] = await moduleURL('../src/components/LandingNavigation.tsx', {
+  '../utils/landingAnchor': new URL('../src/utils/landingAnchor.ts', import.meta.url).href,
+});
 const { default: LandingPage } = await loadModule('../src/components/LandingPage.tsx');
 const { AppStoreProvider } = await loadModule('../src/hooks/useAppStore.ts');
 // Exercise the provider's persistence methods with the existing hook harness.
@@ -283,7 +287,8 @@ test('landing renders the product, FAQ and working account links before effects 
   assert.equal(headings.length, 1);
   assert.equal(text(headings[0]), 'Más que contar calorías. Entendé tu progreso.');
   assert.equal(text(document.querySelector('main a[href="/register"]')), 'Empezá gratis');
-  assert.equal(text(document.querySelector('main a[href="/login"]')), 'Iniciar sesión');
+  assert.equal(text(document.querySelector('header a[href="/login"]')), 'Iniciar sesión');
+  assert.equal(text(document.querySelector('main a[href="#registro"]')), 'Cómo funciona');
   assert.equal(document.querySelectorAll('.lp-reveal-pending').length, 0);
   for (const anchor of document.querySelectorAll('a[href^="#"]')) {
     assert.ok(document.getElementById(anchor.getAttribute('href').slice(1)), `Missing target for ${anchor.getAttribute('href')}`);
@@ -321,6 +326,13 @@ test('landing renders the product, FAQ and working account links before effects 
   }
 });
 
+test('landing anchor geometry centers compact content and clears the sticky menu for long sections', () => {
+  assert.equal(landingAnchorTop({ top: 1000, bottom: 1400, heading: 1050 }, 88, 888), 712);
+  assert.equal(landingAnchorTop({ top: 1000, bottom: 1800, heading: 1050 }, 88, 888), 912);
+  assert.equal(landingAnchorTop({ top: 1000, bottom: 2050, heading: 1060 }, 88, 888), 972);
+  assert.equal(landingAnchorTop({ top: 40, bottom: 240, heading: 45 }, 88, 888), 0);
+});
+
 test('landing metadata names the canonical site and uses existing branded images', async t => {
   const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const dom = new JSDOM(entry);
@@ -347,13 +359,13 @@ test('landing metadata names the canonical site and uses existing branded images
   assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20), icon[25]], [64, 64, 6]);
 });
 
-test('only the landing preloads one hero image and two fonts for the initial theme and viewport', async t => {
+test('only the landing preloads one responsive hero and two fonts for the initial theme and viewport', async t => {
   const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   for (const [path, width, preference, systemDark, expectedHero] of [
-    ['/', 390, 'light', true, 'inicio-mobile-light.webp'],
-    ['/', 1440, 'dark', false, 'inicio-desktop-dark.webp'],
-    ['/', 640, 'system', true, 'inicio-mobile-dark.webp'],
-    ['/', 641, 'system', false, 'inicio-desktop-light.webp'],
+    ['/', 390, 'light', true, 'inicio-mobile-light'],
+    ['/', 1440, 'dark', false, 'inicio-desktop-dark'],
+    ['/', 640, 'system', true, 'inicio-mobile-dark'],
+    ['/', 641, 'system', false, 'inicio-desktop-light'],
     ['/login', 390, 'system', true, null],
   ]) {
     const dom = new JSDOM(entry, {
@@ -372,13 +384,83 @@ test('only the landing preloads one hero image and two fonts for the initial the
       continue;
     }
     assert.deepEqual(preloads.map(link => [link.as, link.getAttribute('href')]), [
-      ['image', `/landing/product/${expectedHero}`],
+      ['image', null],
       ['font', '/fonts/barlow-condensed/bold-latin.woff2'],
       ['font', '/fonts/barlow-condensed/bold-italic-latin.woff2'],
     ], `${preference} at ${width}px`);
     const [hero, ...fonts] = preloads;
+    const base = `/landing/product/${expectedHero}`;
+    const sourceWidth = width <= 640 ? 390 : 992;
+    assert.equal(hero.imageSrcset, `${base}.webp ${sourceWidth}w, ${base}@2x.webp ${sourceWidth * 2}w`);
+    assert.equal(hero.imageSizes, width <= 640 ? '(max-width: 420px) calc(100vw - 3rem), 390px' :
+      '(min-width: 1260px) 850px, (min-width: 64rem) 69vw, 88vw');
     assert.equal(hero.fetchPriority, 'high');
     assert.ok(fonts.every(font => font.type === 'font/woff2' && font.crossOrigin === 'anonymous'));
+  }
+});
+
+const publicStartupTemplate = '<template id="landing-light"><main><a href="/register">Empezá gratis</a></main></template>';
+
+test('landing startup offers a native CTA until the application finishes loading', async t => {
+  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const dom = new JSDOM(entry.replace('<!-- landing-startup -->', publicStartupTemplate), {
+    url: 'https://calori.test/',
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      window.localStorage.setItem('calori-theme', 'light');
+      window.matchMedia = () => ({ matches: false });
+    },
+  });
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const root = document.getElementById('root');
+  const startup = document.getElementById('landing-startup');
+  assert.equal(startup.previousElementSibling, root);
+  const cta = startup.querySelector('a');
+  assert.equal(cta.textContent, 'Empezá gratis');
+  assert.equal(cta.href, 'https://calori.test/register');
+  assert.equal(cta.onclick, null);
+
+  const pending = document.createElement('main');
+  pending.setAttribute('data-entry-pending', '');
+  root.append(pending);
+  await Promise.resolve();
+  assert.ok(startup.isConnected);
+
+  const ready = document.createElement('main');
+  root.replaceChildren(ready);
+  await Promise.resolve();
+  assert.equal(root.firstElementChild, ready);
+  assert.equal(document.getElementById('landing-startup'), null);
+});
+
+test('landing startup stays separate from session contents and direct login', async t => {
+  const entry = (await readFile(new URL('../index.html', import.meta.url), 'utf8'))
+    .replace('<!-- landing-startup -->', publicStartupTemplate);
+  const sessionKey = 'sb-synthetic-project-auth-token';
+  for (const [path, persisted] of [['/', true], ['/login', false]]) {
+    const reads = [];
+    const dom = new JSDOM(entry, {
+      url: `https://calori.test${path}`,
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        const storage = {
+          'calori-theme': 'light',
+          getItem(name) { reads.push(name); return this[name] ?? null; },
+        };
+        if (persisted) Object.defineProperty(storage, sessionKey, {
+          enumerable: true,
+          get() { reads.push(sessionKey); return 'arbitrary synthetic value'; },
+        });
+        Object.defineProperty(window, 'localStorage', { value: storage });
+        window.matchMedia = () => ({ matches: false });
+      },
+    });
+    t.after(() => dom.window.close());
+    const { document } = dom.window;
+    assert.deepEqual(reads, ['calori-theme']);
+    assert.equal(document.getElementById('landing-startup'), null);
+    assert.equal(document.querySelectorAll('link[rel="preload"]').length, 0);
   }
 });
 
