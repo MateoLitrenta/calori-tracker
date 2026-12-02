@@ -43,8 +43,19 @@
 .charts-skeleton-icon { width: 21px; height: 21px; margin-bottom: 2px; }
 
 .charts-skeleton-period { --option-count: 3; --active-index: 0; pointer-events: none; }
-.charts-skeleton-period > button > span { visibility: hidden; }
-.charts-skeleton-period > button::after {
+.charts-skeleton-segment {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px var(--space-small);
+  font-size: .875rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.charts-skeleton-segment-label { visibility: hidden; }
+.charts-skeleton-segment::after {
   position: absolute;
   inset: 0;
   width: 45%;
@@ -55,6 +66,9 @@
   content: '';
 }
 .charts-skeleton-period > .segmented-control-indicator { opacity: .22; }
+@container (max-width: 12em) {
+  .charts-skeleton-segment { padding-inline: 2px; }
+}
 
 @container averages (max-width: 18em) {
   .charts-skeleton-extra-line { display: block; }

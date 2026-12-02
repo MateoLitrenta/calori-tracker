@@ -77,7 +77,7 @@ export default function ViewSkeleton({ view, coachHistory }: {
       <div className="home-placeholder-history" aria-hidden="true"><i className="placeholder-label" /></div>
     </div>
   );
-  if (view === 'charts') return <ChartsSkeleton />;
+  if (view === 'charts') return renderChartsSkeleton();
   return (
     <div key={view} role="status" aria-live="polite" aria-label="Cargando"
       className={`view-skeleton view-skeleton-${view}`}>
@@ -93,9 +93,9 @@ export default function ViewSkeleton({ view, coachHistory }: {
   );
 }
 
-function ChartsSkeleton() {
+function renderChartsSkeleton() {
   return (
-    <div role="status" aria-live="polite" className="charts-view view-skeleton view-skeleton-charts">
+    <div key="charts" role="status" aria-live="polite" aria-label="Cargando" className="charts-view view-skeleton view-skeleton-charts">
       <span className="sr-only">Cargando Datos…</span>
       <header className="charts-header">
         <div className="charts-heading">
@@ -104,9 +104,9 @@ function ChartsSkeleton() {
         </div>
         <div aria-hidden="true" className="segmented-control segmented-control--glass charts-period charts-skeleton-period">
           <span className="segmented-control-indicator" />
-          {['Semana', 'Mes', 'Año'].map((period, index) => <button key={period} type="button" disabled aria-pressed={index === 0}>
-            <span>{period}</span>
-          </button>)}
+          {['Semana', 'Mes', 'Año'].map(period => <span key={period} className="charts-skeleton-segment">
+            <span className="charts-skeleton-segment-label">{period}</span>
+          </span>)}
         </div>
       </header>
 
