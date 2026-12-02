@@ -271,16 +271,37 @@ test('authenticated routing handles new, completed, and legacy profiles without 
   }
 });
 
-test('landing renders visible content and working account links before reveal effects run', () => {
+test('landing renders the product, FAQ and working account links before effects run', t => {
   const destinations = [];
   const view = mount(LandingPage, { onNavigate(path) { destinations.push(path); } });
   const tree = view.render();
-  const html = markup(tree);
-  assert.match(html, /<h1[^>]*>Tu alimentación y entrenamiento,/);
-  assert.match(html, /href="\/register"/);
-  assert.match(html, /href="\/login"/);
-  assert.doesNotMatch(html, /lp-reveal-pending/);
-  assert.match(html, /Vista de ejemplo/);
+  const dom = new JSDOM(markup(tree));
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const text = element => element.textContent.replace(/\s+/g, ' ').trim();
+  const headings = [...document.querySelectorAll('h1')];
+  assert.equal(headings.length, 1);
+  assert.equal(text(headings[0]), 'Más que contar calorías. Entendé tu progreso.');
+  assert.equal(text(document.querySelector('main a[href="/register"]')), 'Empezá gratis');
+  assert.equal(text(document.querySelector('main a[href="/login"]')), 'Iniciar sesión');
+  assert.equal(document.querySelectorAll('.lp-reveal-pending').length, 0);
+  for (const anchor of document.querySelectorAll('a[href^="#"]')) {
+    assert.ok(document.getElementById(anchor.getAttribute('href').slice(1)), `Missing target for ${anchor.getAttribute('href')}`);
+  }
+  const product = [...document.querySelectorAll('main img[src^="/landing/product/"]')];
+  assert.ok(product.length >= 4, 'Show the current app in the commercial sections');
+  assert.ok(product.every(image => image.hasAttribute('alt') && image.width > 0 && image.height > 0));
+  assert.ok(product.filter(image => image.alt.trim()).length >= 4);
+  const faq = [...document.querySelectorAll('#preguntas details')];
+  assert.deepEqual(faq.map(item => text(item.firstElementChild)), [
+    '¿Qué es Calori?',
+    '¿Cómo funcionan las estimaciones mediante IA?',
+    '¿Puedo corregir una estimación antes de guardarla?',
+    '¿Puedo registrar entrenamientos?',
+    '¿Cómo funciona el Coach?',
+    '¿Puedo empezar gratis?',
+  ]);
+  assert.ok(faq.every(item => item.firstElementChild.tagName === 'SUMMARY' && text(item).length > text(item.firstElementChild).length));
   const links = nodes(tree, element => typeof element.type === 'function' && ['/login', '/register'].includes(element.props.path));
   assert.ok(links.some(link => link.props.path === '/login'));
   assert.ok(links.some(link => link.props.path === '/register'));
@@ -297,6 +318,67 @@ test('landing renders visible content and working account links before reveal ef
       anchor.props.onClick({ button: 0, ...modifier, preventDefault() { assert.fail('Native modified links must remain available'); } });
     }
     assert.equal(destinations.length, count);
+  }
+});
+
+test('landing metadata names the canonical site and uses existing branded images', async t => {
+  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const dom = new JSDOM(entry);
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const meta = (attribute, name) => document.querySelector(`meta[${attribute}="${name}"]`)?.content;
+  const canonical = document.querySelector('link[rel="canonical"]').href;
+  const social = new URL(meta('property', 'og:image'));
+  assert.equal(document.documentElement.lang, 'es-AR');
+  assert.equal(canonical, 'https://caloritracker.app/');
+  assert.equal(meta('property', 'og:url'), canonical);
+  assert.equal(meta('property', 'og:title'), document.title);
+  assert.equal(meta('name', 'twitter:title'), document.title);
+  assert.equal(meta('property', 'og:description'), meta('name', 'description'));
+  assert.equal(social.origin, new URL(canonical).origin);
+  assert.deepEqual(['type', 'width', 'height'].map(key => meta('property', `og:image:${key}`)), ['image/jpeg', '1200', '630']);
+  assert.equal(meta('name', 'twitter:image'), social.href);
+  assert.equal(meta('name', 'twitter:card'), 'summary_large_image');
+  const socialImage = await readFile(new URL(`../public${social.pathname}`, import.meta.url));
+  assert.equal(socialImage.readUInt16BE(0), 0xFFD8);
+  const favicon = document.querySelector('link[rel="icon"]');
+  assert.equal(favicon.getAttribute('sizes'), '64x64');
+  const icon = await readFile(new URL(`../public${favicon.getAttribute('href')}`, import.meta.url));
+  assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20), icon[25]], [64, 64, 6]);
+});
+
+test('only the landing preloads one hero image and two fonts for the initial theme and viewport', async t => {
+  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  for (const [path, width, preference, systemDark, expectedHero] of [
+    ['/', 390, 'light', true, 'inicio-mobile-light.webp'],
+    ['/', 1440, 'dark', false, 'inicio-desktop-dark.webp'],
+    ['/', 640, 'system', true, 'inicio-mobile-dark.webp'],
+    ['/', 641, 'system', false, 'inicio-desktop-light.webp'],
+    ['/login', 390, 'system', true, null],
+  ]) {
+    const dom = new JSDOM(entry, {
+      url: `https://calori.test${path}`,
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        window.localStorage.setItem('calori-theme', preference);
+        window.matchMedia = query => ({ matches: query === '(max-width: 640px)' ? width <= 640 :
+          query === '(prefers-color-scheme: dark)' && systemDark });
+      },
+    });
+    t.after(() => dom.window.close());
+    const preloads = [...dom.window.document.querySelectorAll('link[rel="preload"]')];
+    if (!expectedHero) {
+      assert.equal(preloads.length, 0, `Direct entry at ${path} must not preload landing assets`);
+      continue;
+    }
+    assert.deepEqual(preloads.map(link => [link.as, link.getAttribute('href')]), [
+      ['image', `/landing/product/${expectedHero}`],
+      ['font', '/fonts/barlow-condensed/bold-latin.woff2'],
+      ['font', '/fonts/barlow-condensed/bold-italic-latin.woff2'],
+    ], `${preference} at ${width}px`);
+    const [hero, ...fonts] = preloads;
+    assert.equal(hero.fetchPriority, 'high');
+    assert.ok(fonts.every(font => font.type === 'font/woff2' && font.crossOrigin === 'anonymous'));
   }
 });
 
@@ -457,18 +539,18 @@ test('entry and onboarding respect reduced motion without hiding content', async
   }
 });
 
-test('reduced-motion landing content stays visible even with a pending reveal class', async () => {
+test('landing content stays visible and optional motion respects the system preference', async () => {
   const css = postcss.parse(await readFile(new URL('../src/components/LandingPage.css', import.meta.url), 'utf8'));
-  const declarations = {};
+  assert.doesNotMatch(css.toString(), /lp-reveal-pending/);
+  css.walkDecls(/^(animation|transition)$/, declaration => {
+    if (declaration.value !== 'none') assert.match(declaration.parent.parent?.params ?? '', /prefers-reduced-motion:\s*no-preference/);
+  });
+  let instantScroll = false;
   css.walkAtRules('media', media => {
     if (!/prefers-reduced-motion:\s*reduce/.test(media.params)) return;
-    media.walkRules(rule => {
-      if (!rule.selector.includes('.lp-reveal-pending')) return;
-      rule.walkDecls(declaration => { declarations[declaration.prop] = declaration.value; });
-    });
+    media.walkDecls('scroll-behavior', declaration => { instantScroll ||= declaration.value === 'auto'; });
   });
-  assert.equal(declarations.opacity, '1');
-  assert.equal(declarations.transform, 'none');
+  assert.ok(instantScroll);
 });
 
 // Render the actual trigger returned by the screen and its portal with React DOM.
