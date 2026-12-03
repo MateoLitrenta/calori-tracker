@@ -63,6 +63,16 @@ export function formatNumber(language: Language, value: number, options?: Intl.N
   return new Intl.NumberFormat(languageTags[language], options).format(value);
 }
 
+/** Editable quantities never include grouping. Keep the draft untouched until validation or save. */
+export function parseDecimalInput(text: string): number {
+  const draft = text.trim();
+  return /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(draft) ? Number(draft.replace(',', '.')) : NaN;
+}
+
+export function formatDecimalInput(language: Language, value: number): string {
+  return formatNumber(language, value, { useGrouping: false, maximumFractionDigits: 20 });
+}
+
 export function formatDate(language: Language, value: Date | number, options?: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat(languageTags[language], options).format(value);
 }

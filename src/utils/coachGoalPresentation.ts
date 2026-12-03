@@ -1,12 +1,15 @@
 import type { CoachGoal } from './coachGoals.ts';
+import { goalPresentation } from '../i18n/goalPresentation.ts';
+import { formatDate, formatNumber, translatePlural, type Language } from '../i18n/language.ts';
 
-export function goalLabel(goal: Pick<CoachGoal, 'type' | 'target' | 'stepThreshold'>) {
-  return goal.type === 'workout_sessions' ? `${goal.target} ${goal.target === 1 ? 'entrenamiento' : 'entrenamientos'}`
-    : `${goal.stepThreshold!.toLocaleString('es-AR')} pasos durante ${goal.target} ${goal.target === 1 ? 'día' : 'días'}`;
+export function goalLabel(goal: Pick<CoachGoal, 'type' | 'target' | 'stepThreshold'>, language: Language = 'es') {
+  const forms = goalPresentation[language].labels[goal.type];
+  return goal.type === 'workout_sessions' ? translatePlural(language, goal.target, forms)
+    : translatePlural(language, goal.target, forms, { steps: formatNumber(language, goal.stepThreshold!) });
 }
 
-export function coachGoalDateLabel(date: string) {
-  return new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
+export function coachGoalDateLabel(date: string, language: Language = 'es') {
+  return formatDate(language, new Date(`${date}T12:00:00`), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 const requestToShow = '(?:me (?:pasas|mostras|mandas|envias|podes (?:pasar|mostrar|mandar|enviar))|pasame|mostrame|mandame|enviame)';

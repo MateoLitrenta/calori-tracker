@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CoachGoalsError, fetchCoachGoalHistory, type CoachGoalHistoryFilter } from '../services/coachGoals';
 import type { CoachGoal } from '../utils/coachGoals';
 
+type HistoryError = 'unauthorized' | 'unavailable';
+
 interface HistoryState {
   ownerId?: string;
   filter: CoachGoalHistoryFilter;
@@ -11,16 +13,16 @@ interface HistoryState {
   hasMore: boolean;
   nextOffset: number;
   loadingMore: boolean;
-  error?: string;
-  loadError?: string;
+  error?: HistoryError;
+  loadError?: HistoryError;
 }
 
 function initial(ownerId: string | undefined, filter: CoachGoalHistoryFilter): HistoryState {
   return { ownerId, filter, status: 'loading', goals: [], completedCount: 0, hasMore: false, nextOffset: 0, loadingMore: false };
 }
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'No pudimos consultar tu historial de objetivos.';
+function historyError(error: unknown): HistoryError {
+  return error instanceof CoachGoalsError && error.code === 'unauthorized' ? 'unauthorized' : 'unavailable';
 }
 
 export function useCoachGoalHistory(userId?: string, filter: CoachGoalHistoryFilter = 'all') {
@@ -45,7 +47,7 @@ export function useCoachGoalHistory(userId?: string, filter: CoachGoalHistoryFil
     } catch (error) {
       if (generation.current !== id) return;
       setState({ ...seed, status: error instanceof CoachGoalsError && error.code === 'goals_disabled' ? 'disabled' : 'error',
-        error: errorMessage(error) });
+        error: historyError(error) });
     }
   }, [userId, filter]);
 
@@ -61,7 +63,7 @@ export function useCoachGoalHistory(userId?: string, filter: CoachGoalHistoryFil
       setState({ ...current, ...page, goals: [...current.goals, ...page.goals.filter(goal => !seen.has(goal.id))],
         nextOffset: current.nextOffset + page.goals.length, loadingMore: false });
     } catch (error) {
-      if (generation.current === id) setState({ ...current, loadingMore: false, loadError: errorMessage(error) });
+      if (generation.current === id) setState({ ...current, loadingMore: false, loadError: historyError(error) });
     } finally {
       if (generation.current === id) pagePending.current = false;
     }

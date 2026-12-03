@@ -6,10 +6,20 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
-import { LANGUAGE_STORAGE_KEY, formatDate, formatNumber, interpolate, languageStartupSource,
+import { LANGUAGE_STORAGE_KEY, formatDate, formatDecimalInput, formatNumber, interpolate, languageStartupSource, parseDecimalInput,
   readLanguageSettings, resolveLanguage, translate, translatePlural } from '../src/i18n/language.ts';
 import { useLanguage } from '../src/i18n/languageContext.ts';
 import { common } from '../src/i18n/common.ts';
+
+test('editable measurements use a localized decimal separator and never treat grouping as a decimal', () => {
+  for (const language of ['es', 'en']) {
+    const draft = formatDecimalInput(language, 1250.75);
+    assert.equal(draft, language === 'es' ? '1250,75' : '1250.75');
+    assert.equal(parseDecimalInput(draft), 1250.75);
+  }
+  for (const draft of ['0,5', '.5', ' 0.50 ']) assert.equal(parseDecimalInput(draft), 0.5);
+  for (const draft of ['', '1,234.50', '1,2,3', '1e2', '12 kg']) assert.ok(Number.isNaN(parseDecimalInput(draft)));
+});
 
 async function componentModule(file) {
   const source = (await readFile(new URL(`../src/i18n/${file}`, import.meta.url), 'utf8'))

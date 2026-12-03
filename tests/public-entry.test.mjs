@@ -45,7 +45,7 @@ const imports = {
   '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
-  '../lib/avatar': stub('export const prepareAvatar = () => {};'),
+  '../lib/avatar': new URL('../src/lib/avatar.ts', import.meta.url).href,
   './Heatmap': stub('export default () => null;'),
   './DailyPanel': stub('export default () => null;'),
   './WeeklyDateNav': stub('export default () => null;'),
@@ -958,7 +958,7 @@ test('profile derives the displayed weight from each refreshed record snapshot w
 
   node(view.render(), el => el.type === 'button' && markup(el).includes('Editar perfil')).props.onClick();
   const input = node(view.render(), el => el.props['aria-describedby'] === 'profile-weight-help');
-  assert.equal(input.props.value, 77);
+  assert.equal(input.props.value, '77');
   input.props.onChange({ target: { value: '78' } });
   await submit(view.render());
   assert.equal(saved.length, 1);
