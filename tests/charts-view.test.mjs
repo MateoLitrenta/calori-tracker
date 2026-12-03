@@ -10,8 +10,13 @@ globalThis.__chartsHarness = { profile: null, period: 'Semana' };
 const imports = {
   react: stub(`import { useCallback, useEffect, useMemo, useRef, useLayoutEffect } from ${JSON.stringify(import.meta.resolve('react'))};
     export const useState = initial => {
-      const field = initial === null ? 'selectedBucket' : initial === false ? 'plotOverflows' : 'period';
       const harness = globalThis.__chartsHarness;
+      const value = typeof initial === 'function' ? initial() : initial;
+      if (value && typeof value === 'object' && 'period' in value) return [{
+        period: harness.period ?? value.period,
+        bucket: harness.selectedBucket === undefined ? value.bucket : harness.selectedBucket,
+      }, next => { harness.period = next.period; harness.selectedBucket = next.bucket; }];
+      const field = initial === false ? 'plotOverflows' : 'period';
       return [harness[field] ?? initial, next => { harness[field] = typeof next === 'function' ? next(harness[field]) : next; }];
     };
     export { useCallback, useEffect, useMemo, useRef, useLayoutEffect };`),
@@ -60,14 +65,14 @@ const workout = calories => ({ id: 'workout-a', activity: 'Correr', duration: 30
 const record = (dateStr, options = {}) => ({ dateStr, date: new NativeDate(`${dateStr}T12:00:00`),
   meals: [], workouts: [], steps: 0, water: 0, ...options });
 
-function render(records = {}, period = 'Semana', selectedBucket = null, referenceDay = today, language = 'es') {
-  globalThis.__chartsHarness = { profile: { ...profile, records }, period, selectedBucket, language };
+function render(records = {}, period = 'Semana', selectedBucket = null, referenceDay = today, language = 'es', selection) {
+  globalThis.__chartsHarness = { profile: { ...profile, records }, language, ...(!selection && { period, selectedBucket }) };
   globalThis.Date = class extends NativeDate {
     constructor(...args) { super(...(args.length ? args : [`${referenceDay}T12:00:00`])); }
     static now() { return new NativeDate(`${referenceDay}T12:00:00`).getTime(); }
   };
   let tree;
-  function Capture() { tree = ChartsView(); return tree; }
+  function Capture() { tree = ChartsView({ selection }); return tree; }
   try { return { html: renderToStaticMarkup(React.createElement(Capture)), tree }; }
   finally { globalThis.Date = NativeDate; }
 }
@@ -719,4 +724,23 @@ test('translated weeks, clipped groups and months preserve selections and exact 
       assert.ok(nodes(en, element => element.props['aria-label'] === 'View next months')[0]);
     }
   }
+});
+
+test('opening Insights again restores the saved period and bucket in the new language', () => {
+  let saved;
+  const selection = { read: () => saved, save: value => { saved = value; } };
+  const open = language => render(weeklyRecords, undefined, undefined, today, language, selection).tree;
+  const findBucket = tree => nodes(tree, item => item.props.className === 'charts-bucket').at(-1);
+  const initial = open('es');
+  nodes(initial, item => item.type === 'button' && text(item) === 'Mes')[0].props.onClick();
+  findBucket(open('es')).props.onClick();
+  assert.deepEqual(saved, { period: 'Mes', bucket: '2026-09-29' });
+
+  const reopened = open('en');
+  assert.equal(nodes(reopened, item => item.props.className === 'charts-plot')[0].props['data-period'], 'Mes');
+  assert.equal(findBucket(reopened).props['aria-pressed'], true);
+  assert.match(findBucket(reopened).props.title, /^Sep 29, 2026 – Sep 30, 2026\./);
+  nodes(reopened, item => item.props.className === 'charts-detail-clear')[0].props.onClick();
+  assert.deepEqual(saved, { period: 'Mes', bucket: null });
+  assert.equal(findBucket(open('en')).props['aria-pressed'], false);
 });

@@ -16,6 +16,7 @@ import { followCoachViewport } from './lib/coachViewport';
 import { resolveEntryRoute } from './utils/entryRoute';
 import type { EntryRoute } from './utils/entryRoute';
 import type { HomeViewState } from './components/HomeView';
+import type { ChartSelection, ChartSelectionAccess } from './components/ChartsView';
 import type { CoachComposerDraft, CoachDraftAccess } from './components/ChatView';
 import './DesktopExperience.css';
 import './FitnessSystem.css';
@@ -51,6 +52,7 @@ function App() {
   const mainRef = useRef<HTMLElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
   const previousUserIdRef = useRef<string | null>(null);
+  const chartSelectionRef = useRef<{ ownerId: string; value: ChartSelection } | null>(null);
   const scrollPositionsRef = useRef({ home: 0, charts: 0, profile: 0 });
   const profileBeforeLeave = useRef<((leave: () => void) => void) | null>(null);
   const coachReadingPositions = useRef(new Map<string, number>());
@@ -66,6 +68,15 @@ function App() {
     },
   }), []);
   const userId = user?.id ?? null;
+  const chartSelection = useMemo<ChartSelectionAccess>(() => ({
+    read() {
+      const saved = chartSelectionRef.current;
+      return saved?.ownerId === userId ? saved.value : undefined;
+    },
+    save(value) {
+      if (userId) chartSelectionRef.current = { ownerId: userId, value };
+    },
+  }), [userId]);
   const profileReady = !!user && activeProfile?.user_id === user.id;
   const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed);
   const language = useDocumentLanguage();
@@ -83,6 +94,7 @@ function App() {
 
   useEffect(() => {
     if (userId !== previousUserIdRef.current) {
+      chartSelectionRef.current = null;
       coachReadingPositions.current.clear();
       coachComposerDraft.current = null;
       if (typeof __CALORI_PREVIEW_COMMIT__ !== 'undefined' && __CALORI_PREVIEW_COMMIT__) {
@@ -225,7 +237,7 @@ function App() {
                     onViewStateChange={value => setHomeContext({ ownerId: user.id, value })}
                     onEntryActiveChange={reportEntryActivity} />}
                   {activeTab === 'chat' && <ChatView scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={composerDraft} />}
-                  {activeTab === 'charts' && <ChartsView />}
+                  {activeTab === 'charts' && <ChartsView selection={chartSelection} />}
                   {activeTab === 'profile' && <ProfileView key={user.id} language={language} beforeLeave={profileBeforeLeave} />}
                 </RestoreTabScroll>
               </Suspense>

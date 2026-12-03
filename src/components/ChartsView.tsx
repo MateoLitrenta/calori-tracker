@@ -20,12 +20,27 @@ const balanceTone = (value: number | null) => {
   return category.startsWith('deficit') ? 'charts-deficit' : category.startsWith('surplus') ? 'charts-surplus' : 'charts-neutral';
 };
 
-export default function ChartsView() {
+export interface ChartSelection {
+  period: ChartPeriod;
+  bucket: string | null;
+}
+
+export interface ChartSelectionAccess {
+  read: () => ChartSelection | undefined;
+  save: (value: ChartSelection) => void;
+}
+
+export default function ChartsView({ selection }: { selection?: ChartSelectionAccess } = {}) {
   const { activeProfile } = useAppStore();
   const { language } = useLanguage();
   const copy = insights[language];
-  const [period, setPeriod] = useState<ChartPeriod>('Semana');
-  const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
+  const [{ period, bucket: selectedBucket }, setSelection] = useState<ChartSelection>(
+    () => selection?.read() ?? { period: 'Semana', bucket: null },
+  );
+  const updateSelection = (value: ChartSelection) => {
+    setSelection(value);
+    selection?.save(value);
+  };
   const [plotOverflows, setPlotOverflows] = useState(false);
   const plotRef = useRef<HTMLDivElement>(null);
   const annualWindow = useRef<{ plot: HTMLDivElement; scope: string; width: number; overflow: boolean; left: number | null } | null>(null);
@@ -51,9 +66,10 @@ export default function ChartsView() {
       const overflow = plot.scrollWidth > width + 1;
       const annual = annualWindow.current;
       if (annual && overflow && !annual.overflow) {
-        const first = plot.querySelector<HTMLElement>('[data-has-energy="true"]');
-        plot.scrollLeft = annual.left ?? (first
-          ? plot.scrollLeft + first.getBoundingClientRect().left - plot.getBoundingClientRect().left
+        const anchor = plot.querySelector<HTMLElement>('[aria-pressed="true"]')
+          ?? plot.querySelector<HTMLElement>('[data-has-energy="true"]');
+        plot.scrollLeft = annual.left ?? (anchor
+          ? plot.scrollLeft + anchor.getBoundingClientRect().left - plot.getBoundingClientRect().left
           : 0);
         annual.left = plot.scrollLeft;
       }
@@ -98,7 +114,7 @@ export default function ChartsView() {
   const activityOnly = buckets.some(bucket => bucket.summary.energyDays > 0 && bucket.summary.mealDays === 0);
   const clearDetail = (restoreFocus: boolean) => {
     if (restoreFocus) plotRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
-    setSelectedBucket(null);
+    updateSelection({ period, bucket: null });
   };
   const insight = summary.balance === null
     ? copy.summary.emptyInsight
@@ -123,7 +139,7 @@ export default function ChartsView() {
         </div>
         <SegmentedControl className="charts-period segmented-control--glass" label={copy.period.control}
           options={insightsPeriods.map(value => ({ value, label: copy.period.labels[value] }))}
-          value={period} onChange={value => { setPeriod(value); setSelectedBucket(null); }} />
+          value={period} onChange={value => updateSelection({ period: value, bucket: null })} />
       </header>
 
       <section className="charts-panel charts-summary" aria-label={copy.period.summaryLabel[period]}>
@@ -222,7 +238,7 @@ export default function ChartsView() {
                           aria-controls="charts-bucket-detail"
                           aria-describedby={detail?.start === bucket.start ? 'charts-bucket-detail' : undefined}
                           title={accessible}
-                          onClick={() => setSelectedBucket(bucket.start)}>
+                          onClick={() => updateSelection({ period, bucket: bucket.start })}>
                           <span className="charts-bar-pair" aria-hidden="true">
                             {(state === 'future' || state === 'missing' || (unpaired && averages)) &&
                               <span className="charts-bar-empty" />}
