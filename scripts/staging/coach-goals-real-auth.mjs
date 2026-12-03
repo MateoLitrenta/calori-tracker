@@ -185,7 +185,7 @@ function installCandidate(sql, ids) {
 }
 
 async function browserLogin(browser, base, account, t) {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: 'es-AR' });
   t.after(() => context.close());
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
