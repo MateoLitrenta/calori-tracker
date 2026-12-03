@@ -7,7 +7,9 @@ interface NavigationMessages {
   primary: string;
   loading: string;
   loadingView: TabLabels;
-  shell: { loadingSession: string; profileUnavailable: string; retry: string; blockedDraft: string };
+  shell: { loadingSession: string; profileUnavailable: string; retry: string; blockedDraft: string; pendingOperation: string };
+  discardDraft: { title: string; description: string; cancel: string; confirm: string };
+  avatar: { photo: string; empty: string };
   sidebar: { theme: string; account: string; signInOrRegister: string };
   settings: { title: string; appearance: string; appearanceHint: string; language: string };
   skeleton: {
@@ -37,7 +39,13 @@ export const navigation = {
     shell: {
       loadingSession: 'Cargando sesión…', profileUnavailable: 'No pudimos cargar tu perfil.', retry: 'Reintentar',
       blockedDraft: 'Guardá o cerrá el registro en edición antes de cambiar de sección. Tu borrador se conserva.',
+      pendingOperation: 'Esperá a que termine la operación antes de cambiar de sección.',
     },
+    discardDraft: {
+      title: '¿Descartar los cambios?', description: 'Los cambios sin guardar se perderán.',
+      cancel: 'Seguir editando', confirm: 'Descartar cambios',
+    },
+    avatar: { photo: 'Foto de perfil', empty: 'Sin foto de perfil' },
     sidebar: { theme: 'Tema Visual', account: 'Usuario', signInOrRegister: 'Ingresar / Registrarse' },
     settings: { title: 'Configuración', appearance: 'Apariencia', appearanceHint: 'Elegí cómo querés ver Calori.', language: 'Idioma' },
     skeleton: {
@@ -66,7 +74,13 @@ export const navigation = {
     shell: {
       loadingSession: 'Loading session…', profileUnavailable: 'We couldn’t load your profile.', retry: 'Try again',
       blockedDraft: 'Save or close the entry you’re editing before switching sections. Your draft is kept.',
+      pendingOperation: 'Wait for the current action to finish before switching sections.',
     },
+    discardDraft: {
+      title: 'Discard changes?', description: 'Unsaved changes will be lost.',
+      cancel: 'Keep editing', confirm: 'Discard changes',
+    },
+    avatar: { photo: 'Profile photo', empty: 'No profile photo' },
     sidebar: { theme: 'Theme', account: 'User', signInOrRegister: 'Sign in / Sign up' },
     settings: { title: 'Settings', appearance: 'Appearance', appearanceHint: 'Choose how Calori looks.', language: 'Language' },
     skeleton: {

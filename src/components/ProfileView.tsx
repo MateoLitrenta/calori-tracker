@@ -49,7 +49,7 @@ declare const __CALORI_PREVIEW_COMMIT__: string;
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
   const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut } = useAppStore();
   const { theme, setTheme } = useTheme();
-  const settings = navigation[language].settings;
+  const { settings, shell } = navigation[language];
   const signOutCopy = access[language].signOut;
   const themeOptions = appearanceThemes.map(value => ({ value, label: common[language].theme.options[value] }));
 
@@ -116,13 +116,13 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
     if (!beforeLeave) return;
     beforeLeave.current = leave => {
       if (saveLock.current || photoBusy || passwordBusy || isResetting || isSigningOut) {
-        toast.error('Esperá a que termine la operación antes de cambiar de sección.');
+        toast.error(shell.pendingOperation);
       } else if (dirty || goalDirty || draftAvatar || newPassword || repeatPassword) {
         setDiscard(() => leave);
       } else leave();
     };
     return () => { beforeLeave.current = null; };
-  }, [beforeLeave, dirty, goalDirty, draftAvatar, photoBusy, passwordBusy, isResetting, isSigningOut, newPassword, repeatPassword]);
+  }, [beforeLeave, dirty, goalDirty, draftAvatar, photoBusy, passwordBusy, isResetting, isSigningOut, newPassword, repeatPassword, shell.pendingOperation]);
 
   useLayoutEffect(() => {
     if (isEditing) nameInput.current?.focus({ preventScroll: true });
@@ -656,7 +656,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
         </details>
       )}
 
-      {discard && <DiscardDraftDialog onKeep={() => setDiscard(null)} onDiscard={() => { setDiscard(null); discard(); }} />}
+      {discard && <DiscardDraftDialog language={language} onKeep={() => setDiscard(null)} onDiscard={() => { setDiscard(null); discard(); }} />}
 
     </div>
   );

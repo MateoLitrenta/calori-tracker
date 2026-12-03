@@ -37,7 +37,6 @@ const imports = {
   '../lib/supabase': stub('export const supabase = { auth: globalThis.__entryHarness.auth };'),
   '../lib/db': stub('export const completeOnboarding = (...args) => globalThis.__entryHarness.db.completeOnboarding(...args);'),
   'react-hot-toast': stub('export default globalThis.__entryHarness.toast; export const Toaster = () => null;'),
-  './DiscardDraftDialog': stub('export default function DiscardDraftDialog() { return null; }'),
   './ThemeToggle': stub('export default function ThemeToggle() { return null; }'),
   '../i18n/landing': new URL('../src/i18n/landing.ts', import.meta.url).href,
   '../i18n/languageContext': stub("export const useLanguage = () => ({ language: globalThis.__entryHarness.language ?? 'es', preference: 'auto', setPreference() {} });"),
@@ -47,7 +46,6 @@ const imports = {
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
   '../lib/avatar': stub('export const prepareAvatar = () => {};'),
-  './UserAvatar': stub('export default () => null;'),
   './Heatmap': stub('export default () => null;'),
   './DailyPanel': stub('export default () => null;'),
   './WeeklyDateNav': stub('export default () => null;'),
@@ -88,6 +86,10 @@ async function moduleURL(path, resolutions = imports) {
 }
 const loadModule = async path => import(await moduleURL(path));
 const dialogURL = await moduleURL('../src/components/ConfirmationDialog.tsx', {});
+imports['./DiscardDraftDialog'] = await moduleURL('../src/components/DiscardDraftDialog.tsx', { './ConfirmationDialog': dialogURL });
+const { default: DiscardDraftDialog } = await import(imports['./DiscardDraftDialog']);
+imports['./UserAvatar'] = await moduleURL('../src/components/UserAvatar.tsx');
+const { default: UserAvatar } = await import(imports['./UserAvatar']);
 imports['./components/SignOutButton'] = imports['./SignOutButton'] =
   await moduleURL('../src/components/SignOutButton.tsx', { './ConfirmationDialog': dialogURL });
 const { default: SignOutButton } = await import(imports['./SignOutButton']);
@@ -1811,3 +1813,96 @@ test('both authenticated navigations localize their labels without changing the 
     assert.equal(window.location.pathname, '/app');
   }
 });
+
+const profileNavigationMessages = {
+  es: {
+    pending: 'Esperá a que termine la operación antes de cambiar de sección.',
+    title: '¿Descartar los cambios?', description: 'Los cambios sin guardar se perderán.',
+    cancel: 'Seguir editando', confirm: 'Descartar cambios', avatar: 'Foto de perfil', emptyAvatar: 'Sin foto de perfil',
+  },
+  en: {
+    pending: 'Wait for the current action to finish before switching sections.',
+    title: 'Discard changes?', description: 'Unsaved changes will be lost.',
+    cancel: 'Keep editing', confirm: 'Discard changes', avatar: 'Profile photo', emptyAvatar: 'No profile photo',
+  },
+};
+
+for (const [language, expected] of Object.entries(profileNavigationMessages)) {
+  test(`profile navigation guards pending saves and keeps or discards the draft in ${language}`, async t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness, 'profileStore');
+    restoreEntryProperty(t, harness.toast, 'error');
+    restoreEntryProperty(t, globalThis, 'window');
+    restoreEntryProperty(t, globalThis, 'document');
+    globalThis.window = { location: { pathname: '/app' } };
+    globalThis.document = { activeElement: null, body: {} };
+    const errors = [];
+    harness.toast.error = message => errors.push(message);
+    let failSave;
+    harness.profileStore = {
+      user: { id: profile.user_id }, activeProfile: { ...profile, onboarding_completed: true }, loading: false,
+      updateProfile: () => new Promise((_, reject) => { failSave = reject; }),
+    };
+    const app = mount(App, {});
+    const nav = () => node(app.render(), element => !!element.props.onTabChange).props;
+    nav().onTabChange('profile');
+    const profileProps = node(app.render(), element => !!element.props.beforeLeave).props;
+    const view = mount(ProfileView, profileProps, [], true);
+    const viewDraft = () => node(view.render(), element => element.type === 'input' && element.props.type === 'text');
+    const viewDialog = () => {
+      const element = node(view.render(), element => element.type === DiscardDraftDialog);
+      assert.equal(element.props.language, language);
+      return DiscardDraftDialog(element.props);
+    };
+    const tryCharts = () => nav().onTabChange('charts');
+
+    node(view.render(), element => element.type === 'button' && markup(element).includes('Editar perfil')).props.onClick();
+    viewDraft().props.onChange({ target: { value: 'Borrador sintético' } });
+    const pending = submit(view.render());
+    tryCharts();
+    assert.deepEqual(errors, [expected.pending]);
+    assert.equal(nav().activeTab, 'profile');
+    assert.equal(nodes(view.render(), element => element.type === DiscardDraftDialog).length, 0);
+
+    failSave(new Error('Synthetic failure'));
+    await pending;
+    tryCharts();
+    const dialog = viewDialog();
+    const html = markup(dialog);
+    assert.match(html, /aria-labelledby=/);
+    assert.match(html, /aria-describedby=/);
+    assert.deepEqual([dialog.props.title, dialog.props.description, dialog.props.cancelLabel, dialog.props.confirmLabel],
+      [expected.title, expected.description, expected.cancel, expected.confirm]);
+    dialog.props.onCancel();
+    assert.equal(nav().activeTab, 'profile');
+    assert.equal(viewDraft().props.value, 'Borrador sintético');
+    assert.equal(nodes(view.render(), element => element.type === DiscardDraftDialog).length, 0);
+
+    tryCharts();
+    viewDialog().props.onConfirm();
+    assert.equal(nav().activeTab, 'charts');
+    assert.equal(nodes(view.render(), element => element.type === DiscardDraftDialog).length, 0);
+  });
+
+  test(`sidebar passes the locale to avatar photos and placeholders in ${language}`, t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness, 'profileStore');
+    const user = { id: profile.user_id };
+    const path = `${user.id}/profile.webp`;
+    const revision = 2;
+    harness.profileStore = { user, activeProfile: { ...profile, avatar_path: path }, avatarRevision: revision };
+    const sidebar = mount(Sidebar, { activeTab: 'profile', language }).render();
+    const avatar = node(sidebar, element => element.type === UserAvatar);
+    assert.equal(avatar.props.language, language);
+    const url = 'https://calori.test/avatar.webp';
+    const view = mount(UserAvatar, avatar.props, [{ key: `${user.id}:${path}:${revision}`, url }]);
+    const image = node(view.render(), element => element.type === 'img');
+    assert.equal(image.props.alt, expected.avatar);
+    assert.equal(image.props.src, url);
+
+    image.props.onError();
+    assert.equal(node(view.render(), element => element.props.role === 'img').props['aria-label'], expected.emptyAvatar);
+    const withoutPhoto = mount(UserAvatar, { ...avatar.props, path: null }).render();
+    assert.equal(node(withoutPhoto, element => element.props.role === 'img').props['aria-label'], expected.emptyAvatar);
+  });
+}

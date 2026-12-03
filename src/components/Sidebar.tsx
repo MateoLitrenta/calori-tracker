@@ -68,7 +68,7 @@ export default function Sidebar({ activeTab, onTabChange, onAuthOpen, language =
         {user ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <UserAvatar userId={user.id}
+              <UserAvatar userId={user.id} language={language}
                 path={activeProfile?.user_id === user.id ? activeProfile.avatar_path : null}
                 revision={avatarRevision} size={40} />
               <div className="flex flex-col overflow-hidden">

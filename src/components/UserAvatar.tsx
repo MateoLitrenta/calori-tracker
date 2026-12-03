@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { User } from '@phosphor-icons/react';
+import type { Language } from '../i18n/language.ts';
+import { navigation } from '../i18n/navigation.ts';
 import { supabase } from '../lib/supabase';
 
 const signedUrlCache = new Map<string, { expiresAt: number; promise: Promise<string | null> }>();
@@ -10,9 +12,11 @@ interface UserAvatarProps {
   size: number;
   revision?: number;
   className?: string;
+  language?: Language;
 }
 
-export default function UserAvatar({ userId, path, size, revision = 0, className = '' }: UserAvatarProps) {
+export default function UserAvatar({ userId, path, size, revision = 0, className = '', language = 'es' }: UserAvatarProps) {
+  const copy = navigation[language].avatar;
   const key = `${userId}:${path ?? ''}:${revision}`;
   const [resolved, setResolved] = useState<{ key: string; url: string | null } | null>(null);
   const validPath = path === `${userId}/profile.webp` || path === `${userId}/profile.jpg`;
@@ -41,12 +45,12 @@ export default function UserAvatar({ userId, path, size, revision = 0, className
       style={{ width: size, height: size }}
     >
       {url ? (
-        <img src={url} alt="Foto de perfil" className="h-full w-full object-cover" onError={() => {
+        <img src={url} alt={copy.photo} className="h-full w-full object-cover" onError={() => {
           signedUrlCache.delete(key);
           setResolved({ key, url: null });
         }} />
       ) : (
-        <User size={Math.round(size * 0.48)} weight="regular" aria-label="Sin foto de perfil" />
+        <User size={Math.round(size * 0.48)} weight="regular" role="img" aria-label={copy.empty} />
       )}
     </span>
   );
