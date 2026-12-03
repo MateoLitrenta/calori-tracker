@@ -106,7 +106,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
       <LandingNavigation brand={<BrandLink label={copy.nav.brandHome} />} actions={<>
         <PublicLink path="/login" onNavigate={onNavigate} className="lp-nav-login">{copy.nav.login}</PublicLink>
         <PublicLink path="/register" onNavigate={onNavigate} className="lp-button lp-button-small lp-nav-register">{copy.nav.register}</PublicLink>
-        <div className="lp-theme-toggle"><ThemeToggle language={language} /></div>
+        <div className="lp-theme-toggle"><ThemeToggle language={language} startup /></div>
       </>} mobileLogin={<PublicLink path="/login" onNavigate={onNavigate} className="lp-mobile-login">{copy.nav.login}</PublicLink>}
         mobileRegister={<PublicLink path="/register" onNavigate={onNavigate} className="lp-button lp-button-small lp-mobile-register">{copy.nav.register}</PublicLink>} />
 

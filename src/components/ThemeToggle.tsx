@@ -4,7 +4,10 @@ import { common } from '../i18n/common.ts';
 import type { Language } from '../i18n/language.ts';
 import { useTheme } from './ThemeProvider';
 
-export default function ThemeToggle({ language }: { language?: Language } = {}) {
+export default function ThemeToggle({ language, startup = false }: {
+  language?: Language;
+  startup?: boolean;
+} = {}) {
   const { theme, setTheme } = useTheme();
   const labels = common[language ?? 'es'].theme;
   const [isOpen, setIsOpen] = useState(false);
@@ -41,21 +44,23 @@ export default function ThemeToggle({ language }: { language?: Language } = {}) 
       }
     }}>
       <button
+        type="button"
         aria-label={labels.change} aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         className="appearance-trigger w-11 h-11 flex items-center justify-center"
         title={labels.change}
       >
-        {language ? <>
+        {startup ? <>
           <Sun size={20} className="lp-theme-light" aria-hidden="true" />
           <Moon size={20} className="lp-theme-dark" aria-hidden="true" />
-        </> : <CurrentIcon size={20} />}
+        </> : <CurrentIcon size={20} aria-hidden="true" />}
       </button>
 
       {isOpen && (
         <div className="appearance-picker absolute right-0 mt-2 w-36 shadow-lg overflow-hidden z-50">
           {themes.map(({ value, label, icon: Icon }) => (
             <button
+              type="button"
               key={value}
               onClick={() => {
                 setTheme(value);
@@ -65,7 +70,7 @@ export default function ThemeToggle({ language }: { language?: Language } = {}) 
               aria-pressed={theme === value}
               className="w-full text-left px-4 py-2 text-sm flex items-center gap-2"
             >
-              <Icon size={16} />
+              <Icon size={16} aria-hidden="true" />
               {label}
             </button>
           ))}

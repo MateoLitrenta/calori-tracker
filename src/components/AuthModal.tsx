@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowLeft, X, Spinner, EnvelopeSimple } from '@phosphor-icons/react';
+import { access, accessError, type AccessError } from '../i18n/access';
+import { useLanguage } from '../i18n/languageContext';
 import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
 import ThemeToggle from './ThemeToggle';
@@ -14,15 +16,24 @@ interface AuthModalProps {
 }
 
 export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal' }: AuthModalProps) {
+  const { language } = useLanguage();
+  const copy = access[language];
   const [isLogin, setIsLogin] = useState(initialMode === 'login');
+  const [recovering, setRecovering] = useState(false);
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [error, setError] = useState<AccessError>();
   const [confirmationSent, setConfirmationSent] = useState(false);
   const busy = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const confirmationHeading = useRef<HTMLHeadingElement>(null);
+  const recoveryFocus = useRef(false);
   const page = presentation === 'page';
+  const current = recovering ? copy.recovery : isLogin ? copy.login : copy.register;
+  const emailInvalid = error === 'emailRequired' || error === 'emailInvalid';
+  const passwordInvalid = error === 'passwordRequired' || error === 'passwordTooShort' || error === 'weakPassword';
 
   useEffect(() => {
     if (page) return;
@@ -41,75 +52,117 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
     return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
   }, [onClose, page]);
 
+  useEffect(() => {
+    if (confirmationSent) confirmationHeading.current?.focus();
+    else if (recoveryFocus.current) {
+      recoveryFocus.current = false;
+      heading.current?.focus();
+    }
+  }, [confirmationSent, recovering]);
+
   const changeMode = (mode: 'login' | 'register') => {
     if (busy.current) return;
-    setErrorMessage(''); setConfirmationSent(false);
+    setError(undefined); setConfirmationSent(false);
     if (onModeChange) onModeChange(mode);
     else setIsLogin(mode === 'login');
   };
 
-  const handleSubmit = async (event: FormEvent) => {
+  const changeRecovery = (show: boolean) => {
+    if (busy.current) return;
+    recoveryFocus.current = true;
+    setError(undefined);
+    setConfirmationSent(false);
+    setRecovering(show);
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy.current) return;
-    busy.current = true; setLoading(true); setErrorMessage('');
+    const emailField = event.currentTarget?.elements.namedItem('email') as HTMLInputElement | null;
+    const passwordField = event.currentTarget?.elements.namedItem('password') as HTMLInputElement | null;
+    const emailError = !email.trim() ? 'emailRequired' : emailField?.validity.typeMismatch ? 'emailInvalid' : undefined;
+    const passwordError = recovering || password.length >= 6 ? undefined : password ? 'passwordTooShort' : 'passwordRequired';
+    if (emailError || passwordError) {
+      setError(emailError ?? passwordError);
+      (emailError ? emailField : passwordField)?.focus();
+      return;
+    }
+    busy.current = true; setLoading(true); setError(undefined);
     try {
-      if (isLogin) {
+      if (recovering) {
+        const redirectTo = new URL('/reset-password', window.location.origin).href;
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+        // The same confirmation covers the account-specific outcomes.
+        if (error && error.status !== 404 && !['user_not_found', 'email_not_confirmed', 'over_email_send_rate_limit'].includes(error.code ?? '')) {
+          throw error;
+        }
+        setConfirmationSent(true);
+      } else if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        toast.success('Sesión iniciada');
+        toast.success(copy.status.loggedIn);
         onClose();
       } else {
         const { data, error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
         // The authenticated loader creates the profile, including after email confirmation.
         // Personal data is collected in onboarding.
-        if (data.session) { toast.success('¡Bienvenido a Calori!'); onClose(); }
+        if (data.session) { toast.success(copy.status.signedUp); onClose(); }
         else { setConfirmationSent(true); setPassword(''); }
       }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'No pudimos completar el acceso. Intentá de nuevo.');
+      setError(recovering ? 'recoveryFailed' : accessError(error));
     } finally { busy.current = false; setLoading(false); }
   };
 
   return <div className={page ? 'auth-entry auth-page' : 'auth-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm'}>
     {page && <header className="auth-page-header">
-      <a href="/" onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onClose(); } }} className="auth-back"><ArrowLeft size={18} /> Volver a Calori</a>
-      <ThemeToggle />
+      <a href="/" onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onClose(); } }} className="auth-back"><ArrowLeft size={18} aria-hidden="true" /> {copy.back}</a>
+      <ThemeToggle language={language} />
     </header>}
     <main className={page ? 'auth-page-content' : 'contents'}>
       <div ref={panel} className="auth-modal w-full max-w-md flex flex-col overflow-hidden" role={page ? undefined : 'dialog'} aria-modal={page ? undefined : true} aria-labelledby="auth-heading">
         <div className="auth-page-brand">
           <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-modal" />
           <span>Calori</span>
-          {!page && <button type="button" onClick={onClose} aria-label="Cerrar" className="auth-close ml-auto p-3"><X size={22} /></button>}
+          {!page && <button type="button" onClick={onClose} aria-label={copy.close} className="auth-close ml-auto p-3"><X size={22} aria-hidden="true" /></button>}
         </div>
         <div className="auth-page-intro">
-          <h1 id="auth-heading">{isLogin ? 'Volvé a Calori.' : 'Menos esfuerzo. Más contexto.'}</h1>
-          <p className="auth-secondary">{isLogin ? 'Tu día, tus hábitos y tu Coach te esperan.' : 'Creá tu cuenta. Después, te conocemos un poco mejor.'}</p>
+          <h1 id="auth-heading" ref={heading} tabIndex={-1}>{current.title}</h1>
+          <p className="auth-secondary">{current.description}</p>
         </div>
-        <div className="auth-modal-header flex shrink-0 gap-5 px-6">
-          <button type="button" disabled={loading} onClick={() => changeMode('login')} className={`auth-tab text-sm font-medium ${isLogin ? 'auth-tab-active' : ''}`} aria-pressed={isLogin}>Iniciar sesión</button>
-          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>Crear cuenta</button>
-        </div>
+        {!recovering && <div className="auth-modal-header flex shrink-0 gap-5 px-6">
+          <button type="button" disabled={loading} onClick={() => changeMode('login')} className={`auth-tab text-sm font-medium ${isLogin ? 'auth-tab-active' : ''}`} aria-pressed={isLogin}>{copy.login.action}</button>
+          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>{copy.register.action}</button>
+        </div>}
         <div className="auth-form-scroll min-h-0 overflow-y-auto p-5 sm:p-6">
           {confirmationSent ? <div className="auth-confirmation" role="status">
             <EnvelopeSimple size={32} aria-hidden="true" />
-            <h2>Revisá tu email</h2>
-            <p className="auth-secondary">Si el registro está disponible para esta dirección, recibirás un enlace de confirmación. Después podés iniciar sesión para completar tu perfil.</p>
-            <button type="button" className="auth-primary w-full py-3 px-4" onClick={() => changeMode('login')}>Ir a iniciar sesión</button>
-          </div> : <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="auth-email">Email</label>
-              <input id="auth-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="tu@email.com" disabled={loading} />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="auth-password">Contraseña</label>
-              <input id="auth-password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={event => setPassword(event.target.value)} placeholder={isLogin ? 'Tu contraseña' : 'Al menos 6 caracteres'} disabled={loading} />
-            </div>
-            {errorMessage && <p role="alert" className="auth-error">{errorMessage}</p>}
-            <button type="submit" disabled={loading} className="auth-primary mt-2 w-full flex items-center justify-center py-3 px-4 font-medium disabled:cursor-not-allowed">
-              {loading ? <><Spinner size={20} className="animate-spin mr-2" /> Un momento…</> : isLogin ? 'Iniciar sesión' : 'Crear cuenta'}
+            <h2 ref={confirmationHeading} tabIndex={-1}>{copy.registrationConfirmation.title}</h2>
+            <p className="auth-secondary">{recovering ? copy.recovery.confirmation : copy.registrationConfirmation.description}</p>
+            <button type="button" className="auth-primary w-full py-3 px-4" onClick={() => recovering ? changeRecovery(false) : changeMode('login')}>
+              {recovering ? copy.recovery.back : copy.registrationConfirmation.action}
             </button>
+          </div> : <form noValidate onSubmit={handleSubmit} aria-busy={loading} className="flex flex-col gap-5">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="auth-email">{copy.email.label}</label>
+              <input id="auth-email" name="email" type="email" autoComplete="email" required value={email} placeholder={copy.email.placeholder}
+                onChange={event => { setEmail(event.target.value); if (emailInvalid) setError(undefined); }} disabled={loading}
+                aria-invalid={emailInvalid || undefined} aria-describedby={emailInvalid ? 'auth-form-error' : undefined} />
+            </div>
+            {!recovering && <div className="flex flex-col gap-1">
+              <label htmlFor="auth-password">{copy.password.label}</label>
+              <input id="auth-password" name="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={6}
+                value={password} onChange={event => { setPassword(event.target.value); if (passwordInvalid) setError(undefined); }}
+                placeholder={isLogin ? copy.password.currentPlaceholder : copy.password.newPlaceholder} disabled={loading}
+                aria-invalid={passwordInvalid || undefined} aria-describedby={passwordInvalid ? 'auth-form-error' : undefined} />
+            </div>}
+            {error && <p id="auth-form-error" role="alert" className="auth-error">{copy.errors[error]}</p>}
+            <button type="submit" disabled={loading} className="auth-primary mt-2 w-full flex items-center justify-center py-3 px-4 font-medium disabled:cursor-not-allowed">
+              {loading ? <><Spinner size={20} className="animate-spin mr-2" aria-hidden="true" /> {copy.pending}</> : current.action}
+            </button>
+            {isLogin && <button type="button" className="auth-recovery-link" disabled={loading}
+              onClick={() => changeRecovery(!recovering)}>{recovering ? copy.recovery.back : copy.recovery.trigger}</button>}
           </form>}
         </div>
       </div>
