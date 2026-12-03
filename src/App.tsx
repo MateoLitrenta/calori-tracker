@@ -236,7 +236,7 @@ function App() {
                     viewState={homeContext?.ownerId === user.id ? homeContext.value : undefined}
                     onViewStateChange={value => setHomeContext({ ownerId: user.id, value })}
                     onEntryActiveChange={reportEntryActivity} />}
-                  {activeTab === 'chat' && <ChatView scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={composerDraft} />}
+                  {activeTab === 'chat' && <ChatView language={language} scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={composerDraft} />}
                   {activeTab === 'charts' && <ChartsView selection={chartSelection} />}
                   {activeTab === 'profile' && <ProfileView key={user.id} language={language} beforeLeave={profileBeforeLeave} />}
                 </RestoreTabScroll>
