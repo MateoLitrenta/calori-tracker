@@ -8,7 +8,7 @@ import { coachChatCopy } from '../../server/coachChatCopy.ts';
 // api/ai/tsconfig.json rewrites this extension to .js in the Vercel artifact.
 import { buildCoachCard } from '../../src/utils/coachCardMetrics.ts';
 import { sanitizeCoachContext } from '../../src/utils/coachContextContract.ts';
-import { buildHabitInsights, isHabitQuery, requestsHabitDetails, resolveHabitPeriod } from '../../src/utils/habitInsights.ts';
+import { asksForPeriodBalance, buildHabitInsights, isHabitQuery, requestsHabitDetails, resolveHabitPeriod } from '../../src/utils/habitInsights.ts';
 import { buildProactiveInsight, proactiveWorkoutNames } from '../../src/utils/coachProactive.ts';
 import { evaluateCoachGoal, goalEffectiveToday, goalPresetRange, isActionableCoachingQuery, isGoalId, promisesGoalConfirmation, type CoachGoal } from '../../src/utils/coachGoals.ts';
 import { goalProgressQuery, goalProposalRecallQuery } from '../../src/utils/coachGoalPresentation.ts';
@@ -624,7 +624,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         return json({ reply: copy.missingProposal, actions: [], presentation: 'none' });
       }
       return json({ ...goalResult, actions: result.actions,
-        presentation: proactiveDiscussion || actionableQuery || !coachContext || habitPeriod !== 7 || result.actions.length > 0 || attachment?.kind === 'image'
+        presentation: proactiveDiscussion || actionableQuery || !coachContext || habitPeriod !== 7 || asksForPeriodBalance(lastMessage.text) || result.actions.length > 0 || attachment?.kind === 'image'
           ? 'none' : normalizePresentation(result.presentation) });
     } catch (error) {
       if (error instanceof AIError) throw error;

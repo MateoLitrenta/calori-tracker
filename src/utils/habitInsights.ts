@@ -19,6 +19,12 @@ export function isHabitQuery(messages: { role: string; text: string }[]): boolea
   if (/\b(?:habitos?|constan\w*|irregular\w*|regularidad|mejor\w*|cambio|cambios|avanz\w*|progres\w*|objetivo)\b|como (?:comi|vengo)|haciendo bien|semana (?:anterior|pasada)|\b(?:como|que|cuanta|cuanto)\b.*\b(?:agua|peso)\b/.test(last)) return true;
   return followsUp(last) && users.length > 1 ? isHabitQuery(users.slice(0, -1)) : false;
 }
+export function asksForPeriodBalance(text: string) {
+  const query = normalized(text);
+  return /\b(?:balance|deficit|superavit|surplus)\b/.test(query)
+    && /\b(?:semanas?|mes(?:es)?|dias|weeks?|months?|days)\b/.test(query);
+}
+
 export function requestsHabitDetails(messages: { role: string; text: string }[]): boolean {
   const users = messages.filter(message => message.role === 'user');
   const last = normalized(users.at(-1)?.text ?? '');

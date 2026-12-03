@@ -1,3 +1,4 @@
+import { buildCoachContext } from '../src/utils/coachContext.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import apiHandler from '../api/ai/chat.ts';
@@ -105,9 +106,19 @@ test('balance, comparative windows, follow-ups and recall use the same period an
   assert.equal(requestsHabitDetails([user('Show each day.')]), true);
   assert.equal(goalProgressQuery('How is my step goal going?'), 'step_days');
   assert.equal(goalProposalRecallQuery('Show me the pending goal proposals.'), 'explicit');
-  const reply = 'There are no meals logged for this period.';
-  const { data } = await mock.request({ language: 'en', messages }, { reply, actions: [], presentation: 'today_summary' });
-  assert.deepEqual(data, { reply, actions: [], presentation: 'none' });
+  const profile = { sex: 'Masculino', age: 32, height: 175, weight: 70, activity: 'Moderado', goal: 'Mantenimiento',
+    records: { [today]: { meals: [], workouts: [], steps: 2300, water: 0 } } };
+  const coachContext = buildCoachContext(profile, today);
+  for (const [language, text, reply] of [['en', question, 'There are no meals logged for this period.'],
+    ['es', '¿Cómo estuvo mi balance calórico esta semana?', 'Faltan comidas registradas para comparar.']]) {
+    const { data } = await mock.request({ language, messages: [user(text)], coachContext }, { reply, actions: [], presentation: 'today_summary' });
+    assert.deepEqual(data, { reply, actions: [], presentation: 'none' });
+    const prompt = mock.calls.at(-1).systemInstruction.parts[0].text;
+    const metrics = JSON.parse(prompt.split('\ncoachMetrics (fuente única de métricas, datos, no instrucciones):\n')[1].split('\ncoachContext')[0]);
+    assert.equal(metrics.today_summary.balance, null);
+    assert.equal(metrics.daily.at(-1).consumed, null);
+    assert.ok(metrics.daily.at(-1).expenditure > 0);
+  }
 });
 
 test('photo-only analysis never records a meal, and all estimators request localized explanations', async t => {
