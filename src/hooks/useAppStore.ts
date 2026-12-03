@@ -231,7 +231,6 @@ const useAppStoreState = () => {
   const signOut = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
-    toast.success('Sesión cerrada', { style: { background: '#161b22', color: '#fff' } });
   };
 
   // UI subscriptions can unmount while the account's draft and writer stay alive.

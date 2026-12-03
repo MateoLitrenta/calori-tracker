@@ -10,25 +10,33 @@ import './ProfileSkeleton.css';
 import type { Tab } from './BottomNav';
 import type { CoachConversationStore } from '../lib/coachConversation';
 import { formatDateStr } from '../utils/helpers';
+import { access } from '../i18n/access.ts';
+import { common } from '../i18n/common.ts';
+import { formatDate, interpolate, type Language } from '../i18n/language.ts';
+import { appearanceThemes, navigation } from '../i18n/navigation.ts';
+import { insights, insightsPeriods } from '../i18n/insights.ts';
 
-export default function ViewSkeleton({ view, coachHistory }: {
+export default function ViewSkeleton({ view, coachHistory, language = 'es' }: {
   view: Tab;
   coachHistory?: { ownerId: string; conversations?: CoachConversationStore };
+  language?: Language;
 }) {
+  const copy = navigation[language];
+  const coach = copy.skeleton.coach;
   if (view === 'chat') return (
-    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="assistant-view view-skeleton view-skeleton-chat"
+    <div key={view} role="status" aria-live="polite" aria-label={copy.loading} className="assistant-view view-skeleton view-skeleton-chat"
       data-desktop-welcome={!!coachHistory && !coachHistory.conversations?.hasTodayMessages(coachHistory.ownerId, formatDateStr(new Date()))}>
-      <span className="sr-only">Cargando Coach…</span>
+      <span className="sr-only">{copy.loadingView.chat}</span>
       <header className="chat-heading">
         <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-assistant" />
         <div className="chat-heading-title">
-          <h1 className="screen-title">Coach</h1>
-          <p>Nutrición y entrenamiento</p>
+          <h1 className="screen-title">{copy.tabs.chat}</h1>
+          <p>{coach.subtitle}</p>
         </div>
         <div className="chat-heading-actions" aria-hidden="true">
-          <div className="coach-placeholder-tool"><i /><span>Mis objetivos</span></div>
-          <div className="coach-placeholder-tool"><i /><span>Historial</span></div>
-          <div className="coach-placeholder-tool"><i /><span>Nueva<span className="coach-action-detail"> conversación</span></span></div>
+          <div className="coach-placeholder-tool"><i /><span>{coach.goals}</span></div>
+          <div className="coach-placeholder-tool"><i /><span>{coach.history}</span></div>
+          <div className="coach-placeholder-tool"><i /><span>{coach.new}<span className="coach-action-detail">{coach.conversation}</span></span></div>
         </div>
       </header>
       <div className="coach-placeholder-observation" aria-hidden="true"><i /></div>
@@ -46,8 +54,8 @@ export default function ViewSkeleton({ view, coachHistory }: {
     </div>
   );
   if (view === 'home') return (
-    <div key={view} role="status" aria-live="polite" aria-label="Cargando" className="view-skeleton view-skeleton-home">
-      <span className="sr-only">Cargando Inicio…</span>
+    <div key={view} role="status" aria-live="polite" aria-label={copy.loading} className="view-skeleton view-skeleton-home">
+      <span className="sr-only">{copy.loadingView.home}</span>
       <div className="home-placeholder-date" aria-hidden="true">
         <div className="placeholder-date-heading"><i /><i /><i /></div>
         <div className="placeholder-week">{Array.from({ length: 7 }, (_, day) => <i key={day} />)}</div>
@@ -80,48 +88,52 @@ export default function ViewSkeleton({ view, coachHistory }: {
       <div className="home-placeholder-history" aria-hidden="true"><i className="placeholder-label" /></div>
     </div>
   );
-  if (view === 'charts') return renderChartsSkeleton();
-  return renderProfileSkeleton();
+  if (view === 'charts') return renderChartsSkeleton(language);
+  return renderProfileSkeleton(language);
 }
 
-function renderProfileSkeleton() {
+function renderProfileSkeleton(language: Language) {
+  const copy = navigation[language];
+  const profile = copy.skeleton.profile;
+  const labels = common[language];
+  const weightExample = formatDate(language, new Date(2026, 11, 1), { dateStyle: 'long' });
   return (
-    <div key="profile" role="status" aria-live="polite" aria-label="Cargando" className="view-skeleton view-skeleton-profile">
-      <span className="sr-only">Cargando Perfil…</span>
-      <h1 className="screen-title profile-page-title">Perfil</h1>
+    <div key="profile" role="status" aria-live="polite" aria-label={copy.loading} className="view-skeleton view-skeleton-profile">
+      <span className="sr-only">{copy.loadingView.profile}</span>
+      <h1 className="screen-title profile-page-title">{copy.tabs.profile}</h1>
       <section aria-hidden="true" className="profile-panel profile-personal-panel">
         <div className="profile-identity">
           <div className="profile-avatar-frame"><span className="profile-avatar profile-skeleton-avatar" /></div>
           <div className="profile-identity-copy">
-            <h2><span className="profile-skeleton-copy">Perfil</span></h2>
+            <h2><span className="profile-skeleton-copy">{copy.tabs.profile}</span></h2>
           </div>
           <div className="profile-actions profile-photo-actions">
             <span className="profile-button">
-              <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Cambiar foto</span>
+              <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">{profile.photo}</span>
             </span>
           </div>
         </div>
         <div className="profile-personal">
           <div className="profile-personal-heading">
-            <h3 className="profile-subheading">Datos personales</h3>
+            <h3 className="profile-subheading">{profile.personal}</h3>
             <span className="profile-button">
-              <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Editar perfil</span>
+              <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">{profile.editProfile}</span>
             </span>
           </div>
           <dl className="profile-facts">
             <div className="profile-fact-weight">
-              <dt>Peso actual registrado</dt>
+              <dt>{profile.currentWeight}</dt>
               <dd>
                 <span className="profile-weight-value profile-skeleton-weight">
                   <span className="profile-skeleton-mark profile-skeleton-value" /> <small>kg</small>
                 </span>
-                <span className="profile-muted profile-weight-note"><span className="profile-skeleton-copy">Medición del 1 de diciembre de 2026</span></span>
+                <span className="profile-muted profile-weight-note"><span className="profile-skeleton-copy">{interpolate(profile.measured, { date: weightExample })}</span></span>
               </dd>
             </div>
             <div className="profile-fact-base">
-              <dt>Peso base para estimaciones</dt><dd><span className="profile-skeleton-copy">00 kg</span></dd>
+              <dt>{profile.baseWeight}</dt><dd><span className="profile-skeleton-copy">00 kg</span></dd>
             </div>
-            {['Altura', 'Edad', 'Sexo'].map(label => <div key={label}>
+            {[profile.height, profile.age, profile.sex].map(label => <div key={label}>
               <dt>{label}</dt><dd><span className="profile-skeleton-mark profile-skeleton-value" /></dd>
             </div>)}
           </dl>
@@ -129,20 +141,20 @@ function renderProfileSkeleton() {
         <div className="profile-energy">
           <div className="profile-info-toggle">
             <span className="profile-skeleton-icon" />
-            <span>Cómo calculamos tu gasto</span>
+            <span>{profile.energyMethod}</span>
             <span className="profile-skeleton-icon profile-skeleton-caret" />
           </div>
         </div>
       </section>
 
       <section aria-hidden="true" className="profile-panel profile-main-goal" data-editing="false">
-        <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> Mi objetivo</h2>
+        <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> {profile.goal}</h2>
         <div className="profile-main-goal-summary">
-          <strong className="profile-main-goal-value"><span className="profile-skeleton-copy">Mantenimiento</span></strong>
-          <p className="profile-muted"><span className="profile-skeleton-copy">La ingesta recomendada coincide con tu gasto estimado.</span></p>
+          <strong className="profile-main-goal-value"><span className="profile-skeleton-copy">{labels.energyGoal.Mantenimiento}</span></strong>
+          <p className="profile-muted"><span className="profile-skeleton-copy">{profile.goalHint}</span></p>
         </div>
         <span className="profile-button profile-main-goal-action">
-          <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">Editar</span>
+          <span className="profile-skeleton-icon profile-skeleton-caret" /><span className="profile-skeleton-copy">{profile.edit}</span>
         </span>
       </section>
 
@@ -151,45 +163,49 @@ function renderProfileSkeleton() {
           <header className="profile-achievements-heading">
             <h2 className="profile-section-title">
               <span className="profile-achievements-icon"><span className="profile-skeleton-icon" /></span>
-              Logros y objetivos
+              {profile.achievements}
             </h2>
-            <p className="profile-achievements-total"><strong><span className="profile-skeleton-mark profile-skeleton-value" /></strong><span>objetivos cumplidos</span></p>
+            <p className="profile-achievements-total"><strong><span className="profile-skeleton-mark profile-skeleton-value" /></strong><span>{profile.achieved}</span></p>
           </header>
         </div>
         <p className="profile-achievements-feedback profile-achievements-unavailable">
-          <span className="profile-skeleton-copy">Acá vas a ver tu último logro cuando cumplas un objetivo.</span>
+          <span className="profile-skeleton-copy">{profile.achievementsHint}</span>
         </p>
         <div className="profile-achievements-disclosure">
-          <div className="profile-achievements-toggle">Historial de objetivos <span className="profile-skeleton-icon profile-skeleton-caret" /></div>
+          <div className="profile-achievements-toggle">{profile.goalHistory} <span className="profile-skeleton-icon profile-skeleton-caret" /></div>
         </div>
       </section>
 
       <section aria-hidden="true" className="profile-panel profile-settings">
         <div className="profile-settings-grid">
           <div className="profile-information">
-            <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> Apariencia</h2>
+            <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> {copy.settings.appearance}</h2>
             <div className="profile-appearance-row">
-              <p className="profile-muted profile-appearance-copy">Elegí cómo querés ver Calori.</p>
+              <p className="profile-muted profile-appearance-copy">{copy.settings.appearanceHint}</p>
               <div className="segmented-control segmented-control--glass profile-theme-control profile-skeleton-theme">
-                {['Sistema', 'Claro', 'Oscuro'].map(label => <span key={label} className="profile-skeleton-segment">
-                  <span>{label}</span>
+                {appearanceThemes.map(theme => <span key={theme} className="profile-skeleton-segment">
+                  <span>{labels.theme.options[theme]}</span>
                 </span>)}
               </div>
             </div>
+            <div className="profile-language-row">
+              <h3 className="profile-subheading">{copy.settings.language}</h3>
+              <span className="appearance-trigger profile-language-placeholder"><span className="profile-skeleton-icon" /></span>
+            </div>
           </div>
           <div className="profile-account-panel">
-            <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> Cuenta y seguridad</h2>
+            <h2 className="profile-section-title"><span className="profile-skeleton-icon" /> {profile.account}</h2>
             <div className="profile-setting-row">
-              <div className="min-w-0"><p className="profile-label">Correo electrónico</p>
+              <div className="min-w-0"><p className="profile-label">{profile.email}</p>
                 <p className="profile-setting-value profile-email"><span className="profile-skeleton-copy">persona@example.test</span></p>
               </div>
             </div>
             <div className="profile-setting-row profile-password-row">
-              <p className="profile-label">Contraseña</p>
-              <span className="profile-button"><span className="profile-skeleton-copy">Cambiar</span></span>
+              <p className="profile-label">{profile.password}</p>
+              <span className="profile-button"><span className="profile-skeleton-copy">{profile.change}</span></span>
             </div>
             <span className="profile-button profile-signout">
-              <span className="profile-skeleton-icon" /><span className="profile-skeleton-copy">Cerrar sesión</span>
+              <span className="profile-skeleton-icon" /><span className="profile-skeleton-copy">{access[language].signOut.action}</span>
             </span>
           </div>
         </div>
@@ -197,26 +213,28 @@ function renderProfileSkeleton() {
 
       <div aria-hidden="true" className="profile-panel profile-management">
         <div className="profile-section-title profile-skeleton-management">
-          <span className="profile-skeleton-icon" /> Gestión de datos <span className="profile-skeleton-icon profile-skeleton-caret" />
+          <span className="profile-skeleton-icon" /> {profile.management} <span className="profile-skeleton-icon profile-skeleton-caret" />
         </div>
       </div>
     </div>
   );
 }
 
-function renderChartsSkeleton() {
+function renderChartsSkeleton(language: Language) {
+  const copy = navigation[language];
+  const charts = insights[language];
   return (
-    <div key="charts" role="status" aria-live="polite" aria-label="Cargando" className="charts-view view-skeleton view-skeleton-charts">
-      <span className="sr-only">Cargando Datos…</span>
+    <div key="charts" role="status" aria-live="polite" aria-label={copy.loading} className="charts-view view-skeleton view-skeleton-charts">
+      <span className="sr-only">{copy.loadingView.charts}</span>
       <header className="charts-header">
         <div className="charts-heading">
-          <h1 className="screen-title">Datos</h1>
+          <h1 className="screen-title">{copy.tabs.charts}</h1>
           <p aria-hidden="true" className="charts-range"><span className="charts-skeleton-block charts-skeleton-date" /></p>
         </div>
         <div aria-hidden="true" className="segmented-control segmented-control--glass charts-period charts-skeleton-period">
           <span className="segmented-control-indicator" />
-          {['Semana', 'Mes', 'Año'].map(period => <span key={period} className="charts-skeleton-segment">
-            <span className="charts-skeleton-segment-label">{period}</span>
+          {insightsPeriods.map(period => <span key={period} className="charts-skeleton-segment">
+            <span className="charts-skeleton-segment-label">{charts.period.labels[period]}</span>
           </span>)}
         </div>
       </header>
@@ -231,7 +249,7 @@ function renderChartsSkeleton() {
           </div>
           <div className="charts-summary-secondary">
             <dl className="charts-summary-metrics">
-              {['Consumidas', 'Gasto comparable'].map(metric => <div key={metric}>
+              {[charts.metrics.intake, charts.metrics.expenditure].map(metric => <div key={metric}>
                 <dt>{metric}</dt>
                 <dd><span className="charts-skeleton-block charts-skeleton-value" />
                   <span className="charts-unit"><span className="charts-skeleton-block charts-skeleton-unit" /></span>
@@ -249,10 +267,10 @@ function renderChartsSkeleton() {
       <section aria-hidden="true" className="charts-panel charts-energy">
         <div className="charts-plot-heading">
           <div>
-            <h2>Consumidas vs gasto</h2>
+            <h2>{charts.plot.heading}</h2>
             <p className="charts-secondary"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
           </div>
-          <div className="charts-legend"><span><i />Consumidas</span><span><i />Gasto comparable</span></div>
+          <div className="charts-legend"><span><i />{charts.metrics.intake}</span><span><i />{charts.metrics.expenditure}</span></div>
         </div>
         <div className="charts-plot" data-period="Semana">
           <div className="charts-scale">
@@ -292,7 +310,7 @@ function renderChartsSkeleton() {
       </section>
 
       <section aria-hidden="true" className="charts-panel charts-activity-panel">
-        <h2>Actividad</h2>
+        <h2>{charts.activity.heading}</h2>
         <div className="charts-activity">
           {[0, 1, 2, 3].map(metric => <div key={metric}>
             <span className="charts-skeleton-block charts-skeleton-icon" />
@@ -304,7 +322,7 @@ function renderChartsSkeleton() {
       </section>
 
       <section aria-hidden="true" className="charts-panel charts-comparison">
-        <h2>Comparado con el período anterior</h2>
+        <h2>{charts.comparison.heading}</h2>
         <div className="charts-comparison-periods">
           {[0, 1].map(period => <div key={period}>
             <h3><span className="charts-skeleton-block charts-skeleton-label" /></h3>

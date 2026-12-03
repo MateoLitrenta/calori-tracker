@@ -7,6 +7,8 @@ import HomeDatePicker from './HomeDatePicker';
 import type { UserProfile } from '../types';
 import type { RecordWriter } from '../lib/recordFeedback';
 import type { HabitDraftController } from '../lib/habitDraft';
+import { home } from '../i18n/home.ts';
+import { useLanguage } from '../i18n/languageContext';
 import { formatDateStr } from '../utils/helpers';
 import { isHomeDate, normalizeHomePresentation, readHomePresentation, saveHomePresentation } from '../utils/homeDateNavigation';
 import './HomeVariants.css';
@@ -55,6 +57,8 @@ export default function HomeView({ activeProfile, updateRecord, habitDrafts, vie
   onViewStateChange?: (state: HomeViewState) => void;
   onEntryActiveChange?: (active: boolean) => void;
 }) {
+  const { language } = useLanguage();
+  const copy = home[language];
   const ownerId = activeProfile.user_id ?? activeProfile.id;
   const today = useLocalToday();
   const restored = useMemo(() => readHomePresentation(ownerId, today), [ownerId, today]);
@@ -90,6 +94,7 @@ export default function HomeView({ activeProfile, updateRecord, habitDrafts, vie
   const openDayBlocked = blockedOwner === ownerId;
   const blockedActionRef = useRef<HTMLButtonElement>(null);
   const [calendarOwner, setCalendarOwner] = useState<string | null>(null);
+  const calendarOpener = useRef<HTMLElement>(null);
   const [historyDisclosure, setHistoryDisclosure] = useState({ ownerId, expanded: false });
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 767px)').matches);
   const historyExpanded = !mobile || (historyDisclosure.ownerId === ownerId && historyDisclosure.expanded);
@@ -128,9 +133,10 @@ export default function HomeView({ activeProfile, updateRecord, habitDrafts, vie
     scrollRequest.current = 'history';
     setState({ ...state, openedFromHistory: false });
   };
-  const openCalendar = () => {
+  const openCalendar = (opener: HTMLButtonElement) => {
     if (entryActive) { setBlockedOwner(ownerId); blockedActionRef.current?.focus({ preventScroll: true }); return; }
     setBlockedOwner(null);
+    calendarOpener.current = opener;
     setCalendarOwner(ownerId);
   };
   const returnToDraft = () => {
@@ -149,13 +155,13 @@ export default function HomeView({ activeProfile, updateRecord, habitDrafts, vie
 
   return (
     <div ref={rootRef} className="home-variants fitness-home flex flex-col mx-auto">
-      <WeeklyDateNav selectedDateStr={selectedDateStr} today={today} onSelectDate={date => selectDay(date)} onOpenCalendar={openCalendar} />
+      <WeeklyDateNav language={language} selectedDateStr={selectedDateStr} today={today} onSelectDate={date => selectDay(date)} onOpenCalendar={openCalendar} />
       {openDayBlocked && <div className="home-date-blocked" role="alert">
-        <p>Guardá o cerrá el registro en edición antes de cambiar de día. Tu borrador se conserva.</p>
-        <button ref={blockedActionRef} type="button" onClick={event => { event.stopPropagation(); returnToDraft(); }}>Volver al registro en edición</button>
+        <p>{copy.blockedDay}</p>
+        <button ref={blockedActionRef} type="button" onClick={event => { event.stopPropagation(); returnToDraft(); }}>{copy.returnToDraft}</button>
       </div>}
-      {calendarOwner === ownerId && <HomeDatePicker key={`calendar-${ownerId}`} selectedDateStr={selectedDateStr} today={today}
-        onSelectDate={date => selectDay(date)} onClose={() => setCalendarOwner(null)} />}
+      {calendarOwner === ownerId && <HomeDatePicker key={`calendar-${ownerId}`} language={language} selectedDateStr={selectedDateStr} today={today}
+        onSelectDate={date => selectDay(date)} restoreFocusTo={calendarOpener} onClose={() => setCalendarOwner(null)} />}
       <DailyPanel
         key={ownerId}
         record={records[selectedDateStr]}
@@ -172,12 +178,13 @@ export default function HomeView({ activeProfile, updateRecord, habitDrafts, vie
         <h2 className="home-history-heading">
           <button type="button" className="home-history-toggle" aria-expanded={historyExpanded} aria-controls={historyId}
             onClick={() => setHistoryDisclosure({ ownerId, expanded: !historyExpanded })}>
-            <span>Tu actividad</span>
+            <span>{copy.activity}</span>
             {historyExpanded ? <CaretUp size={19} aria-hidden="true" /> : <CaretDown size={19} aria-hidden="true" />}
           </button>
         </h2>
         <div id={historyId} className="home-history-content" hidden={!historyExpanded}>
           <Heatmap
+            language={language}
             records={records}
             selectedDateStr={selectedDateStr}
             onSelectDate={date => selectDay(date, true)}

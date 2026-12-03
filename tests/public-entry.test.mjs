@@ -10,6 +10,13 @@ import postcss from 'postcss';
 import { CoachConversationStore, coachHistoryKey } from '../src/lib/coachConversation.ts';
 import { formatDateStr } from '../src/utils/helpers.ts';
 import { landingAnchorTop } from '../src/utils/landingAnchor.ts';
+import { localizeLandingHtml } from '../build/landingHtml.ts';
+import { landing } from '../src/i18n/landing.ts';
+import { recoveryListener } from '../src/lib/passwordRecovery.ts';
+
+async function readLandingHtml() {
+  return localizeLandingHtml(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
+}
 
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 globalThis.__entryHarness = { auth: {}, db: {}, toast: { success() {} } };
@@ -30,12 +37,15 @@ const imports = {
   '../lib/supabase': stub('export const supabase = { auth: globalThis.__entryHarness.auth };'),
   '../lib/db': stub('export const completeOnboarding = (...args) => globalThis.__entryHarness.db.completeOnboarding(...args);'),
   'react-hot-toast': stub('export default globalThis.__entryHarness.toast; export const Toaster = () => null;'),
-  './DiscardDraftDialog': stub('export default function DiscardDraftDialog() { return null; }'),
   './ThemeToggle': stub('export default function ThemeToggle() { return null; }'),
+  '../i18n/landing': new URL('../src/i18n/landing.ts', import.meta.url).href,
+  '../i18n/languageContext': stub("export const useLanguage = () => ({ language: globalThis.__entryHarness.language ?? 'es', preference: 'auto', setPreference() {} });"),
+  './i18n/useDocumentLanguage': stub("export const useDocumentLanguage = () => globalThis.__entryHarness.language ?? 'es';"),
+  '../i18n/useDocumentLanguage': stub("export const useDocumentLanguage = () => globalThis.__entryHarness.language ?? 'es';"),
+  '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
-  '../lib/avatar': stub('export const prepareAvatar = () => {};'),
-  './UserAvatar': stub('export default () => null;'),
+  '../lib/avatar': new URL('../src/lib/avatar.ts', import.meta.url).href,
   './Heatmap': stub('export default () => null;'),
   './DailyPanel': stub('export default () => null;'),
   './WeeklyDateNav': stub('export default () => null;'),
@@ -66,12 +76,20 @@ async function moduleURL(path, resolutions = imports) {
       names.split(',').map(name => name.trim()).filter(Boolean).map(name => `const ${name} = () => null;`).join('\n'));
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
-  } }).outputText.replace(/from ["']([^"']+)["']/g,
-    (_, specifier) => `from ${JSON.stringify(resolutions[specifier] || import.meta.resolve(specifier))}`);
+  } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
+    const target = resolutions[specifier] ?? (specifier.includes('/i18n/')
+      ? new URL(specifier.replace(/(?:\.ts)?$/, '.ts'), new URL(path, import.meta.url)).href
+      : import.meta.resolve(specifier));
+    return `from ${JSON.stringify(target)}`;
+  });
   return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 }
 const loadModule = async path => import(await moduleURL(path));
 const dialogURL = await moduleURL('../src/components/ConfirmationDialog.tsx', {});
+imports['./DiscardDraftDialog'] = await moduleURL('../src/components/DiscardDraftDialog.tsx', { './ConfirmationDialog': dialogURL });
+const { default: DiscardDraftDialog } = await import(imports['./DiscardDraftDialog']);
+imports['./UserAvatar'] = await moduleURL('../src/components/UserAvatar.tsx');
+const { default: UserAvatar } = await import(imports['./UserAvatar']);
 imports['./components/SignOutButton'] = imports['./SignOutButton'] =
   await moduleURL('../src/components/SignOutButton.tsx', { './ConfirmationDialog': dialogURL });
 const { default: SignOutButton } = await import(imports['./SignOutButton']);
@@ -84,8 +102,12 @@ const { default: ProfileAchievements } = await loadModule('../src/components/Pro
 
 const { resolveEntryRoute } = await loadModule('../src/utils/entryRoute.ts');
 const { default: AuthModal } = await loadModule('../src/components/AuthModal.tsx');
+const { default: PasswordRecoveryPage } = await loadModule('../src/components/PasswordRecoveryPage.tsx');
 const { default: Onboarding } = await loadModule('../src/components/Onboarding.tsx');
 imports['./LandingNavigation'] = await moduleURL('../src/components/LandingNavigation.tsx', {
+  '../i18n/landing.ts': imports['../i18n/landing'],
+  '../i18n/languageContext.ts': imports['../i18n/languageContext'],
+  '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   '../utils/landingAnchor': new URL('../src/utils/landingAnchor.ts', import.meta.url).href,
 });
 const { default: LandingPage } = await loadModule('../src/components/LandingPage.tsx');
@@ -333,8 +355,53 @@ test('landing anchor geometry centers compact content and clears the sticky menu
   assert.equal(landingAnchorTop({ top: 40, bottom: 240, heading: 45 }, 88, 888), 0);
 });
 
+test('English landing uses the same sections and routes with its own images and accessible descriptions', async t => {
+  const render = language => {
+    globalThis.__entryHarness.language = language;
+    const dom = new JSDOM(markup(mount(LandingPage, { onNavigate() {} }).render()));
+    t.after(() => dom.window.close());
+    return dom.window.document;
+  };
+  t.after(() => { delete globalThis.__entryHarness.language; });
+  const es = render('es');
+  const en = render('en');
+  const values = (doc, selector, attribute) => [...doc.querySelectorAll(selector)].map(node => node.getAttribute(attribute));
+  for (const [selector, attribute] of [['section[id]', 'id'], ['a[href]', 'href']]) {
+    assert.deepEqual(values(en, selector, attribute), values(es, selector, attribute));
+  }
+  assert.equal(en.querySelector('.lp-hero-screen img').hasAttribute('src'), false);
+  assert.equal(en.querySelector('.lp-hero-screen img').hasAttribute('srcset'), false);
+  assert.ok(en.querySelector('.lp-hero-screen source:not([media])').srcset.startsWith('/landing/product/en/inicio-desktop-'));
+  for (const [selector, attribute] of [['.lp-product-shot img[src]', 'src'], ['.lp-product-shot > [srcset]', 'srcset']]) {
+    const sources = values(es, selector, attribute);
+    assert.ok(sources.length && sources.every(source => source.startsWith('/landing/product/')));
+    assert.deepEqual(values(en, selector, attribute),
+      sources.map(source => source.replaceAll('/landing/product/', '/landing/product/en/')));
+  }
+  const variants = new Set(values(en, '.lp-product-shot > [srcset]', 'srcset').flatMap(source =>
+    source.split(', ').flatMap(candidate => ['light', 'dark'].map(tone =>
+      candidate.split(' ')[0].replace(/-(light|dark)(?=(@2x)?\.webp$)/, `-${tone}`)))));
+  assert.equal(variants.size, 52);
+  await Promise.all([...variants].map(async source => {
+    const media = await readFile(new URL(`../public${source}`, import.meta.url));
+    assert.equal(media.toString('ascii', 0, 4), 'RIFF', source);
+    assert.equal(media.toString('ascii', 8, 12), 'WEBP', source);
+  }));
+  assert.equal(en.querySelector('h1').textContent, 'More than calorie counting. Understand your progress.');
+  assert.equal(en.querySelector('main a[href="/register"]').textContent, 'Get started for free');
+  assert.equal(en.querySelector('main a[href="#registro"]').textContent, 'How it works');
+  for (const selector of ['h2', 'figcaption', '.lp-faq summary', '.lp-faq details p']) {
+    const translated = [...en.querySelectorAll(selector)];
+    const original = es.querySelectorAll(selector);
+    assert.ok(translated.length && translated.length === original.length);
+    assert.ok(translated.every((node, i) => node.textContent.trim() && node.textContent !== original[i].textContent));
+  }
+  const originalAlts = values(es, 'main img', 'alt');
+  assert.ok(values(en, 'main img', 'alt').every((alt, i) => alt && alt !== originalAlts[i]));
+});
+
 test('landing metadata names the canonical site and uses existing branded images', async t => {
-  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const entry = await readLandingHtml();
   const dom = new JSDOM(entry);
   t.after(() => dom.window.close());
   const { document } = dom.window;
@@ -359,20 +426,21 @@ test('landing metadata names the canonical site and uses existing branded images
   assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20), icon[25]], [64, 64, 6]);
 });
 
-test('only the landing preloads one responsive hero and two fonts for the initial theme and viewport', async t => {
-  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  for (const [path, width, preference, systemDark, expectedHero] of [
-    ['/', 390, 'light', true, 'inicio-mobile-light'],
-    ['/', 1440, 'dark', false, 'inicio-desktop-dark'],
-    ['/', 640, 'system', true, 'inicio-mobile-dark'],
-    ['/', 641, 'system', false, 'inicio-desktop-light'],
-    ['/login', 390, 'system', true, null],
+test('only the landing preloads one responsive hero for the initial language, theme and viewport', async t => {
+  const entry = await readLandingHtml();
+  for (const [path, width, preference, systemDark, language, expectedHero] of [
+    ['/', 390, 'light', true, 'es', 'inicio-mobile-light'],
+    ['/', 1440, 'dark', false, 'en', 'en/inicio-desktop-dark'],
+    ['/', 640, 'system', true, 'en', 'en/inicio-mobile-dark'],
+    ['/', 641, 'system', false, 'es', 'inicio-desktop-light'],
+    ['/login', 390, 'system', true, 'en', null],
   ]) {
     const dom = new JSDOM(entry, {
       url: `https://calori.test${path}`,
       runScripts: 'dangerously',
       beforeParse(window) {
         window.localStorage.setItem('calori-theme', preference);
+        window.localStorage.setItem('calori-language', language);
         window.matchMedia = query => ({ matches: query === '(max-width: 640px)' ? width <= 640 :
           query === '(prefers-color-scheme: dark)' && systemDark });
       },
@@ -399,10 +467,15 @@ test('only the landing preloads one responsive hero and two fonts for the initia
   }
 });
 
-const publicStartupTemplate = '<template id="landing-light"><main><a href="/register">Empezá gratis</a></main></template>';
+const publicStartupTemplate = ['es', 'en'].map(language => {
+  const directory = language === 'en' ? '/landing/product/en/' : '/landing/product/';
+  return `<template id="landing-${language}">
+  <main><a href="/register">${landing[language].nav.register}</a><picture class="lp-product-shot">
+  <img src="${directory}inicio-desktop-light.webp" srcset="${directory}inicio-desktop-light@2x.webp 2x"></picture></main></template>`;
+}).join('');
 
 test('landing startup offers a native CTA until the application finishes loading', async t => {
-  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const entry = await readLandingHtml();
   const dom = new JSDOM(entry.replace('<!-- landing-startup -->', publicStartupTemplate), {
     url: 'https://calori.test/',
     runScripts: 'dangerously',
@@ -417,7 +490,7 @@ test('landing startup offers a native CTA until the application finishes loading
   const startup = document.getElementById('landing-startup');
   assert.equal(startup.previousElementSibling, root);
   const cta = startup.querySelector('a');
-  assert.equal(cta.textContent, 'Empezá gratis');
+  assert.equal(cta.textContent, 'Get started for free');
   assert.equal(cta.href, 'https://calori.test/register');
   assert.equal(cta.onclick, null);
 
@@ -435,7 +508,7 @@ test('landing startup offers a native CTA until the application finishes loading
 });
 
 test('landing startup stays separate from session contents and direct login', async t => {
-  const entry = (await readFile(new URL('../index.html', import.meta.url), 'utf8'))
+  const entry = (await readLandingHtml())
     .replace('<!-- landing-startup -->', publicStartupTemplate);
   const sessionKey = 'sb-synthetic-project-auth-token';
   for (const [path, persisted] of [['/', true], ['/login', false]]) {
@@ -458,9 +531,51 @@ test('landing startup stays separate from session contents and direct login', as
     });
     t.after(() => dom.window.close());
     const { document } = dom.window;
-    assert.deepEqual(reads, ['calori-theme']);
+    assert.deepEqual(reads, ['calori-theme', 'calori-language']);
+    assert.equal(document.documentElement.lang, 'en');
     assert.equal(document.getElementById('landing-startup'), null);
     assert.equal(document.querySelectorAll('link[rel="preload"]').length, 0);
+  }
+});
+
+test('first public HTML selects one language, its metadata and correctly themed assets before React', async t => {
+  const html = (await readLandingHtml()).replace('<!-- landing-startup -->', publicStartupTemplate);
+  for (const [browser, stored, theme, blocked, expected] of [
+    ['es-MX', null, 'light', false, 'es'], ['fr-FR', null, 'dark', false, 'en'],
+    ['en-GB', 'es', 'dark', false, 'es'], ['es-AR', 'en', 'light', false, 'en'],
+    [undefined, 'outdated', 'dark', false, 'en'], ['es-ES', null, null, true, 'es'],
+  ]) {
+    const dom = new JSDOM(html, {
+      url: 'https://calori.test/', runScripts: 'dangerously',
+      beforeParse(window) {
+        Object.defineProperty(window.navigator, 'language', { value: browser });
+        window.matchMedia = () => ({ matches: false });
+        if (blocked) {
+          Object.defineProperty(window, 'localStorage', { get() { throw new window.DOMException('Blocked', 'SecurityError'); } });
+        } else {
+          if (stored) window.localStorage.setItem('calori-language', stored);
+          window.localStorage.setItem('calori-theme', theme);
+        }
+      },
+    });
+    t.after(() => dom.window.close());
+    const doc = dom.window.document;
+    const localized = landing[expected];
+    assert.equal(doc.documentElement.lang, expected === 'es' ? 'es-AR' : 'en');
+    assert.equal(doc.title, localized.metadata.title);
+    for (const [selector, field] of [['name="description"', 'description'], ['property="og:locale"', 'locale'],
+      ['property="og:image:alt"', 'imageAlt'], ['name="twitter:title"', 'title'], ['name="twitter:description"', 'description']]) {
+      assert.equal(doc.querySelector(`meta[${selector}]`).content, localized.metadata[field]);
+    }
+    assert.equal(doc.querySelector('#landing-startup a').textContent, localized.nav.register);
+    const picture = doc.querySelector('#landing-startup picture img');
+    const tone = blocked ? 'dark' : theme;
+    const directory = expected === 'en' ? '/landing/product/en/' : '/landing/product/';
+    assert.equal(picture.getAttribute('src'), `${directory}inicio-desktop-${tone}.webp`);
+    assert.equal(picture.getAttribute('srcset'), `${directory}inicio-desktop-${tone}@2x.webp 2x`);
+    const preload = doc.querySelector('link[rel="preload"]');
+    assert.equal(preload.as, 'image');
+    assert.ok(preload.imageSrcset.startsWith(`${directory}inicio-desktop-${tone}.webp `));
   }
 });
 
@@ -471,6 +586,63 @@ function fillCredentials(view) {
   }
   return view.render();
 }
+
+test('reset link requires a confirmed recovery event and tracks the account through sign-out', async () => {
+  const changes = [];
+  const receive = recoveryListener(state => changes.push(state));
+  const session = { user: { id: 'synthetic-recovery' } };
+  receive('INITIAL_SESSION', session);
+  await new Promise(done => setTimeout(done, 5));
+  assert.deepEqual(changes, [{ status: 'expired' }]);
+  receive('INITIAL_SESSION', session);
+  receive('PASSWORD_RECOVERY', session);
+  await new Promise(done => setTimeout(done, 5));
+  assert.deepEqual(changes.at(-1), { status: 'ready', owner: session.user.id });
+  receive('TOKEN_REFRESHED', session);
+  assert.equal(changes.length, 2);
+  receive('SIGNED_IN', { user: { id: 'another-synthetic-user' } });
+  assert.deepEqual(changes.at(-1), { status: 'expired' });
+  receive('PASSWORD_RECOVERY', session);
+  receive('SIGNED_OUT', null);
+  assert.deepEqual(changes.at(-1), { status: 'expired' });
+});
+
+test('password recovery validates both fields in ES and EN and sends a single authenticated update', async t => {
+  t.after(() => { delete globalThis.__entryHarness.language; });
+  const owner = 'synthetic-recovery';
+  for (const [language, mismatch, done] of [['es', /no coinciden/, /contraseña está actualizada/],
+    ['en', /don’t match/, /password has been updated/]]) {
+    globalThis.__entryHarness.language = language;
+    const view = mount(PasswordRecoveryPage, { access: { status: 'ready', owner } });
+    const input = (id, value) => node(view.render(), el => el.props.id === id).props.onChange({ target: { value } });
+    const writes = [];
+    let finish;
+    globalThis.__entryHarness.auth.getSession = async () => ({ data: { session: { user: { id: owner } } } });
+    globalThis.__entryHarness.auth.updateUser = data => { writes.push(data); return new Promise(resolve => { finish = resolve; }); };
+    input('reset-password', 'new-synthetic-password');
+    input('reset-confirm', 'typo');
+    await submit(view.render());
+    assert.match(markup(view.render()), mismatch);
+    assert.deepEqual(writes, []);
+    input('reset-confirm', 'new-synthetic-password');
+    const pending = submit(view.render());
+    await submit(view.render());
+    assert.deepEqual(writes, [{ password: 'new-synthetic-password' }]);
+    finish({ error: null });
+    await pending;
+    assert.match(markup(view.render()), done);
+    assert.equal(node(view.render(), el => el.props.href === '/app').type, 'a');
+    assert.equal(nodes(view.render(), el => el.type === 'input').length, 0);
+  }
+  const view = mount(PasswordRecoveryPage, { access: { status: 'ready', owner } });
+  for (const id of ['reset-password', 'reset-confirm']) node(view.render(), el => el.props.id === id)
+    .props.onChange({ target: { value: 'new-synthetic-password' } });
+  globalThis.__entryHarness.auth.getSession = async () => ({ data: { session: { user: { id: 'another-user' } } } });
+  globalThis.__entryHarness.auth.updateUser = () => assert.fail('An account transition must hide the form');
+  await submit(view.render());
+  assert.equal(nodes(view.render(), el => el.type === 'input').length, 0);
+  assert.match(markup(view.render()), /no longer available/);
+});
 
 test('login uses password authentication, prevents duplicate submits, and closes after success', async () => {
   const calls = [];
@@ -812,7 +984,7 @@ test('profile derives the displayed weight from each refreshed record snapshot w
 
   node(view.render(), el => el.type === 'button' && markup(el).includes('Editar perfil')).props.onClick();
   const input = node(view.render(), el => el.props['aria-describedby'] === 'profile-weight-help');
-  assert.equal(input.props.value, 77);
+  assert.equal(input.props.value, '77');
   input.props.onChange({ target: { value: '78' } });
   await submit(view.render());
   assert.equal(saved.length, 1);
@@ -849,9 +1021,9 @@ test('profile v2 keeps edit fields, validation, cancel and save within the perso
   const edit = () => node(view.render(), element => element.type === 'button' && markup(element).includes('Editar perfil')).props.onClick();
   edit();
   const fields = () => nodes(node(view.render(), element => element.type === 'form'), element => ['input', 'select'].includes(element.type));
-  assert.deepEqual(fields().map(field => field.props.type || field.type), ['text', 'select', 'number', 'number', 'number']);
-  assert.deepEqual(fields().slice(2).map(field => [field.props.min, field.props.max]), [['1', '120'], ['20', '300'], ['50', '250']]);
-  assert.equal(fields()[3].props.step, '0.1');
+  assert.deepEqual(fields().map(field => field.props.type || field.type), ['text', 'select', 'number', 'text', 'text']);
+  assert.deepEqual([fields()[2].props.min, fields()[2].props.max], ['1', '120']);
+  assert.deepEqual(fields().slice(3).map(field => [field.props.name, field.props.inputMode]), [['weight', 'decimal'], ['height', 'decimal']]);
   fields()[0].props.onChange({ target: { value: 'Draft name' } });
   node(node(view.render(), element => element.type === 'form'), element => element.type === 'button' && element.props.children === 'Cancelar').props.onClick();
   const confirmation = () => node(view.render(), element => typeof element.props.onDiscard === 'function');
@@ -1452,3 +1624,311 @@ test('App starts each new session on Home and preserves tabs for the same user',
     globalThis.window = previousWindow;
   }
 });
+
+function restoreEntryProperty(t, target, key) {
+  const descriptor = Object.getOwnPropertyDescriptor(target, key);
+  t.after(() => {
+    if (descriptor) Object.defineProperty(target, key, descriptor);
+    else delete target[key];
+  });
+}
+
+function localizedEntryHarness(t, language) {
+  const harness = globalThis.__entryHarness;
+  restoreEntryProperty(t, harness, 'language');
+  restoreEntryProperty(t, harness, 'hooks');
+  harness.language = language;
+  return harness;
+}
+
+const entryLocales = {
+  es: {
+    login: 'Iniciar sesión', register: 'Crear cuenta', loginToast: 'Sesión iniciada', signupToast: '¡Bienvenido a Calori!',
+    invalidCredentials: 'Credenciales inválidas', passwordRequired: 'Ingresá tu contraseña.',
+    confirmEmail: 'Revisá tu email', forgot: '¿Olvidaste tu contraseña?', reset: 'Enviar enlace', back: 'Volver a iniciar sesión',
+    recoveryMessage: 'Si hay una cuenta asociada a ese email, recibirás un enlace para cambiar tu contraseña.',
+    recoveryError: 'No pudimos procesar la solicitud. Intentá de nuevo.',
+    nav: ['Inicio', 'Coach', 'Datos', 'Perfil'], navLabel: 'Navegación principal',
+  },
+  en: {
+    login: 'Log in', register: 'Create account', loginToast: 'You’re logged in', signupToast: 'Welcome to Calori!',
+    invalidCredentials: 'Your email or password is incorrect.', passwordRequired: 'Enter your password.',
+    confirmEmail: 'Check your email', forgot: 'Forgot your password?', reset: 'Send reset link', back: 'Back to log in',
+    recoveryMessage: 'If there’s an account associated with that email address, you’ll receive a link to reset your password.',
+    recoveryError: 'We couldn’t process your request. Try again.',
+    nav: ['Home', 'Coach', 'Insights', 'Profile'], navLabel: 'Main navigation',
+  },
+};
+
+for (const [language, expected] of Object.entries(entryLocales)) {
+  test(`localized access preserves credential contracts and translates login and signup in ${language}`, async t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness.auth, 'signInWithPassword');
+    restoreEntryProperty(t, harness.auth, 'signUp');
+    restoreEntryProperty(t, harness.toast, 'success');
+    const toasts = [];
+    const logins = [];
+    let closed = 0;
+    harness.toast.success = message => toasts.push(message);
+    harness.auth.signInWithPassword = async credentials => {
+      logins.push(credentials);
+      return { error: logins.length === 1 ? { code: 'invalid_credentials', message: 'Provider detail' } : null };
+    };
+    const login = mount(AuthModal, { onClose() { closed++; } });
+    const assertAlert = (view, message) => assert.equal(node(view.render(), element => element.props.role === 'alert').props.children, message);
+    await submit(login.render());
+    assert.equal(node(login.render(), element => element.props.id === 'auth-email').props['aria-invalid'], true);
+    node(login.render(), element => element.props.id === 'auth-email').props.onChange({ target: { value: 'ana@example.com' } });
+    await submit(login.render());
+    assertAlert(login, expected.passwordRequired);
+    assert.equal(node(login.render(), element => element.props.id === 'auth-password').props['aria-describedby'], 'auth-form-error');
+    assert.deepEqual(logins, []);
+
+    const credentials = { email: 'ana@example.com', password: 'secret123' };
+    const loginTree = fillCredentials(login);
+    assert.equal(node(loginTree, element => element.props.type === 'submit').props.children, expected.login);
+    await submit(loginTree);
+    assertAlert(login, expected.invalidCredentials);
+    assert.equal(node(login.render(), element => element.props.id === 'auth-email').props.value, credentials.email);
+    await submit(login.render());
+    assert.deepEqual(logins, [credentials, credentials]);
+    assert.equal(closed, 1);
+    assert.deepEqual(toasts, [expected.loginToast]);
+
+    const signups = [];
+    harness.auth.signUp = async fields => {
+      signups.push(fields);
+      return { data: { session: signups.length === 1 ? null : { user: { id: 'new-user' } } }, error: null };
+    };
+    for (const immediateSession of [false, true]) {
+      const registration = mount(AuthModal, { initialMode: 'register', onClose() { closed++; } });
+      const form = fillCredentials(registration);
+      const inputs = nodes(form, element => element.type === 'input');
+      assert.deepEqual(inputs.map(input => input.props.name), ['email', 'password']);
+      assert.equal(node(form, element => element.props.type === 'submit').props.children, expected.register);
+      await submit(form);
+      if (!immediateSession) {
+        assert.equal(node(registration.render(), element => element.type === 'h2').props.children, expected.confirmEmail);
+        assert.equal(closed, 1);
+      }
+    }
+    assert.deepEqual(signups, [credentials, credentials]);
+    assert.equal(closed, 2);
+    assert.deepEqual(toasts, [expected.loginToast, expected.signupToast]);
+  });
+
+  test(`localized recovery requests have a generic account response and a retryable error in ${language}`, async t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness.auth, 'resetPasswordForEmail');
+    restoreEntryProperty(t, globalThis, 'window');
+    globalThis.window = { location: { origin: 'https://calori.example', pathname: '/login' } };
+    const calls = [];
+    const view = mount(AuthModal, { presentation: 'page', onClose() { assert.fail('Recovery must leave the user on the access screen'); } });
+    const click = label => node(view.render(), element => element.type === 'button' && element.props.children === label).props.onClick();
+    const email = 'ana@example.com';
+    for (const outcome of [null, { status: 404, code: 'user_not_found' }, { status: 429, code: 'over_email_send_rate_limit' }]) {
+      harness.auth.resetPasswordForEmail = async (...args) => {
+        calls.push(args);
+        return { error: outcome };
+      };
+      click(expected.forgot);
+      const form = view.render();
+      const fields = nodes(form, element => element.type === 'input');
+      assert.deepEqual(fields.map(field => field.props.name), ['email']);
+      assert.equal(node(form, element => element.props.type === 'submit').props.children, expected.reset);
+      fields[0].props.onChange({ target: { value: email } });
+      await submit(view.render());
+      const status = node(view.render(), element => element.props.role === 'status');
+      assert.equal(node(status, element => element.type === 'h2').props.children, expected.confirmEmail);
+      assert.equal(node(status, element => element.type === 'p').props.children, expected.recoveryMessage);
+      click(expected.back);
+      assert.equal(node(view.render(), element => element.props.id === 'auth-password').props.autoComplete, 'current-password');
+    }
+    harness.auth.resetPasswordForEmail = async (...args) => {
+      calls.push(args);
+      return { error: { status: 503, message: 'Internal provider detail' } };
+    };
+    click(expected.forgot);
+    await submit(view.render());
+    assert.equal(node(view.render(), element => element.props.role === 'alert').props.children, expected.recoveryError);
+    assert.equal(node(view.render(), element => element.props.id === 'auth-email').props.value, email);
+    assert.equal(node(view.render(), element => element.props.type === 'submit').props.disabled, false);
+    assert.deepEqual(calls, Array.from({ length: 4 }, () => [email, { redirectTo: 'https://calori.example/reset-password' }]));
+    assert.equal(window.location.pathname, '/login');
+  });
+}
+
+test('changing the onboarding language preserves the authenticated account, progress and draft values', async t => {
+  const harness = localizedEntryHarness(t, 'es');
+  restoreEntryProperty(t, harness, 'profileStore');
+  restoreEntryProperty(t, globalThis, 'window');
+  globalThis.window = { location: { pathname: '/onboarding' } };
+  const saved = [];
+  const user = { id: profile.user_id };
+  const store = { user, activeProfile: profile, loading: false, async completeOnboarding(fields) { saved.push(fields); },
+    async signOut() { assert.fail('Switching language must keep the session'); } };
+  harness.profileStore = store;
+  const app = mount(App, {});
+  const onboarding = () => node(app.render(), element => element.type.name === 'Onboarding');
+  const initial = onboarding();
+  const view = mount(Onboarding, initial.props);
+  const field = name => node(view.render(), element => element.props.id === `onboarding-${name}`);
+  field('name').props.onChange({ target: { value: '  Álex  ' } });
+  field('sex').props.onChange({ target: { value: 'Masculino' } });
+  field('height').props.onChange({ target: { value: '168.5' } });
+  field('weight').props.onChange({ target: { value: '' } });
+  await submit(view.render());
+  assert.equal(node(view.render(), element => element.props.id === 'onboarding-weight-error').props.children, 'Ingresá un peso mayor que 0, en kg.');
+
+  harness.language = 'en';
+  assert.equal(onboarding().key, initial.key);
+  assert.equal(harness.profileStore.user, user);
+  assert.equal(onboarding().props.profile, profile);
+  assert.equal(field('name').props.value, '  Álex  ');
+  assert.equal(field('height').props.value, '168.5');
+  assert.equal(field('sex').props.value, 'Masculino');
+  assert.equal(node(field('sex'), element => element.props.value === 'Masculino' && element.type === 'option').props.children, 'Male');
+  assert.equal(node(view.render(), element => element.props.id === 'onboarding-weight-error').props.children, 'Enter a weight greater than 0 in kg.');
+  field('weight').props.onChange({ target: { value: '64.25' } });
+  await submit(view.render());
+  assert.match(markup(view.render()), /Step 2 of 4/);
+  node(view.render(), element => element.props.name === 'registration-preference' && element.props.value === 'workouts').props.onChange();
+  await submit(view.render());
+  assert.match(markup(view.render()), /Use AI to help estimate the calories you burned during a workout/);
+
+  harness.language = 'es';
+  assert.match(markup(view.render()), /Paso 3 de 4/);
+  assert.match(markup(view.render()), /estim[aá]r las calorías de un entrenamiento/);
+  await submit(view.render());
+  assert.deepEqual(saved, []);
+  await submit(view.render());
+  assert.deepEqual(saved, [{ name: 'Álex', age: details.age, sex: 'Masculino', height: 168.5, weight: 64.25 }]);
+  assert.equal(store.user, user);
+  assert.equal(window.location.pathname, '/onboarding');
+});
+
+test('both authenticated navigations localize their labels without changing the active route or destination identifiers', t => {
+  const harness = localizedEntryHarness(t, 'es');
+  restoreEntryProperty(t, harness, 'profileStore');
+  restoreEntryProperty(t, globalThis, 'window');
+  globalThis.window = { location: { pathname: '/app' } };
+  const user = { id: profile.user_id };
+  harness.profileStore = { user, activeProfile: { ...profile, onboarding_completed: true }, loading: false };
+  const app = mount(App, {});
+  const getProps = name => node(app.render(), element => element.type.name === name).props;
+  getProps('Sidebar').onTabChange('charts');
+  const tabs = ['home', 'chat', 'charts', 'profile'];
+  for (const [language, expected] of Object.entries(entryLocales)) {
+    harness.language = language;
+    for (const Component of [Sidebar, BottomNav]) {
+      const props = getProps(Component.name);
+      assert.equal(props.activeTab, 'charts');
+      assert.equal(props.language, language);
+      const selected = [];
+      const rendered = mount(Component, { ...props, onTabChange: tab => selected.push(tab) }).render();
+      const nav = node(rendered, element => element.type === 'nav');
+      assert.equal(nav.props['aria-label'], expected.navLabel);
+      const buttons = nodes(nav, element => element.type === 'button');
+      const labels = buttons.map(button => button.props.children[1]).map(label => typeof label === 'string' ? label : label.props.children);
+      assert.deepEqual(labels, expected.nav);
+      assert.equal(buttons.findIndex(button => button.props['aria-current'] === 'page'), 2);
+      buttons.forEach(button => button.props.onClick());
+      assert.deepEqual(selected, tabs);
+    }
+    assert.equal(harness.profileStore.user, user);
+    assert.equal(window.location.pathname, '/app');
+  }
+});
+
+const profileNavigationMessages = {
+  es: {
+    pending: 'Esperá a que termine la operación antes de cambiar de sección.',
+    title: '¿Descartar los cambios?', description: 'Los cambios sin guardar se perderán.',
+    cancel: 'Seguir editando', confirm: 'Descartar cambios', avatar: 'Foto de perfil', emptyAvatar: 'Sin foto de perfil',
+  },
+  en: {
+    pending: 'Wait for the current action to finish before switching sections.',
+    title: 'Discard changes?', description: 'Unsaved changes will be lost.',
+    cancel: 'Keep editing', confirm: 'Discard changes', avatar: 'Profile photo', emptyAvatar: 'No profile photo',
+  },
+};
+
+for (const [language, expected] of Object.entries(profileNavigationMessages)) {
+  test(`profile navigation guards pending saves and keeps or discards the draft in ${language}`, async t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness, 'profileStore');
+    restoreEntryProperty(t, harness.toast, 'error');
+    restoreEntryProperty(t, globalThis, 'window');
+    restoreEntryProperty(t, globalThis, 'document');
+    globalThis.window = { location: { pathname: '/app' } };
+    globalThis.document = { activeElement: null, body: {} };
+    const errors = [];
+    harness.toast.error = message => errors.push(message);
+    let failSave;
+    harness.profileStore = {
+      user: { id: profile.user_id }, activeProfile: { ...profile, onboarding_completed: true }, loading: false,
+      updateProfile: () => new Promise((_, reject) => { failSave = reject; }),
+    };
+    const app = mount(App, {});
+    const nav = () => node(app.render(), element => !!element.props.onTabChange).props;
+    nav().onTabChange('profile');
+    const profileProps = node(app.render(), element => !!element.props.beforeLeave).props;
+    const view = mount(ProfileView, profileProps, [], true);
+    const viewDraft = () => node(view.render(), element => element.type === 'input' && element.props.type === 'text');
+    const viewDialog = () => {
+      const element = node(view.render(), element => element.type === DiscardDraftDialog);
+      assert.equal(element.props.language, language);
+      return DiscardDraftDialog(element.props);
+    };
+    const tryCharts = () => nav().onTabChange('charts');
+
+    node(view.render(), element => element.type === 'button' && markup(element).includes(language === 'en' ? 'Edit profile' : 'Editar perfil')).props.onClick();
+    viewDraft().props.onChange({ target: { value: 'Borrador sintético' } });
+    const pending = submit(view.render());
+    tryCharts();
+    assert.deepEqual(errors, [expected.pending]);
+    assert.equal(nav().activeTab, 'profile');
+    assert.equal(nodes(view.render(), element => element.type === DiscardDraftDialog).length, 0);
+
+    failSave(new Error('Synthetic failure'));
+    await pending;
+    tryCharts();
+    const dialog = viewDialog();
+    const html = markup(dialog);
+    assert.match(html, /aria-labelledby=/);
+    assert.match(html, /aria-describedby=/);
+    assert.deepEqual([dialog.props.title, dialog.props.description, dialog.props.cancelLabel, dialog.props.confirmLabel],
+      [expected.title, expected.description, expected.cancel, expected.confirm]);
+    dialog.props.onCancel();
+    assert.equal(nav().activeTab, 'profile');
+    assert.equal(viewDraft().props.value, 'Borrador sintético');
+    assert.equal(nodes(view.render(), element => element.type === DiscardDraftDialog).length, 0);
+
+    tryCharts();
+    viewDialog().props.onConfirm();
+    assert.equal(nav().activeTab, 'charts');
+    assert.equal(nodes(view.render(), element => element.type === DiscardDraftDialog).length, 0);
+  });
+
+  test(`sidebar passes the locale to avatar photos and placeholders in ${language}`, t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness, 'profileStore');
+    const user = { id: profile.user_id };
+    const path = `${user.id}/profile.webp`;
+    const revision = 2;
+    harness.profileStore = { user, activeProfile: { ...profile, avatar_path: path }, avatarRevision: revision };
+    const sidebar = mount(Sidebar, { activeTab: 'profile', language }).render();
+    const avatar = node(sidebar, element => element.type === UserAvatar);
+    assert.equal(avatar.props.language, language);
+    const url = 'https://calori.test/avatar.webp';
+    const view = mount(UserAvatar, avatar.props, [{ key: `${user.id}:${path}:${revision}`, url }]);
+    const image = node(view.render(), element => element.type === 'img');
+    assert.equal(image.props.alt, expected.avatar);
+    assert.equal(image.props.src, url);
+
+    image.props.onError();
+    assert.equal(node(view.render(), element => element.props.role === 'img').props['aria-label'], expected.emptyAvatar);
+    const withoutPhoto = mount(UserAvatar, { ...avatar.props, path: null }).render();
+    assert.equal(node(withoutPhoto, element => element.props.role === 'img').props['aria-label'], expected.emptyAvatar);
+  });
+}

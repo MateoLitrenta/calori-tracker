@@ -23,6 +23,17 @@
   overscroll-behavior-y: contain;
 }
 
+.landing-page .lp-theme-dark,
+.dark .landing-page .lp-theme-light,
+.landing-page .lp-mobile-register { display: none; }
+
+.dark .landing-page .lp-theme-dark { display: block; }
+
+@media (max-width: 25rem) {
+  .landing-page [data-landing-navigation] .lp-nav-register { display: none; }
+  .landing-page [data-landing-navigation] .lp-mobile-register { display: flex; inline-size: 100%; }
+}
+
 @media (forced-colors: active) {
   .landing-page [data-landing-navigation] .lp-section-links a[aria-current="location"]:not(:focus-visible) { outline: 1px solid Highlight; }
 }

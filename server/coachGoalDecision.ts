@@ -2,6 +2,8 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isGoalStartAllowed, parseGoalValues, type CoachGoal, type CoachGoalProposal, type CoachGoalValues } from '../src/utils/coachGoals.ts';
 import { MAX_GOAL_DECISION_TOKEN_LENGTH, type CoachGoalDecision, type CoachGoalDecisionChoice } from '../src/utils/coachGoalDecision.ts';
 import { normalizeGoalSuggestion } from './coachGoals.ts';
+import type { Language } from '../src/i18n/language.ts';
+import { goalCopy } from './coachGoalCopy.ts';
 
 type DecisionContext = { owner: string; conversation: string };
 type GoalSnapshot = CoachGoalValues & { id: string; version: number };
@@ -19,10 +21,7 @@ type DecisionResult = {
   goalProposals?: CoachGoalProposal[];
 };
 
-export const decisionQuestion = 'Ya hay un objetivo activo para esa actividad y período con otra cantidad. ¿Querés crear uno nuevo o modificar el existente?';
-const choose = 'La decisión sigue pendiente. ¿Querés modificar el objetivo, crear otro o cancelar?';
-const stale = 'La decisión sobre el objetivo ya no está disponible. Revisá «Mis objetivos» antes de preparar otra propuesta.';
-const unavailable = 'No pude consultar tus objetivos. La decisión sigue pendiente y podés intentarlo nuevamente.';
+export const decisionQuestion = goalCopy.es.decision.question;
 const scopeMatches = (a: CoachGoalValues, b: CoachGoalValues) => a.type === b.type && a.activity === b.activity
   && a.startDate === b.startDate && a.endDate === b.endDate;
 const valuesMatch = (a: CoachGoalValues, b: CoachGoalValues) => scopeMatches(a, b)
@@ -76,11 +75,12 @@ function open(token: string, context: DecisionContext): Decision | undefined {
 }
 
 const choiceLexicon: Record<CoachGoalDecisionChoice, Set<string>> = {
-  create: new Set('crear crea crealo creemos agregar agrega agregalo anadir anade sumar nuevo nueva otro otra'.split(' ')),
-  update: new Set('modificar modifica modificalo modifiquemos modifiquemoslo cambiar cambia cambialo cambiemos cambiemoslo editar edita actualizar actualiza ajustar ajusta'.split(' ')),
-  cancel: new Set('cancelar cancela cancelalo cancelemos descartar descarta descartalo olvidar olvidalo'.split(' ')),
+  create: new Set('crear crea crealo creemos agregar agrega agregalo anadir anade sumar nuevo nueva otro otra create add new another'.split(' ')),
+  update: new Set('modificar modifica modificalo modifiquemos modifiquemoslo cambiar cambia cambialo cambiemos cambiemoslo editar edita actualizar actualiza ajustar ajusta update modify change adjust edit'.split(' ')),
+  cancel: new Set('cancelar cancela cancelalo cancelemos descartar descarta descartalo olvidar olvidalo cancel discard forget'.split(' ')),
 };
-const choiceGrammar = new Set('acepto dale si claro bueno bien ok okay quiero quisiese quisiera prefiero elijo elegi podemos vamos a por favor me lo la el un una uno esa ese que tengo existente actual mi objetivo meta de los las este esta decision propuesta pendiente esto eso entonces gracias'.split(' '));
+const choiceGrammar = new Set(('acepto dale si claro bueno bien ok okay quiero quisiese quisiera prefiero elijo elegi podemos vamos a por favor me lo la el un una uno esa ese que tengo existente actual mi objetivo meta de los las este esta decision propuesta pendiente esto eso entonces gracias '
+  + 'i we want would like to please yes sure prefer choose the my it this that one goal target existing current proposal pending thanks thank you instead lets let s go ahead with').split(' '));
 
 export function interpretGoalDecision(text: string): CoachGoalDecisionChoice | undefined {
   if (/["“”«»?¿]/u.test(text)) return;
@@ -92,8 +92,10 @@ export function interpretGoalDecision(text: string): CoachGoalDecisionChoice | u
     .filter(choice => tokens.some(token => choiceLexicon[choice].has(token)));
   if (choices.length !== 1) return;
   if (choices[0] === 'create' && ((tokens.includes('un') && tokens.includes('nuevo') && tokens.includes('objetivo'))
-    || (tokens.includes('una') && tokens.includes('nueva') && tokens.includes('meta')))) return;
-  if (choices[0] === 'cancel' && tokens.includes('mi') && (tokens.includes('objetivo') || tokens.includes('meta'))) return;
+    || (tokens.includes('una') && tokens.includes('nueva') && tokens.includes('meta'))
+    || (tokens.includes('a') && tokens.includes('new') && (tokens.includes('goal') || tokens.includes('target'))))) return;
+  if (choices[0] === 'cancel' && (tokens.includes('mi') || tokens.includes('my'))
+    && ['objetivo', 'meta', 'goal', 'target'].some(word => tokens.includes(word))) return;
   return choices[0];
 }
 
@@ -106,37 +108,36 @@ function stableProposalId(nonce: string, index: number) {
 
 export async function resolveGoalDecision(token: string, context: DecisionContext, choice: CoachGoalDecisionChoice | undefined,
   today: string, readGoals: () => Promise<{ goals: CoachGoal[]; hasMore: boolean }>,
-  wasCreated: (ids: string[]) => Promise<boolean>): Promise<DecisionResult> {
+  wasCreated: (ids: string[]) => Promise<boolean>, language: Language = 'es'): Promise<DecisionResult> {
+  const copy = goalCopy[language].decision;
   const decision = open(token, context);
-  if (!decision) return { reply: stale };
-  if (choice === 'cancel') return { reply: 'Cancelé la decisión pendiente. Tus objetivos siguen igual.' };
+  if (!decision) return { reply: copy.stale };
+  if (choice === 'cancel') return { reply: copy.cancelled };
   const goalDecision = decisionView(token, decision);
-  if (!choice) return { reply: choose, goalDecision };
+  if (!choice) return { reply: copy.choose, goalDecision };
   let current: Awaited<ReturnType<typeof readGoals>>;
   try { current = await readGoals(); }
-  catch { return { reply: unavailable, goalDecision }; }
-  if (current.hasMore) return { reply: unavailable, goalDecision };
+  catch { return { reply: copy.unavailable, goalDecision }; }
+  if (current.hasMore) return { reply: copy.unavailable, goalDecision };
   if (decision.requested.some(requested => {
     const existing = decision.existing.filter(row => scopeMatches(row, requested));
     const actual = matchingSnapshots(current.goals, requested, today);
     return !isGoalStartAllowed(requested, today) || actual.length !== existing.length
       || actual.some((row, index) => !sameSnapshot(row, existing[index]));
-  })) return { reply: stale };
+  })) return { reply: copy.stale };
   if (choice === 'update' && !goalDecision.canModify) {
-    return { reply: 'Abrí «Mis objetivos» para elegir cuál modificar. También podés crear otros objetivos o cancelar esta decisión.', goalDecision };
+    return { reply: copy.multiple, goalDecision };
   }
   const proposals = decision.requested.map((requested, index) => choice === 'create'
     ? { ...requested, operation: 'accept' as const, id: stableProposalId(decision.nonce, index) }
     : normalizeGoalSuggestion({ ...requested, id: decision.existing.find(row => scopeMatches(row, requested))?.id,
       operation: 'update' }, today, current.goals));
-  if (!proposals.every((proposal): proposal is CoachGoalProposal => proposal !== undefined)) return { reply: stale };
+  if (!proposals.every((proposal): proposal is CoachGoalProposal => proposal !== undefined)) return { reply: copy.stale };
   if (choice === 'create') {
     try {
-      if (await wasCreated(proposals.map(proposal => proposal.id))) return { reply: stale };
-    } catch { return { reply: unavailable, goalDecision }; }
+      if (await wasCreated(proposals.map(proposal => proposal.id))) return { reply: copy.stale };
+    } catch { return { reply: copy.unavailable, goalDecision }; }
   }
-  const reply = proposals.length > 1 ? 'Preparé las propuestas por separado. Revisá y confirmá cada una.'
-    : choice === 'update' ? 'Preparé el cambio al objetivo existente. Revisalo y confirmá la modificación.'
-      : 'Preparé la propuesta para el objetivo nuevo. Revisala y aceptala para guardarla.';
+  const reply = proposals.length > 1 ? copy.group : choice === 'update' ? copy.updated : copy.created;
   return proposals.length === 1 ? { reply, goalProposal: proposals[0] } : { reply, goalProposals: proposals };
 }

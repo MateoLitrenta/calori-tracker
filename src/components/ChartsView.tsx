@@ -2,23 +2,16 @@ import SegmentedControl from './SegmentedControl';
 import './FitnessCharts.css';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChartBar, Footprints, Barbell, CalendarBlank, CaretDown, CaretLeft, CaretRight, Fire, Timer, X } from '@phosphor-icons/react';
-import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { insights, insightsPeriods } from '../i18n/insights.ts';
+import { interpolate, translatePlural } from '../i18n/language.ts';
+import { useLanguage } from '../i18n/languageContext.ts';
+import { navigation } from '../i18n/navigation.ts';
 import { useAppStore } from '../hooks/useAppStore';
+import { chartPresentation } from '../utils/chartPresentation';
 import { buildChartStats } from '../utils/chartStats';
 import type { ChartPeriod, ChartSummary } from '../utils/chartStats';
-import { formatDateStr, hasEnergyData, getBalanceCategory, getBalanceLabel } from '../utils/helpers';
+import { formatDateStr, hasEnergyData, getBalanceCategory } from '../utils/helpers';
 
-const periods = ['Semana', 'Mes', 'Año'] as const;
-const periodOptions = periods.map(value => ({ value, label: value }));
-const number = (value: number) => (value === 0 ? 0 : value).toLocaleString('es-AR');
-const signed = (value: number) => `${value > 0 ? '+' : ''}${number(value)}`;
-const days = (value: number) => `${value} ${value === 1 ? 'día' : 'días'}`;
-const kcal = (value: number | null, balance = false, average = false) => value === null ? 'Sin datos' : `${balance ? signed(value) : number(value)} ${average ? 'kcal/día' : 'kcal'}`;
-const dateLabel = (date: string, pattern = 'd MMM yyyy') => format(parseISO(date), pattern, { locale: es });
-const dateRange = (start: string, end: string) => `${dateLabel(start)} – ${dateLabel(end)}`;
-const monthGroup = (start: string, end: string) => start === end
-  ? dateLabel(start, 'd MMM') : `${dateLabel(start, 'd')}–${dateLabel(end, 'd MMM')}`;
 const bucketExpenditure = (summary: ChartSummary, grouped: boolean) =>
   grouped ? summary.expenditure : summary.energyExpenditure;
 const hasAdditionalDays = (summary: ChartSummary) => summary.energyDays > summary.mealDays;
@@ -27,10 +20,27 @@ const balanceTone = (value: number | null) => {
   return category.startsWith('deficit') ? 'charts-deficit' : category.startsWith('surplus') ? 'charts-surplus' : 'charts-neutral';
 };
 
-export default function ChartsView() {
+export interface ChartSelection {
+  period: ChartPeriod;
+  bucket: string | null;
+}
+
+export interface ChartSelectionAccess {
+  read: () => ChartSelection | undefined;
+  save: (value: ChartSelection) => void;
+}
+
+export default function ChartsView({ selection }: { selection?: ChartSelectionAccess } = {}) {
   const { activeProfile } = useAppStore();
-  const [period, setPeriod] = useState<ChartPeriod>('Semana');
-  const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
+  const { language } = useLanguage();
+  const copy = insights[language];
+  const [{ period, bucket: selectedBucket }, setSelection] = useState<ChartSelection>(
+    () => selection?.read() ?? { period: 'Semana', bucket: null },
+  );
+  const updateSelection = (value: ChartSelection) => {
+    setSelection(value);
+    selection?.save(value);
+  };
   const [plotOverflows, setPlotOverflows] = useState(false);
   const plotRef = useRef<HTMLDivElement>(null);
   const annualWindow = useRef<{ plot: HTMLDivElement; scope: string; width: number; overflow: boolean; left: number | null } | null>(null);
@@ -56,9 +66,10 @@ export default function ChartsView() {
       const overflow = plot.scrollWidth > width + 1;
       const annual = annualWindow.current;
       if (annual && overflow && !annual.overflow) {
-        const first = plot.querySelector<HTMLElement>('[data-has-energy="true"]');
-        plot.scrollLeft = annual.left ?? (first
-          ? plot.scrollLeft + first.getBoundingClientRect().left - plot.getBoundingClientRect().left
+        const anchor = plot.querySelector<HTMLElement>('[aria-pressed="true"]')
+          ?? plot.querySelector<HTMLElement>('[data-has-energy="true"]');
+        plot.scrollLeft = annual.left ?? (anchor
+          ? plot.scrollLeft + anchor.getBoundingClientRect().left - plot.getBoundingClientRect().left
           : 0);
         annual.left = plot.scrollLeft;
       }
@@ -88,6 +99,8 @@ export default function ChartsView() {
   ).sort(([a], [b]) => a.localeCompare(b)), [activeProfile, data, today]);
   if (!data) return null;
 
+  const { number, signed, kcal, date: dateLabel, year: yearLabel, range: dateRange, axisLabel, bucketTitle, days,
+    mealDays, energyDays, stepDays, balanceLabel } = chartPresentation(language);
   const { summary, buckets, comparison } = data;
   const detail = buckets.find(bucket => bucket.start === selectedBucket);
   const averages = period !== 'Semana';
@@ -95,54 +108,55 @@ export default function ChartsView() {
     [bucket.summary.consumed ?? 0, bucketExpenditure(bucket.summary, averages) ?? 0]));
   const maxCalories = Math.ceil(peak / 500) * 500;
   const scale = [1, .75, .5, .25, 0].map(fraction => maxCalories * fraction);
-  const mealDays = `${days(summary.mealDays)} con comidas`;
-  const unit = <span className="charts-unit">kcal/día</span>;
+  const [coverageStart, coverageEnd] = copy.summary.coverage.split('{days}');
+  const unit = <span className="charts-unit">{copy.unit.daily}</span>;
+  const plotUnit = averages ? copy.unit.daily : copy.unit.kcal;
   const activityOnly = buckets.some(bucket => bucket.summary.energyDays > 0 && bucket.summary.mealDays === 0);
   const clearDetail = (restoreFocus: boolean) => {
     if (restoreFocus) plotRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
-    setSelectedBucket(null);
+    updateSelection({ period, bucket: null });
   };
-  const periodIntro = period === 'Semana' ? 'Esta semana' : period === 'Mes' ? 'Este mes' : 'Este año';
   const insight = summary.balance === null
-    ? 'Hasta hoy no hay comidas registradas en este período para calcular el balance.'
-    : `${periodIntro} tu balance promedio fue de ${signed(summary.balance)} kcal/día · ${getBalanceLabel(summary.balance)}.`;
-  const range = `${format(parseISO(data.start), 'd MMM', { locale: es })} – ${format(parseISO(data.end), 'd MMM yyyy', { locale: es })}`;
+    ? copy.summary.emptyInsight
+    : interpolate(copy.summary.insight[period], { balance: kcal(summary.balance, true, true), category: balanceLabel(summary.balance) });
   const futureDetail = detail && detail.start > today;
   const dayRecord = detail && !averages ? activeProfile?.records[detail.start] : undefined;
   const emptyDay = !averages && !dayRecord?.water && !dayRecord?.weight && !hasEnergyData(dayRecord);
-  const detailStatus = futureDetail ? 'Fecha futura' : emptyDay ? 'Sin registros' : null;
+  const detailStatus = futureDetail ? copy.plot.dateFuture : emptyDay ? copy.detail.emptyDay : null;
   const detailActivityOnly = detail && detail.summary.energyDays > 0 && detail.summary.mealDays === 0;
   const detailExpenditure = detail ? bucketExpenditure(detail.summary, averages) : null;
-  const consumedLabel = averages ? 'Consumidas promedio' : 'Consumidas';
-  const balanceLabel = averages ? 'Balance promedio' : 'Balance';
-  const recordedMonths = buckets.filter(bucket => bucket.summary.energyDays > 0).map(bucket => bucket.label.toLowerCase());
+  const consumedMetric = averages ? copy.metrics.averageIntake : copy.metrics.intake;
+  const balanceMetric = averages ? copy.metrics.averageBalance : copy.metrics.balance;
+  const recordedMonths = period === 'Año' ? buckets.filter(bucket => bucket.summary.energyDays > 0)
+    .map(bucket => language === 'es' ? bucket.label.toLowerCase() : axisLabel(bucket, period)) : [];
 
   return (
     <div className="charts-view charts-insights">
       <header className="charts-header">
         <div className="charts-heading">
-          <h1 className="screen-title">Datos</h1>
-          <p className="charts-range"><CalendarBlank size={16} aria-hidden="true" />{range}</p>
+          <h1 className="screen-title">{navigation[language].tabs.charts}</h1>
+          <p className="charts-range"><CalendarBlank size={16} aria-hidden="true" />{dateRange(data.start, data.end, true)}</p>
         </div>
-        <SegmentedControl className="charts-period segmented-control--glass" label="Período" options={periodOptions}
-          value={period} onChange={value => { setPeriod(value); setSelectedBucket(null); }} />
+        <SegmentedControl className="charts-period segmented-control--glass" label={copy.period.control}
+          options={insightsPeriods.map(value => ({ value, label: copy.period.labels[value] }))}
+          value={period} onChange={value => updateSelection({ period: value, bucket: null })} />
       </header>
 
-      <section className="charts-panel charts-summary" aria-label={`Resumen de ${period.toLowerCase()}`}>
+      <section className="charts-panel charts-summary" aria-label={copy.period.summaryLabel[period]}>
         <div key={`summary-${period}`} className="charts-kpis">
-          <h2 className="sr-only">Resumen del período</h2>
+          <h2 className="sr-only">{copy.summary.heading}</h2>
           <div className="charts-summary-body">
             <div className="charts-summary-balance" data-empty={summary.balance === null}>
-              <h3>Balance promedio</h3>
-              <p className={`charts-balance-value ${balanceTone(summary.balance)}`}>{summary.balance === null ? 'Sin datos' : signed(summary.balance)}</p>
+              <h3>{copy.metrics.averageBalance}</h3>
+              <p className={`charts-balance-value ${balanceTone(summary.balance)}`}>{summary.balance === null ? copy.empty : signed(summary.balance)}</p>
               {summary.balance !== null && unit}
-              {summary.balance !== null && <p className={`charts-balance-label ${balanceTone(summary.balance)}`}>{getBalanceLabel(summary.balance)}</p>}
+              {summary.balance !== null && <p className={`charts-balance-label ${balanceTone(summary.balance)}`}>{balanceLabel(summary.balance)}</p>}
             </div>
             <div className="charts-summary-secondary">
               <dl className="charts-summary-metrics">
-                <div><dt className="charts-metric-consumed">Consumidas</dt><dd>{summary.consumed === null ? 'Sin datos' : number(summary.consumed)}
+                <div><dt className="charts-metric-consumed">{copy.metrics.intake}</dt><dd>{summary.consumed === null ? copy.empty : number(summary.consumed)}
                   {summary.consumed !== null && unit}</dd></div>
-                <div><dt className="charts-metric-expenditure">Gasto comparable</dt><dd>{summary.expenditure === null ? 'Sin datos' : number(summary.expenditure)}
+                <div><dt className="charts-metric-expenditure">{copy.metrics.expenditure}</dt><dd>{summary.expenditure === null ? copy.empty : number(summary.expenditure)}
                   {summary.expenditure !== null && unit}</dd></div>
               </dl>
             </div>
@@ -150,20 +164,20 @@ export default function ChartsView() {
         </div>
         <div className="charts-summary-foot">
           <p className="charts-summary-note">{summary.mealDays > 0
-            ? <>Las tres medias usan <strong>{mealDays}</strong>.</>
-            : 'Sin comidas registradas hasta hoy.'}</p>
+            ? <>{coverageStart}<strong>{mealDays(summary.mealDays)}</strong>{coverageEnd}</>
+            : copy.summary.emptyCoverage}</p>
           <details className="charts-method">
-            <summary>Cómo se calculan <CaretDown size={14} aria-hidden="true" /></summary>
+            <summary>{copy.summary.method} <CaretDown size={14} aria-hidden="true" /></summary>
             <p className="charts-insight">{insight}</p>
-            <p className="charts-method-note">Consumidas, gasto comparable y balance usan los mismos días con comidas. El balance promedia la diferencia diaria entre consumo y gasto estimado. El redondeo puede producir pequeñas diferencias entre las cifras visibles.</p>
-            <p>El gasto estimado incluye TMB, pasos y ejercicio registrado. El gasto de todos los días con datos incluye además los días con actividad sin comidas. Se excluyen las fechas futuras.</p>
-            <p>Los registros pueden ser parciales, especialmente durante el día de hoy.</p>
+            <p className="charts-method-note">{copy.summary.methodology}</p>
+            <p>{copy.summary.estimateDefinition}</p>
+            <p>{copy.summary.partialDay}</p>
           </details>
         </div>
         {hasAdditionalDays(summary) && <dl className="charts-summary-supplemental">
           <div>
-            <dt>Gasto en todos los días con datos</dt>
-            <dd><strong>{kcal(summary.energyExpenditure, false, true)}</strong> · {days(summary.energyDays)} con datos energéticos</dd>
+            <dt>{copy.supplemental}</dt>
+            <dd><strong>{kcal(summary.energyExpenditure, false, true)}</strong> · {energyDays(summary.energyDays)}</dd>
           </div>
         </dl>}
       </section>
@@ -177,21 +191,21 @@ export default function ChartsView() {
         }}>
         <div className="charts-plot-heading">
           <div>
-            <h2 id="charts-energy-heading">Consumidas vs gasto</h2>
-            {hasPlot && <p className="charts-secondary" id="charts-energy-reading">{period === 'Mes' ? 'Promedios diarios en grupos del mes.' : period === 'Año' ? 'Promedios diarios por mes.' : 'Valores diarios.'} {averages && 'Base: días con comidas.'} <span className="charts-plot-unit">{averages ? 'kcal/día' : 'kcal'}<span className="sr-only"> · Elegí un período para ver el detalle.</span></span></p>}
+            <h2 id="charts-energy-heading">{copy.plot.heading}</h2>
+            {hasPlot && <p className="charts-secondary" id="charts-energy-reading">{copy.plot.reading[period]} {averages && copy.plot.mealBasis} <span className="charts-plot-unit">{plotUnit}<span className="sr-only"> · {copy.plot.readingHint}</span></span></p>}
           </div>
-          {hasPlot && <div className="charts-legend" role="group" aria-label="Leyenda">
-            <span><i className="charts-key-consumed" aria-hidden="true" />Consumidas</span>
-            <span><i className="charts-key-expenditure" aria-hidden="true" />Gasto comparable</span>
+          {hasPlot && <div className="charts-legend" role="group" aria-label={copy.plot.legend}>
+            <span><i className="charts-key-consumed" aria-hidden="true" />{copy.metrics.intake}</span>
+            <span><i className="charts-key-expenditure" aria-hidden="true" />{copy.metrics.expenditure}</span>
             {activityOnly && <span><i className={averages ? 'charts-key-unpaired' : 'charts-key-activity'} aria-hidden="true" />
-              {averages ? 'Actividad sin comidas' : 'Gasto sin comidas'}</span>}
+              {averages ? copy.plot.activityWithoutMeals : copy.metrics.expenditureWithoutMeals}</span>}
           </div>}
         </div>
         {!hasPlot ? (
           <div className="charts-empty" role="status">
             <ChartBar size={32} aria-hidden="true" />
-            <p>Hasta hoy no hay comidas, pasos ni ejercicio registrados en este período.</p>
-            <span>Registrá comidas y actividad para ver tu evolución.</span>
+            <p>{copy.plot.noEnergy}</p>
+            <span>{copy.plot.emptyHint}</span>
           </div>
         ) : (
           <>
@@ -200,20 +214,22 @@ export default function ChartsView() {
                 {scale.map(value => <span key={value}>{number(value)}</span>)}
               </div>
               <div key={`plot-${period}`} ref={plotRef} className="charts-plot-scroll">
-                <div className={`charts-bars ${period === 'Año' ? 'charts-bars-year' : ''}`} role="list" aria-label={`Evolución de ${period.toLowerCase()}`} aria-describedby="charts-energy-reading">
+                <div className={`charts-bars ${period === 'Año' ? 'charts-bars-year' : ''}`} role="list" aria-label={copy.period.plotLabel[period]} aria-describedby="charts-energy-reading">
                   {buckets.map(bucket => {
                     const item = bucket.summary;
-                    const title = period === 'Mes' ? dateRange(bucket.start, bucket.end)
-                      : `${bucket.title}, ${dateLabel(bucket.start, averages ? 'yyyy' : 'd MMM yyyy')}`;
+                    const heading = bucketTitle(bucket, period);
+                    const title = period === 'Mes' ? heading : `${heading}, ${averages ? yearLabel(bucket.start) : dateLabel(bucket.start)}`;
                     const expenditure = bucketExpenditure(item, averages);
                     const state = bucket.start > today ? 'future'
                       : item.energyDays === 0 ? 'missing' : item.mealDays === 0 ? 'activity-only' : 'recorded';
                     const unpaired = state === 'activity-only';
-                    const expenditureLabel = unpaired && !averages ? 'Gasto sin comidas' : 'Gasto comparable';
-                    const consumed = item.consumed === null ? 'Sin comidas registradas' : kcal(item.consumed, false, averages);
-                    const balanceText = unpaired ? 'Sin balance comparable' : getBalanceLabel(item.balance);
-                    const accessible = state === 'future' ? `${title}. Fecha futura.`
-                      : `${title}. ${consumedLabel}: ${consumed}. ${expenditureLabel}: ${kcal(expenditure, false, averages)}. ${balanceLabel}: ${kcal(item.balance, true, averages)}. ${balanceText}.`;
+                    const expenditureLabel = unpaired && !averages ? copy.metrics.expenditureWithoutMeals : copy.metrics.expenditure;
+                    const accessible = state === 'future' ? interpolate(copy.plot.bucketFuture, { title })
+                      : interpolate(copy.plot.bucketSummary, {
+                        title, intakeLabel: consumedMetric, intake: item.consumed === null ? copy.noMeals : kcal(item.consumed, false, averages),
+                        expenditureLabel, expenditure: kcal(expenditure, false, averages), balanceLabel: balanceMetric,
+                        balance: kcal(item.balance, true, averages), category: unpaired ? copy.noComparableBalance : balanceLabel(item.balance),
+                      });
                     return (
                       <div key={bucket.start} role="listitem">
                         <button type="button" className="charts-bucket" aria-label={accessible}
@@ -222,21 +238,21 @@ export default function ChartsView() {
                           aria-controls="charts-bucket-detail"
                           aria-describedby={detail?.start === bucket.start ? 'charts-bucket-detail' : undefined}
                           title={accessible}
-                          onClick={() => setSelectedBucket(bucket.start)}>
+                          onClick={() => updateSelection({ period, bucket: bucket.start })}>
                           <span className="charts-bar-pair" aria-hidden="true">
                             {(state === 'future' || state === 'missing' || (unpaired && averages)) &&
                               <span className="charts-bar-empty" />}
                             <span className="charts-bar-track">
-                              {item.consumed !== null && <span className="charts-bar charts-bar-consumed" data-zero={item.consumed === 0} style={{ height: `${item.consumed / maxCalories * 100}%` }}>{item.consumed === 0 && <span>0</span>}</span>}
+                              {item.consumed !== null && <span className="charts-bar charts-bar-consumed" data-zero={item.consumed === 0} style={{ height: `${item.consumed / maxCalories * 100}%` }}>{item.consumed === 0 && <span>{number(0)}</span>}</span>}
                             </span>
                             <span className="charts-bar-track">
                               {expenditure !== null && <span className={`charts-bar ${unpaired ? 'charts-bar-activity' : 'charts-bar-expenditure'}`}
                                 data-zero={expenditure === 0} style={{ height: `${expenditure / maxCalories * 100}%` }}>
-                                {expenditure === 0 && <span>0</span>}</span>}
+                                {expenditure === 0 && <span>{number(0)}</span>}</span>}
                             </span>
                           </span>
-                          <span className="charts-bucket-label" aria-hidden="true">{period === 'Mes' ? monthGroup(bucket.start, bucket.end) : bucket.label}</span>
-                          <span className={`charts-bucket-balance ${balanceTone(item.balance)}`} aria-hidden="true">{state === 'future' ? 'Fut.' : item.balance === null ? '—' : signed(item.balance)}</span>
+                          <span className="charts-bucket-label" aria-hidden="true">{axisLabel(bucket, period)}</span>
+                          <span className={`charts-bucket-balance ${balanceTone(item.balance)}`} aria-hidden="true">{state === 'future' ? copy.plot.futureShort : item.balance === null ? '—' : signed(item.balance)}</span>
                         </button>
                       </div>
                     );
@@ -245,53 +261,53 @@ export default function ChartsView() {
               </div>
             </div>
             <div className="charts-plot-footer">
-              <p className="charts-axis-caption">Balance debajo de cada período · {averages ? 'kcal/día' : 'kcal'}</p>
+              <p className="charts-axis-caption">{interpolate(copy.plot.axis, { unit: plotUnit })}</p>
               {period === 'Año' && <div className="charts-year-navigation" data-overflow={plotOverflows}>
-                <p className="charts-scroll-hint">12 meses · Deslizá o usá las flechas.</p>
+                <p className="charts-scroll-hint">{copy.plot.scrollHint[period]}</p>
                 <div>
-                  <button type="button" aria-label="Ver meses anteriores" onClick={() => {
+                  <button type="button" aria-label={copy.plot.previousMonths} onClick={() => {
                     const plot = plotRef.current;
                     if (plot) plot.scrollBy({ left: -plot.clientWidth * .8 });
                   }}><CaretLeft size={18} aria-hidden="true" /></button>
-                  <button type="button" aria-label="Ver meses siguientes" onClick={() => {
+                  <button type="button" aria-label={copy.plot.nextMonths} onClick={() => {
                     const plot = plotRef.current;
                     if (plot) plot.scrollBy({ left: plot.clientWidth * .8 });
                   }}><CaretRight size={18} aria-hidden="true" /></button>
                 </div>
               </div>}
               {period !== 'Año' && <p className="charts-scroll-hint" data-overflow={plotOverflows}>
-                {period === 'Semana' ? 'Deslizá para ver todos los días.' : 'Deslizá para ver todos los grupos del mes.'}
+                {copy.plot.scrollHint[period]}
               </p>}
             </div>
-            {period === 'Año' && <p className="charts-activity-months">Con datos de energía · {recordedMonths.join(', ')}</p>}
+            {period === 'Año' && <p className="charts-activity-months">{interpolate(copy.plot.recordedMonths, { months: recordedMonths.join(', ') })}</p>}
             <div className="charts-detail-slot">
-              <p className="charts-detail-prompt" hidden={!!detail}>Elegí un período del gráfico para ver su detalle.</p>
-              <div className="charts-detail" id="charts-bucket-detail" role="group" aria-label="Detalle del gráfico"
+              <p className="charts-detail-prompt" hidden={!!detail}>{copy.detail.prompt}</p>
+              <div className="charts-detail" id="charts-bucket-detail" role="group" aria-label={copy.detail.group}
                 data-selected={Boolean(detail)} aria-hidden={!detail} inert={!detail}>
                 <div className="charts-detail-header">
                   <div>
-                    <h3>{detail ? period === 'Mes' ? dateRange(detail.start, detail.end) : detail.title : 'Detalle'}</h3>
-                    {detail && period !== 'Mes' && <p className="charts-secondary">{dateLabel(detail.start, averages ? 'yyyy' : undefined)}</p>}
+                    <h3>{detail ? bucketTitle(detail, period) : copy.detail.title}</h3>
+                    {detail && period !== 'Mes' && <p className="charts-secondary">{averages ? yearLabel(detail.start) : dateLabel(detail.start)}</p>}
                   </div>
                   <button type="button" className="charts-detail-clear" disabled={!detail}
-                    aria-label="Quitar selección del gráfico" title="Quitar selección" onClick={() => clearDetail(true)}>
-                    <X size={16} aria-hidden="true" /><span>Quitar selección</span>
+                    aria-label={copy.detail.clearLabel} title={copy.detail.clear} onClick={() => clearDetail(true)}>
+                    <X size={16} aria-hidden="true" /><span>{copy.detail.clear}</span>
                   </button>
                 </div>
                 <dl>
-                  <div><dt>{consumedLabel}</dt><dd title={!detailStatus && detail?.summary.consumed === null ? 'Sin comidas registradas' : undefined}>{!detail || detailStatus ? '—' : detail.summary.consumed === null ? 'Sin comidas registradas' : kcal(detail.summary.consumed, false, averages)}</dd></div>
-                  <div><dt>{detailActivityOnly && !averages ? 'Gasto sin comidas' : 'Gasto comparable'}</dt><dd>{detail && !detailStatus ? kcal(detailExpenditure, false, averages) : '—'}</dd></div>
-                  <div><dt>{balanceLabel}</dt><dd className={balanceTone(detail?.summary.balance ?? null)}>{detail && !detailStatus ? kcal(detail.summary.balance, true, averages) : '—'}</dd></div>
+                  <div><dt>{consumedMetric}</dt><dd title={!detailStatus && detail?.summary.consumed === null ? copy.noMeals : undefined}>{!detail || detailStatus ? '—' : detail.summary.consumed === null ? copy.noMeals : kcal(detail.summary.consumed, false, averages)}</dd></div>
+                  <div><dt>{detailActivityOnly && !averages ? copy.metrics.expenditureWithoutMeals : copy.metrics.expenditure}</dt><dd>{detail && !detailStatus ? kcal(detailExpenditure, false, averages) : '—'}</dd></div>
+                  <div><dt>{balanceMetric}</dt><dd className={balanceTone(detail?.summary.balance ?? null)}>{detail && !detailStatus ? kcal(detail.summary.balance, true, averages) : '—'}</dd></div>
                 </dl>
                 <p className="charts-secondary charts-detail-caption">
                   <span className={`charts-detail-category ${balanceTone(detail?.summary.balance ?? null)}`}>
-                    {detail && (detailStatus ?? (detailActivityOnly ? 'Sin balance comparable' : getBalanceLabel(detail.summary.balance)))}
+                    {detail && (detailStatus ?? (detailActivityOnly ? copy.noComparableBalance : balanceLabel(detail.summary.balance)))}
                   </span>
-                  {detail && !futureDetail && <span>{days(detail.summary.mealDays)} con comidas</span>}
+                  {detail && !futureDetail && <span>{mealDays(detail.summary.mealDays)}</span>}
                 </p>
                 {detail && averages && hasAdditionalDays(detail.summary) &&
                   <p className="charts-secondary charts-detail-supplemental">
-                    Gasto en todos los días con datos · <strong>{kcal(detail.summary.energyExpenditure, false, true)}</strong> · {days(detail.summary.energyDays)} con datos energéticos
+                    {copy.supplemental} · <strong>{kcal(detail.summary.energyExpenditure, false, true)}</strong> · {energyDays(detail.summary.energyDays)}
                   </p>}
               </div>
             </div>
@@ -299,30 +315,31 @@ export default function ChartsView() {
         )}
         {futureEntries.map(([date, record]) => (
           <p key={date} className="charts-secondary">
-            Fecha futura · {dateLabel(date)} · {[
-              ...record.meals.map(meal => `${meal.name} (${number(meal.calories)} kcal)`),
-              ...record.workouts.map(workout => `${workout.activity} (${number(workout.calories)} kcal)`),
-              record.steps && `${number(record.steps)} pasos`, record.water && `${number(record.water)} ml de agua`,
-              record.weight && `${number(record.weight)} kg`,
+            {copy.plot.dateFuture} · {dateLabel(date)} · {[
+              ...record.meals.map(meal => `${meal.name} (${kcal(meal.calories)})`),
+              ...record.workouts.map(workout => `${workout.activity} (${kcal(workout.calories)})`),
+              record.steps && translatePlural(language, record.steps, copy.futureRecord.steps),
+              record.water && interpolate(copy.futureRecord.water, { amount: number(record.water) }),
+              record.weight && interpolate(copy.futureRecord.weight, { amount: number(record.weight) }),
             ].filter(Boolean).join(' · ')}
           </p>
         ))}
       </section>
 
       <section key={`activity-${period}`} className="charts-panel charts-activity-panel" aria-labelledby="charts-activity-heading">
-        <h2 id="charts-activity-heading">Actividad</h2>
+        <h2 id="charts-activity-heading">{copy.activity.heading}</h2>
         <div className="charts-activity">
-          <div><Footprints size={20} aria-hidden="true" /><h3>Pasos promedio</h3>
-            <p className="charts-activity-value">{summary.steps === null ? 'Sin datos' : number(summary.steps)}</p>
-            <p className="charts-secondary">{summary.steps === null ? 'Sin pasos registrados' : `pasos/día · ${days(summary.stepDays)} con pasos`}</p>
+          <div><Footprints size={20} aria-hidden="true" /><h3>{copy.activity.steps}</h3>
+            <p className="charts-activity-value">{summary.steps === null ? copy.empty : number(summary.steps)}</p>
+            <p className="charts-secondary">{summary.steps === null ? copy.activity.noSteps : `${copy.activity.stepsUnit} · ${stepDays(summary.stepDays)}`}</p>
           </div>
-          <div><Barbell size={20} aria-hidden="true" /><h3>Gasto en entrenamientos</h3>
+          <div><Barbell size={20} aria-hidden="true" /><h3>{copy.activity.workoutExpense}</h3>
             <p className="charts-activity-value">{kcal(summary.workoutCalories)}</p>
           </div>
-          <div><Timer size={20} aria-hidden="true" /><h3>Entrenamientos registrados</h3>
+          <div><Timer size={20} aria-hidden="true" /><h3>{copy.activity.workouts}</h3>
             <p className="charts-activity-value">{number(summary.workoutCount)}</p>
           </div>
-          <div><Fire size={20} aria-hidden="true" /><h3>Racha de comidas</h3>
+          <div><Fire size={20} aria-hidden="true" /><h3>{copy.activity.mealStreak}</h3>
             <p className="charts-activity-value">{days(data.currentStreak)}</p>
           </div>
         </div>
@@ -330,19 +347,19 @@ export default function ChartsView() {
 
       {comparison && (
         <section key={`comparison-${period}`} className="charts-panel charts-comparison" aria-labelledby="charts-comparison-heading">
-          <h2 id="charts-comparison-heading">Comparado con el período anterior</h2>
+          <h2 id="charts-comparison-heading">{copy.comparison.heading}</h2>
           <div className="charts-comparison-periods">
-            <div><h3>Actual · {dateRange(data.start, data.end < today ? data.end : today)}</h3>
-              <p>{mealDays}</p></div>
-            <div><h3>Anterior · {dateRange(data.previousStart, data.previousEnd)}</h3>
-              <p>{days(data.previousSummary.mealDays)} con comidas</p></div>
+            <div><h3>{interpolate(copy.comparison.current, { range: dateRange(data.start, data.end < today ? data.end : today) })}</h3>
+              <p>{mealDays(summary.mealDays)}</p></div>
+            <div><h3>{interpolate(copy.comparison.previous, { range: dateRange(data.previousStart, data.previousEnd) })}</h3>
+              <p>{mealDays(data.previousSummary.mealDays)}</p></div>
           </div>
           <dl>
-            <div><dt>Consumidas</dt><dd>{signed(comparison.consumed)} <span>kcal/día</span></dd></div>
-            <div><dt>Gasto comparable</dt><dd>{signed(comparison.expenditure)} <span>kcal/día</span></dd></div>
-            <div><dt>Balance</dt><dd>{signed(comparison.balance)} <span>kcal/día</span></dd></div>
+            <div><dt>{copy.metrics.intake}</dt><dd>{signed(comparison.consumed)} <span>{copy.unit.daily}</span></dd></div>
+            <div><dt>{copy.metrics.expenditure}</dt><dd>{signed(comparison.expenditure)} <span>{copy.unit.daily}</span></dd></div>
+            <div><dt>{copy.metrics.balance}</dt><dd>{signed(comparison.balance)} <span>{copy.unit.daily}</span></dd></div>
           </dl>
-          <p className="charts-secondary">Actual menos anterior. {data.end > today ? 'El período actual está en curso. El anterior abarca el calendario completo. ' : ''}Cada período usa sus días con comidas registradas.</p>
+          <p className="charts-secondary">{copy.comparison.difference} {data.end > today ? `${copy.comparison.inProgress} ` : ''}{copy.comparison.coverage}</p>
         </section>
       )}
     </div>

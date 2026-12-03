@@ -40,6 +40,7 @@ async function compile(file) {
   const result = url(code); cache.set(file, result); return result;
 }
 const { default: HomeView } = await import(await compile(path.join(root, 'components/HomeView.tsx')));
+const { LanguageContext } = await import(await compile(path.join(root, 'i18n/languageContext.ts')));
 const today = '2026-11-12', yesterday = '2026-11-11';
 const generation = '22222222-2222-4222-8222-222222222222';
 const profile = { id: 'A', user_id: 'A', name: 'Synthetic A', age: 30, sex: 'Masculino', weight: 70,
@@ -76,12 +77,13 @@ async function mount(t, { width = 375, stored = {}, controlled = false, accounts
     if (/Encountered two children with the same key|unique.*key.*prop/.test(args.map(String).join(' '))) duplicateKeys.push(args.map(String).join(' '));
     originalError(...args);
   };
-  let changeOwner, toggleView, finishSave;
+  let changeOwner, toggleView, finishSave, setTestLanguage;
   function App() {
     const [owner, setOwner] = React.useState('A'), [records, setRecords] = React.useState(accounts);
     const [viewState, setViewState] = React.useState(undefined), [visible, setVisible] = React.useState(true);
-    React.useLayoutEffect(() => { changeOwner = setOwner; toggleView = setVisible; }, []);
-    return visible ? React.createElement(HomeView, { activeProfile: { ...profile, id: owner, user_id: owner, records: records[owner] },
+    const [language, setLanguage] = React.useState('es');
+    React.useLayoutEffect(() => { changeOwner = setOwner; toggleView = setVisible; setTestLanguage = setLanguage; }, []);
+    const home = React.createElement(HomeView, { activeProfile: { ...profile, id: owner, user_id: owner, records: records[owner] },
       ...(controlled ? { viewState, onViewStateChange: setViewState } : {}),
       updateRecord: async (date, value, options) => {
         saves.push({ owner, date, record: structuredClone(value) });
@@ -89,7 +91,9 @@ async function mount(t, { width = 375, stored = {}, controlled = false, accounts
         const canonical = { ...value, version: String(Number(value.version ?? 0) + 1), generation };
         setRecords(current => ({ ...current, [owner]: { ...current[owner], [date]: canonical } }));
         options?.onConfirmed?.(canonical, generation); return true;
-      } }) : React.createElement('p', null, 'Otra sección sintética');
+      } });
+    return visible ? React.createElement(LanguageContext.Provider, { value: { language } }, home)
+      : React.createElement('p', null, 'Otra sección sintética');
   }
   const { createRoot } = await import('react-dom/client');
   let reactRoot = createRoot(document.getElementById('root'));
@@ -100,6 +104,7 @@ async function mount(t, { width = 375, stored = {}, controlled = false, accounts
   const click = async node => { assert.ok(node, 'Requested control exists'); await act(async () => { node.click(); await new Promise(setImmediate); }); };
   const button = name => [...document.querySelectorAll('button')].find(el => el.getAttribute('aria-label') === name || el.textContent.trim() === name);
   return { saves, scrolls, click, button,
+    changeLanguage: async language => act(() => setTestLanguage(language)),
     day: date => document.querySelector(`.home-date-nav [data-day="${date}"]`),
     calendarDay: date => document.querySelector(`[data-calendar-day="${date}"]`),
     selected: () => document.querySelector('.home-date-context time').dateTime,
@@ -412,4 +417,34 @@ test('the annual range moving forward cannot silently retarget a validly selecte
   assert.equal(document.getElementById('add-meal-description').value, 'Borrador del año anterior');
   await submit(); assert.equal(view.saves.length, 1); assert.equal(view.saves[0].date, oldDay);
   await view.reload(); assert.equal(view.selected(), '2027-01-01', 'A fresh restoration still enforces the current supported date range');
+});
+
+test('the open monthly calendar changes language without moving focus, changing the logging date or writing a record', async t => {
+  const view = await mount(t);
+  const opener = view.button('Abrir calendario mensual');
+  assert.notEqual(document.activeElement, opener);
+  await view.click(opener);
+  const closeFromKeyboard = view.calendarDay(today);
+  await act(() => closeFromKeyboard.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  assert.equal(document.activeElement, opener);
+  await view.click(opener);
+  const selectedControl = view.calendarDay(today);
+  assert.equal(document.activeElement, selectedControl);
+  assert.match(selectedControl.getAttribute('aria-label'), /jueves 12 de noviembre de 2026 · Hoy/i);
+
+  await view.changeLanguage('en');
+  assert.equal(view.calendarDay(today), selectedControl);
+  assert.equal(document.activeElement, selectedControl);
+  assert.equal(selectedControl.getAttribute('aria-label'), 'Thursday, November 12, 2026 · Today');
+  assert.equal(document.querySelector('.home-month-heading h4').textContent, 'November 2026');
+  assert.equal(document.querySelector('.home-date-nav').getAttribute('aria-label'), 'Home date');
+  assert.equal(view.selected(), today);
+  assert.equal(view.saves.length, 0);
+
+  await view.click(view.calendarDay(yesterday));
+  assert.equal(view.selected(), yesterday);
+  await view.changeLanguage('es');
+  assert.equal(view.selected(), yesterday);
+  assert.match(view.day(yesterday).getAttribute('aria-label'), /miércoles 11 de noviembre de 2026/i);
+  assert.equal(view.saves.length, 0);
 });

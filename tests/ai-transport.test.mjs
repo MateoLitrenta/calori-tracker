@@ -23,6 +23,7 @@ test('all AI modes send the current session bearer and never a client user ID', 
   await estimateMeal({ name: 'Comida', details: '', type: 'Snack', attachment: image });
   await estimateWorkout({ activity: 'Actividad', duration: 10, details: '', profile: { sex: 'Masculino', age: 30, weight: 80, height: 180 } });
   assert.equal(mock.requests.length, 4);
+  assert.ok(mock.requests.every(request => JSON.parse(request.body).language === 'es'));
   assert.deepEqual(JSON.parse(mock.requests[2].body).attachment, image);
   assert.equal(JSON.parse(mock.requests[1].body).mode, 'transcribe');
   for (const request of mock.requests) {
@@ -98,4 +99,17 @@ test('network and malformed success responses are actionable and do not retry re
   globalThis.fetch = async () => new Response('malformed', { status: 200 });
   await assert.rejects(generateAIResponse(messages, '', '2026-10-09'), /Intentá nuevamente/);
   assert.equal(messages[0].text, 'Historial previo');
+});
+
+test('all four request paths carry the effective English preference and localize safe errors', async t => {
+  const mock = client(t, () => Response.json({ reply: 'Hello', actions: [], transcript: 'Hola, good morning.',
+    calories: 120, estimated: true, description: 'Soup', activity: 'Walking', assumptions: ['Small portion'] }));
+  await generateAIResponse([{ role: 'user', text: 'Hola' }], '', '2026-10-09', undefined, undefined, undefined, undefined, 'en');
+  assert.equal(await transcribeAudio({ kind: 'audio', mimeType: 'audio/webm', data: 'YWJj' }, 'en'), 'Hola, good morning.');
+  await estimateMeal({ name: 'Soup', details: '', type: 'Almuerzo' }, 'en');
+  await estimateWorkout({ activity: 'Walking', duration: 30, details: '', profile: { weight: 75 } }, 'en');
+  assert.ok(mock.requests.every(request => JSON.parse(request.body).language === 'en'));
+  globalThis.fetch = async () => new Response(null, { status: 429, headers: { 'Retry-After': '30' } });
+  await assert.rejects(estimateMeal({ name: 'Soup', details: '', type: 'Almuerzo' }, 'en'),
+    error => /today’s request limit/.test(error.message) && error.retryAfterSeconds === 30);
 });

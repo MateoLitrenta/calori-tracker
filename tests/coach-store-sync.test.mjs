@@ -80,6 +80,7 @@ const profile = { id: 'profile-test', user_id: 'user-test', name: 'Test', age: 3
 const turn = () => new Promise(setImmediate);
 async function mountApp(t, actions, fail = false, setup) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'https://calori.test/app', pretendToBeVisual: true });
+  dom.window.localStorage.setItem('calori-language', 'es');
   const savedGlobals = {};
   for (const name of ['window', 'document', 'HTMLElement', 'MutationObserver', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame']) {
     savedGlobals[name] = globalThis[name]; globalThis[name] = dom.window[name];

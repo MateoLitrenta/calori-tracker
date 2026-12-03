@@ -1,50 +1,54 @@
 import type { CoachCardSnapshot } from '../utils/coachPresentation';
-import { getBalanceLabel } from '../utils/helpers';
+import { coach } from '../i18n/coach.ts';
+import { energyBalanceLabel } from '../i18n/energy.ts';
+import { formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
+import { workoutActivityLabel } from '../i18n/records.ts';
 
-const number = (value: number) => value.toLocaleString('es-AR');
-
-export default function CoachInsightCard({ card }: { card: CoachCardSnapshot }) {
+export default function CoachInsightCard({ card, language = 'es' }: { card: CoachCardSnapshot; language?: Language }) {
+  const copy = coach[language].card;
+  const number = (value: number) => formatNumber(language, value);
+  const ofSeven = (days: number) => interpolate(copy.ofSeven, { days: number(days) });
   if (card.type === 'today_summary') return (
-    <section className="coach-insight-card" aria-label="Resumen de hoy">
-      <h4>Resumen de hoy</h4>
+    <section className="coach-insight-card" aria-label={copy.today}>
+      <h4>{copy.today}</h4>
       <div className="coach-insight-hero">
-        <span>Balance</span>
-        <strong>{card.balance === null ? 'Sin datos todavía' : `${card.balance > 0 ? '+' : ''}${number(card.balance)} kcal`}</strong>
+        <span>{copy.balance}</span>
+        <strong>{card.balance === null ? copy.noDataYet : `${card.balance > 0 ? '+' : ''}${number(card.balance)} kcal`}</strong>
         {card.balance !== null && <span className={`coach-insight-balance ${card.balance < 0 ? 'is-deficit' : card.balance > 0 ? 'is-surplus' : ''}`}>
-          {getBalanceLabel(card.balance)}
+          {energyBalanceLabel(language, card.balance)}
         </span>}
       </div>
       <dl className="coach-insight-metrics">
-        {card.consumed !== null && <div><dt>Consumidas</dt><dd>{number(card.consumed)} kcal</dd></div>}
-        <div><dt>Gasto estimado</dt><dd>{card.expenditure === null ? 'Sin datos' : `${number(card.expenditure)} kcal`}</dd></div>
+        {card.consumed !== null && <div><dt>{copy.intake}</dt><dd>{number(card.consumed)} kcal</dd></div>}
+        <div><dt>{copy.expenditure}</dt><dd>{card.expenditure === null ? copy.noData : `${number(card.expenditure)} kcal`}</dd></div>
       </dl>
-      <p className="coach-insight-footnote">{number(card.mealCount)} {card.mealCount === 1 ? 'comida' : 'comidas'} · {number(card.workoutCount)} {card.workoutCount === 1 ? 'entreno' : 'entrenos'} · {card.steps ? `${number(card.steps)} pasos` : 'Pasos: Sin registro'}</p>
+      <p className="coach-insight-footnote">{translatePlural(language, card.mealCount, copy.mealCount)} · {translatePlural(language, card.workoutCount, copy.workoutCount)} · {card.steps ? interpolate(copy.steps, { steps: number(card.steps) }) : copy.noSteps}</p>
     </section>
   );
 
   if (card.type === 'nutrition_recent') return (
-    <section className="coach-insight-card" aria-label="Alimentación · Últimos 7 días">
-      <h4>Alimentación</h4><p className="coach-insight-period">Últimos 7 días</p>
+    <section className="coach-insight-card" aria-label={`${copy.nutrition} · ${copy.recent}`}>
+      <h4>{copy.nutrition}</h4><p className="coach-insight-period">{copy.recent}</p>
       <dl className="coach-insight-metrics">
-        <div className="coach-insight-primary-metric"><dt>Promedio registrado</dt><dd>{card.averageCalories === null ? 'Sin datos' : `${number(card.averageCalories)} kcal/día`}</dd></div>
-        <div><dt>Días con comidas</dt><dd>{card.mealDays} de 7</dd></div>
-        <div><dt>Comidas registradas</dt><dd>{number(card.mealCount)}</dd></div>
+        <div className="coach-insight-primary-metric"><dt>{copy.average}</dt><dd>{card.averageCalories === null ? copy.noData : `${number(card.averageCalories)} ${copy.perDay}`}</dd></div>
+        <div><dt>{copy.mealDays}</dt><dd>{ofSeven(card.mealDays)}</dd></div>
+        <div><dt>{copy.meals}</dt><dd>{number(card.mealCount)}</dd></div>
       </dl>
-      {card.mealDays === 0 && <p className="coach-insight-footnote">No hay comidas registradas en esta ventana.</p>}
+      {card.mealDays === 0 && <p className="coach-insight-footnote">{copy.emptyNutrition}</p>}
     </section>
   );
 
   return (
-    <section className="coach-insight-card" aria-label="Actividad · Últimos 7 días">
-      <h4>Actividad</h4><p className="coach-insight-period">Últimos 7 días</p>
+    <section className="coach-insight-card" aria-label={`${copy.training} · ${copy.recent}`}>
+      <h4>{copy.training}</h4><p className="coach-insight-period">{copy.recent}</p>
       <dl className="coach-insight-metrics">
-        <div><dt>Entrenos</dt><dd>{number(card.workoutCount)}</dd></div>
-        <div><dt>Días entrenados</dt><dd>{card.workoutDays} de 7</dd></div>
-        <div><dt>Pasos promedio</dt><dd>{card.averageSteps === null ? 'Sin registro' : number(card.averageSteps)}</dd></div>
-        <div><dt>Días con pasos</dt><dd>{card.stepDays} de 7</dd></div>
+        <div><dt>{copy.workouts}</dt><dd>{number(card.workoutCount)}</dd></div>
+        <div><dt>{copy.workoutDays}</dt><dd>{ofSeven(card.workoutDays)}</dd></div>
+        <div><dt>{copy.averageSteps}</dt><dd>{card.averageSteps === null ? copy.notLogged : number(card.averageSteps)}</dd></div>
+        <div><dt>{copy.stepDays}</dt><dd>{ofSeven(card.stepDays)}</dd></div>
       </dl>
-      {card.recentActivities.length > 0 && <p className="coach-insight-footnote">Entre los registros: {card.recentActivities.join(' · ')}</p>}
-      {card.workoutCount === 0 && card.stepDays === 0 && <p className="coach-insight-footnote">Sin actividad registrada en esta ventana.</p>}
+      {card.recentActivities.length > 0 && <p className="coach-insight-footnote">{interpolate(copy.recentActivities, { activities: card.recentActivities.map(activity => workoutActivityLabel(language, activity)).join(' · ') })}</p>}
+      {card.workoutCount === 0 && card.stepDays === 0 && <p className="coach-insight-footnote">{copy.emptyTraining}</p>}
     </section>
   );
 }

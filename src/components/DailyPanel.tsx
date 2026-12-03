@@ -2,18 +2,23 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useId, useMemo } f
 import { ForkKnife, Barbell, Drop, Trash, Check, PencilSimple, Scales, Sneaker, CaretRight, Sparkle, X } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale/es';
+import { energyBalanceLabel } from '../i18n/energy.ts';
+import { formatHomeDate, formatHomeTime, home } from '../i18n/home.ts';
+import { formatDecimalInput, formatNumber, interpolate, languageTags, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
+import { useLanguage } from '../i18n/languageContext';
 import type { DailyRecord, MealEntry, MealType, WorkoutEntry, DailyRecordsMap, UserProfile } from '../types';
-import { hasEnergyData, formatDateStr, formatCalories, getCaloriesIngested, generateUUID, aggregateEnergy, getWorkoutCalories, getStepCalories, calculateBMR, calculateDailyExpenditure, createWeightResolver, getBalanceLabel } from '../utils/helpers';
+import { hasEnergyData, formatDateStr, getCaloriesIngested, generateUUID, aggregateEnergy, getWorkoutCalories, getStepCalories, calculateBMR, calculateDailyExpenditure, createWeightResolver } from '../utils/helpers';
 import { estimateMeal, estimateWorkout } from '../services/aiService';
 import { AIRequestError } from '../services/aiTransport';
 import { supabase } from '../lib/supabase';
-import { changedEntryDayMessage, ensureMealPhotoUploaded, reviewEntryBase, snapshotEntryRecord, type MealPhotoUploadIntent } from '../lib/entrySubmission';
+import { ensureMealPhotoUploaded, reviewEntryBase, snapshotEntryRecord, type MealPhotoUploadIntent } from '../lib/entrySubmission';
 import { MealPhotoPicker, MealThumbnail } from './MealPhoto';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import EntryFormShell from './EntryFormShell';
 import AutoResizeTextarea from './AutoResizeTextarea';
-import EntryEstimateResult from './EntryEstimateResult';
+import EntryEstimateResult, { type EstimateContext } from './EntryEstimateResult';
+import { mealTypeLabel, mealTypes, recordFailureLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
+import type { RecordWriteFailure } from '../lib/recordFeedback';
 import { HabitDraftController } from '../lib/habitDraft';
 import type { RecordWriter } from '../lib/recordFeedback';
 import { WORKOUT_GOAL_ACTIVITIES } from '../utils/workoutCategories';
@@ -24,7 +29,7 @@ const habitFieldWidth = (value: string) => `calc(${Math.max(4, value.length + 1)
 const workoutCategories = Object.values(WORKOUT_GOAL_ACTIVITIES);
 type WorkoutCategory = typeof workoutCategories[number];
 const exactWorkoutCategory = (activity: string) => workoutCategories.find(category => category.toLowerCase() === activity.trim().toLowerCase()) ?? null;
-type EntryEstimate = { calories: number; assumptions: string[]; context: string; inputVersion: number; calorieVersion: number; contextKey: string };
+type EntryEstimate = { calories: number; assumptions: string[]; context: EstimateContext; inputVersion: number; calorieVersion: number; contextKey: string };
 type MealEstimate = EntryEstimate & { category: MealType };
 
 const recordErrorAppearance = {
@@ -53,10 +58,12 @@ function newMealSchedule() {
   return { time: format(now, 'HH:mm'), type: mealTypeAtHour(now.getHours()), manualType: false };
 }
 
-function estimateRecovery(error: unknown) {
-  if (!(error instanceof AIRequestError)) return { message: 'No pudimos estimar las calorías.' };
+type EstimateFailureKey = 'failed' | 'invalid' | 'session' | 'quota' | 'unavailable' | 'missingActivity' | 'missingMeal' | 'missingDuration';
+function estimateRecovery(error: unknown): { key: EstimateFailureKey; status?: number; retryAt?: number } {
+  if (!(error instanceof AIRequestError)) return { key: 'failed' };
   const retryAt = error.retryAfterSeconds ? Date.now() + error.retryAfterSeconds * 1000 : undefined;
-  return { message: error.message, status: error.status, retryAt };
+  const key = error.status === 401 ? 'session' : error.status === 429 ? 'quota' : error.status === 400 ? 'invalid' : 'unavailable';
+  return { key, status: error.status, retryAt };
 }
 
 type EntryReceipt = {
@@ -70,9 +77,10 @@ function findReceiptRow(list: HTMLUListElement | null, receipt: EntryReceipt) {
 
 // Only disclosure and explicit row navigation belong here. A date/profile change remounts this small
 // presentation component without touching entry forms or pending habit saves.
-function DailyRecords({ count, children, receipt, onDismiss }: {
-  count: number; children: React.ReactNode; receipt: EntryReceipt | null; onDismiss: () => void;
+function DailyRecords({ count, children, receipt, onDismiss, language }: {
+  count: number; children: React.ReactNode; receipt: EntryReceipt | null; onDismiss: () => void; language: Language;
 }) {
+  const copy = home[language].records;
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -88,13 +96,13 @@ function DailyRecords({ count, children, receipt, onDismiss }: {
     return () => { window.clearTimeout(timer); delete row.dataset.justSaved; };
   }, [destination]);
   return <>
-    {receipt && <aside className="meal-saved" aria-label={receipt.kind === 'meal' ? 'Confirmación de comida' : 'Confirmación de ejercicio'}>
+    {receipt && <aside className="meal-saved" aria-label={receipt.kind === 'meal' ? copy.mealConfirmation : copy.workoutConfirmation}>
       <div role="status">
-        <span className="meal-saved-label"><Check size={16} aria-hidden="true" /> {receipt.kind === 'meal' ? 'Comida guardada' : 'Ejercicio guardado'}</span>
-        <strong>{receipt.name}</strong>
-        <span>{receipt.kind === 'workout' && receipt.duration + ' min · '}{formatCalories(receipt.calories)} kcal{receipt.estimated && ' · Estimación con IA'} · {format(new Date(receipt.date + 'T12:00:00'), 'd MMM yyyy', { locale: es })}</span>
-        {receipt.kind === 'meal' && receipt.reclassifiedFrom && <span>Categoría de la estimación original: {receipt.reclassifiedFrom}.</span>}
-        {receipt.kind === 'meal' && receipt.replacedPhoto && <span>La limpieza de la foto anterior queda pendiente.</span>}
+        <span className="meal-saved-label"><Check size={16} aria-hidden="true" /> {receipt.kind === 'meal' ? copy.mealSaved : copy.workoutSaved}</span>
+        <strong>{receipt.kind === 'meal' ? receipt.name : workoutActivityLabel(language, receipt.name)}</strong>
+        <span>{receipt.kind === 'workout' && `${formatNumber(language, receipt.duration)} min · `}{formatNumber(language, receipt.calories, { maximumFractionDigits: 20 })} kcal{receipt.estimated && ` · ${copy.aiEstimate}`} · {formatHomeDate(language, receipt.date, 'short')}</span>
+        {receipt.kind === 'meal' && receipt.reclassifiedFrom && <span>{interpolate(copy.originalCategory, { category: mealTypeLabel(language, receipt.reclassifiedFrom) })}</span>}
+        {receipt.kind === 'meal' && receipt.replacedPhoto && <span>{copy.photoCleanup}</span>}
       </div>
       <button type="button" className="meal-saved-open" onClick={() => {
         const row = findReceiptRow(list.current, receipt);
@@ -102,8 +110,8 @@ function DailyRecords({ count, children, receipt, onDismiss }: {
         if (row.closest('li:nth-child(n + 5)')) setExpanded(true);
         setDestination(receipt);
         onDismiss();
-      }}>Ver registro</button>
-      <button type="button" className="meal-saved-close" aria-label="Cerrar confirmación" onClick={onDismiss}><X size={18} aria-hidden="true" /></button>
+      }}>{copy.open}</button>
+      <button type="button" className="meal-saved-close" aria-label={copy.close} onClick={onDismiss}><X size={18} aria-hidden="true" /></button>
     </aside>}
     <ul ref={list} id={listId} data-expanded={expanded}
       className="daily-records">
@@ -114,12 +122,12 @@ function DailyRecords({ count, children, receipt, onDismiss }: {
         event.stopPropagation();
         setExpanded(value => !value);
       }}>
-      {expanded ? 'Mostrar menos' : `Ver todos los registros (${count})`}
+      {expanded ? copy.showLess : interpolate(copy.showAll, { count: formatNumber(language, count) })}
     </button>}
   </>;
 }
 
-function HabitSaveConfirmation({ confirmedAt }: { confirmedAt: number }) {
+function HabitSaveConfirmation({ confirmedAt, label }: { confirmedAt: number; label: string }) {
   const expiresAt = confirmedAt + 3000;
   const [visible, setVisible] = useState(() => Date.now() < expiresAt);
   useEffect(() => {
@@ -127,7 +135,7 @@ function HabitSaveConfirmation({ confirmedAt }: { confirmedAt: number }) {
     const timer = setTimeout(() => setVisible(false), Math.max(0, expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [expiresAt, visible]);
-  return visible ? <span data-state="saved"><span aria-hidden="true">✓ </span>Guardado</span> : null;
+  return visible ? <span data-state="saved"><span aria-hidden="true">✓ </span>{label}</span> : null;
 }
 
 type RecordItem = (MealEntry & { _type: 'meal' }) | (WorkoutEntry & { _type: 'workout' });
@@ -142,10 +150,11 @@ function findSelectedRecord(record: DailyRecord, item: RecordItem): RecordItem |
   return workout && { ...workout, _type: 'workout' };
 }
 
-function ConfirmRecordDeletion({ item, date, deleting, available, error, onCancel, onConfirm }: {
+function ConfirmRecordDeletion({ item, date, deleting, available, error, onCancel, onConfirm, language }: {
   item: RecordItem; date: string; deleting: boolean; available: boolean; error?: string;
-  onCancel: () => void; onConfirm: () => void;
+  onCancel: () => void; onConfirm: () => void; language: Language;
 }) {
+  const copy = home[language].records;
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
@@ -166,17 +175,17 @@ function ConfirmRecordDeletion({ item, date, deleting, available, error, onCance
   return <dialog ref={dialog} data-record-delete className="profile-dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
     onCancel={event => { event.preventDefault(); if (!deleting) onCancel(); }}>
     <div className="profile-dialog-body record-delete-dialog">
-      <h2 id={titleId} className="profile-section-title">{meal ? '¿Eliminar comida?' : '¿Eliminar ejercicio?'}</h2>
+      <h2 id={titleId} className="profile-section-title">{meal ? copy.removeMeal : copy.removeWorkout}</h2>
       <p id={descriptionId}>
-        <strong>{meal ? item.name : item.activity}</strong>
-        <span className="block">{date}{item.time && ' · ' + item.time}{!meal && ' · ' + item.duration + ' min'} · {formatCalories(item.calories)} kcal</span>
+        <strong>{meal ? item.name : workoutActivityLabel(language, item.activity)}</strong>
+        <span className="block">{date}{item.time && ` · ${formatHomeTime(language, item.time)}`}{!meal && ` · ${formatNumber(language, item.duration)} min`} · {formatNumber(language, item.calories, { maximumFractionDigits: 20 })} kcal</span>
       </p>
       {error && <p className="record-delete-error" role="alert">{error}</p>}
-      {!available && !deleting && <p className="record-delete-error" role="status">Este registro ya no está en este día.</p>}
-      {deleting && <p role="status">Eliminando…</p>}
+      {!available && !deleting && <p className="record-delete-error" role="status">{copy.removedRecord}</p>}
+      {deleting && <p role="status">{copy.removing}</p>}
       <div className="profile-actions profile-form-actions">
-        <button ref={cancel} type="button" disabled={deleting} className="profile-button profile-button-neutral" onClick={onCancel}>Cancelar</button>
-        <button ref={confirm} type="button" disabled={deleting || !available} className="profile-button profile-button-danger" onClick={onConfirm}>Eliminar</button>
+        <button ref={cancel} type="button" disabled={deleting} className="profile-button profile-button-neutral" onClick={onCancel}>{copy.cancel}</button>
+        <button ref={confirm} type="button" disabled={deleting || !available} className="profile-button profile-button-danger" onClick={onConfirm}>{copy.remove}</button>
       </div>
     </div>
   </dialog>;
@@ -200,6 +209,12 @@ const habitRecord = (props: DailyPanelProps, day: string) => snapshotEntryRecord
     meals: [], workouts: [], steps: 0, water: 0, version: null }, props.profile.recordGeneration);
 
 const DailyPanel: React.FC<DailyPanelProps> = (props) => {
+  const { language } = useLanguage();
+  const copy = home[language];
+  const { energy: energyCopy, habits: habitCopy, records: recordCopy } = copy;
+  const displayNumber = (value: number) => formatNumber(language, value);
+  const displayCalories = (value: number) => formatNumber(language, value, { maximumFractionDigits: 20 });
+  const signed = (value: number) => `${value > 0 ? '+' : ''}${displayNumber(value)}`;
   const { record, dateStr, onUpdateRecord, profile, selectedGroup, records, habitDrafts, onRecordsHeadingReady, onEntryActiveChange } = props;
   const [activeTab, setActiveTab] = useState<'comida' | 'entrenamiento' | null>(null);
   const dayContextId = useId();
@@ -219,8 +234,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const isGroup = selectedGroup && selectedGroup.type !== 'day';
   const detailScope = JSON.stringify([profile.user_id ?? profile.id, dateStr, profile.recordGeneration, selectedGroup?.type ?? 'day']);
   const [selection, setSelection] = useState<RecordSelection | null>(null);
-  const [deletion, setDeletion] = useState<{ deleting?: boolean; error?: string } | null>(null);
-  const [deletionNotice, setDeletionNotice] = useState<{ scope: string; text: string } | null>(null);
+  const [deletion, setDeletion] = useState<{ deleting?: boolean; error?: 'removalFailed' | 'removalConflict' } | null>(null);
+  const [deletionNotice, setDeletionNotice] = useState<{ scope: string; message: 'mealRemoved' | 'photoCleanupAfterRemoval' | 'workoutRemoved' } | null>(null);
   const deletionLock = useRef<RecordSelection | null>(null);
   const recordOpener = useRef<HTMLButtonElement>(null);
   const detailDeleteButton = useRef<HTMLButtonElement>(null);
@@ -251,7 +266,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const ingested = isGroup ? summary.consumed : getCaloriesIngested(currentRecord);
   const balance = emptyHistory ? null : isGroup ? summary.balance : Math.round(ingested - expenditure);
   const classifiedBalance = isGroup ? summary.averageBalance : balance;
-  const balanceLabel = getBalanceLabel(classifiedBalance);
+  const balanceLabel = energyBalanceLabel(language, classifiedBalance);
   // Presentation only: calculations and their numeric breakdown stay unchanged.
   const noDailyEnergy = !isGroup && !hasEnergyData(currentRecord);
   const provisionalBalance = !isGroup && !noDailyEnergy && currentRecord.meals.length === 0;
@@ -260,24 +275,12 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const comparisonExpenditure = isGroup ? summary.expenditure : expenditure;
   const scaleMax = Math.max(ingested, comparisonExpenditure, 1);
   const energyRows = [
-    { label: 'Calorías consumidas', value: ingested, known: !noDailyEnergy && !provisionalBalance },
-    { label: 'Gasto estimado', value: comparisonExpenditure, known: !noDailyEnergy },
+    { key: 'intake', label: energyCopy.intake, value: ingested, known: !noDailyEnergy && !provisionalBalance },
+    { key: 'expenditure', label: energyCopy.expenditure, value: comparisonExpenditure, known: !noDailyEnergy },
   ];
 
-  let panelTitle = "Resumen del día";
-  let panelSubtitle = format(new Date(dateStr + 'T12:00:00'), 'd MMM yyyy', { locale: es });
-  if (selectedGroup) {
-    if (selectedGroup.type === 'week') {
-      panelTitle = `Resumen de la Semana`;
-      panelSubtitle = selectedGroup.label;
-    } else if (selectedGroup.type === 'month') {
-      panelTitle = `Resumen del Mes`;
-      panelSubtitle = selectedGroup.label;
-    } else if (selectedGroup.type === 'year') {
-      panelTitle = `Resumen del Año`;
-      panelSubtitle = selectedGroup.label;
-    }
-  }
+  const panelTitle = copy.summaries[selectedGroup?.type ?? 'day'];
+  const panelSubtitle = isGroup ? selectedGroup.label : formatHomeDate(language, dateStr, 'short');
 
   // --- Handlers ---
   const closeDetail = () => {
@@ -307,10 +310,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       ? { ...base, meals: base.meals.filter(entry => entry.id !== liveDetailItem.id) }
       : { ...base, workouts: base.workouts.filter(entry => entry.id !== liveDetailItem.id) };
     let confirmed = false;
-    let failure = 'No pudimos confirmar la eliminación. Intentá nuevamente.';
+    let failure: 'removalFailed' | 'removalConflict' = 'removalFailed';
     try {
       confirmed = await onUpdateRecord(dateStr, candidate, { feedback: 'contextual', onFailure: reason => {
-        if (reason.kind === 'conflict') failure = 'Los registros se actualizaron. Revisá el registro antes de reintentar.';
+        if (reason.kind === 'conflict') failure = 'removalConflict';
       } });
     } catch { /* Keep the confirmation available for retry. */ }
     if (deletionLock.current !== detail) return;
@@ -320,11 +323,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       return;
     }
     // Photo storage cleanup stays separate from the confirmed record write.
-    const text = liveDetailItem._type === 'meal'
-      ? liveDetailItem.photo_path ? 'Comida eliminada. La limpieza de la foto queda pendiente.' : 'Comida eliminada'
-      : 'Ejercicio eliminado';
+    const message = liveDetailItem._type === 'meal'
+      ? liveDetailItem.photo_path ? 'photoCleanupAfterRemoval' : 'mealRemoved'
+      : 'workoutRemoved';
     closeDetail();
-    setDeletionNotice({ scope: detailScope, text });
+    setDeletionNotice({ scope: detailScope, message });
   };
 
   const handleAddWater = (amount: number) => {
@@ -341,15 +344,15 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setSavingWeight(true);
     try {
       const previous = weightDraftBaseRef.current ?? snapshotEntryRecord(currentRecord, profile.recordGeneration);
-      const base = reviewEntryBase(previous, currentRecord, profile.recordGeneration, () => window.confirm(changedEntryDayMessage));
+      const base = reviewEntryBase(previous, currentRecord, profile.recordGeneration, () => window.confirm(recordsCopy[language].entry.changedDay));
       if (!base) return false;
       weightDraftBaseRef.current = base;
-      if (!await onUpdateRecord(dateStr, { ...base, weight: Math.max(0, weight) })) throw new Error('Guardado no confirmado');
+      if (!await onUpdateRecord(dateStr, { ...base, weight: Math.max(0, weight) }, { feedback: 'contextual' })) throw new Error('Guardado no confirmado');
       weightDraftBaseRef.current = null;
       setIsEditingWeight(false);
       return true;
     } catch {
-      toast.error('No se pudo confirmar el peso. Tu valor se conserva para reintentar.', recordErrorAppearance);
+      toast.error(habitCopy.weightFailure, recordErrorAppearance);
       return false;
     } finally {
       savingWeightRef.current = false;
@@ -369,7 +372,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const entryChanged = useRef(false);
   const markEntryChanged = () => { entryChanged.current = true; };
-  const [mealError, setMealError] = useState('');
+  const [mealError, setMealError] = useState<RecordWriteFailure | 'unconfirmed' | ''>('');
   const [entryReceipt, setEntryReceipt] = useState<EntryReceipt | null>(null);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
   const [mealName, setMealName] = useState('');
@@ -378,6 +381,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
   const [isEditingWeight, setIsEditingWeight] = useState(false);
   const [editWeightVal, setEditWeightVal] = useState('');
+  const [weightInvalid, setWeightInvalid] = useState(false);
   const savingWeightRef = useRef(false);
   const [savingWeight, setSavingWeight] = useState(false);
   const weightDraftBaseRef = useRef<DailyRecord | null>(null);
@@ -559,16 +563,17 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     const unsubscribe = habitController.subscribe(() => setHabitRevision(value => value + 1));
     return () => { unsubscribe(); if (!habitDrafts) habitController.dispose(); };
   }, [habitController, habitDrafts]);
+  const { entry: entryText, estimate: estimateText } = recordsCopy[language];
   const handleEstimateMeal = async () => {
     if (estimateBusyRef.current || estimationBlocked) return;
-    if (!mealName.trim() && !mealPhoto) { setEstimateFailure({ message: 'Describí la comida o agregá una foto.' }); return; }
+    if (!mealName.trim() && !mealPhoto) { setEstimateFailure({ key: 'missingMeal' }); return; }
     setEstimateFailure(null);
     estimateBusyRef.current = true;
     const session = estimateSessionRef.current;
     const inputVersion = mealInputVersion.current;
     const calorieVersion = mealCalorieVersion.current;
     const sameFoodInput = () => session === estimateSessionRef.current && inputVersion === mealInputVersion.current;
-    const context = !mealName ? 'Comida a partir de una foto' : mealName.length > 80 ? 'Comida indicada' : mealName;
+    const context: EstimateContext = { kind: 'meal', name: mealName };
     setEstimating(true);
     try {
       const attachment = mealPhoto ? { kind: 'image' as const, mimeType: 'image/jpeg', data: await new Promise<string>((resolve, reject) => {
@@ -576,7 +581,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         reader.onerror = reject; reader.readAsDataURL(mealPhoto);
       }) } : undefined;
       if (!sameFoodInput()) return;
-      const result = await estimateMeal({ name: mealName, details: mealDetails, type: mealType, attachment });
+      const result = await estimateMeal({ name: mealName, details: mealDetails, type: mealType, attachment }, language);
       if (!sameFoodInput()) return;
       markEntryChanged();
       // Keep the category sent to the estimator even if the draft was reclassified while it ran.
@@ -593,20 +598,20 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
   const handleEstimateWorkout = async () => {
     if (estimateBusyRef.current || estimationBlocked) return;
-    if (!workActivity.trim()) { setEstimateFailure({ message: 'Indicá qué ejercicio hiciste.' }); return; }
-    if (!workDuration || workDuration <= 0) { setEstimateFailure({ message: 'Indicá cuánto tiempo entrenaste.' }); return; }
+    if (!workActivity.trim()) { setEstimateFailure({ key: 'missingActivity' }); return; }
+    if (!workDuration || workDuration <= 0) { setEstimateFailure({ key: 'missingDuration' }); return; }
     setEstimateFailure(null);
     estimateBusyRef.current = true;
     const session = estimateSessionRef.current;
     const inputVersion = workInputVersion.current;
     const calorieVersion = workCalorieVersion.current;
-    const context = (selectedWorkCategory ?? (workActivity.length > 80 ? 'Entrenamiento' : workActivity)) + ' · ' + workDuration + ' minutos';
+    const context: EstimateContext = { kind: 'workout', activity: selectedWorkCategory ?? workActivity, duration: workDuration };
     const details = workCategory && exactWorkoutCategory(workActivity) !== workCategory
       ? 'Tipo de actividad: ' + workCategory + '. ' + workDetails : workDetails;
     setEstimating(true);
     try {
       const result = await estimateWorkout({ activity: workActivity, duration: Number(workDuration), details,
-        profile: { sex: profile.sex, age: profile.age, weight: dayWeight, height: profile.height } });
+        profile: { sex: profile.sex, age: profile.age, weight: dayWeight, height: profile.height } }, language);
       if (session !== estimateSessionRef.current) return;
         markEntryChanged();
       setWorkEstimate({ calories: result.calories, assumptions: result.assumptions, context, inputVersion, calorieVersion, contextKey: estimateContextKey });
@@ -621,14 +626,14 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     if (!mealName.trim() || !mealCals || savingMealRef.current || photoProcessing) return;
     savingMealRef.current = true; setSavingMeal(true);
     setMealError('');
-    let failureMessage = '';
+    let saveFailure: RecordWriteFailure | undefined;
     try {
       const draft = mealDraftRef.current ??= { id: editingMealId || generateUUID(), base: snapshotEntryRecord(currentRecord, profile.recordGeneration), upload: null };
-      const base = reviewEntryBase(draft.base, currentRecord, profile.recordGeneration, () => window.confirm(changedEntryDayMessage));
+      const base = reviewEntryBase(draft.base, currentRecord, profile.recordGeneration, () => window.confirm(entryText.changedDay));
       if (!base) return;
       draft.base = base;
       const oldMeal = base.meals.find(m => m.id === draft.id);
-      if (editingMealId && !oldMeal) { toast.error('La comida ya no está en este día. Tu borrador se conserva; revisá los registros antes de crear otra.', recordErrorAppearance); return; }
+      if (editingMealId && !oldMeal) { toast.error(entryText.mealGone, recordErrorAppearance); return; }
       let uploadedPath: string | null = null;
       if (mealPhoto) {
         if (!draft.upload || draft.upload.blob !== mealPhoto) draft.upload = { blob: mealPhoto,
@@ -642,7 +647,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         && mealEstimate.inputVersion === mealInputVersion.current && mealEstimate.calorieVersion === mealCalorieVersion.current;
       const meals = oldMeal ? base.meals.map(m => m.id === draft.id ? meal : m) : [...base.meals, meal];
       if (!await onUpdateRecord(dateStr, { ...base, meals }, {
-        feedback: 'contextual', onFailure: failure => { failureMessage = failure.message; },
+        feedback: 'contextual', onFailure: failure => { saveFailure = failure; },
       })) throw new Error('No se pudo guardar la comida.');
       resetForms(); setActiveTab(null);
       setEntryReceipt({ kind: 'meal', id: meal.id, date: dateStr, name: meal.name, calories: meal.calories,
@@ -651,7 +656,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     } catch {
       // An ambiguous DB response may already reference the uploaded object.
       // Keep the same entry ID, payload, blob and path for explicit retry.
-      setMealError(failureMessage || 'No se pudo confirmar el guardado. Tu comida y su foto se conservan para reintentar.');
+      setMealError(saveFailure ?? 'unconfirmed');
     } finally { savingMealRef.current = false; setSavingMeal(false); }
   };
 
@@ -673,16 +678,21 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const handleAddWorkout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!workActivity || !workDuration || !workCals || savingWorkoutRef.current) return;
+    const distance = workDistance ? parseDecimalInput(workDistance) : undefined;
+    if (distance !== undefined && (!Number.isFinite(distance) || distance < 0)) {
+      toast.error(entryText.distanceError, recordErrorAppearance);
+      return;
+    }
     savingWorkoutRef.current = true;
     setSavingWorkout(true);
     try {
       const draft = workoutDraftRef.current ??= { id: editingWorkoutId || generateUUID(), base: snapshotEntryRecord(currentRecord, profile.recordGeneration) };
-      const base = reviewEntryBase(draft.base, currentRecord, profile.recordGeneration, () => window.confirm(changedEntryDayMessage));
+      const base = reviewEntryBase(draft.base, currentRecord, profile.recordGeneration, () => window.confirm(entryText.changedDay));
       if (!base) return;
       draft.base = base;
       const previous = base.workouts.find(w => w.id === draft.id);
-      if (editingWorkoutId && !previous) { toast.error('El ejercicio ya no está en este día. Tu borrador se conserva; revisá los registros antes de crear otro.', recordErrorAppearance); return; }
-      const workout: WorkoutEntry = { ...previous, id: draft.id, activity: workActivity, duration: Number(workDuration), calories: Number(workCals), muscles: previous?.muscles ?? [], details: workDetails, distance: workDistance ? Number(workDistance) : undefined, pace: workPace || undefined, time: workTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')) };
+      if (editingWorkoutId && !previous) { toast.error(entryText.workoutGone, recordErrorAppearance); return; }
+      const workout: WorkoutEntry = { ...previous, id: draft.id, activity: workActivity, duration: Number(workDuration), calories: Number(workCals), muscles: previous?.muscles ?? [], details: workDetails, distance, pace: workPace || undefined, time: workTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')) };
       const workouts = previous ? base.workouts.map(w => w.id === draft.id ? workout : w) : [...base.workouts, workout];
       if (!await onUpdateRecord(dateStr, { ...base, workouts }, { feedback: 'contextual' })) throw new Error('Guardado no confirmado');
       resetForms(); setActiveTab(null);
@@ -691,7 +701,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         estimated: workEstimate?.contextKey === estimateContextKey && workEstimate.calories === workout.calories
           && workEstimate.inputVersion === workInputVersion.current && workEstimate.calorieVersion === workCalorieVersion.current });
     } catch {
-      toast.error('No se pudo confirmar el ejercicio. Tu borrador se conserva para reintentar.', recordErrorAppearance);
+      toast.error(entryText.workoutSaveError, recordErrorAppearance);
     } finally {
       savingWorkoutRef.current = false;
       setSavingWorkout(false);
@@ -709,27 +719,27 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setWorkDuration(w.duration);
     setWorkCals(w.calories);
     setWorkDetails(w.details || '');
-    setWorkDistance(w.distance?.toString() ?? '');
+    setWorkDistance(w.distance === undefined ? '' : formatDecimalInput(language, w.distance));
     setWorkPace(w.pace || '');
     setWorkTime(w.time || format(new Date(), 'HH:mm'));
   };
 
-  const entryDate = <p className="entry-date-context">Día del registro: <time dateTime={dateStr}>{panelSubtitle}</time></p>;
+  const entryDate = <p className="entry-date-context">{entryText.date} <time dateTime={dateStr}>{panelSubtitle}</time></p>;
   const mealPhotoPath = mealPhotoRemoved ? null : currentRecord.meals.find(m => m.id === editingMealId)?.photo_path;
-  const mealPhotoControls = <MealPhotoPicker blob={mealPhoto}
+  const mealPhotoControls = <MealPhotoPicker language={language} blob={mealPhoto}
     path={mealPhotoPath}
     onChange={blob => { reviseEstimate('mealInput'); setMealPhoto(blob); setMealPhotoRemoved(false); }}
     onRemove={() => { reviseEstimate('mealInput'); setMealPhoto(null); setMealPhotoRemoved(true); }} onBusyChange={setPhotoProcessing} />;
   const estimateNotice = (estimateFailure || !!deadline) && <p role="status" className="entry-estimate-notice text-sm">
-    {estimateFailure?.message} {!!deadline && 'Podés reintentar a las ' + new Date(deadline).toLocaleTimeString('es-AR') + '.'} Podés ingresar las calorías manualmente.
+    {estimateFailure && estimateText[estimateFailure.key]} {!!deadline && interpolate(estimateText.retryAt, { time: new Date(deadline).toLocaleTimeString(languageTags[language]) })} {estimateText.manual}
   </p>;
   const renderTimeField = (id: string, value: string, setTime: (time: string) => void, required = false) => (
     <div className="entry-field entry-time">
-      <label className="entry-field-label" htmlFor={id}>Hora</label>
+      <label className="entry-field-label" htmlFor={id}>{entryText.time}</label>
       <div className="entry-time-row">
         <input id={id} type="time" required={required} value={value} onChange={event => setTime(event.target.value)} />
-        <button type="button" className="entry-time-now" aria-label="Usar hora actual" title="Hora actual"
-          onClick={() => { markEntryChanged(); setTime(format(new Date(), 'HH:mm')); }}>Ahora</button>
+        <button type="button" className="entry-time-now" aria-label={entryText.useNow} title={entryText.currentTime}
+          onClick={() => { markEntryChanged(); setTime(format(new Date(), 'HH:mm')); }}>{entryText.now}</button>
       </div>
     </div>
   );
@@ -738,10 +748,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     <button type="button" disabled={estimating || estimationBlocked} onClick={() => void handleEstimateMeal()}
       className="entry-ai-action min-h-11 self-start px-4 rounded-[var(--radius-control)] border border-[#f5a064]/50 text-[#b85b22] dark:text-[#f5a064] disabled:opacity-50">
       <Sparkle className="entry-ai-icon" size={18} aria-hidden="true" />
-      {estimating ? 'Estimando…' : estimateFailure && !estimationBlocked ? 'Reintentar estimación' : 'Estimar con IA'}
+      {estimating ? estimateText.estimating : estimateFailure && !estimationBlocked ? estimateText.retry : estimateText.run}
     </button>
     {estimateNotice}
-    {mealEstimate?.contextKey === estimateContextKey && <EntryEstimateResult estimate={mealEstimate} calories={mealCals} adjusted={mealEstimate.calorieVersion !== estimateVersions.mealCalories}
+    {mealEstimate?.contextKey === estimateContextKey && <EntryEstimateResult language={language} estimate={mealEstimate} calories={mealCals} adjusted={mealEstimate.calorieVersion !== estimateVersions.mealCalories}
       outdated={mealEstimate.inputVersion !== estimateVersions.mealInput}
       reclassifiedFrom={mealEstimate.category !== mealType ? mealEstimate.category : undefined} />}
   </div>;
@@ -749,92 +759,92 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     <button type="button" disabled={estimating || estimationBlocked} onClick={() => void handleEstimateWorkout()}
       className="entry-ai-action min-h-11 self-start px-4 rounded-[var(--radius-control)] border border-[#f5a064]/50 text-[#b85b22] dark:text-[#f5a064] disabled:opacity-50">
       <Sparkle className="entry-ai-icon" size={18} aria-hidden="true" />
-      {estimating ? 'Estimando gasto energético…' : estimateFailure && !estimationBlocked ? 'Reintentar estimación' : 'Estimar con IA'}
+      {estimating ? estimateText.estimatingWorkout : estimateFailure && !estimationBlocked ? estimateText.retry : estimateText.run}
     </button>
     {estimateNotice}
-    {workEstimate?.contextKey === estimateContextKey && <EntryEstimateResult estimate={workEstimate} calories={workCals} adjusted={workEstimate.calorieVersion !== estimateVersions.workCalories}
+    {workEstimate?.contextKey === estimateContextKey && <EntryEstimateResult language={language} estimate={workEstimate} calories={workCals} adjusted={workEstimate.calorieVersion !== estimateVersions.workCalories}
       outdated={workEstimate.inputVersion !== estimateVersions.workInput} />}
   </div>;
 
-  const workCategoryControls = <div className="entry-activity-chips flex flex-wrap gap-2" role="group" aria-label="Tipo de entrenamiento">
+  const workCategoryControls = <div className="entry-activity-chips flex flex-wrap gap-2" role="group" aria-label={entryText.workoutType}>
     {workoutCategories.map(category => <button key={category} type="button" aria-pressed={selectedWorkCategory === category}
       onClick={() => selectWorkCategory(category)}
       className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${selectedWorkCategory === category ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-100 dark:bg-[#0f141c] border-slate-200 dark:border-gray-800 text-slate-500 dark:text-gray-400 hover:text-white'}`}>
-      {category}
+      {workoutActivityLabel(language, category)}
     </button>)}
   </div>;
 
   return (
     <div className="daily-panel flex flex-col gap-6 w-full" data-period={isGroup ? 'group' : 'day'}>
-      {discard && <DiscardDraftDialog context="home" onKeep={() => setDiscard(null)} onDiscard={() => { setDiscard(null); discard(); }} />}
+      {discard && <DiscardDraftDialog language={language} context="home" onKeep={() => setDiscard(null)} onDiscard={() => { setDiscard(null); discard(); }} />}
       <div className="daily-heading flex justify-between items-end border-b border-slate-200 dark:border-gray-800 pb-2">
         <h3 className="text-2xl font-bold text-slate-900 dark:text-white">{panelTitle}</h3>
         <span className="text-slate-500 dark:text-gray-400">{isGroup ? panelSubtitle : <time dateTime={dateStr}>{panelSubtitle}</time>}</span>
       </div>
 
       <div className="daily-summary">
-        <section className="energy-card fitness-score" aria-label={isGroup ? 'Balance acumulado' : 'Resumen energético'}
+        <section className="energy-card fitness-score" aria-label={isGroup ? energyCopy.total : energyCopy.summary}
           data-provisional={provisionalBalance} data-energy-state={isGroup ? 'period' : noDailyEnergy ? 'empty' : provisionalBalance ? 'partial' : 'recorded'}>
           <div className="fitness-readout">
-            <h4>{isGroup ? 'Balance acumulado' : provisionalBalance ? 'Balance provisional' : 'Balance energético'}</h4>
+            <h4>{isGroup ? energyCopy.total : provisionalBalance ? energyCopy.provisional : energyCopy.balance}</h4>
             <div className="energy-number">
-              {noDailyEnergy ? 'Sin datos de energía' : provisionalBalance ? 'Sin comidas registradas' : balance === null ? 'Sin datos' : <><span>{balance > 0 ? '+' : ''}{balance.toLocaleString('es-AR')}</span><small> kcal</small></>}
+              {noDailyEnergy ? energyCopy.noEnergy : provisionalBalance ? energyCopy.withoutMeals : balance === null ? energyCopy.noData : <><span>{signed(balance)}</span><small> kcal</small></>}
             </div>
-            {!noDailyEnergy && !provisionalBalance && <p className="energy-qualifier">{isGroup ? 'Según los registros disponibles del período.' : 'Según tus registros. El día puede estar incompleto.'}</p>}
-            {isGroup && classifiedBalance !== null && <p>Promedio diario: {classifiedBalance > 0 ? '+' : ''}{classifiedBalance.toLocaleString('es-AR')} kcal/día</p>}
+            {!noDailyEnergy && !provisionalBalance && <p className="energy-qualifier">{isGroup ? energyCopy.periodBasis : energyCopy.dayBasis}</p>}
+            {isGroup && classifiedBalance !== null && <p>{interpolate(energyCopy.average, { value: signed(classifiedBalance) })}</p>}
           </div>
-          {!noDailyEnergy && <dl className="energy-metrics fitness-comparison" aria-label={provisionalBalance ? 'Gasto estimado' : 'Consumo registrado y gasto estimado a la misma escala'}>
-            {energyRows.filter(row => row.known).map(({ label, value }) => <div key={label} className="fitness-channel">
+          {!noDailyEnergy && <dl className="energy-metrics fitness-comparison" aria-label={provisionalBalance ? energyCopy.expenditure : energyCopy.comparison}>
+            {energyRows.filter(row => row.known).map(({ key, label, value }) => <div key={key} className="fitness-channel">
               <dt>{label}</dt>
-              <dd><span>{value.toLocaleString('es-AR')}</span> <small>kcal</small></dd>
+              <dd><span>{displayNumber(value)}</span> <small>kcal</small></dd>
               {!provisionalBalance && <dd className="fitness-track" aria-hidden="true"><span style={{ width: `${100 * Math.max(0, value) / scaleMax}%` }} /></dd>}
             </div>)}
           </dl>}
           {!isGroup && <details className="energy-breakdown fitness-breakdown">
-            <summary aria-label="Ver desglose">
-              {!noDailyEnergy && !provisionalBalance && <span className="fitness-scale-note" aria-hidden="true">Comparación en kcal · misma escala</span>}
-              <span className="fitness-breakdown-label">Ver desglose <CaretRight size={15} aria-hidden="true" /></span>
+            <summary aria-label={energyCopy.breakdown}>
+              {!noDailyEnergy && !provisionalBalance && <span className="fitness-scale-note" aria-hidden="true">{energyCopy.scale}</span>}
+              <span className="fitness-breakdown-label">{energyCopy.breakdown} <CaretRight size={15} aria-hidden="true" /></span>
             </summary>
             <div className="fitness-breakdown-body">
-              <p className="energy-coverage">{currentRecord.meals.length} {currentRecord.meals.length === 1 ? 'comida' : 'comidas'} · {currentRecord.workouts.length} {currentRecord.workouts.length === 1 ? 'ejercicio' : 'ejercicios'}<span>Según tus registros</span></p>
-              {noDailyEnergy && <p>El gasto incluye la estimación basal. Sin registros de ingesta o actividad, todavía no se puede interpretar el balance del día.</p>}
-              {!noDailyEnergy && !provisionalBalance && <p>Las dos barras usan la misma escala. La mayor cifra del día ocupa todo el ancho.</p>}
+              <p className="energy-coverage">{translatePlural(language, currentRecord.meals.length, energyCopy.mealCount)} · {translatePlural(language, currentRecord.workouts.length, energyCopy.workoutCount)}<span>{energyCopy.basedOnLogs}</span></p>
+              {noDailyEnergy && <p>{energyCopy.basalOnly}</p>}
+              {!noDailyEnergy && !provisionalBalance && <p>{energyCopy.sameScale}</p>}
               <dl className="fitness-breakdown-values">
-                <div><dt>Calorías consumidas</dt><dd>{noDailyEnergy || provisionalBalance ? 'Sin ingesta registrada' : `${ingested.toLocaleString('es-AR')} kcal`}</dd></div>
-                <div><dt>Gasto estimado</dt><dd>{expenditure.toLocaleString('es-AR')} kcal</dd></div>
+                <div><dt>{energyCopy.intake}</dt><dd>{noDailyEnergy || provisionalBalance ? energyCopy.noIntake : `${displayNumber(ingested)} kcal`}</dd></div>
+                <div><dt>{energyCopy.expenditure}</dt><dd>{displayNumber(expenditure)} kcal</dd></div>
               </dl>
-              <div>TMB: {calculateBMR(profile, dayWeight).toLocaleString('es-AR')} kcal</div>
-              <div>Pasos: {getStepCalories(currentRecord).toLocaleString('es-AR')} kcal</div>
-              <div>Ejercicio: {getWorkoutCalories(currentRecord).toLocaleString('es-AR')} kcal</div>
-              {provisionalBalance && balance !== null && <p>Saldo provisional con los registros disponibles: <strong>{balance.toLocaleString('es-AR')} kcal</strong>. Falta registrar comidas para interpretar el balance del día.</p>}
-              {noDailyEnergy && balance !== null && <div>Balance estimado: {balance > 0 ? '+' : ''}{balance.toLocaleString('es-AR')} kcal con los registros disponibles.</div>}
+              <div>{energyCopy.bmr}: {displayNumber(calculateBMR(profile, dayWeight))} kcal</div>
+              <div>{energyCopy.steps}: {displayNumber(getStepCalories(currentRecord))} kcal</div>
+              <div>{energyCopy.exercise}: {displayNumber(getWorkoutCalories(currentRecord))} kcal</div>
+              {provisionalBalance && balance !== null && <p>{energyCopy.provisionalPrefix} <strong>{displayNumber(balance)} kcal</strong>. {energyCopy.provisionalSuffix}</p>}
+              {noDailyEnergy && balance !== null && <div>{interpolate(energyCopy.estimate, { value: signed(balance) })}</div>}
               {!noDailyEnergy && !provisionalBalance && <p className="fitness-balance-category">{balanceLabel}</p>}
             </div>
           </details>}
-          {isGroup && <p className="fitness-scale-note">Comparación en kcal · misma escala</p>}
-          {isGroup && <p className="fitness-period-days">{summary.days} {summary.days === 1 ? 'día' : 'días'} con datos. {balanceLabel}</p>}
+          {isGroup && <p className="fitness-scale-note">{energyCopy.scale}</p>}
+          {isGroup && <p className="fitness-period-days">{translatePlural(language, summary.days, energyCopy.days)} {balanceLabel}</p>}
         </section>
       </div>
 
-      {habitReview && habitReview.dateStr === dateStr && <EntryFormShell fitness title="Revisar cambios del día" desktopModal onClose={() => setHabitReview(null)}>
+      {habitReview && habitReview.dateStr === dateStr && <EntryFormShell language={language} fitness title={habitCopy.reviewTitle} desktopModal onClose={() => setHabitReview(null)}>
         <div className="habit-review p-5 text-slate-900 dark:text-white">
-          <p className="text-sm text-slate-600 dark:text-gray-300">{habit.failure?.message}</p>
-          <p className="mt-2 text-sm font-medium">{panelSubtitle} · Pasos y agua</p>
+          <p className="text-sm text-slate-600 dark:text-gray-300">{habit.failure && recordFailureLabel(language, habit.failure)}</p>
+          <p className="mt-2 text-sm font-medium">{panelSubtitle} · {habitCopy.stepsAndWater}</p>
           <dl className="habit-review-values mt-4 grid gap-3">
             {(['steps', 'water'] as const).map(field => <div key={field} className="rounded-xl border border-slate-200 dark:border-gray-700 p-3">
-              <dt className="text-sm font-semibold">{field === 'steps' ? 'Pasos' : 'Agua'}</dt>
-              <dd className="mt-1 text-sm text-slate-500 dark:text-gray-400">Guardado: {habitReview[field].toLocaleString('es-AR')}{field === 'water' ? ' ml' : ''}</dd>
-              <dd className="mt-1 text-sm">Tu borrador: {habit[field].toLocaleString('es-AR')}{field === 'water' ? ' ml' : ''}</dd>
+              <dt className="text-sm font-semibold">{habitCopy[field]}</dt>
+              <dd className="mt-1 text-sm text-slate-500 dark:text-gray-400">{interpolate(habitCopy.savedAmount, { value: displayNumber(habitReview[field]) })}{field === 'water' ? ' ml' : ''}</dd>
+              <dd className="mt-1 text-sm">{interpolate(habitCopy.draftAmount, { value: displayNumber(habit[field]) })}{field === 'water' ? ' ml' : ''}</dd>
             </div>)}
           </dl>
-          <p className="mt-4 text-xs text-slate-500 dark:text-gray-400">Sólo se aplicarán los valores que editaste. Los demás registros del día se conservarán.</p>
+          <p className="mt-4 text-xs text-slate-500 dark:text-gray-400">{habitCopy.reviewNotice}</p>
           <div className="habit-review-actions mt-5 grid gap-2">
             <button type="button" className="habit-review-apply" onClick={() => {
               if (habitController.review(dateStr, habitReview)) setHabitReview(null);
               else setHabitReview(snapshotEntryRecord(currentRecord, profile.recordGeneration));
-            }}>Aplicar valores revisados</button>
-            <button type="button" className="habit-feedback-action" onClick={() => setHabitReview(null)}>Conservar borrador</button>
-            <button type="button" className="habit-feedback-action" onClick={() => { habitController.discard(dateStr); setHabitReview(null); }}>Descartar cambios</button>
+            }}>{habitCopy.applyReviewed}</button>
+            <button type="button" className="habit-feedback-action" onClick={() => setHabitReview(null)}>{habitCopy.keepDraft}</button>
+            <button type="button" className="habit-feedback-action" onClick={() => { habitController.discard(dateStr); setHabitReview(null); }}>{habitCopy.discard}</button>
           </div>
         </div>
       </EntryFormShell>}
@@ -850,7 +860,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               aria-pressed={activeTab === 'comida'}
               type="button"
             >
-              Agregar comida
+              {entryText.addMeal}
             </button>
             <button 
               onClick={() => openEntry('entrenamiento')}
@@ -858,42 +868,38 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               aria-pressed={activeTab === 'entrenamiento'}
               type="button"
             >
-              Agregar ejercicio
+              {entryText.addWorkout}
             </button>
 
           </div>
 
           {/* Forms Area */}
         {activeTab === 'comida' && (
-            <EntryFormShell fitness dailyEditor liquidGlass dateContext={entryDate} title="Agregar comida" onClose={closeEntry}>
+            <EntryFormShell language={language} fitness dailyEditor liquidGlass dateContext={entryDate} title={entryText.addMeal} onClose={closeEntry}>
               <form onChangeCapture={markEntryChanged} onSubmit={handleAddMeal} aria-busy={savingMeal || photoProcessing} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
                 <div className="entry-form-content entry-fields-grid entry-meal-fields">
                   <div className="entry-field entry-description">
-                    <label className="entry-field-label" htmlFor="add-meal-description">Descripción</label>
+                    <label className="entry-field-label" htmlFor="add-meal-description">{entryText.description}</label>
                     <AutoResizeTextarea id="add-meal-description"
                       required
                       inputMode="text"
-                      placeholder="Ej. pollo con arroz y verduras"
+                      placeholder={entryText.descriptionHint}
                       value={mealName} onChange={e => { reviseEstimate('mealInput'); setMealName(e.target.value); }}
                       className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
                     />
                   </div>
                   <div className="entry-field entry-type">
-                    <label className="entry-field-label" htmlFor="add-meal-type">Tipo de comida</label>
+                    <label className="entry-field-label" htmlFor="add-meal-type">{entryText.mealType}</label>
                     <select id="add-meal-type"
                       value={mealType} onChange={e => selectMealType(e.target.value as MealType)}
                       className="bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
                     >
-                      <option value="Desayuno">Desayuno</option>
-                      <option value="Almuerzo">Almuerzo</option>
-                      <option value="Merienda">Merienda</option>
-                      <option value="Cena">Cena</option>
-                      <option value="Snack">Snack</option>
+                      {mealTypes.map(type => <option key={type} value={type}>{mealTypeLabel(language, type)}</option>)}
                     </select>
                   </div>
                   <div className="fitness-field-pair fitness-meal-pair">
                     <div className="entry-field entry-calories">
-                      <label className="entry-field-label" htmlFor="add-meal-calories">Calorías</label>
+                      <label className="entry-field-label" htmlFor="add-meal-calories">{entryText.calories}</label>
                       <div className="entry-unit-control">
                         <input id="add-meal-calories"
                           aria-describedby="add-meal-kcal" required
@@ -907,17 +913,17 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     {renderTimeField("add-meal-time", mealTime, changeMealTime, true)}
                   </div>
                   <div className="entry-photo-section">
-                    <p className="entry-photo-hint">Foto opcional · podés usarla para estimar con IA</p>
+                    <p className="entry-photo-hint">{entryText.photoHint}</p>
                     {mealPhotoControls}
                   </div>
                   {mealEstimateControls}
                   <details className="fitness-extras">
-                    <summary>Notas <span>Opcionales</span></summary>
+                    <summary>{entryText.notes} <span>{entryText.optionalNotes}</span></summary>
                     <div className="fitness-extra-fields">
                       <div className="entry-field entry-notes">
-                        <label className="entry-field-label" htmlFor="add-meal-notes">Notas <span>· Opcional</span></label>
+                        <label className="entry-field-label" htmlFor="add-meal-notes">{entryText.notes} <span>· {entryText.optional}</span></label>
                         <AutoResizeTextarea id="add-meal-notes"
-                          placeholder="Agregá detalles si querés."
+                          placeholder={entryText.notesHint}
                           value={mealDetails}
                           onChange={e => { reviseEstimate('mealInput'); setMealDetails(e.target.value); }}
                           className="flex-1 min-w-[200px] bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
@@ -926,11 +932,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     </div>
                   </details>
                 </div>
-                {mealError && <p className="meal-write-error" role="alert">{mealError}</p>}
+                {mealError && <p className="meal-write-error" role="alert">{mealError === 'unconfirmed' ? entryText.mealSaveError : recordFailureLabel(language, mealError)}</p>}
                 <div className="entry-form-footer">
-                  <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>Cancelar</button>
+                  <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>{entryText.cancel}</button>
                   <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">
-                    <Check weight="bold" /> {savingMeal ? 'Guardando…' : photoProcessing ? 'Preparando foto…' : 'Guardar comida'}
+                    <Check weight="bold" /> {savingMeal ? entryText.saving : photoProcessing ? entryText.preparingPhoto : entryText.saveMeal}
                   </button>
                 </div>
               </form>
@@ -938,34 +944,34 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         )}
 
         {activeTab === 'entrenamiento' && (
-            <EntryFormShell fitness dailyEditor liquidGlass dateContext={entryDate} title="Agregar ejercicio" onClose={closeEntry}>
+            <EntryFormShell language={language} fitness dailyEditor liquidGlass dateContext={entryDate} title={entryText.addWorkout} onClose={closeEntry}>
               <form onChangeCapture={markEntryChanged} onSubmit={handleAddWorkout} aria-busy={savingWorkout} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
                 <div className="entry-form-content entry-fields-grid entry-workout-fields">
                   <div className="entry-field entry-description entry-activity">
-                    <label className="entry-field-label" htmlFor="add-workout-activity">Actividad</label>
+                    <label className="entry-field-label" htmlFor="add-workout-activity">{entryText.activity}</label>
                     <AutoResizeTextarea id="add-workout-activity"
                       required
                       inputMode="text"
-                      placeholder="Ej. running, fútbol, gimnasio"
-                      value={workActivity} onChange={e => { reviseEstimate('workInput'); setWorkActivity(e.target.value); }}
+                      placeholder={entryText.activityHint}
+                      value={workCategory && workActivity === workCategory ? workoutActivityLabel(language, workActivity) : workActivity} onChange={e => { reviseEstimate('workInput'); setWorkActivity(e.target.value); }}
                       className="flex-1 min-w-[150px] bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                     />
                   </div>
                   {workCategoryControls}
                   <div className="fitness-field-pair">
                     <div className="entry-field entry-duration">
-                      <label className="entry-field-label" htmlFor="add-workout-duration">Duración</label>
+                      <label className="entry-field-label" htmlFor="add-workout-duration">{entryText.duration}</label>
                       <div className="entry-unit-control">
                         <input id="add-workout-duration"
                           required
-                          type="number" inputMode="numeric" pattern="[0-9]*" min="1" placeholder="Minutos"
+                          type="number" inputMode="numeric" pattern="[0-9]*" min="1" placeholder={entryText.minutes}
                           value={workDuration} onChange={e => { reviseEstimate('workInput'); setWorkDuration(Number(e.target.value)); }}
                           className="w-24 flex-shrink-0 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                         />
                         <span className="entry-unit" aria-hidden="true">min</span></div>
                     </div>
                     <div className="entry-field entry-calories">
-                      <label className="entry-field-label" htmlFor="add-workout-calories">Calorías</label>
+                      <label className="entry-field-label" htmlFor="add-workout-calories">{entryText.calories}</label>
                       <div className="entry-unit-control">
                         <input id="add-workout-calories"
                           aria-describedby="add-workout-kcal" required
@@ -981,10 +987,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   {workEstimateControls}
                   {selectedWorkCategory !== null && ['Correr', 'Natación', 'Caminata'].includes(selectedWorkCategory) && (<div className="entry-workout-metrics flex gap-4">
                     <div className="entry-field entry-distance">
-                      <label className="entry-field-label" htmlFor="add-workout-distance">Distancia <span className="sr-only">(km)</span></label>
+                      <label className="entry-field-label" htmlFor="add-workout-distance">{entryText.distance} <span className="sr-only">(km)</span></label>
                       <div className="entry-unit-control">
                         <input id="add-workout-distance"
-                          type="number" step="any" min="0" inputMode="decimal" placeholder="Opcional"
+                          type="text" inputMode="decimal" placeholder={entryText.optional}
                           value={workDistance} onChange={e => setWorkDistance(e.target.value)}
                           className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500 min-w-0"
                         />
@@ -992,18 +998,18 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                       </div>
                     </div>
                     <div className="entry-field entry-pace">
-                      <label className="entry-field-label" htmlFor="add-workout-pace">Ritmo</label>
+                      <label className="entry-field-label" htmlFor="add-workout-pace">{entryText.pace}</label>
                       <input id="add-workout-pace"
-                        type="text" placeholder="Ritmo (ej: 5:30) opc."
+                        type="text" placeholder={entryText.paceHint}
                         value={workPace} onChange={e => setWorkPace(e.target.value)}
                         className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500 min-w-0"
                       />
                     </div>
                   </div>)}
                   <div className="entry-field entry-notes">
-                    <label className="entry-field-label" htmlFor="add-workout-notes">{selectedWorkCategory === 'Gimnasio' ? 'Detalle de la rutina' : 'Notas'} <span>· Opcional</span></label>
+                    <label className="entry-field-label" htmlFor="add-workout-notes">{selectedWorkCategory === 'Gimnasio' ? entryText.routine : entryText.notes} <span>· {entryText.optional}</span></label>
                     <AutoResizeTextarea id="add-workout-notes"
-                      placeholder={selectedWorkCategory === 'Gimnasio' ? "Detalle de la rutina (ej: Pecho y Tríceps / Press banca 4x10...)" : "Agregá detalles si querés."}
+                      placeholder={selectedWorkCategory === 'Gimnasio' ? entryText.routineHint : entryText.notesHint}
                       value={workDetails}
                       onChange={e => { reviseEstimate('workInput'); setWorkDetails(e.target.value); }}
                       className="flex-1 w-full bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500 min-w-[200px]"
@@ -1012,9 +1018,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
                 </div>
                 <div className="entry-form-footer">
-                  <button type="button" className="entry-cancel" disabled={savingWorkout} onClick={closeEntry}>Cancelar</button>
+                  <button type="button" className="entry-cancel" disabled={savingWorkout} onClick={closeEntry}>{entryText.cancel}</button>
                   <button type="submit" disabled={savingWorkout} className="entry-save">
-                    <Check weight="bold" /> {savingWorkout ? 'Guardando…' : 'Guardar ejercicio'}
+                    <Check weight="bold" /> {savingWorkout ? entryText.saving : entryText.saveWorkout}
                   </button>
                 </div>
               </form>
@@ -1022,16 +1028,16 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         )}
 
         </div>
-          <section className="daily-habits-block" aria-label="Agua, pasos y peso">
+          <section className="daily-habits-block" aria-label={habitCopy.accessible}>
             <div className="daily-habits-heading">
-              <h4>Hábitos</h4>
+              <h4>{habitCopy.label}</h4>
               <span className="habit-status" role="status" aria-atomic="true">
-                {habitIsSaving ? <span data-state="saving">Guardando…</span>
-                  : habitIsEditing ? <span data-state="editing">Editando</span>
+                {habitIsSaving ? <span data-state="saving">{habitCopy.saving}</span>
+                  : habitIsEditing ? <span data-state="editing">{habitCopy.editing}</span>
                   : habit.status === 'saved' && habit.confirmation && <HabitSaveConfirmation
-                    key={`${profile.id}:${dateStr}:${habit.confirmation.id}`} confirmedAt={habit.confirmation.confirmedAt} />}
+                    key={`${profile.id}:${dateStr}:${habit.confirmation.id}`} confirmedAt={habit.confirmation.confirmedAt} label={habitCopy.saved} />}
               </span>
-              <time dateTime={dateStr}>{dateStr === formatDateStr(new Date()) ? 'Hoy' : panelSubtitle}</time>
+              <time dateTime={dateStr}>{dateStr === today ? copy.today : panelSubtitle}</time>
             </div>
           <div className="daily-habits" data-needs-room={isEditingWater || isEditingSteps ||
             Math.max(localWater, habit.steps, currentRecord.weight ?? 0) >= 1_000_000 || undefined}>
@@ -1039,13 +1045,13 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               <div className="habit-reading">
                 <div className="habit-header">
                   <Drop size={16} aria-hidden="true" />
-                  <span className="habit-label">Agua</span>
+                  <span className="habit-label">{habitCopy.water}</span>
                 </div>
                 <div className="habit-metric">
                   {isEditingWater ? (
                     <input
                       type="number"
-                      aria-label="Cantidad de agua (ml)"
+                      aria-label={habitCopy.waterAmount}
                       inputMode="numeric"
                       pattern="[0-9]*"
                       min="0"
@@ -1073,19 +1079,19 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                         setEditWaterVal(localWater ? String(localWater) : '');
                         setIsEditingWater(true);
                       }}
-                      title="Editar cantidad"
-                      aria-label="Editar cantidad de agua"
-                      aria-description={`${localWater.toLocaleString('es-AR')} ml`}
+                      title={habitCopy.editAmount}
+                      aria-label={habitCopy.editWater}
+                      aria-description={`${displayNumber(localWater)} ml`}
                     >
-                      {localWater.toLocaleString('es-AR')} <small className="habit-unit">ml</small>
+                      {displayNumber(localWater)} <small className="habit-unit">ml</small>
                     </button>
                   )}
                   {isEditingWater && <small className="habit-unit">ml</small>}
                 </div>
               </div>
               <div className="habit-controls">
-                <button type="button" onClick={() => handleAddWater(-250)} aria-label="Restar 250 ml de agua">−250</button>
-                <button type="button" onClick={() => handleAddWater(250)} aria-label="Sumar 250 ml de agua">+250</button>
+                <button type="button" onClick={() => handleAddWater(-250)} aria-label={habitCopy.decreaseWater}>−250</button>
+                <button type="button" onClick={() => handleAddWater(250)} aria-label={habitCopy.increaseWater}>+250</button>
               </div>
             </div>
 
@@ -1093,13 +1099,13 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               <div className="habit-reading">
                 <div className="habit-header">
                   <Sneaker size={16} aria-hidden="true" />
-                  <span className="habit-label">Pasos</span>
+                  <span className="habit-label">{habitCopy.steps}</span>
                 </div>
                 <div className="habit-metric">
                   {isEditingSteps ? (
                     <input
                       type="number"
-                      aria-label="Total de pasos"
+                      aria-label={habitCopy.stepTotal}
                       inputMode="numeric"
                       pattern="[0-9]*"
                       min="0"
@@ -1127,18 +1133,18 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                         setEditStepsVal(localSteps);
                         setIsEditingSteps(true);
                       }}
-                      title="Editar pasos"
-                      aria-label="Editar total de pasos"
-                      aria-description={`${Number(localSteps || 0).toLocaleString('es-AR')} pasos`}
+                      title={habitCopy.editSteps}
+                      aria-label={habitCopy.editStepTotal}
+                      aria-description={translatePlural(language, habit.steps, habitCopy.stepCount)}
                     >
-                      {Number(localSteps || 0).toLocaleString('es-AR')}
+                      {displayNumber(habit.steps)}
                     </button>
                   )}
                 </div>
               </div>
               <div className="habit-controls">
-                <button type="button" onClick={() => handleAddSteps(-500)} aria-label="Restar 500 pasos">−500</button>
-                <button type="button" onClick={() => handleAddSteps(500)} aria-label="Sumar 500 pasos">+500</button>
+                <button type="button" onClick={() => handleAddSteps(-500)} aria-label={habitCopy.decreaseSteps}>−500</button>
+                <button type="button" onClick={() => handleAddSteps(500)} aria-label={habitCopy.increaseSteps}>+500</button>
               </div>
             </div>
 
@@ -1146,11 +1152,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               <div className="habit-reading">
                 <div className="habit-header">
                   <Scales size={16} aria-hidden="true" />
-                  <span className="habit-label">Peso</span>
+                  <span className="habit-label">{habitCopy.weight}</span>
                 </div>
                 <div className="habit-metric">
                   <span>
-                    {currentRecord.weight ? currentRecord.weight.toLocaleString('es-AR') : '—'}
+                    {currentRecord.weight ? displayNumber(currentRecord.weight) : '—'}
                   </span>
                   <span className="habit-unit">kg</span>
                 </div>
@@ -1158,43 +1164,44 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               <button type="button" className="habit-edit"
                 onClick={() => {
                   entryChanged.current = false;
-                  setEditWeightVal(currentRecord.weight ? String(currentRecord.weight) : '');
+                  setWeightInvalid(false);
+                  setEditWeightVal(currentRecord.weight ? formatDecimalInput(language, currentRecord.weight) : '');
                   weightDraftBaseRef.current = snapshotEntryRecord(currentRecord, profile.recordGeneration);
                   setIsEditingWeight(true);
-                }} aria-label={currentRecord.weight ? "Editar peso" : undefined}>{currentRecord.weight ? "Editar" : "Registrar peso"}</button>
+                }} aria-label={currentRecord.weight ? habitCopy.editWeight : undefined}>{currentRecord.weight ? recordCopy.edit : habitCopy.logWeight}</button>
             </div>
           </div>
             {(habit.status === 'conflict' || habit.status === 'unconfirmed') && <div className="habit-feedback flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-gray-300"
               role="alert" aria-atomic="true">
-              <span>{habit.status === 'conflict' ? 'Conflicto · Tu borrador se conserva.' : 'No confirmado · Tu borrador se conserva.'}</span>
+              <span>{habit.status === 'conflict' ? habitCopy.conflict : habitCopy.unconfirmed}</span>
               {habit.status === 'unconfirmed' && <button type="button" className="habit-feedback-action"
-                onClick={() => habitController.retry(dateStr)}>Comprobar y reintentar</button>}
+                onClick={() => habitController.retry(dateStr)}>{habitCopy.retry}</button>}
               {habit.status === 'conflict' && <button type="button" className="habit-feedback-action"
-                onClick={() => setHabitReview(snapshotEntryRecord(currentRecord, profile.recordGeneration))}>Revisar borrador</button>}
-              <p className="w-full">{habit.failure?.message}</p>
+                onClick={() => setHabitReview(snapshotEntryRecord(currentRecord, profile.recordGeneration))}>{habitCopy.review}</button>}
+              <p className="w-full">{habit.failure && recordFailureLabel(language, habit.failure)}</p>
             </div>}
           </section>
 
         {/* Registros en orden cronológico */}
         <div className={`daily-logs ${totalEntries === 0 ? 'daily-logs--empty' : ''}`}>
           <div className="daily-logs-heading">
-            <h4 id="fitness-daily-entries" ref={element => { recordsHeading.current = element; onRecordsHeadingReady?.(element); }} tabIndex={-1} aria-describedby={dayContextId} className="font-bold text-slate-900 dark:text-white">Registros del día</h4>
-            <span className="fitness-entry-count">{totalEntries} {totalEntries === 1 ? 'registro' : 'registros'}</span>
+            <h4 id="fitness-daily-entries" ref={element => { recordsHeading.current = element; onRecordsHeadingReady?.(element); }} tabIndex={-1} aria-describedby={dayContextId} className="font-bold text-slate-900 dark:text-white">{recordCopy.heading}</h4>
+            <span className="fitness-entry-count">{translatePlural(language, totalEntries, recordCopy.count)}</span>
             <time id={dayContextId} dateTime={dateStr} className="daily-active-date">
-              {dateStr === formatDateStr(new Date()) ? 'Hoy · ' : ''}{panelSubtitle}
+              {dateStr === today ? `${copy.today} · ` : ''}{panelSubtitle}
             </time>
             {props.onReturnToHistory && <button type="button" className="history-record-return" onClick={event => {
               event.stopPropagation(); props.onReturnToHistory?.();
-            }}>← Volver a Tu actividad</button>}
+            }}>{recordCopy.returnToHistory}</button>}
           </div>
 
           {!detail && !entryActive && deletionNotice?.scope === detailScope &&
-            <p className="record-delete-notice" role="status"><Check size={16} aria-hidden="true" />{deletionNotice.text}</p>}
+            <p className="record-delete-notice" role="status"><Check size={16} aria-hidden="true" />{recordCopy[deletionNotice.message]}</p>}
           {totalEntries === 0 && (
-            <p className="daily-logs-empty">Las comidas y los ejercicios que agregues para este día aparecerán acá.</p>
+            <p className="daily-logs-empty">{recordCopy.empty}</p>
           )}
 
-        <DailyRecords key={`${profile.id}:${dateStr}:${selectedGroup?.type || 'day'}`}
+        <DailyRecords language={language} key={`${profile.id}:${dateStr}:${selectedGroup?.type || 'day'}`}
           receipt={!entryActive && !detailModalItem && entryReceipt?.date === dateStr && (entryReceipt.kind === 'meal' ? currentRecord.meals : currentRecord.workouts).some(entry => entry.id === entryReceipt.id) ? entryReceipt : null}
           onDismiss={() => setEntryReceipt(null)} count={totalEntries}>
           {
@@ -1217,14 +1224,14 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     setSelection({ scope: detailScope, item });
                   }}>
                     <span className="fitness-record-mark" aria-hidden="true">
-                      {meal && item.photo_path ? <MealThumbnail path={item.photo_path} /> : meal
+                      {meal && item.photo_path ? <MealThumbnail language={language} path={item.photo_path} /> : meal
                         ? <ForkKnife size={17} aria-hidden="true" /> : <Barbell size={17} aria-hidden="true" />}
                     </span>
                     <span className="fitness-record-copy">
-                      <span className="daily-record-title">{meal ? item.name : item.activity}</span>
-                      <span className="daily-record-meta">{item.time && `${item.time} · `}{meal ? item.type : `Ejercicio · ${item.duration} min`}</span>
+                      <span className="daily-record-title">{meal ? item.name : workoutActivityLabel(language, item.activity)}</span>
+                      <span className="daily-record-meta">{item.time && `${formatHomeTime(language, item.time)} · `}{meal ? mealTypeLabel(language, item.type) : interpolate(recordCopy.workout, { duration: displayNumber(item.duration) })}</span>
                     </span>
-                    <span className="fitness-record-kcal">{meal ? '+' : '-'}{formatCalories(item.calories)} <small>kcal</small></span>
+                    <span className="fitness-record-kcal">{meal ? '+' : '-'}{displayCalories(item.calories)} <small>kcal</small></span>
                     <CaretRight size={14} aria-hidden="true" />
                   </button>
                 </li>
@@ -1238,40 +1245,40 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
       {/* Detail Modal */}
       {detailModalItem && (
-        <EntryFormShell fitness liquidGlass dateContext={entryDate} title="Detalle del registro" restoreFocusTo={recordOpener} desktopModal closeLabel="Cerrar detalle" onClose={closeDetail}>
+        <EntryFormShell language={language} fitness liquidGlass dateContext={entryDate} title={recordCopy.detail} restoreFocusTo={recordOpener} desktopModal closeLabel={recordCopy.closeDetail} onClose={closeDetail}>
           <div className="record-detail-modal">
             <div className="record-detail-content entry-form-content">
               <div className="record-detail-heading">
                 <h4 className="record-detail-main">
-                  {detailModalItem._type === 'meal' ? detailModalItem.name : detailModalItem.activity}
+                  {detailModalItem._type === 'meal' ? detailModalItem.name : workoutActivityLabel(language, detailModalItem.activity)}
                 </h4>
                 <p className="record-detail-secondary">
-                  {detailModalItem._type === 'meal' ? detailModalItem.type : `Ejercicio · ${detailModalItem.duration} min`}
-                  {detailModalItem.time && ` · ${detailModalItem.time} hs`}
+                  {detailModalItem._type === 'meal' ? mealTypeLabel(language, detailModalItem.type) : interpolate(recordCopy.workout, { duration: displayNumber(detailModalItem.duration) })}
+                  {detailModalItem.time && ` · ${interpolate(recordCopy.detailTime, { time: formatHomeTime(language, detailModalItem.time) })}`}
                 </p>
               </div>
 
               <p className="record-detail-energy">
-                {detailModalItem._type === 'meal' ? '+' : '-'}{formatCalories(detailModalItem.calories)} <small>kcal</small>
+                {detailModalItem._type === 'meal' ? '+' : '-'}{displayCalories(detailModalItem.calories)} <small>kcal</small>
               </p>
 
               {detailModalItem._type === 'meal' && detailModalItem.photo_path &&
-                <MealThumbnail key={detailModalItem.photo_path} path={detailModalItem.photo_path} detail />}
+                <MealThumbnail language={language} key={detailModalItem.photo_path} path={detailModalItem.photo_path} detail />}
 
               {detailModalItem.details && <p className="record-detail-details">{detailModalItem.details}</p>}
 
               {detailModalItem._type === 'workout' && (detailModalItem.distance || detailModalItem.pace) &&
                 <dl className="record-detail-meta">
                   {!!detailModalItem.distance && <div>
-                    <dt>Distancia</dt><dd>{detailModalItem.distance} km</dd>
+                    <dt>{recordCopy.distance}</dt><dd>{displayNumber(detailModalItem.distance)} km</dd>
                   </div>}
                   {detailModalItem.pace && <div>
-                    <dt>Ritmo</dt><dd>{detailModalItem.pace} /km</dd>
+                    <dt>{recordCopy.pace}</dt><dd>{detailModalItem.pace} /km</dd>
                   </div>}
                 </dl>}
             </div>
 
-            {!liveDetailItem && !deletion && <p className="record-delete-error" role="status">Este registro ya no está en este día.</p>}
+            {!liveDetailItem && !deletion && <p className="record-delete-error" role="status">{recordCopy.removedRecord}</p>}
             <div className="record-detail-actions">
               <button 
                 type="button"
@@ -1285,42 +1292,43 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 }}
                 className="record-detail-edit" disabled={!liveDetailItem || deleting}
               >
-                <PencilSimple size={18} aria-hidden="true" /> Editar
+                <PencilSimple size={18} aria-hidden="true" /> {recordCopy.edit}
               </button>
               <button ref={detailDeleteButton} type="button" disabled={!liveDetailItem || deleting}
                 className="record-detail-delete" onClick={() => setDeletion({})}>
-                <Trash size={18} aria-hidden="true" /> Eliminar
+                <Trash size={18} aria-hidden="true" /> {recordCopy.remove}
               </button>
             </div>
           </div>
-          {deletion && <ConfirmRecordDeletion item={detailModalItem} date={panelSubtitle} deleting={deleting}
-            available={!!liveDetailItem} error={deletion.error} onCancel={cancelRecordDeletion} onConfirm={confirmRecordDeletion} />}
+          {deletion && <ConfirmRecordDeletion language={language} item={detailModalItem} date={panelSubtitle} deleting={deleting}
+            available={!!liveDetailItem} error={deletion.error && recordCopy[deletion.error]} onCancel={cancelRecordDeletion} onConfirm={confirmRecordDeletion} />}
         </EntryFormShell>
       )}
 
       {/* Weight uses the same accessible shell and selected-day context as other records. */}
       {isEditingWeight && (
-        <EntryFormShell fitness liquidGlass dateContext={entryDate} title={currentRecord.weight ? "Editar peso" : "Registrar peso"} dailyEditor onClose={closeWeight}>
+        <EntryFormShell language={language} fitness liquidGlass dateContext={entryDate} title={currentRecord.weight ? habitCopy.editWeight : habitCopy.logWeight} dailyEditor onClose={closeWeight}>
           <form className="entry-form entry-weight-form" aria-busy={savingWeight} onChangeCapture={markEntryChanged} onSubmit={async event => {
             event.preventDefault();
-            await handleSetWeight(parseFloat(editWeightVal) || 0);
+            const weight = editWeightVal.trim() === '' ? 0 : parseDecimalInput(editWeightVal);
+            setWeightInvalid(!Number.isFinite(weight));
+            if (Number.isFinite(weight)) await handleSetWeight(weight);
           }}>
             <div className="entry-form-content">
 
               <div className="entry-field">
-                <label className="entry-field-label" htmlFor={dayContextId + '-weight'}>Peso <span>(kg)</span></label>
+                <label className="entry-field-label" htmlFor={dayContextId + '-weight'}>{habitCopy.weight} <span>(kg)</span></label>
                 <input id={dayContextId + '-weight'} name="weight" type="text" inputMode="decimal"
                   value={editWeightVal}
-                  onChange={event => {
-                    const valorLimpio = event.target.value.replace(',', '.');
-                    setEditWeightVal(valorLimpio.replace(/[^0-9.]/g, ''));
-                  }}
+                  aria-invalid={weightInvalid || undefined} aria-describedby={weightInvalid ? dayContextId + '-weight-error' : undefined}
+                  onChange={event => { setWeightInvalid(false); setEditWeightVal(event.target.value); }}
                 />
+                {weightInvalid && <p id={dayContextId + '-weight-error'} role="alert" className="entry-error">{habitCopy.invalidWeight}</p>}
               </div>
             </div>
             <div className="entry-form-footer">
-              <button type="button" className="entry-cancel" disabled={savingWeight} onClick={closeWeight}>Cancelar</button>
-              <button type="submit" className="entry-save entry-weight-save" disabled={savingWeight}><Check size={18} weight="bold" aria-hidden="true" /> {savingWeight ? "Guardando…" : "Guardar peso"}</button>
+              <button type="button" className="entry-cancel" disabled={savingWeight} onClick={closeWeight}>{recordCopy.cancel}</button>
+              <button type="submit" className="entry-save entry-weight-save" disabled={savingWeight}><Check size={18} weight="bold" aria-hidden="true" /> {savingWeight ? habitCopy.saving : habitCopy.saveWeight}</button>
             </div>
           </form>
         </EntryFormShell>
@@ -1328,36 +1336,32 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
       {/* Edit Modal para Comidas */}
       {editingMealId && (
-        <EntryFormShell fitness liquidGlass dateContext={entryDate} title="Editar comida" restoreFocusTo={recordOpener} onClose={closeEntry} dailyEditor>
+        <EntryFormShell language={language} fitness liquidGlass dateContext={entryDate} title={entryText.editMeal} restoreFocusTo={recordOpener} onClose={closeEntry} dailyEditor>
           <form onChangeCapture={markEntryChanged} onSubmit={handleAddMeal} aria-busy={savingMeal || photoProcessing} className="entry-form p-4 flex flex-col gap-4">
             <div className="entry-form-content entry-fields-grid entry-meal-fields entry-edit-fields">
 
               <div className="entry-field entry-description">
-                <label className="entry-field-label" htmlFor="edit-meal-description">Descripción</label>
+                <label className="entry-field-label" htmlFor="edit-meal-description">{entryText.description}</label>
                 <AutoResizeTextarea id="edit-meal-description"
                   required
                   inputMode="text"
-                  placeholder="Ej. pollo con arroz y verduras"
+                  placeholder={entryText.descriptionHint}
                   value={mealName} onChange={e => { reviseEstimate('mealInput'); setMealName(e.target.value); }}
                   className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
                 />
               </div>
               <div className="entry-field entry-type">
-                <label className="entry-field-label" htmlFor="edit-meal-type">Tipo de comida</label>
+                <label className="entry-field-label" htmlFor="edit-meal-type">{entryText.mealType}</label>
                 <select id="edit-meal-type"
                   value={mealType} onChange={e => selectMealType(e.target.value as MealType)}
                   className="bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
                 >
-                  <option value="Desayuno">Desayuno</option>
-                  <option value="Almuerzo">Almuerzo</option>
-                  <option value="Merienda">Merienda</option>
-                  <option value="Cena">Cena</option>
-                  <option value="Snack">Snack</option>
+                  {mealTypes.map(type => <option key={type} value={type}>{mealTypeLabel(language, type)}</option>)}
                 </select>
               </div>
               <div className="fitness-field-pair fitness-meal-pair">
                 <div className="entry-field entry-calories">
-                  <label className="entry-field-label" htmlFor="edit-meal-calories">Calorías</label>
+                  <label className="entry-field-label" htmlFor="edit-meal-calories">{entryText.calories}</label>
                   <div className="entry-unit-control">
                     <input id="edit-meal-calories"
                       aria-describedby="edit-meal-kcal" required
@@ -1371,17 +1375,17 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 {renderTimeField("edit-meal-time", mealTime, changeMealTime)}
               </div>
               <div className="entry-photo-section">
-                <p className="entry-photo-hint">Foto opcional · podés usarla para estimar con IA</p>
+                <p className="entry-photo-hint">{entryText.photoHint}</p>
                 {mealPhotoControls}
               </div>
               {mealEstimateControls}
               <details className="fitness-extras">
-                <summary>Notas <span>Opcionales</span></summary>
+                <summary>{entryText.notes} <span>{entryText.optionalNotes}</span></summary>
                 <div className="fitness-extra-fields">
                   <div className="entry-field entry-notes">
-                    <label className="entry-field-label" htmlFor="edit-meal-notes">Notas <span>· Opcional</span></label>
+                    <label className="entry-field-label" htmlFor="edit-meal-notes">{entryText.notes} <span>· {entryText.optional}</span></label>
                     <AutoResizeTextarea id="edit-meal-notes"
-                      placeholder="Agregá detalles si querés."
+                      placeholder={entryText.notesHint}
                       value={mealDetails} onChange={e => { reviseEstimate('mealInput'); setMealDetails(e.target.value); }}
                       className="flex-[2] bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
                     />
@@ -1390,11 +1394,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               </details>
 
             </div>
-            {mealError && <p className="meal-write-error" role="alert">{mealError}</p>}
+            {mealError && <p className="meal-write-error" role="alert">{mealError === 'unconfirmed' ? entryText.mealSaveError : recordFailureLabel(language, mealError)}</p>}
             <div className="entry-form-footer">
-              <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>Cancelar</button>
+              <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>{entryText.cancel}</button>
               <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">
-                <Check weight="bold" /> {savingMeal ? 'Guardando…' : photoProcessing ? 'Preparando foto…' : 'Guardar cambios'}
+                <Check weight="bold" /> {savingMeal ? entryText.saving : photoProcessing ? entryText.preparingPhoto : entryText.saveChanges}
               </button>
             </div>
           </form>
@@ -1403,34 +1407,34 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
       {/* Edit Modal para Entrenamiento */}
       {editingWorkoutId && (
-        <EntryFormShell fitness liquidGlass dateContext={entryDate} title="Editar ejercicio" restoreFocusTo={recordOpener} onClose={closeEntry} dailyEditor>
+        <EntryFormShell language={language} fitness liquidGlass dateContext={entryDate} title={entryText.editWorkout} restoreFocusTo={recordOpener} onClose={closeEntry} dailyEditor>
           <form onChangeCapture={markEntryChanged} onSubmit={handleAddWorkout} aria-busy={savingWorkout} className="entry-form p-4 flex flex-col gap-4">
             <div className="entry-form-content entry-fields-grid entry-workout-fields entry-edit-fields">
 
               <div className="entry-field entry-description entry-activity">
-                <label className="entry-field-label" htmlFor="edit-workout-activity">Actividad</label>
+                <label className="entry-field-label" htmlFor="edit-workout-activity">{entryText.activity}</label>
                 <AutoResizeTextarea id="edit-workout-activity"
                   required
-                  placeholder="Ej. running, fútbol, gimnasio"
-                  value={workActivity} onChange={e => { reviseEstimate('workInput'); setWorkActivity(e.target.value); }}
+                  placeholder={entryText.activityHint}
+                  value={workCategory && workActivity === workCategory ? workoutActivityLabel(language, workActivity) : workActivity} onChange={e => { reviseEstimate('workInput'); setWorkActivity(e.target.value); }}
                   className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                 />
               </div>
               {workCategoryControls}
               <div className="fitness-field-pair">
                 <div className="entry-field entry-duration">
-                  <label className="entry-field-label" htmlFor="edit-workout-duration">Duración</label>
+                  <label className="entry-field-label" htmlFor="edit-workout-duration">{entryText.duration}</label>
                   <div className="entry-unit-control">
                     <input id="edit-workout-duration"
                       required
-                      type="number" inputMode="numeric" pattern="[0-9]*" min="0" placeholder="Minutos"
+                      type="number" inputMode="numeric" pattern="[0-9]*" min="0" placeholder={entryText.minutes}
                       value={workDuration} onChange={e => { reviseEstimate('workInput'); setWorkDuration(Number(e.target.value)); }}
                       className="w-24 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                     />
                     <span className="entry-unit" aria-hidden="true">min</span></div>
                 </div>
                 <div className="entry-field entry-calories">
-                  <label className="entry-field-label" htmlFor="edit-workout-calories">Calorías</label>
+                  <label className="entry-field-label" htmlFor="edit-workout-calories">{entryText.calories}</label>
                   <div className="entry-unit-control">
                     <input id="edit-workout-calories"
                       aria-describedby="edit-workout-kcal" required
@@ -1446,10 +1450,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {workEstimateControls}
               <div className="entry-workout-metrics flex gap-4">
                 <div className="entry-field entry-distance">
-                  <label className="entry-field-label" htmlFor="edit-workout-distance">Distancia <span className="sr-only">(km)</span></label>
+                  <label className="entry-field-label" htmlFor="edit-workout-distance">{entryText.distance} <span className="sr-only">(km)</span></label>
                   <div className="entry-unit-control">
                     <input id="edit-workout-distance"
-                      type="number" step="any" min="0" inputMode="decimal" placeholder="Opcional"
+                      type="text" inputMode="decimal" placeholder={entryText.optional}
                       value={workDistance} onChange={e => setWorkDistance(e.target.value)}
                       className="flex-1 max-md:min-w-0 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                     />
@@ -1457,18 +1461,18 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   </div>
                 </div>
                 <div className="entry-field entry-pace">
-                  <label className="entry-field-label" htmlFor="edit-workout-pace">Ritmo</label>
+                  <label className="entry-field-label" htmlFor="edit-workout-pace">{entryText.pace}</label>
                   <input id="edit-workout-pace"
-                    type="text" placeholder="Ritmo (min/km) opcional"
+                    type="text" placeholder={entryText.paceEditHint}
                     value={workPace} onChange={e => setWorkPace(e.target.value)}
                     className="flex-1 max-md:min-w-0 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                   />
                 </div>
               </div>
               <div className="entry-field entry-notes">
-                <label className="entry-field-label" htmlFor="edit-workout-notes">{selectedWorkCategory === 'Gimnasio' ? 'Detalle de la rutina' : 'Notas'} <span>· Opcional</span></label>
+                <label className="entry-field-label" htmlFor="edit-workout-notes">{selectedWorkCategory === 'Gimnasio' ? entryText.routine : entryText.notes} <span>· {entryText.optional}</span></label>
                 <AutoResizeTextarea id="edit-workout-notes"
-                  placeholder={selectedWorkCategory === 'Gimnasio' ? "Detalle de la rutina (ej: Pecho y Tríceps / Press banca 4x10...)" : "Agregá detalles si querés."}
+                  placeholder={selectedWorkCategory === 'Gimnasio' ? entryText.routineHint : entryText.notesHint}
                   value={workDetails} onChange={e => { reviseEstimate('workInput'); setWorkDetails(e.target.value); }}
                   className="flex-[2] bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                 />
@@ -1476,9 +1480,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
             </div>
             <div className="entry-form-footer">
-              <button type="button" className="entry-cancel" disabled={savingWorkout} onClick={closeEntry}>Cancelar</button>
+              <button type="button" className="entry-cancel" disabled={savingWorkout} onClick={closeEntry}>{entryText.cancel}</button>
               <button type="submit" disabled={savingWorkout} className="entry-save">
-                <Check weight="bold" /> {savingWorkout ? 'Guardando…' : 'Guardar cambios'}
+                <Check weight="bold" /> {savingWorkout ? entryText.saving : entryText.saveChanges}
               </button>
             </div>
           </form>

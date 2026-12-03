@@ -1,0 +1,36 @@
+.language-selector { position: relative; flex: none; }
+
+.language-trigger {
+  display: grid;
+  place-items: center;
+  inline-size: var(--fit-target);
+  block-size: var(--fit-target);
+}
+
+.language-selector .language-options {
+  position: absolute;
+  z-index: 50;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  inline-size: min(12rem, calc(100vw - 5.75rem));
+  margin-block-start: 0.6rem;
+  padding: 0.25rem;
+  box-shadow: 0 10px 25px -16px var(--glass-nav-contact);
+}
+
+.language-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  inline-size: 100%;
+  min-block-size: var(--fit-target);
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--shape-small);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.language-options button svg { flex: none; }

@@ -1,33 +1,42 @@
-import { formatCalories } from '../utils/helpers';
+import { formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
+import { mealTypeLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
+import type { MealType } from '../types';
+
+export type EstimateContext = { kind: 'meal'; name: string } | { kind: 'workout'; activity: string; duration: number };
 
 interface Props {
-  estimate: { calories: number; assumptions: string[]; context: string };
+  language?: Language;
+  estimate: { calories: number; assumptions: string[]; context: EstimateContext };
   calories: number | '';
   adjusted: boolean;
   outdated: boolean;
-  reclassifiedFrom?: string;
+  reclassifiedFrom?: MealType;
 }
 
-/** Provider text is secondary, original and rendered as plain text. */
-export default function EntryEstimateResult({ estimate, calories, adjusted, outdated, reclassifiedFrom }: Props) {
+/** Generated assumptions and user descriptions are shown verbatim. */
+export default function EntryEstimateResult({ language = 'es', estimate, calories, adjusted, outdated, reclassifiedFrom }: Props) {
+  const copy = recordsCopy[language].estimate;
+  const original = formatNumber(language, estimate.calories);
   const valid = typeof calories === 'number' && Number.isInteger(calories) && calories > 0;
-  return <section className="entry-estimate-result" aria-label="Estimación con IA">
+  const context = estimate.context;
+  const caption = context.kind === 'meal'
+    ? (!context.name ? copy.photoMeal : context.name.length > 80 ? copy.describedMeal : context.name)
+    : (context.activity.length > 80 ? copy.workout : workoutActivityLabel(language, context.activity)) + ' · ' +
+      translatePlural(language, context.duration, { one: copy.minute, other: copy.minutes });
+  return <section className="entry-estimate-result" aria-label={copy.title}>
     <div role="status" aria-live="polite">
-      <h5 className="entry-estimate-heading">{adjusted ? 'Valor ajustado' : outdated ? 'Datos modificados' : reclassifiedFrom ? 'Categoría actualizada' : 'Estimación con IA'}</h5>
+      <h5 className="entry-estimate-heading">{adjusted ? copy.adjusted : outdated ? copy.outdated : reclassifiedFrom ? copy.reclassified : copy.title}</h5>
       <p className="entry-estimate-value">{valid
-        ? `Se guardarán ${formatCalories(calories)} kcal`
-        : 'Ingresá un valor válido en Calorías.'}
-      </p>
-      <p className="entry-estimate-context">{estimate.context}</p>
-      <p className="entry-estimate-note">{adjusted
-        ? `Ajustado por vos. Estimación original: ${formatCalories(estimate.calories)} kcal.`
-        : outdated ? `Estimación original: ${formatCalories(estimate.calories)} kcal. Los datos cambiaron. Revisá las calorías antes de guardar.`
-          : reclassifiedFrom ? `Se conservan las calorías de la estimación original (${reclassifiedFrom}).`
-            : 'Estimación basada en los datos proporcionados.'}</p>
+        ? interpolate(copy.willSave, { amount: formatNumber(language, calories) })
+        : copy.invalidCalories}</p>
+      <p className="entry-estimate-context">{caption}</p>
+      <p className="entry-estimate-note">{adjusted ? interpolate(copy.adjustedNote, { amount: original })
+        : outdated ? interpolate(copy.outdatedNote, { amount: original })
+          : reclassifiedFrom ? interpolate(copy.categoryNote, { category: mealTypeLabel(language, reclassifiedFrom) }) : copy.basedOn}</p>
     </div>
     {estimate.assumptions.length > 0 && <details className="entry-estimate-details">
-      <summary>¿Cómo se calculó?</summary>
-      <p className="entry-estimate-note">Suposiciones del servicio (texto original; puede estar en otro idioma).</p>
+      <summary>{copy.how}</summary>
+      <p className="entry-estimate-note">{copy.providerText}</p>
       <ul>{estimate.assumptions.map((assumption, index) => <li key={index}>{assumption}</li>)}</ul>
     </details>}
   </section>;

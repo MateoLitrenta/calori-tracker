@@ -44,6 +44,7 @@ export interface PendingCoachRecord {
   // UI state within this account's pending operation. Only messages are serialized.
   queryPhoto?: Blob;
   editedEntries?: number[];
+  distanceDrafts?: Partial<Record<number, string>>;
   failureMessageId?: string;
   needsValidation?: boolean;
 }

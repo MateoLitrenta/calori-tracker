@@ -24,7 +24,7 @@ async function presentationComponent(component) {
   const compiled = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
   } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => 'from ' + JSON.stringify(
-    specifier.startsWith('.') ? new URL(specifier + '.ts', file).href : import.meta.resolve(specifier)));
+    specifier.startsWith('.') ? new URL(specifier.endsWith('.ts') ? specifier : specifier + '.ts', file).href : import.meta.resolve(specifier)));
   return 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
 }
 const imports = {
@@ -61,7 +61,7 @@ const code = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
 } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
   const target = imports[specifier] || (specifier.startsWith('../')
-    ? new URL(`../src/${specifier.slice(3)}.ts`, import.meta.url).href : import.meta.resolve(specifier));
+    ? new URL(`../src/${specifier.slice(3)}${specifier.endsWith('.ts') ? '' : '.ts'}`, import.meta.url).href : import.meta.resolve(specifier));
   return `from ${JSON.stringify(target)}`;
 });
 const { default: ChatView } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
@@ -95,7 +95,7 @@ function nodes(tree, predicate) {
   return [...(predicate(tree) ? [tree] : []), ...nodes(tree.props.children, predicate)];
 }
 const hasClass = (element, name) => element.props.className?.split(' ').includes(name);
-function conversation(messages = []) {
+function conversation(messages = [], language = 'es') {
   const storage = new Map();
   globalThis.localStorage = {
     getItem: key => storage.get(key) ?? null,
@@ -105,32 +105,33 @@ function conversation(messages = []) {
   // the real controller publishes messages, not when the fake view flushes effects.
   globalThis.__chatViewHarness.coachConversations = new CoachConversationStore(() => globalThis.__chatViewHarness.profile);
   globalThis.__chatViewHarness.coachConversations.resetOwner('user-a');
-  const outer = mount(ChatView, { scrollContainer: { current: null } }).render();
+  const outer = mount(ChatView, { scrollContainer: { current: null }, language }).render();
   storage.set(`calori:assistant:messages:user-a:${outer.props.today}`, JSON.stringify(messages));
   storage.set('calori:assistant:messages:user-a:migrated', outer.props.today);
   return mount(outer.type, outer.props);
 }
 const render = (messages = []) => conversation(messages).render();
 
-function dictationFixture(t) {
+function dictationFixture(t, language = 'es') {
   const replace = (object, name, value) => replaceDictationGlobal(t, object, name, value);
   replace(globalThis, 'window', {});
   replace(globalThis, 'document', Object.assign(new EventTarget(), { visibilityState: 'visible', hidden: false }));
   replace(globalThis, 'requestAnimationFrame', cb => { cb(); return 1; });
   const { device, tracks, recorders } = installDictationDevice(t);
-  const transcripts = [], errors = [];
+  const transcripts = [], languages = [], errors = [];
   device.transcript = async () => 'Texto sintético';
   replace(globalThis.__chatViewHarness, 'reportError', text => errors.push(text));
-  replace(globalThis.__chatViewHarness, 'transcribeAudio', attachment => {
+  replace(globalThis.__chatViewHarness, 'transcribeAudio', (attachment, selectedLanguage) => {
     transcripts.push(attachment);
+    languages.push(selectedLanguage);
     return device.transcript();
   });
-  const view = conversation();
+  const view = conversation([], language);
   const find = predicate => nodes(view.render(), predicate)[0];
-  const mic = () => find(el => el.props['aria-label'] === 'Iniciar dictado por voz');
+  const mic = () => find(el => el.props['aria-label'] === (language === 'en' ? 'Start voice dictation' : 'Iniciar dictado por voz'));
   const editor = () => find(el => el.type === 'textarea');
   editor().props.onChange({ target: { value: 'Borrador sintético' } });
-  return { device, recorders, tracks, transcripts, errors, find, mic, editor };
+  return { device, recorders, tracks, transcripts, languages, errors, find, mic, editor };
 }
 
 test('dictation rejects an unsolicited stop with partial bytes and can immediately start again', async t => {
@@ -203,6 +204,19 @@ test('dictation chooses supported MP4, appends a single transcript on explicit f
   assert.equal(editor().props.value, 'Borrador sintético Texto sintético');
   assert.equal(mic().props.disabled, false);
   assert.equal(find(el => el.props['data-coach-message-id']), undefined);
+});
+
+test('English dictation passes the selected language and appends the original transcript without translating or sending it', async t => {
+  const { device, recorders, transcripts, languages, mic, editor, find } = dictationFixture(t, 'en');
+  device.transcript = async () => 'Comí una manzana y tomé agua.';
+  await mic().props.onClick();
+  recorders[0].chunk();
+  find(element => hasClass(element, 'chat-finish-dictation')).props.onClick();
+  await new Promise(setImmediate);
+  assert.equal(transcripts.length, 1);
+  assert.deepEqual(languages, ['en']);
+  assert.equal(editor().props.value, 'Borrador sintético Comí una manzana y tomé agua.');
+  assert.equal(find(element => element.props['data-coach-message-id']), undefined);
 });
 
 test('dictation discards a late permission grant after the page was hidden, including when visible again', async t => {
@@ -1053,4 +1067,107 @@ test('proposal presentation separates estimates, pending acknowledgement and rec
   assert.equal(nodes(view.render(), e => hasClass(e, 'chat-confirmation')).length, 0);
   assert.equal(nodes(view.render(), e => hasClass(e, 'chat-saved')).length, 1);
   assert.match(renderToStaticMarkup(get(e => hasClass(e, 'chat-save-status'))), /Guardado confirmado/);
+});
+
+test('English Coach sends the selected language, keeps the draft and historical message, and confirms canonical meal fields explicitly', async t => {
+  const harness = globalThis.__chatViewHarness;
+  const snapshots = { profile: harness.profile, generateAIResponse: harness.generateAIResponse, updateRecord: harness.updateRecord,
+    localStorage: globalThis.localStorage };
+  t.after(() => {
+    const { localStorage, ...state } = snapshots;
+    Object.assign(harness, state);
+    globalThis.localStorage = localStorage;
+  });
+  const dateStr = new Date().toLocaleDateString('en-CA');
+  const day = { dateStr, date: new Date(), meals: [], workouts: [], steps: 0, water: 0 };
+  harness.profile = { ...profile, records: { [dateStr]: day } };
+  const historical = 'Anoté esto antes del cambio de idioma.';
+  const view = conversation([{ id: 'existing-es', role: 'bot', text: historical }]);
+  const get = predicate => nodes(view.render(), predicate)[0];
+  const draft = 'Log my lunch: roasted chicken and vegetables.';
+  const input = () => get(element => element.type === 'textarea');
+  input().props.onChange({ target: { value: draft } });
+  view.updateProps({ language: 'en' });
+  assert.equal(input().props['aria-label'], 'Message for Coach');
+  assert.equal(input().props.value, draft);
+  assert.match(renderToStaticMarkup(view.render()), /Anoté esto antes del cambio de idioma\./);
+
+  let requested;
+  const writes = [];
+  const claim = 'I’ve logged your lunch.';
+  harness.generateAIResponse = async (...args) => {
+    requested = args;
+    return { reply: claim, actions: [{ type: 'add_meal', estimated: true,
+      payload: { dateStr, name: 'Roasted chicken and vegetables', type: 'Almuerzo', calories: 525, time: '13:45', details: 'My original note' } }] };
+  };
+  harness.updateRecord = async (date, record) => { writes.push({ date, record }); return true; };
+  get(element => element.type === 'form').props.onSubmit({ preventDefault() {} });
+  await new Promise(setImmediate);
+  assert.equal(requested.at(-1), 'en');
+  assert.equal(requested[0].at(-1).text, draft);
+  const markup = renderToStaticMarkup(view.render());
+  assert.ok(!markup.includes(claim));
+  assert.match(markup, /I prepared this record for you to confirm/);
+  assert.match(markup, /Lunch.*1:45 PM/);
+  assert.equal(writes.length, 0);
+  const confirmation = get(element => element.type === 'button' && element.props.children === 'Confirm');
+  await confirmation.props.onClick();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].record.meals.map(({ name, type, time, details }) => ({ name, type, time, details })),
+    [{ name: 'Roasted chicken and vegetables', type: 'Almuerzo', time: '13:45', details: 'My original note' }]);
+  assert.match(renderToStaticMarkup(view.render()), /Logged today:.*Lunch/);
+});
+
+test('a bare English affirmation cannot apply a direct action even if a service returns one', async t => {
+  const harness = globalThis.__chatViewHarness;
+  const snapshots = { generateAIResponse: harness.generateAIResponse, updateRecord: harness.updateRecord, localStorage: globalThis.localStorage };
+  t.after(() => {
+    const { localStorage, ...state } = snapshots;
+    Object.assign(harness, state);
+    globalThis.localStorage = localStorage;
+  });
+  let writes = 0;
+  harness.updateRecord = async () => { writes++; return true; };
+  harness.generateAIResponse = async () => ({ reply: 'I will save 500 steps.',
+    actions: [{ type: 'set_steps', estimated: false, payload: { dateStr: new Date().toLocaleDateString('en-CA'), steps: 500 } }] });
+  const view = conversation([], 'en');
+  const get = predicate => nodes(view.render(), predicate)[0];
+  get(element => element.type === 'textarea').props.onChange({ target: { value: 'Yes.' } });
+  get(element => element.type === 'form').props.onSubmit({ preventDefault() {} });
+  await new Promise(setImmediate);
+  assert.equal(writes, 0);
+  const markup = renderToStaticMarkup(view.render());
+  assert.match(markup, /Tell me what you want to log/);
+  assert.doesNotMatch(markup, /I will save 500 steps/);
+});
+
+test('the Coach workout proposal keeps a decimal draft across languages and writes its numeric value only on confirmation', async t => {
+  const harness = globalThis.__chatViewHarness;
+  const previousStorage = globalThis.localStorage;
+  const snapshots = { profile: harness.profile, generateAIResponse: harness.generateAIResponse, updateRecord: harness.updateRecord };
+  t.after(() => { Object.assign(harness, snapshots); globalThis.localStorage = previousStorage; });
+  harness.profile = { ...profile, records: {} };
+  const dateStr = new Date().toLocaleDateString('en-CA');
+  const name = 'Tarde con sol y viento';
+  harness.generateAIResponse = async () => ({ reply: 'Review your workout.',
+    actions: [{ type: 'add_workout', estimated: true,
+      payload: { dateStr, activity: name, duration: 30, calories: 160, time: '16:00', details: '', distance: 2.25 } }] });
+  const writes = [];
+  harness.updateRecord = async (date, record) => { writes.push({ date, record }); return true; };
+  const view = conversation([], 'en');
+  const get = predicate => nodes(view.render(), predicate)[0];
+  get(element => element.type === 'textarea').props.onChange({ target: { value: 'Log my afternoon workout.' } });
+  get(element => element.type === 'form').props.onSubmit({ preventDefault() {} });
+  await new Promise(setImmediate);
+  get(element => element.type === 'button' && element.props.children === 'Edit').props.onClick();
+  const distance = () => get(element => element.type === 'input' && element.props.inputMode === 'decimal');
+  assert.equal(distance().props.value, '2.25');
+  distance().props.onChange({ target: { value: '5,25' } });
+  view.updateProps({ language: 'es' });
+  assert.equal(distance().props.value, '5,25');
+  assert.equal(writes.length, 0);
+  await get(element => element.type === 'button' && element.props.children === 'Confirmar').props.onClick();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].date, dateStr);
+  assert.deepEqual(writes[0].record.workouts.map(({ activity, distance }) => [activity, distance]), [[name, 5.25]]);
 });

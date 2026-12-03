@@ -1,3 +1,5 @@
+import type { Language } from '../i18n/language.ts';
+import { aiMessages } from '../i18n/aiMessages.ts';
 import { supabase } from '../lib/supabase.ts';
 
 export class AIRequestError extends Error {
@@ -12,26 +14,28 @@ export class AIRequestError extends Error {
   }
 }
 
-const failure = (status: number, retryAfterSeconds?: number) => {
-  const message = status === 401 ? 'Tu sesión expiró. Volvé a iniciar sesión.'
-    : status === 429 ? 'Alcanzaste el límite de consultas por hoy para esta modalidad.'
-      : status === 400 ? 'Revisá los datos enviados e intentá nuevamente.'
-        : 'No pudimos conectar con el asistente. Intentá nuevamente.';
+const failure = (language: Language, status: number, retryAfterSeconds?: number) => {
+  const copy = aiMessages[language];
+  const message = status === 401 ? copy.session
+    : status === 429 ? copy.quota
+      : status === 400 ? copy.invalid
+        : copy.offline;
   return new AIRequestError(message, status, status === 401 ? 'unauthorized'
     : status === 429 ? 'quota_exceeded' : 'service_unavailable', retryAfterSeconds);
 };
 
 export async function requestAI(body: Record<string, unknown>): Promise<any> {
+  const language = body.language === 'en' ? 'en' : 'es';
   let token: string | undefined;
   try {
     const { data, error } = await supabase.auth.getSession();
-    if (error) throw failure(error.status === 400 || error.status === 401 || error.status === 403 ? 401 : 503);
+    if (error) throw failure(language, error.status === 400 || error.status === 401 || error.status === 403 ? 401 : 503);
     token = data.session?.access_token;
   } catch (error) {
     if (error instanceof AIRequestError) throw error;
-    throw failure(503);
+    throw failure(language, 503);
   }
-  if (!token) throw failure(401);
+  if (!token) throw failure(language, 401);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
   try {
@@ -40,12 +44,12 @@ export async function requestAI(body: Record<string, unknown>): Promise<any> {
     const payload = await response.json().catch(() => undefined);
     if (!response.ok) {
       const seconds = Number(response.headers.get('Retry-After'));
-      throw failure(response.status, Number.isInteger(seconds) && seconds > 0 ? seconds : undefined);
+      throw failure(language, response.status, Number.isInteger(seconds) && seconds > 0 ? seconds : undefined);
     }
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw failure(502);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw failure(language, 502);
     return payload;
   } catch (error) {
     if (error instanceof AIRequestError) throw error;
-    throw failure(503);
+    throw failure(language, 503);
   } finally { clearTimeout(timer); }
 }

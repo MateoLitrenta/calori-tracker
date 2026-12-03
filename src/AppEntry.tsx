@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { ThemeProvider } from './components/ThemeProvider'
+import { LanguageProvider } from './i18n/LanguageProvider'
 import { AppStoreProvider } from './hooks/useAppStore'
 
 declare const __CALORI_PREVIEW_COMMIT__: string;
@@ -13,9 +14,11 @@ if (typeof __CALORI_PREVIEW_COMMIT__ !== 'undefined' && __CALORI_PREVIEW_COMMIT_
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider defaultTheme="dark" storageKey="calori-theme">
-      <AppStoreProvider>
-        <App />
-      </AppStoreProvider>
+      <LanguageProvider>
+        <AppStoreProvider>
+          <App />
+        </AppStoreProvider>
+      </LanguageProvider>
     </ThemeProvider>
   </StrictMode>,
 )

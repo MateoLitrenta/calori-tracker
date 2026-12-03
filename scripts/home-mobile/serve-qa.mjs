@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { globalSupabase, installGlobalFixture } from '../fitness-global/fixture.mjs';
@@ -23,7 +23,8 @@ const stage2 = process.argv.includes('--stage2');
 const stage1 = stage2 || process.argv.includes('--stage1');
 const stage1Cases = stage1 ? (await import('../ux-stage1/fixture.mjs')).cases : null;
 const beforeGlobal = process.argv.includes('--before-global');
-const goalLifecycleQA = process.argv.includes('--coach-3f');
+const bilingualViews = process.argv.includes('--i18n-internal');
+const goalLifecycleQA = bilingualViews || process.argv.includes('--coach-3f');
 const globalQA = goalLifecycleQA || homeControls || mealFlow || visual || stage4 || stage3 || stage1 || beforeGlobal || process.argv.includes('--global');
 const beforeFitness = process.argv.includes('--before-fitness');
 const fitness = beforeFitness || process.argv.includes('--fitness');
@@ -191,9 +192,16 @@ if (globalQA) {
   delete external['/services/coachGoals.ts'];
 }
 const blank = sessionPolish ? ['AuthModal','Onboarding'] : globalQA ? ['AuthModal','LandingPage','Onboarding'] : ['AuthModal','LandingPage','Onboarding','ProfileView'];
+// Mount the same language context as the selected app version. Historical fixtures predate it.
+const languageProvider = existsSync(path.join(root, 'src/i18n/LanguageProvider.tsx'))
+  ? "import {LanguageProvider} from '/src/i18n/LanguageProvider.tsx';" : "const LanguageProvider=React.Fragment;";
+const viewStyles = bilingualViews ? [...readFileSync(path.join(root, 'src/main.tsx'), 'utf8')
+  .matchAll(/^import ['"]\.\/(.+\.css)['"]/gm)].map(match => `import '/src/${match[1]}';`).join('\n') : '';
 const entry = `import React,{useState,useSyncExternalStore}from'react';import{createRoot}from'react-dom/client';import App from'/src/App.tsx';import{ThemeProvider}from'/src/components/ThemeProvider.tsx';import'/src/index.css';
+${languageProvider}
+${viewStyles}
 function Controls(){const q=window.__homeQA;useSyncExternalStore(fn=>{q.listeners.add(fn);return()=>q.listeners.delete(fn)},()=>q.revision);const[hidden,setHidden]=useState(q.controlsHidden);return hidden?null:<details style={{position:'fixed',right:8,top:8,zIndex:99999,maxWidth:300,background:'#fff',color:'#111',border:'1px solid #999',padding:8,font:'12px sans-serif'}}><summary style={{minHeight:28}}>Prueba sintética · ${phase}</summary><p>Sin servicios remotos. Cuenta {q.account}. Guardados: {q.writes.filter(x=>x.status==='confirmed').length}. IA simulada: {q.aiCalls.length}.</p><button onClick={()=>q.switchAccount('A')}>Cuenta A</button> <button onClick={()=>q.switchAccount('B')}>Cuenta B</button> <button onClick={()=>q.reset()}>Restablecer fixtures</button><p><label><input type='checkbox' onChange={e=>{q.failed=e.target.checked}}/>Simular fallo de guardado</label></p><button onClick={()=>{localStorage.setItem(q.controlsKey,'0');setHidden(true);}}>Ocultar controles de prueba</button><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(q.writes.map(x=>({owner:x.owner,date:x.date,status:x.status})),null,2)}</pre></details>}
-createRoot(document.getElementById('root')).render(<ThemeProvider><App/><Controls/></ThemeProvider>);`;
+createRoot(document.getElementById('root')).render(<ThemeProvider><LanguageProvider><App/><Controls/></LanguageProvider></ThemeProvider>);`;
 const entryCode = ts.transpileModule(entry, { compilerOptions: { module: ts.ModuleKind.ESNext,
   jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText;
 const port=Number(process.argv.find(value=>value.startsWith('--port='))?.split('=')[1] || (stage2?(before?5197:5198):stage1?(before?5195:5196):beforeGlobal?5193:globalQA?5194:beforeFitness?5191:fitness?5192:beforeRefinement?5183:refinement?5184:before?5181:5182));

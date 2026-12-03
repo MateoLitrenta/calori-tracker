@@ -127,7 +127,8 @@ test('the native methodology summary participates in the edit dialog keyboard fo
     .replace("import { X } from '@phosphor-icons/react';", 'const X = () => null;');
   const code = ts.transpileModule(shellSource, { compilerOptions: { module: ts.ModuleKind.ESNext,
     jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
-    .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(import.meta.resolve(specifier))}`);
+    .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(specifier.startsWith('../i18n/')
+      ? new URL('../src/components/' + specifier, import.meta.url).href : import.meta.resolve(specifier))}`);
   const { default: EntryFormShell } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
   const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true });
   const saved = Object.fromEntries(['window', 'document', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT'].map(name => [name, globalThis[name]]));

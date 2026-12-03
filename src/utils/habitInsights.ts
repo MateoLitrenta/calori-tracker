@@ -1,34 +1,43 @@
+import { englishHabitQuery, englishRecordRequest } from './coachEnglishQueries.ts';
 import { aggregateCoachMetrics } from './coachCardMetrics.ts';
 import { coachDates } from './coachDates.ts';
 import type { HabitDay } from './coachContextContract.ts';
 
 export type HabitPeriod = 7 | 14 | 30;
 const normalized = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const followsUp = (text: string) => /^[¿\s]*(?:y\b|por que\b|que cambio\b|que registros\b|mostra\b|explica\b)/.test(normalized(text));
+const followsUp = (text: string) => /^[¿\s]*(?:y\b|por que\b|que cambio\b|que registros\b|mostra\b|explica\b|and\b|why\b|what changed\b|which (?:records|logs)\b|show\b|explain\b|what about\b)/.test(normalized(text));
 export function isHabitQuery(messages: { role: string; text: string }[]): boolean {
   const users = messages.filter(message => message.role === 'user');
   const last = normalized(users.at(-1)?.text ?? '');
+  if (englishRecordRequest(last)) return false;
   if (/^[¿\s]*(?:como vengo hoy|como va mi dia|como estoy con las calorias|resumime mi dia)[?!.\s]*$/.test(last)) return false;
   if (/\b(?:registra(?:me|lo|la|los|las)?|anota(?:me|lo|la|los|las)?|carga(?:me|lo|la|los|las)?|agrega(?:me|lo|la|los|las)?|guarda(?:me|lo|la|los|las)?)\b/.test(last)
     || /\b(?:quiero|necesito|podes|puedes|podrias|ayudame a)\b.*\b(?:registrar|anotar|cargar|agregar|guardar)\b/.test(last)) return false;
   if (/^(?:y\s+)?(?:recien\b|acabo de\b|comi\b|cene\b|almorce\b|desayune\b|merende\b|tome\b|bebi\b|entrene\b|jugue\b|hice\b|termine\b|me pese\b)/.test(last.trim())) return false;
+  if (englishHabitQuery(last)) return true;
   if (/\b(?:analiz\w*|compar\w*|resum\w*)\b.*\b(?:dias|semanas|mes|periodo|ventanas)\b/.test(last)) return true;
   if (/\b(?:habitos?|constan\w*|irregular\w*|regularidad|mejor\w*|cambio|cambios|avanz\w*|progres\w*|objetivo)\b|como (?:comi|vengo)|haciendo bien|semana (?:anterior|pasada)|\b(?:como|que|cuanta|cuanto)\b.*\b(?:agua|peso)\b/.test(last)) return true;
   return followsUp(last) && users.length > 1 ? isHabitQuery(users.slice(0, -1)) : false;
 }
+export function asksForPeriodBalance(text: string) {
+  const query = normalized(text);
+  return /\b(?:balance|deficit|superavit|surplus)\b/.test(query)
+    && /\b(?:semanas?|mes(?:es)?|dias|weeks?|months?|days)\b/.test(query);
+}
+
 export function requestsHabitDetails(messages: { role: string; text: string }[]): boolean {
   const users = messages.filter(message => message.role === 'user');
   const last = normalized(users.at(-1)?.text ?? '');
-  if (/cada dia|dia por dia|detalle|desglose|por que|que registros|gastadas|consumidas/.test(last)) return true;
+  if (/cada dia|dia por dia|detalle|desglose|por que|que registros|gastadas|consumidas|each day|daily breakdown|day by day|details|breakdown|why|which (?:records|logs)|calories burned/.test(last)) return true;
   return followsUp(last) && users.length > 1 ? requestsHabitDetails(users.slice(0, -1)) : false;
 }
 export function resolveHabitPeriod(messages: { role: string; text: string }[]): HabitPeriod {
   const users = messages.filter(message => message.role === 'user');
   const explicit = (text: string): HabitPeriod | undefined => {
     const value = normalized(text);
-    if (/\b30\s*dias\b|\bmes\b/.test(value)) return 30;
-    if (/\b14\s*dias\b|\b(?:dos|2) semanas\b|\bquincena\b/.test(value)) return 14;
-    if (/\b7\s*dias\b|\bsemana\b/.test(value)) return 7;
+    if (/\b30\s*(?:dias|days)\b|\b(?:mes|month)\b/.test(value)) return 30;
+    if (/\b14\s*(?:dias|days)\b|\b(?:dos|2) semanas\b|\b(?:two|2) weeks\b|\bquincena\b/.test(value)) return 14;
+    if (/\b7\s*(?:dias|days)\b|\b(?:semana|week)\b/.test(value)) return 7;
   };
   const last = users.at(-1)?.text ?? '';
   const period = explicit(last);

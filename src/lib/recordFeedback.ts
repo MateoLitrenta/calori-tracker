@@ -1,4 +1,4 @@
-import type { DailyRecord } from '../types';
+import type { DailyRecord } from '../types/index.ts';
 
 export interface RecordWriteFailure {
   kind: 'conflict' | 'ambiguous' | 'session' | 'inactive' | 'invalid' | 'busy';

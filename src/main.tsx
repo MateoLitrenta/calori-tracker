@@ -2,6 +2,7 @@ import './index.css'
 import './components/BottomNavGesture.css'
 import './components/AuthEntry.css'
 import './components/LandingNavigation.css'
+import './i18n/LanguageSelector.css'
 import './components/LandingPage.css'
 import './DesktopExperience.css'
 import './FitnessSystem.css'
@@ -12,7 +13,12 @@ let started = false
 function startApplication() {
   if (started) return
   started = true
-  void import('./AppEntry')
+  if (location.pathname.replace(/\/$/, '') === '/reset-password' ||
+      new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery') {
+    void import('./RecoveryEntry')
+  } else {
+    void import('./AppEntry')
+  }
 }
 
 if (publicHero) {

@@ -1,20 +1,22 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import { addDays, format, parseISO, startOfISOWeek } from 'date-fns';
-import { es } from 'date-fns/locale/es';
+import { formatHomeDate, home } from '../i18n/home.ts';
+import { interpolate, type Language } from '../i18n/language.ts';
 import EntryFormShell from './EntryFormShell';
 import { formatDateStr } from '../utils/helpers';
 import { homeDateBounds, homeMonth, isHomeDate, moveHomeMonth } from '../utils/homeDateNavigation';
 import './HomeDatePicker.css';
 
-const weekdays = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-
-export default function HomeDatePicker({ selectedDateStr, today, onSelectDate, onClose }: {
+export default function HomeDatePicker({ selectedDateStr, today, onSelectDate, onClose, restoreFocusTo, language = 'es' }: {
   selectedDateStr: string;
   today: string;
   onSelectDate: (date: string) => boolean;
   onClose: () => void;
+  restoreFocusTo?: RefObject<HTMLElement | null>;
+  language?: Language;
 }) {
+  const { today: todayLabel, weekdays, dateNavigation: copy } = home[language];
   const initial = isHomeDate(selectedDateStr, today) ? selectedDateStr : today;
   const [cursor, setCursor] = useState(initial);
   const [blocked, setBlocked] = useState(false);
@@ -56,18 +58,18 @@ export default function HomeDatePicker({ selectedDateStr, today, onSelectDate, o
     focusRequest.current = null;
     contentRef.current?.querySelector<HTMLButtonElement>(`[data-calendar-day="${date}"]`)?.focus({ preventScroll: true });
   }, [cursor]);
-  return <EntryFormShell title="Elegir fecha" fitness desktopModal closeLabel="Cerrar calendario" onClose={onClose}>
+  return <EntryFormShell language={language} title={copy.choose} fitness desktopModal closeLabel={copy.close} restoreFocusTo={restoreFocusTo} onClose={onClose}>
     <div ref={contentRef} className="home-date-picker">
       <div className="home-month-heading">
-        <button type="button" aria-label="Mes anterior" disabled={month <= min.slice(0, 7)} onClick={() => move(moveHomeMonth(cursor, -1, today), false)}>
+        <button type="button" aria-label={copy.previousMonth} disabled={month <= min.slice(0, 7)} onClick={() => move(moveHomeMonth(cursor, -1, today), false)}>
           <CaretLeft size={20} aria-hidden="true" />
         </button>
-        <h4 id={titleId} aria-live="polite">{format(parseISO(cursor), "MMMM 'de' yyyy", { locale: es })}</h4>
-        <button type="button" aria-label="Mes siguiente" disabled={month >= today.slice(0, 7)} onClick={() => move(moveHomeMonth(cursor, 1, today), false)}>
+        <h4 id={titleId} aria-live="polite">{formatHomeDate(language, cursor, 'month')}</h4>
+        <button type="button" aria-label={copy.nextMonth} disabled={month >= today.slice(0, 7)} onClick={() => move(moveHomeMonth(cursor, 1, today), false)}>
           <CaretRight size={20} aria-hidden="true" />
         </button>
       </div>
-      <p id={helpId} className="sr-only">Flechas para recorrer fechas; Inicio y Fin para los extremos de la semana; RePág y AvPág para cambiar de mes. Enter o espacio selecciona. Escape cierra sin cambiar el día.</p>
+      <p id={helpId} className="sr-only">{copy.help}</p>
       <div className="home-month-grid" role="grid" aria-labelledby={titleId} aria-describedby={helpId}>
         <div className="home-month-row home-month-weekdays" role="row">
           {weekdays.map(day => <span key={day} role="columnheader" aria-label={day}>{day.slice(0, 3)}</span>)}
@@ -77,17 +79,17 @@ export default function HomeDatePicker({ selectedDateStr, today, onSelectDate, o
             <button type="button" data-calendar-day={day} data-outside-month={!day.startsWith(month)}
               disabled={!isHomeDate(day, today)} tabIndex={day === cursor ? 0 : -1}
               aria-current={day === today ? 'date' : undefined}
-              aria-label={`${format(parseISO(day), "EEEE d 'de' MMMM 'de' yyyy", { locale: es })}${day === today ? ' · Hoy' : ''}${day > today ? ' · Fecha futura, no disponible' : ''}`}
+              aria-label={`${formatHomeDate(language, day, 'full')}${day === today ? ` · ${todayLabel}` : ''}${day > today ? ` · ${copy.future}` : ''}`}
               onKeyDown={event => keydown(event, day)} onClick={() => choose(day)}>
               {format(parseISO(day), 'd')}
             </button>
           </div>)}
         </div>)}
       </div>
-      {blocked && <p className="home-calendar-blocked" role="alert">El día no cambió. Cerrá el calendario y guardá o cerrá el registro en edición antes de elegir otra fecha.</p>}
+      {blocked && <p className="home-calendar-blocked" role="alert">{copy.blocked}</p>}
       <div className="home-calendar-footer">
-        <span>Seleccionado: {format(parseISO(selectedDateStr), 'd MMM yyyy', { locale: es })}</span>
-        <button type="button" data-calendar-today onClick={() => choose(today)}>Hoy</button>
+        <span>{interpolate(copy.selected, { date: formatHomeDate(language, selectedDateStr, 'short') })}</span>
+        <button type="button" data-calendar-today onClick={() => choose(today)}>{todayLabel}</button>
       </div>
     </div>
   </EntryFormShell>;

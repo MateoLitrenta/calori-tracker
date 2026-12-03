@@ -1,3 +1,5 @@
+import type { Language } from '../i18n/language.ts';
+import { aiMessages } from '../i18n/aiMessages.ts';
 import type { CoachContext } from '../utils/coachContext';
 import { requestAI } from './aiTransport.ts';
 import { parseGoalProposal, promisesGoalConfirmation, type CoachGoalProposal } from '../utils/coachGoals.ts';
@@ -14,20 +16,20 @@ export type MediaAttachment =
   | { kind: 'image'; mimeType: string; data: string };
 
 interface EstimateResult { calories: number; assumptions: string[]; estimated: true }
-async function estimate(body: Record<string, unknown>): Promise<EstimateResult & { description?: string; activity?: string }> {
-  const result = await requestAI({ mode: 'estimate', ...body });
+async function estimate(body: Record<string, unknown>, language: Language): Promise<EstimateResult & { description?: string; activity?: string }> {
+  const result = await requestAI({ mode: 'estimate', ...body, language });
   if (result.estimated !== true || !Number.isFinite(result.calories) || result.calories <= 0) {
-    throw new Error('No pude estimar las calorías con esa respuesta. Intentá nuevamente.');
+    throw new Error(aiMessages[language].estimate);
   }
   return result;
 }
 
-export function estimateMeal(input: { name: string; details: string; type: string; attachment?: Extract<MediaAttachment, { kind: 'image' }> }) {
-  return estimate({ estimateType: 'meal', text: input.name, details: `Tipo: ${input.type}. ${input.details}`, attachment: input.attachment }) as Promise<EstimateResult & { description: string }>;
+export function estimateMeal(input: { name: string; details: string; type: string; attachment?: Extract<MediaAttachment, { kind: 'image' }> }, language: Language = 'es') {
+  return estimate({ estimateType: 'meal', text: input.name, details: `Tipo: ${input.type}. ${input.details}`, attachment: input.attachment }, language) as Promise<EstimateResult & { description: string }>;
 }
 
-export function estimateWorkout(input: { activity: string; duration: number; details: string; profile: { sex: string; age: number; weight: number; height: number } }) {
-  return estimate({ estimateType: 'workout', text: input.activity, details: input.details, duration: input.duration, profile: input.profile }) as Promise<EstimateResult & { activity: string }>;
+export function estimateWorkout(input: { activity: string; duration: number; details: string; profile: { sex: string; age: number; weight: number; height: number } }, language: Language = 'es') {
+  return estimate({ estimateType: 'workout', text: input.activity, details: input.details, duration: input.duration, profile: input.profile }, language) as Promise<EstimateResult & { activity: string }>;
 }
 
 export interface DataAction {
@@ -83,11 +85,12 @@ export async function generateAIResponse(
   coachContext?: CoachContext,
   proactiveInsightId?: string,
   goalContext?: { conversationId: string; decision?: CoachGoalDecisionInput },
+  language: Language = 'es',
 ): Promise<{ reply: string; actions: unknown; presentation: CoachPresentationHint; goalProposal?: CoachGoalProposal;
   goalProposals?: CoachGoalProposal[]; goalDecision?: CoachGoalDecision }> {
   const payload = await requestAI({
     messages: messages.map(({ role, text, localTime }) => ({ role, text, localTime })),
-    systemInstruction,
+    systemInstruction, language,
     today,
     ...(coachContext ? { coachContext } : {}),
     ...(proactiveInsightId ? { proactiveInsightId } : {}),
@@ -96,7 +99,7 @@ export async function generateAIResponse(
     ...(attachment ? { attachment } : {})
   });
   if (typeof payload.reply !== 'string' || !payload.reply.trim()) {
-    throw new Error('La IA respondió sin contenido.');
+    throw new Error(aiMessages[language].empty);
   }
 
   const actions = payload.actions ?? [];
@@ -105,13 +108,13 @@ export async function generateAIResponse(
   const result = { reply: payload.reply.trim(), actions, presentation };
   if (attachment || !Array.isArray(actions) || actions.length) return result;
   const withoutGoals = () => promisesGoalConfirmation(result.reply)
-    ? { ...result, reply: 'No recibí una propuesta válida para confirmar.' }
+    ? { ...result, reply: aiMessages[language].invalidProposal }
     : result;
   if (payload.goalDecision !== undefined) {
     const goalDecision = parseGoalDecision(payload.goalDecision);
     return goalDecision && payload.goalProposal === undefined && payload.goalProposals === undefined
       ? { ...result, presentation: 'none', goalDecision }
-      : { ...result, presentation: 'none', reply: 'No recibí una decisión válida para revisar.' };
+      : { ...result, presentation: 'none', reply: aiMessages[language].invalidDecision };
   }
   if (Array.isArray(payload.goalProposals)) {
     if (payload.goalProposals.length < 2 || payload.goalProposals.length > 8) return withoutGoals();
@@ -126,10 +129,10 @@ export async function generateAIResponse(
   return goalProposal ? { ...result, goalProposal } : withoutGoals();
 }
 
-export async function transcribeAudio(attachment: Extract<MediaAttachment, { kind: 'audio' }>): Promise<string> {
-  const payload = await requestAI({ mode: 'transcribe', attachment });
+export async function transcribeAudio(attachment: Extract<MediaAttachment, { kind: 'audio' }>, language: Language = 'es'): Promise<string> {
+  const payload = await requestAI({ mode: 'transcribe', attachment, language });
   if (typeof payload.transcript !== 'string' || !payload.transcript.trim()) {
-    throw new Error('No se pudo entender el audio. Intentá nuevamente.');
+    throw new Error(aiMessages[language].audio);
   }
   return payload.transcript.trim();
 }

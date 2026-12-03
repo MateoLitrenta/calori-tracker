@@ -5,48 +5,44 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/brand/calori-favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="canonical" href="https://caloritracker.app/" />
-    <title>Calori Tracker | Nutrición, entrenamiento y Coach IA</title>
-    <meta name="description" content="Registrá comidas con texto, foto o voz, seguí tus entrenamientos y entendé tu evolución con un Coach IA que conoce tus registros." />
+    <title>{{landing.title}}</title>
+    <meta name="description" content="{{landing.description}}" />
     <meta property="og:type" content="website" />
-    <meta property="og:locale" content="es_AR" />
+    <meta property="og:locale" content="{{landing.locale}}" />
     <meta property="og:site_name" content="Calori Tracker" />
     <meta property="og:url" content="https://caloritracker.app/" />
-    <meta property="og:title" content="Calori Tracker | Nutrición, entrenamiento y Coach IA" />
-    <meta property="og:description" content="Registrá comidas con texto, foto o voz, seguí tus entrenamientos y entendé tu evolución con un Coach IA que conoce tus registros." />
+    <meta property="og:title" content="{{landing.title}}" />
+    <meta property="og:description" content="{{landing.description}}" />
     <meta property="og:image" content="https://caloritracker.app/landing/product/compartir.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Inicio de Calori Tracker con un balance energético y hábitos de ejemplo" />
+    <meta property="og:image:alt" content="{{landing.imageAlt}}" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Calori Tracker | Nutrición, entrenamiento y Coach IA" />
-    <meta name="twitter:description" content="Registrá comidas con texto, foto o voz, seguí tus entrenamientos y entendé tu evolución con un Coach IA que conoce tus registros." />
+    <meta name="twitter:title" content="{{landing.title}}" />
+    <meta name="twitter:description" content="{{landing.description}}" />
     <meta name="twitter:image" content="https://caloritracker.app/landing/product/compartir.jpg" />
-    <meta name="twitter:image:alt" content="Inicio de Calori Tracker con un balance energético y hábitos de ejemplo" />
+    <meta name="twitter:image:alt" content="{{landing.imageAlt}}" />
     <script>
       (function() {
-        try {
-          var storedTheme = localStorage.getItem('calori-theme');
-          if (storedTheme === 'dark' || (!storedTheme)) {
-            document.documentElement.classList.add('dark');
-          } else if (storedTheme === 'system') {
-            if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-              document.documentElement.classList.add('dark');
-            }
-          }
-        } catch (e) {}
+        let theme;
+        try { theme = localStorage.getItem('calori-theme'); } catch {}
+        const dark = theme === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : theme !== 'light';
+        document.documentElement.classList.toggle('dark', dark);
       })();
     </script>
     <script>
       // A persisted session keeps the normal application loading screen.
       // This presentation hint never reads session values or decides the route.
-      let showPublicStartup = false;
-      try {
-        showPublicStartup = window.location.pathname === '/' && !Object.keys(localStorage).some(
+      let showPublicStartup = window.location.pathname === '/' && new URLSearchParams(window.location.hash.slice(1)).get('type') !== 'recovery';
+      let initialLandingLanguage;
+      /* resolve-landing-language */
+      if (showPublicStartup) {
+        try { showPublicStartup = !Object.keys(localStorage).some(
           name => name.startsWith('sb-') && name.endsWith('-auth-token'),
-        );
-      } catch (e) {}
-      // Match the landing picture and the theme resolved above before React starts.
+        ); } catch {}
+      }
+      // Match the landing picture, language and theme before React starts.
       if (showPublicStartup) {
         const mobile = window.matchMedia('(max-width: 640px)').matches;
         const size = mobile ? 'mobile' : 'desktop';
@@ -55,7 +51,8 @@
         const hero = document.createElement('link');
         hero.rel = 'preload';
         hero.as = 'image';
-        const base = '/landing/product/inicio-' + size + '-' + tone;
+        const directory = initialLandingLanguage === 'en' ? '/landing/product/en/' : '/landing/product/';
+        const base = directory + 'inicio-' + size + '-' + tone;
         hero.imageSrcset = base + '.webp ' + width + 'w, ' + base + '@2x.webp ' + width * 2 + 'w';
         hero.imageSizes = mobile ? '(max-width: 420px) calc(100vw - 3rem), 390px' :
           '(min-width: 1260px) 850px, (min-width: 64rem) 69vw, 88vw';
@@ -79,13 +76,22 @@
     <!-- landing-startup -->
     <script>
       if (showPublicStartup) {
-        const tone = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-        const template = document.getElementById('landing-' + tone);
+        const template = document.getElementById('landing-' + initialLandingLanguage);
         if (template) {
           const root = document.getElementById('root');
           const startup = document.createElement('div');
           startup.id = 'landing-startup';
-          startup.append(template.content.cloneNode(true));
+          const content = template.content;
+          // Resolve screenshots while the fragment is inert, before any image request.
+          if (document.documentElement.classList.contains('dark')) {
+            for (const asset of content.querySelectorAll('.lp-product-shot > *')) {
+              for (const attribute of ['src', 'srcset']) {
+                const value = asset.getAttribute(attribute);
+                if (value) asset.setAttribute(attribute, value.replaceAll('-light', '-dark'));
+              }
+            }
+          }
+          startup.append(content);
           root.after(startup);
           const handoff = new MutationObserver(() => {
             const view = root.firstElementChild;

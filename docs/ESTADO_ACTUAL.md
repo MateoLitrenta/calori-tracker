@@ -1,6 +1,40 @@
 # Estado actual de Calori
 
-## Liquid Glass · Landing 1.1 en revisión
+## Internacionalización · Coach bilingüe 6B.3 en revisión
+
+El Coach usa español e inglés en conversaciones nuevas, observaciones, tarjetas, dictado, propuestas de registro y gestión de objetivos. Cambiar el idioma desde Perfil conserva el hilo, la posición de lectura, los borradores y las confirmaciones pendientes de esa cuenta. Los mensajes anteriores conservan su texto. Los objetivos múltiples se revisan y confirman por separado. Las consultas de progreso usan la misma evidencia de actividad y fechas en ambos idiomas. [PR #119 en Draft](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Contratos y pruebas](../tests/coach-language.test.mjs) · [Casos de objetivos](../tests/coach-goal-language.test.mjs)
+
+La API admite `es` y `en` y conserva español al omitirse el campo. Las explicaciones de estimaciones de comidas, fotos y entrenamientos usan el idioma elegido al iniciar la solicitud. El dictado pide conservar las palabras y el idioma que se oyen. Las pruebas simularon Gemini para el balance, las propuestas, las estimaciones y la transcripción. Los recorridos de foto y dictado en Chrome y WebKit utilizaron una imagen sintética, un micrófono simulado y una transcripción suministrada en el otro idioma. [Casos del cliente](../tests/ai-transport.test.mjs) · [Ensayo con autenticación local](../scripts/staging/coach-goals-real-auth.mjs)
+
+Las siete escenas de la landing inglesa se capturaron desde la interfaz en inglés. Hay 52 variantes WebP entre escenas y recortes, densidades y temas. El ensayo de primera carga comprobó una sola descarga del hero elegido en 24 combinaciones de Chrome y WebKit. [Rendimiento, dos capturas y recorrido en video](evidence/i18n-coach-6b-3/README.md)
+
+Los objetivos siguen suspendidos en Preview. Su revisión funcional utiliza el laboratorio aislado. El entorno disponible usa un proveedor sintético. Quedan pendientes la calidad de las respuestas de Gemini real, la precisión de estimaciones visuales y dictados reales, la validación conversacional exhaustiva y las verificaciones internacionales de zona horaria, unidades, SEO y correos transaccionales, incluida la recuperación y sus destinos de retorno. [Seguimiento internacional](internacionalizacion-6b.md)
+
+## Internacionalización · Pantallas internas 6B.2 aprobadas técnicamente
+
+Inicio, Datos y Perfil están disponibles en español e inglés en el PR #119. Inicio traduce el balance, los hábitos, el calendario, el historial y el ciclo completo de comidas y entrenamientos. Datos traduce gráficos, ejes, comparativas y explicaciones de cobertura. Perfil incorpora datos personales, peso registrado y base, objetivo energético, logros, historial, cuenta y gestión de datos. [PR #119](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Catálogos](../src/i18n)
+
+La interfaz traduce las categorías al mostrarlas. Por ejemplo, la opción «Lunch» guarda `Almuerzo`, «Gym» guarda `Gimnasio` y «Calorie deficit» guarda `Déficit`. Los nombres, las descripciones y las notas libres se conservan literalmente. Peso, altura y distancia admiten coma y punto decimal y se convierten a números al guardar. Las fechas de almacenamiento, unidades, cálculos y reglas de agrupación siguen usando los mismos contratos. [Registros](../src/i18n/records.ts) · [Formatos compartidos](../src/i18n/language.ts)
+
+El laboratorio comprobó cambio de idioma durante la edición, equivalencia de métricas y aislamiento entre cuentas. En Datos, el período y el detalle seleccionado se recuperan al volver desde el selector de Perfil en la misma cuenta. Las comprobaciones de logros utilizaron objetivos sintéticos locales. [Recorridos y seis capturas](evidence/i18n-internal-6b-2/README.md)
+
+Para 6B.3 quedan el Coach bilingüe, sus conversaciones, prompts e interpretación de objetivos en inglés y las capturas comerciales de la landing. Los textos libres devueltos por el estimador se muestran en su idioma original. Continúa pendiente comprobar un correo real de recuperación y los destinos de retorno autorizados del proveedor. [Inventario](internacionalizacion-6b.md)
+
+## Internacionalización · Acceso y navegación 6B.1 aprobada técnicamente
+
+El PR #119 incorpora registro, inicio de sesión, recuperación de contraseña y los cuatro pasos del onboarding en español e inglés. La navegación privada en escritorio y móvil, los estados de carga, los errores de acceso y la confirmación de cierre de sesión usan el idioma elegido. Perfil comparte con la landing el selector Automático, Español y English, junto a Apariencia. El atributo `lang` acompaña al idioma visible también en las rutas privadas. Las etiquetas del onboarding se traducen en pantalla y el perfil sigue guardando los valores originales. [PR #119](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Catálogos por dominio](../src/i18n)
+
+El laboratorio completó ocho recorridos en Chrome y WebKit con cuentas sintéticas, en Claro y Oscuro, a 320, 390 y 1440 px. El cambio de idioma conservó la sesión y los campos en edición. La recuperación cubrió el retorno válido, el enlace vencido y el guardado de una nueva contraseña. Queda pendiente verificar la entrega real de correo y los destinos de retorno habilitados por el proveedor. [Resultados y tres capturas](evidence/i18n-access-6b-1/README.md)
+
+La CI del candidato `e7eefcbd8edd5e5f79fe0790eb1926e280e7624a` aprobó 931 regresiones, 14 pruebas de esquema y 5 del ensayo autenticado. [CI de 6B.1](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47113441733)
+
+## Internacionalización · Landing bilingüe de la etapa 6A
+
+Calori incorpora una landing en español e inglés con diccionarios tipados y `Intl` para números, fechas y plurales. La navegación pública ofrece «Automático», «Español» y «English». En Automático usa español si el idioma principal del navegador empieza por `es` e inglés en los demás casos. La preferencia manual se guarda en el navegador. El HTML inicial y React usan el mismo idioma. Los llamados a la acción y las anclas funcionan mediante enlaces nativos desde el HTML inicial. El selector queda operativo al montar React. [Evidencia y rendimiento](evidence/i18n-landing-6a/README.md)
+
+## Liquid Glass · Landing 1.1 integrada
+
+El PR #118 se integró en `main` como `f1cebdae9fd65b4b85f35d5b2a7de2c55d0a3603`. La última CI de esa etapa aprobó 910 pruebas de regresión, 14 de esquema y 5 del ensayo autenticado. [PR #118](https://github.com/MateoLitrenta/calori-tracker/pull/118)
 
 El refinamiento del PR #118 parte del candidato `47e33fc74bdac7c3239728298a685f6971d41a9d`. La página usa recortes de la aplicación capturados a DPR 2 con datos sintéticos y ajusta la composición del hero, el registro inteligente y las demostraciones del Coach. La navegación persistente marca la sección consultada y centra el contenido que entra en pantalla. En secciones largas alinea el título por debajo del menú. Las comparativas muestran la llegada de las anclas, los recortes a su tamaño real y el protocolo de rendimiento. [PR #118](https://github.com/MateoLitrenta/calori-tracker/pull/118) · [Comparativas y medición](evidence/liquid-glass-landing-1-1/README.md)
 

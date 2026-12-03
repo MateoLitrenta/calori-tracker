@@ -1,6 +1,8 @@
 import { House, ChatCircle, ChartBar, User } from '@phosphor-icons/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { navDragDestination, navDragPose, startedNavDrag } from '../lib/bottomNavDrag';
+import type { Language } from '../i18n/language.ts';
+import { navigation } from '../i18n/navigation.ts';
 import './BottomNavGesture.css';
 
 export type Tab = 'home' | 'chat' | 'charts' | 'profile';
@@ -8,13 +10,14 @@ export type Tab = 'home' | 'chat' | 'charts' | 'profile';
 interface BottomNavProps {
   activeTab: Tab;
   onTabChange: (tab: Tab) => void;
+  language?: Language;
 }
 
 const destinations = [
-  { tab: 'home', label: 'Inicio', Icon: House },
-  { tab: 'chat', label: 'Coach', Icon: ChatCircle },
-  { tab: 'charts', label: 'Datos', Icon: ChartBar },
-  { tab: 'profile', label: 'Perfil', Icon: User },
+  { tab: 'home', Icon: House },
+  { tab: 'chat', Icon: ChatCircle },
+  { tab: 'charts', Icon: ChartBar },
+  { tab: 'profile', Icon: User },
 ] as const;
 
 type Drag = {
@@ -43,7 +46,8 @@ function sameDragFrame({ bounds, track, viewport }: Drag) {
   return box.width === bounds.width && box.height === bounds.height && box.left === bounds.left && box.top === bounds.top;
 }
 
-export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
+export default function BottomNav({ activeTab, onTabChange, language = 'es' }: BottomNavProps) {
+  const copy = navigation[language];
   const activeIndex = destinations.findIndex(({ tab }) => tab === activeTab);
   const trackRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
@@ -180,21 +184,21 @@ export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
     clearRelease();
   };
   return (
-    <nav aria-label="Navegación principal" className="app-bottom-nav md:hidden">
+    <nav aria-label={copy.primary} className="app-bottom-nav md:hidden">
       <div ref={trackRef} className="bottom-nav-track"
         style={{ '--active-index': activeIndex } as CSSProperties}
         onPointerDown={press} onPointerMove={move} onPointerUp={release}
         onPointerCancel={interrupt} onLostPointerCapture={interrupt}
         onClickCapture={keepOnlyIntentionalClicks}>
         <span ref={indicatorRef} className="bottom-nav-indicator" aria-hidden="true" />
-        {destinations.map(({ tab, label, Icon }) => {
+        {destinations.map(({ tab, Icon }) => {
           const current = activeTab === tab;
           return (
             <button key={tab} type="button" onClick={() => onTabChange(tab)}
               aria-current={current ? 'page' : undefined}
               className="bottom-nav-item">
               <Icon size={20} weight={current ? 'fill' : 'regular'} aria-hidden="true" />
-              <span>{label}</span>
+              <span>{copy.tabs[tab]}</span>
             </button>
           );
         })}

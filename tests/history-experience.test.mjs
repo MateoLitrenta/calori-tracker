@@ -44,6 +44,7 @@ async function compile(file) {
   const result = url(code); cache.set(file, result); return result;
 }
 const { default: HomeView } = await import(await compile(path.join(sourceRoot, 'components/HomeView.tsx')));
+const { LanguageContext } = await import(await compile(path.join(sourceRoot, 'i18n/languageContext.ts')));
 const today = '2026-11-12';
 const yesterday = '2026-11-11';
 const mealDay = '2026-11-10';
@@ -110,10 +111,13 @@ async function mount(t, initial = fixtures(), { width: initialWidth = 1440, cont
   const { createRoot } = await import('react-dom/client');
   const root = createRoot(document.getElementById('root'));
   const saves = [], contextChanges = [];
+  let setTestLanguage;
   function App() {
     const [records, setRecords] = React.useState(initial);
     const [showHome, setShowHome] = React.useState(true);
     const [viewState, setViewState] = React.useState(undefined);
+    const [language, setLanguage] = React.useState('es');
+    React.useLayoutEffect(() => { setTestLanguage = setLanguage; }, []);
     const home = React.createElement(HomeView, { activeProfile: { ...profile, records },
       ...(controlled ? { viewState, onViewStateChange: next => {
         contextChanges.push({ state: structuredClone(next), detailMinBlockSize: document.querySelector('.ah-detail')?.style.minBlockSize });
@@ -126,11 +130,12 @@ async function mount(t, initial = fixtures(), { width: initialWidth = 1440, cont
         options?.onConfirmed?.(canonical, generation);
         return true;
       } });
-    if (!controlled) return home;
+    const localizedHome = React.createElement(LanguageContext.Provider, { value: { language } }, home);
+    if (!controlled) return localizedHome;
     return React.createElement(React.Fragment, null,
       React.createElement('button', { onClick: () => setShowHome(false) }, 'Otra sección de prueba'),
       React.createElement('button', { onClick: () => setShowHome(true) }, 'Regresar a Inicio de prueba'),
-      showHome ? home : React.createElement('p', { 'data-other-view': true }, 'Otra vista sintética'));
+      showHome ? localizedHome : React.createElement('p', { 'data-other-view': true }, 'Otra vista sintética'));
   }
   await act(() => root.render(React.createElement(App)));
   let mounted = true;
@@ -144,6 +149,7 @@ async function mount(t, initial = fixtures(), { width: initialWidth = 1440, cont
   const day = date => document.querySelector('.history-day[data-date="' + date + '"]');
   const click = async node => { assert.ok(node, 'The requested control must exist'); await act(() => node.click()); };
   return { saves, button, day, scrolls, contextChanges, resizeObservers, unmount, click,
+    changeLanguage: async language => act(() => setTestLanguage(language)),
     scale: async name => click(button(name)),
     resize: async nextWidth => act(() => { width = nextWidth;
       for (const query of queries) query.listeners.forEach(listener => listener({ matches: query.matches, media: query.media }));
@@ -1139,4 +1145,33 @@ test('habit detail and its accessible date label preserve precision in the store
   assert.match(view.day(waterDay).getAttribute('aria-label'), /80,12345/);
   assert.equal(view.saves.length, 0);
   assert.equal(records[waterDay].weight, 80.12345);
+});
+
+test('activity history localizes navigation, calendar and preview without resetting its selected day or energy arithmetic', async t => {
+  const records = fixtures();
+  const before = structuredClone(records);
+  const view = await mount(t, records, { controlled: true });
+  await view.selectDay(yesterday);
+  const dayControl = view.day(yesterday);
+  const category = dayControl.dataset.balance;
+  assert.match(view.detail().textContent, /Almuerzo · 12:30/);
+  assert.match(view.detail().textContent, /Comida de ayer/);
+
+  await view.changeLanguage('en');
+  assert.equal(view.day(yesterday), dayControl);
+  assert.equal(dayControl.getAttribute('aria-pressed'), 'true');
+  assert.equal(dayControl.dataset.balance, category);
+  assert.match(dayControl.getAttribute('aria-label'), /Wednesday, November 11, 2026.*1 meal.*1 workout/);
+  assert.match(view.detail().textContent, /Lunch · 12:30 PM/);
+  assert.match(view.detail().textContent, /Comida de ayer/);
+  assert.match(view.detail().textContent, /Workout · 6:15 PMRunning/);
+  assert.match(view.detail().textContent, /Steps8,500Water2,000 ml/);
+  await view.scale('Year');
+  assert.equal(document.querySelector('.ah-year').getAttribute('aria-label'), 'Months in 2026');
+  assert.match(document.querySelector('[data-month="2026-11"]').getAttribute('aria-label'), /View November 2026.*kcal\/day/);
+  await view.scale('Month');
+  await view.open();
+  assert.equal(view.heading(), yesterday);
+  assert.equal(view.saves.length, 0);
+  assert.deepEqual(records, before);
 });

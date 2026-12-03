@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from '@phosphor-icons/react';
+import type { Language } from '../i18n/language.ts';
+import { recordsCopy } from '../i18n/records.ts';
 
 interface EntryFormShellProps {
   title: string;
@@ -9,6 +11,7 @@ interface EntryFormShellProps {
   desktopModal?: boolean;
   dailyEditor?: boolean;
   closeLabel?: string;
+  language?: Language;
   fitness?: boolean;
   liquidGlass?: boolean;
   dateContext?: ReactNode;
@@ -43,7 +46,7 @@ function focusedBounds(field: HTMLElement) {
   return { top, bottom: top + height };
 }
 
-export default function EntryFormShell({ title, onClose, children, dailyEditor = false, desktopModal = dailyEditor, closeLabel = 'Cerrar formulario', fitness = false, liquidGlass = false, dateContext, restoreFocusTo }: EntryFormShellProps) {
+export default function EntryFormShell({ title, onClose, children, dailyEditor = false, desktopModal = dailyEditor, language = 'es', closeLabel = recordsCopy[language].entry.close, fitness = false, liquidGlass = false, dateContext, restoreFocusTo }: EntryFormShellProps) {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);

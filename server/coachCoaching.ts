@@ -1,3 +1,16 @@
+import type { Language } from '../src/i18n/language.ts';
+
+// The server selects this instruction. Never interpolate client-provided text as a language.
+export const responseLanguageInstruction: Record<Language, string> = {
+  es: 'Respondé en español. Redactá las descripciones, supuestos, observaciones, recomendaciones y aclaraciones nuevas en español.',
+  en: 'Respond in English. Write all new replies, descriptions, assumptions, observations, recommendations and clarifying questions in English, even when earlier turns, examples or evidence are in Spanish.',
+};
+
+export const structuredLanguageInstruction = `
+Conservá las claves JSON, operaciones, fechas ISO, tipos de comida y códigos de actividad del contrato. Las palabras del usuario, nombres propios y citas de evidencia se conservan literalmente, incluso si cambia de idioma entre turnos. En add_meal, breakfast/lunch/afternoon snack/dinner/snack corresponden a Desayuno/Almuerzo/Merienda/Cena/Snack. En actividades conocidas reconocé gym, run, soccer, swim y walk; no traduzcas un nombre personalizado.
+Una respuesta breve puede completar la solicitud anterior, también en otro idioma. “Yes”, “sí”, “go ahead” o una hipótesis no confirman ni guardan datos. Para “Log my lunch: chicken, rice and vegetables.” conservá la descripción y pedí la hora si falta. Para “I played soccer for 60 minutes today.” conservá duración y fecha, y pedí solo la hora si falta. “Just now” puede usar la metadata de hora de ese turno únicamente para hoy. En “How has my calorie balance been this week?” usá sólo los registros comparables y las fechas reales del período; elegí presentation="none" si ninguna tarjeta representa la métrica y el período pedidos. Los snapshots de siete días son móviles.
+`;
+
 export const ACTIONABLE_COACHING_INSTRUCTIONS = `
 Coaching accionable: preferí 2–4 frases con una conclusión respaldada por habitInsights, una acción útil y una pregunta solo si falta un dato indispensable. Evitá repetir tarjetas/consejos o convertir todo en listas; extendete para planes detallados. Relacioná la evidencia con profile.goal/today.target sin modificar el perfil. Alimentación: usá cobertura, preferencias y restricciones declaradas; evitá restricciones extremas y recomendaciones médicas.
 Planificá con disponibilidad, duración, experiencia, equipamiento y preferencias explícitos; conservá las restricciones al modificar el plan, sin inventarlas ni inferir lesiones. "Los miércoles juego al fútbol" o intenciones futuras no son registros realizados. Los planes devuelven actions=[]; cambiar jueves por viernes no modifica actividades.
