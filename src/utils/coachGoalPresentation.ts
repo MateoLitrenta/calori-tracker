@@ -1,3 +1,4 @@
+import { englishGoalProgress, englishProposalRecall } from './coachEnglishQueries.ts';
 import type { CoachGoal } from './coachGoals.ts';
 import { goalPresentation } from '../i18n/goalPresentation.ts';
 import { formatDate, formatNumber, translatePlural, type Language } from '../i18n/language.ts';
@@ -21,6 +22,8 @@ export function goalProposalRecallQuery(text: string): 'explicit' | 'referential
   const query = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/^[¿¡\s]+|[?.!\s]+$/g, '').replace(/\s+/g, ' ')
     .replace(/^por favor,?\s+|,?\s+por favor$/g, '').replace(/ (?:otra vez|de nuevo)$/, '');
+  const english = englishProposalRecall(query);
+  if (english) return english;
   if (goalProposalRecall.test(query)) return 'explicit';
   if (genericProposalRecall.test(query) || pronounProposalRecall.test(query)) return 'referential';
 }
@@ -28,6 +31,8 @@ export function goalProposalRecallQuery(text: string): 'explicit' | 'referential
 export function goalProgressQuery(text: string): 'workout_sessions' | 'step_days' | 'all' | undefined {
   const query = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   if (/\b(?:registra\w*|anota\w*|carga\w*|agrega\w*|cancel\w*|modifica\w*|cambiar)\b/.test(query)) return;
+  const english = englishGoalProgress(query);
+  if (english) return english;
   const mentionsGoal = /\b(?:objetivos?|metas?)\b/.test(query);
   const asksForGoal = mentionsGoal && !/\b(?:crea\w*|nuev[oa]s?|fij\w*|defin\w*|establec\w*)\b/.test(query)
     && (/^[¿\s]*(?:como|cual(?:es)?|que|cuant[oa]s?)\b/.test(query)
