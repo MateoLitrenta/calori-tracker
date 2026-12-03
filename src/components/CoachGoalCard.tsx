@@ -42,7 +42,8 @@ export default function CoachGoalCard({ goal, history, today, children, language
   const elapsedDays = result ? goalDates(goal).length : progress?.elapsedDays ?? 0;
   const insufficient = result?.outcome === 'insufficient_evidence';
   const unresolved = result?.unresolvedEntries ?? 0;
-  const formattedPercent = percent === null ? '' : formatNumber(language, percent / 100, { style: 'percent' }).replace(/\u00a0/g, ' ');
+  const localizedPercent = percent === null ? '' : formatNumber(language, percent / 100, { style: 'percent' });
+  const formattedPercent = language === 'es' ? localizedPercent.replace(/\s*%$/, ' %') : localizedPercent;
   const percentLabel = fulfilled && unresolved > 0 ? interpolate(copy.minimumPercent, { percent: formattedPercent }) : formattedPercent;
   return <article className="coach-goal-card" data-goal-result={result?.outcome ?? goal.status} aria-label={label}>
     <div className="coach-goal-top">

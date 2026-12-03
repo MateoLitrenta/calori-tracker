@@ -995,9 +995,9 @@ test('profile v2 keeps edit fields, validation, cancel and save within the perso
   const edit = () => node(view.render(), element => element.type === 'button' && markup(element).includes('Editar perfil')).props.onClick();
   edit();
   const fields = () => nodes(node(view.render(), element => element.type === 'form'), element => ['input', 'select'].includes(element.type));
-  assert.deepEqual(fields().map(field => field.props.type || field.type), ['text', 'select', 'number', 'number', 'number']);
-  assert.deepEqual(fields().slice(2).map(field => [field.props.min, field.props.max]), [['1', '120'], ['20', '300'], ['50', '250']]);
-  assert.equal(fields()[3].props.step, '0.1');
+  assert.deepEqual(fields().map(field => field.props.type || field.type), ['text', 'select', 'number', 'text', 'text']);
+  assert.deepEqual([fields()[2].props.min, fields()[2].props.max], ['1', '120']);
+  assert.deepEqual(fields().slice(3).map(field => [field.props.name, field.props.inputMode]), [['weight', 'decimal'], ['height', 'decimal']]);
   fields()[0].props.onChange({ target: { value: 'Draft name' } });
   node(node(view.render(), element => element.type === 'form'), element => element.type === 'button' && element.props.children === 'Cancelar').props.onClick();
   const confirmation = () => node(view.render(), element => typeof element.props.onDiscard === 'function');
@@ -1856,7 +1856,7 @@ for (const [language, expected] of Object.entries(profileNavigationMessages)) {
     };
     const tryCharts = () => nav().onTabChange('charts');
 
-    node(view.render(), element => element.type === 'button' && markup(element).includes('Editar perfil')).props.onClick();
+    node(view.render(), element => element.type === 'button' && markup(element).includes(language === 'en' ? 'Edit profile' : 'Editar perfil')).props.onClick();
     viewDraft().props.onChange({ target: { value: 'Borrador sintético' } });
     const pending = submit(view.render());
     tryCharts();
