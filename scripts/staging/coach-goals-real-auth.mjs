@@ -738,7 +738,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     const prompt = { role: 'user', text: 'I want to go to the gym 12 times and run 8 times this month.' };
     const chat = messages => json(chatAPI, owner, { method: 'POST', body: JSON.stringify({ language: 'en', today, goalConversationId, messages }) });
     const read = async () => (await json(goalsAPI, owner)).goals.map(({ id }) => id).sort();
-    const confirm = proposal => json(goalsAPI, owner, { method: 'POST', body: JSON.stringify({ proposal }) });
+    const confirm = async proposal => (await json(goalsAPI, owner, { method: 'POST', body: JSON.stringify({ proposal }) })).goal;
 
     const before = modelCalls;
     const proposed = await chat([prompt]);
