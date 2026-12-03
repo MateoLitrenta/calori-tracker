@@ -6,11 +6,13 @@ import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
 async function load(name) {
-  const source = (await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8'))
+  const component = new URL(`../src/components/${name}.tsx`, import.meta.url);
+  const source = (await readFile(component, 'utf8'))
     .replace("import { X } from '@phosphor-icons/react';", 'const X = () => null;');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,
     jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
-    .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(import.meta.resolve(specifier))}`);
+    .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(
+      specifier.startsWith('.') ? new URL(specifier, component).href : import.meta.resolve(specifier))}`);
   return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
 }
 const AutoResizeTextarea = await load('AutoResizeTextarea');
