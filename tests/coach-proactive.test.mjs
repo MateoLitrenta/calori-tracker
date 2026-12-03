@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildProactiveInsight } from '../src/utils/coachProactive.ts';
+import { buildProactiveInsight, proactiveWorkoutNames } from '../src/utils/coachProactive.ts';
+import { localizeProactiveInsight } from '../src/utils/coachObservationPresentation.ts';
 import { buildCoachContext, coachSuggestions, sanitizeCoachContext } from '../src/utils/coachContext.ts';
 import { buildHabitInsights } from '../src/utils/habitInsights.ts';
 import { coachDates } from '../src/utils/coachDates.ts';
@@ -16,6 +17,22 @@ const context = (records = {}, overrides = {}) => buildCoachContext({ ...profile
 const goal = (overrides = {}) => ({ id: '00000000-0000-0000-0000-000000000001', type: 'workout_sessions', target: 3,
   startDate: dates[0], endDate: today, stepThreshold: null, status: 'active', version: 1,
   createdAt: '2026-11-07T10:00:00Z', updatedAt: '2026-11-07T10:00:00Z', ...overrides });
+
+test('English observations retain the canonical evidence ID and translate exact activity categories only', () => {
+  const freeName = 'Mañana con sol y viento';
+  const records = { [today]: record(today, { workouts: [workout('Gimnasio'), workout(freeName)] }) };
+  const data = context(records);
+  const original = buildProactiveInsight(data);
+  const english = localizeProactiveInsight(original, 'en', proactiveWorkoutNames(data));
+  assert.equal(english.id, original.id);
+  assert.deepEqual(english.period, original.period);
+  assert.deepEqual(english.metrics, original.metrics);
+  assert.match(english.observation, /logged 2 workouts on 1 of the last 7 days/);
+  assert.ok(english.evidence.includes(`Logged activities: Gym · ${freeName}.`));
+  assert.ok(english.suggestions.some(text => text.includes(`for Gym and ${freeName}?`)));
+  assert.equal(localizeProactiveInsight(original, 'es'), original);
+  assert.equal(records[today].workouts[1].activity, freeName);
+});
 
 test('opening actions identify the task for each context, including goal progress and reached goals', () => {
   const training = context({ [today]: record(today, { workouts: [workout('Fútbol'), workout('Gimnasio')] }) });

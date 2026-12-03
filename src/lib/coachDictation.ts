@@ -1,23 +1,27 @@
+import { coach } from '../i18n/coach.ts';
+import type { Language } from '../i18n/language.ts';
+
 export interface CoachDictation {
   finish(): void;
   cancel(): void;
 }
 
-const interrupted = 'Se interrumpió el micrófono. Volvé a grabar el dictado.';
-const unsupported = 'Este navegador no pudo grabar en un formato de audio compatible.';
 const allowedAudioTypes = new Set(['audio/webm', 'audio/ogg', 'audio/opus', 'audio/mpeg',
   'audio/mp3', 'audio/mp4', 'audio/m4a', 'audio/wav']);
 
-export function microphoneError(error: unknown) {
+export function microphoneError(error: unknown, language: Language = 'es') {
+  const copy = coach[language].error;
   const name = error instanceof Error ? error.name : '';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Revisá el permiso de micrófono del navegador y volvé a intentar.';
-  if (name === 'NotFoundError') return 'No se encontró un micrófono. Conectá uno y volvé a intentar.';
-  if (name === 'NotReadableError' || name === 'AbortError') return 'El micrófono no está disponible. Revisá el dispositivo y volvé a intentar.';
-  return 'No se pudo iniciar el micrófono. Volvé a intentar.';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return copy.microphonePermission;
+  if (name === 'NotFoundError') return copy.microphoneMissing;
+  if (name === 'NotReadableError' || name === 'AbortError') return copy.microphoneUnavailable;
+  return copy.microphoneStart;
 }
 
 /** Owns the device until exactly one finish, cancellation or interruption. */
-export function recordCoachDictation(stream: MediaStream, complete: (result: Blob | Error | null) => void): CoachDictation {
+export function recordCoachDictation(stream: MediaStream, complete: (result: Blob | Error | null) => void, language: Language = 'es'): CoachDictation {
+  const copy = coach[language].error;
+  const interrupted = copy.microphoneInterrupted, unsupported = copy.audioFormat;
   const tracks = stream.getTracks();
   let recorder: MediaRecorder;
   try {
@@ -53,7 +57,7 @@ export function recordCoachDictation(stream: MediaStream, complete: (result: Blo
 
   function onEnded() { settle(new Error(interrupted)); }
   function onVisibility() {
-    if (document.hidden) settle(new Error('Se detuvo el dictado al salir de Calori. Podés volver a grabar.'));
+    if (document.hidden) settle(new Error(copy.dictationStopped));
   }
   function finish() {
     if (settled || finishing) return;
@@ -67,11 +71,11 @@ export function recordCoachDictation(stream: MediaStream, complete: (result: Blo
   recorder.onstop = () => {
     if (settled) return;
     if (!finishing || tracks.some(track => track.readyState === 'ended')) { onEnded(); return; }
-    if (!chunks.length) { settle(new Error('La grabación está vacía. Intentá nuevamente.')); return; }
+    if (!chunks.length) { settle(new Error(copy.emptyRecording)); return; }
     const type = chunks.find(chunk => chunk.type)?.type || recorder.mimeType;
     if (!allowedAudioTypes.has(type.split(';', 1)[0].trim().toLowerCase())) { settle(new Error(unsupported)); return; }
     const blob = new Blob(chunks, { type });
-    settle(blob.size > 3 * 1024 * 1024 ? new Error('El audio supera el límite de 3 MB. Grabá un mensaje más corto.') : blob);
+    settle(blob.size > 3 * 1024 * 1024 ? new Error(copy.tooLongRecording) : blob);
   };
   tracks.forEach(track => track.addEventListener('ended', onEnded));
   document.addEventListener('visibilitychange', onVisibility);

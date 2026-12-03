@@ -5,6 +5,7 @@ import { evaluateCoachGoal, goalDates, type CoachGoal } from '../utils/coachGoal
 import type { CoachGoalsResource } from '../hooks/useCoachGoals';
 import { coachGoalDateLabel, goalLabel } from '../utils/coachGoalPresentation';
 import { goalPresentation } from '../i18n/goalPresentation.ts';
+import { coachGoals } from '../i18n/coachGoals.ts';
 import { formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
 import './CoachGoals.css';
 
@@ -82,21 +83,22 @@ export default function CoachGoalCard({ goal, history, today, children, language
   </article>;
 }
 
-export function CoachGoalCards({ resource, history, today, type, limit, children }: {
-  resource: CoachGoalsResource; history: HabitDay[]; today: string; type?: CoachGoal['type']; limit?: number; children?: ReactNode;
+export function CoachGoalCards({ resource, history, today, type, limit, children, language = 'es' }: {
+  resource: CoachGoalsResource; history: HabitDay[]; today: string; type?: CoachGoal['type']; limit?: number; children?: ReactNode; language?: Language;
 }) {
-  if (resource.status === 'loading') return <p className="coach-goal-feedback" role="status">Cargando objetivos…</p>;
-  if (resource.status === 'disabled') return <p className="coach-goal-feedback" role="status">Los objetivos persistentes todavía no están habilitados.</p>;
+  const copy = coachGoals[language];
+  if (resource.status === 'loading') return <p className="coach-goal-feedback" role="status">{copy.loading}</p>;
+  if (resource.status === 'disabled') return <p className="coach-goal-feedback" role="status">{copy.disabled}</p>;
   if (resource.status === 'error') return <div className="coach-goal-feedback">
-    <p role="alert">{resource.error || 'No se pudo consultar la lista de objetivos.'}</p>
-    <button type="button" className="coach-goal-control" onClick={() => { void resource.reload(); }}>Volver a consultar</button>
+    <p role="alert">{(language === 'es' && resource.error) || copy.loadFailed}</p>
+    <button type="button" className="coach-goal-control" onClick={() => { void resource.reload(); }}>{copy.retry}</button>
   </div>;
   const goals = resource.goals.filter(goal => (!limit || goal.status === 'active') && (!type || goal.type === type));
   return <div className="coach-goal-list">
-    <p className="coach-goal-note">Progreso actual · registros al <time dateTime={today}>{coachGoalDateLabel(today)}</time></p>
-    {!goals.length && <p className="coach-goal-feedback">No tenés objetivos {type === 'step_days' ? 'de pasos ' : type === 'workout_sessions' ? 'de entrenamiento ' : ''}aceptados{limit ? ' activos' : ''}.</p>}
-    {goals.slice(0, limit).map(goal => <CoachGoalCard key={goal.id} goal={goal} history={history} today={today} />)}
-    {(resource.hasMore || (limit && goals.length > limit)) && <p className="coach-goal-note">Mostramos una selección de tus objetivos. Consultá «Mis objetivos» para ver los disponibles.</p>}
+    <p className="coach-goal-note">{copy.progressThrough} <time dateTime={today}>{coachGoalDateLabel(today, language)}</time></p>
+    {!goals.length && <p className="coach-goal-feedback">{(limit ? copy.activeOnly : copy.empty)[type ?? 'all']}</p>}
+    {goals.slice(0, limit).map(goal => <CoachGoalCard language={language} key={goal.id} goal={goal} history={history} today={today} />)}
+    {(resource.hasMore || (limit && goals.length > limit)) && <p className="coach-goal-note">{copy.preview}</p>}
     {children}
   </div>;
 }

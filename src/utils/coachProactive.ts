@@ -29,6 +29,15 @@ const consistentDay = (day: HabitDay) => validNumber(day.calories) && validNumbe
   && (day.mealCount > 0 ? day.calories !== null : day.calories === null)
   && (day.workoutCount > 0 || day.activities.length === 0);
 
+export function proactiveWorkoutNames(context: CoachContext | null) {
+  const names: string[] = [];
+  for (const day of context?.recentDays ?? []) for (const workout of day.workouts) {
+    const name = workout.name.trim();
+    if (name && names.length < 3 && !names.some(value => value.toLocaleLowerCase() === name.toLocaleLowerCase())) names.push(name);
+  }
+  return names;
+}
+
 // The identifier binds a click to the observation that was actually shown. It
 // changes with the relevant evidence, never with render order or random time.
 function identify(value: Omit<ProactiveInsight, 'id'>): ProactiveInsight {
@@ -55,11 +64,7 @@ export function buildProactiveInsight(context: CoachContext | null, goals: Coach
     .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.id.localeCompare(b.id));
   // The visible recent workout entries are the source of activity names. Do
   // not elevate a conflicting historical label into an activity assertion.
-  const names: string[] = [];
-  for (const day of context.recentDays) for (const workout of day.workouts) {
-    const name = workout.name.trim();
-    if (name && names.length < 3 && !names.some(value => value.toLocaleLowerCase() === name.toLocaleLowerCase())) names.push(name);
-  }
+  const names = proactiveWorkoutNames(context);
   const goalSuggestion = activeGoals.length ? '¿Qué próximo paso puedo dar con mi objetivo confirmado?' : null;
   const foodSuggestion = current.mealDays
     ? current.mealDays < 4

@@ -4,7 +4,12 @@ import './CoachComposer.css';
 import './CoachPhotos.css';
 import './CoachRecords.css';
 import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
-import { proposalFieldHint, recordDate } from '../lib/coachRecordPresentation';
+import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
+import { coach } from '../i18n/coach.ts';
+import { goalEditor } from '../i18n/goalEditor.ts';
+import { goalPresentation } from '../i18n/goalPresentation.ts';
+import { formatDecimalInput, formatNumber, interpolate, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
+import { mealTypeLabel, mealTypes, recordFailureLabel, recordsCopy } from '../i18n/records.ts';
 import { useState, useRef, useEffect, useId, useLayoutEffect, useCallback, useMemo, useSyncExternalStore, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, ArrowUp, Camera, CaretDown, ChartLineUp, Check, CheckCircle, ClockCounterClockwise, ImageSquare, Lightbulb, Microphone, Plus, Target, X } from '@phosphor-icons/react';
@@ -16,16 +21,18 @@ import CoachGoalsPanel from './CoachGoalsPanel';
 import { CoachGoalCards } from './CoachGoalCard';
 import { useCoachGoals, type CoachGoalsResource } from '../hooks/useCoachGoals';
 import { goalProgressQuery, goalProposalRecallQuery } from '../utils/coachGoalPresentation';
-import { goalDecisionLabels, type CoachGoalDecisionInput } from '../utils/coachGoalDecision';
+import type { CoachGoalDecisionInput } from '../utils/coachGoalDecision';
 import { confirmCoachGoal } from '../services/coachGoals';
-import { buildGoalHistory, goalEffectiveToday, WORKOUT_GOAL_ACTIVITIES, type CoachGoalProposal } from '../utils/coachGoals';
+import { buildGoalHistory, goalEffectiveToday, type CoachGoalProposal } from '../utils/coachGoals';
 import { buildCoachCard, parseCoachCard } from '../utils/coachPresentation';
 import { buildCoachContext } from '../utils/coachContext';
-import { buildProactiveInsight, type ProactiveInsight } from '../utils/coachProactive';
+import { buildProactiveInsight, proactiveWorkoutNames, type ProactiveInsight } from '../utils/coachProactive';
+import { localizeCoachSuggestion, localizeProactiveInsight } from '../utils/coachObservationPresentation';
+import { withholdsRecordConsent } from '../utils/coachRecordIntent';
 import { useAppStore } from '../hooks/useAppStore';
-import { buildDailyEnergyContext, formatCalories, formatDateStr, generateUUID } from '../utils/helpers';
+import { buildDailyEnergyContext, formatDateStr, generateUUID } from '../utils/helpers';
 import type { UserProfile, MealType } from '../types';
-import { changedEntryDayMessage, reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
+import { reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
 import type { RecordWriter } from '../lib/recordFeedback';
 import { findRecordedCoachAction, parseRecordedCoachActions, type RecordedCoachAction } from '../lib/coachActionReview';
 import { prepareCoachMealAction } from '../lib/coachMealNames';
@@ -84,31 +91,36 @@ function conversationDates(userId: string, today: string): string[] {
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-async function prepareImage(file: Blob): Promise<Blob> {
+const englishWriteClaim = /\bI(?:['’]ve|['’]ll| have| will)?\s+(?:(?:already|just|now|successfully)\s+)*(?:logged|saved|recorded|updated|cancel(?:l)?ed|accepted|log|save|record|update|cancel|accept)\b/iu;
+const englishRecordClaim = /\b(?:meal|workout|record|lunch|steps|water|weight) (?:is|was|has been|will be) (?:already )?(?:logged|saved|recorded|updated)\b/iu;
+const englishGoalClaim = /\bgoal (?:is |was |has been )?(?:saved|updated|accepted|cancel(?:l)?ed)\b/iu;
+
+async function prepareImage(file: Blob, language: Language): Promise<Blob> {
+  const copy = coach[language].error;
   const sourceUrl = URL.createObjectURL(file);
   const image = new Image();
   try {
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve();
-      image.onerror = () => reject(new Error('No se pudo abrir la imagen.'));
+      image.onerror = () => reject(new Error(copy.photoOpen));
       image.src = sourceUrl;
     });
-    if (!image.naturalWidth || !image.naturalHeight) throw new Error('La imagen está vacía.');
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error(copy.photoEmpty);
     for (const [maxDimension, quality] of [[1600, 0.82], [1200, 0.75], [900, 0.7]] as const) {
       const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
       const context = canvas.getContext('2d');
-      if (!context) throw new Error('No se pudo preparar la imagen.');
+      if (!context) throw new Error(copy.photoPrepare);
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(result => result ? resolve(result) : reject(new Error('No se pudo comprimir la imagen.')), 'image/jpeg', quality));
+        canvas.toBlob(result => result ? resolve(result) : reject(new Error(copy.photoCompress)), 'image/jpeg', quality));
       if (blob.size > 0 && blob.size <= MAX_IMAGE_BYTES) return blob;
     }
-    throw new Error('No pude preparar esta imagen. Probá con una foto más liviana.');
+    throw new Error(copy.photoTooLarge);
   } finally {
     URL.revokeObjectURL(sourceUrl);
   }
@@ -116,7 +128,7 @@ async function prepareImage(file: Blob): Promise<Blob> {
 
 type DraftSelection = readonly [start: number, end: number, direction: HTMLTextAreaElement['selectionDirection']];
 
-function blobToBase64(blob: Blob, readError = 'No se pudo leer la imagen.'): Promise<string> {
+function blobToBase64(blob: Blob, readError: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
@@ -139,23 +151,24 @@ function suggestionLabel(prompt: string) {
   return prompt;
 }
 
-function periodLabel(start: string, end: string) {
-  const label = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
-  return start === end ? label(start) : label(start) + ' – ' + label(end);
+function periodLabel(start: string, end: string, language: Language) {
+  return start === end ? recordDate(start, language) : `${recordDate(start, language)} – ${recordDate(end, language)}`;
 }
 
-function observationHeading(insight: ProactiveInsight) {
+function observationHeading(insight: ProactiveInsight, language: Language) {
+  const copy = coach[language].observe;
   const m = insight.metrics;
+  const number = (value: number | string | null) => formatNumber(language, Number(value));
   switch (insight.kind) {
     case 'goal':
       return m.goalType === 'step_days'
-        ? `${m.registered} de ${m.target} días con ${Number(m.stepThreshold).toLocaleString('es-AR')} pasos o más`
-        : `${m.registered} de ${m.target} ${m.target === 1 ? 'entrenamiento registrado' : 'entrenamientos registrados'}`;
-    case 'nutrition_logging': return `Comidas registradas en ${m.mealDays} de 7 días`;
-    case 'training': return `${m.workoutCount} ${m.workoutCount === 1 ? 'entrenamiento registrado' : 'entrenamientos registrados'}`;
-    case 'steps': return `Pasos registrados en ${m.stepDays} de 7 días`;
-    case 'incomplete': return 'Hay registros de agua o peso';
-    case 'getting_started': return 'Todavía no hay registros recientes';
+        ? interpolate(copy.goalSteps, { registered: number(m.registered), target: number(m.target), threshold: number(m.stepThreshold) })
+        : translatePlural(language, Number(m.target), copy.goalWorkouts, { registered: number(m.registered) });
+    case 'nutrition_logging': return interpolate(copy.nutrition, { days: number(m.mealDays) });
+    case 'training': return translatePlural(language, Number(m.workoutCount), copy.registeredWorkouts);
+    case 'steps': return interpolate(copy.steps, { days: number(m.stepDays) });
+    case 'incomplete': return copy.incomplete;
+    case 'getting_started': return copy.gettingStarted;
     default: return insight.title;
   }
 }
@@ -206,15 +219,16 @@ function DictationReadout({ startedAt, stream }: { startedAt: number; stream: Me
     return () => window.clearInterval(timer);
   }, [startedAt]);
   return <>
-    <svg ref={meter} className="chat-signal-meter" viewBox="0 0 64 24" role="img"><path /></svg>
+    <svg ref={meter} className="chat-signal-meter" viewBox="0 0 64 24" aria-hidden="true"><path /></svg>
     <span className="chat-recording-time" aria-hidden="true">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
   </>;
 }
 
-export default function ChatView({ scrollContainer, readingPositions, composerDraft }: {
+export default function ChatView({ scrollContainer, readingPositions, composerDraft, language = 'es' }: {
   scrollContainer: RefObject<HTMLElement | null>;
   readingPositions?: RefObject<Map<string, number>>;
   composerDraft?: CoachDraftAccess;
+  language?: Language;
 }) {
   const { user, activeProfile, avatarRevision, updateRecord, coachConversations } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
@@ -259,10 +273,10 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   return <UserChat key={`${user.id}:${today}:${dateStr}`} userId={user.id} activeProfile={activeProfile} avatarRevision={avatarRevision}
     updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
     onSelectDate={date => { restoreHistoryFocusFor.current = user.id; setSelectedDate(date); }}
-    scrollContainer={scrollContainer} readingPositions={readingPositions} composerDraft={composerDraft} goals={goals} />;
+    scrollContainer={scrollContainer} readingPositions={readingPositions} composerDraft={composerDraft} goals={goals} language={language} />;
 }
 
-function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals }: {
+function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals, language }: {
   userId: string; activeProfile: UserProfile | null;
   historyTrigger: RefObject<HTMLButtonElement | null>;
   avatarRevision: number;
@@ -273,7 +287,12 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   readingPositions?: RefObject<Map<string, number>>;
   composerDraft?: CoachDraftAccess;
   goals: CoachGoalsResource;
+  language: Language;
 }) {
+  const copy = coach[language];
+  const displayNumber = (value: number) => formatNumber(language, value, { maximumFractionDigits: 20 });
+  const currentLanguage = useRef(language);
+  useLayoutEffect(() => { currentLanguage.current = language; }, [language]);
   const storageKey = coachHistoryKey(userId, dateStr);
   const conversation = useMemo(() => coachConversations.open(userId, dateStr,
     () => readDailyHistory(userId, dateStr, today)), [coachConversations, userId, dateStr, today]);
@@ -412,11 +431,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     setShowPhotoMenu(false);
     if (!file || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || hasPendingGoal || !activeProfile) return;
     if ((file instanceof File && /\.(heic|heif)$/i.test(file.name)) || /image\/(heic|heif)/i.test(file.type)) {
-      toast.error('Este formato de imagen no es compatible todavía. Probá sacar la foto desde la cámara de la app o usar JPG/PNG.');
+      toast.error(copy.error.photoFormat);
       return;
     }
     if (!IMAGE_TYPES.has(file.type) || !file.size) {
-      toast.error('Elegí una imagen JPG, PNG o WebP válida.');
+      toast.error(copy.error.invalidPhoto);
       return;
     }
     const selection = imageSelection.current;
@@ -424,13 +443,12 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     returnFocusAfterImage.current = true;
     setIsProcessingImage(true);
     try {
-      const blob = await prepareImage(file);
+      const blob = await prepareImage(file, language);
       if (!mounted.current || selection !== imageSelection.current) return;
       showDraftPhoto(blob);
-    } catch (error) {
+    } catch {
       if (mounted.current && selection === imageSelection.current) {
-        toast.error(error instanceof Error && error.message.startsWith('No pude preparar')
-          ? error.message : 'No pude preparar esta imagen. Probá con una foto más liviana.');
+        toast.error(copy.error.photoTooLarge);
       }
     } finally {
       if (selection === imageSelection.current) {
@@ -462,7 +480,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     setShowPhotoMenu(false);
     if (!navigator.mediaDevices?.getUserMedia || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || hasPendingGoal) {
       photoTriggerRef.current?.focus({ preventScroll: true });
-      toast.error('No pude acceder a la cámara. Revisá los permisos o elegí una foto de la galería.');
+      toast.error(copy.error.noCamera);
       return;
     }
     const requestId = ++cameraRequestId.current;
@@ -482,7 +500,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     } catch {
       if (mounted.current && requestId === cameraRequestId.current) {
         closeCamera();
-        toast.error('No pude acceder a la cámara. Revisá los permisos o elegí una foto de la galería.');
+        toast.error(copy.error.noCamera);
       }
     }
   };
@@ -499,7 +517,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       cameraRequestId.current += 1;
       setIsCameraReady(false);
       setIsCameraOpen(false);
-      toast.error('No pude acceder a la cámara. Revisá los permisos o elegí una foto de la galería.');
+      toast.error(coach[currentLanguage.current].error.noCamera);
     });
     return () => { video.srcObject = null; };
   }, [isCameraOpen, isCameraLoading]);
@@ -515,7 +533,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!context) {
       closeCamera();
       cameraCaptureBusy.current = false;
-      toast.error('No pude preparar esta imagen. Probá con una foto más liviana.');
+      toast.error(copy.error.photoTooLarge);
       return;
     }
     try {
@@ -523,7 +541,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     } catch {
       closeCamera();
       cameraCaptureBusy.current = false;
-      toast.error('No pude preparar esta imagen. Probá con una foto más liviana.');
+      toast.error(copy.error.photoTooLarge);
       return;
     }
     closeCamera();
@@ -531,11 +549,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     setIsProcessingImage(true);
     try {
       const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(result => result ? resolve(result) : reject(new Error('No se pudo capturar la foto.')), 'image/jpeg', 0.9));
+        canvas.toBlob(result => result ? resolve(result) : reject(new Error(copy.error.capture)), 'image/jpeg', 0.9));
       imageBusy.current = false;
       if (mounted.current) await selectImage(blob);
     } catch {
-      if (mounted.current) toast.error('No pude preparar esta imagen. Probá con una foto más liviana.');
+      if (mounted.current) toast.error(copy.error.photoTooLarge);
     } finally {
       cameraCaptureBusy.current = false;
       imageBusy.current = false;
@@ -613,10 +631,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     return () => { observer?.disconnect(); shell.style.removeProperty('--coach-composer-height'); };
   }, [isPastConversation]);
 
-  const editProposal = (index: number, field: string, value: string | number | undefined) => {
+  const editProposal = (index: number, field: string, value: string | number | undefined, distanceDraft?: string) => {
     if (conversation.isBusy()) return;
     setPending(prev => prev && ({ ...prev, needsValidation: false, actions: prev.actions.map((action, i) =>
       i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
+      ...(distanceDraft !== undefined && { distanceDrafts: { ...prev.distanceDrafts, [index]: distanceDraft } }),
       editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
@@ -631,11 +650,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const describeAction = (a: DataAction) => {
     const p = a.payload;
     switch (a.type) {
-      case 'add_meal': return `${p.name} · ${p.type} · ${formatCalories(p.calories as number)} kcal · ${p.time}`;
-      case 'add_workout': return `${p.activity} · ${p.duration} min · ${formatCalories(p.calories as number)} kcal · ${p.time}`;
-      case 'set_steps': return `${p.steps} pasos (total)`;
-      case 'add_water': return `+${p.water} ml de agua`;
-      case 'set_weight': return `${p.weight} kg de peso de hoy`;
+      case 'add_meal': return `${p.name} · ${mealTypeLabel(language, p.type as MealType)} · ${displayNumber(p.calories as number)} kcal · ${recordTime(String(p.time), language)}`;
+      case 'add_workout': return `${p.activity} · ${displayNumber(p.duration as number)} min · ${displayNumber(p.calories as number)} kcal · ${recordTime(String(p.time), language)}`;
+      case 'set_steps': return interpolate(copy.receipt.steps, { steps: displayNumber(p.steps as number) });
+      case 'add_water': return interpolate(copy.receipt.water, { water: displayNumber(p.water as number) });
+      case 'set_weight': return interpolate(copy.receipt.weight, { weight: displayNumber(p.weight as number) });
     }
   };
 
@@ -656,11 +675,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const profile = conversation.getProfile();
     if (!conversation.isCurrent(token) || !profile || isPastConversation || dateStr !== currentToday ||
       !isValidDateStr(actionDate) || actionDate > currentToday) {
-      throw new Error('La fecha cambió o no es válida. Pedime registrar los datos nuevamente.');
+      throw new Error(copy.error.recordDate);
     }
     if (validActions(actions, currentToday).length !== actions.length ||
       actions.some(action => action.payload.dateStr !== actionDate)) {
-      throw new Error('Revisá los datos obligatorios antes de confirmar.');
+      throw new Error(copy.error.required);
     }
     const latest = profile.records[actionDate] || {
       dateStr: actionDate, date: new Date(`${actionDate}T12:00:00`), meals: [], workouts: [], steps: 0, water: 0,
@@ -668,10 +687,10 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     };
     const intent = draft ?? newActionDraft(actions, actionDate);
     if (intent.dateStr !== actionDate || intent.types.length !== actions.length || actions.some((action, index) => action.type !== intent.types[index])) {
-      throw new Error('La propuesta cambió. Revisá los registros antes de confirmar de nuevo.');
+      throw new Error(copy.error.reviewCurrent);
     }
-    const base = reviewEntryBase(intent.base, latest, profile.recordGeneration, () => window.confirm(changedEntryDayMessage));
-    if (!base) throw new Error('La propuesta sigue pendiente. Revisá los datos del día antes de reintentar.');
+    const base = reviewEntryBase(intent.base, latest, profile.recordGeneration, () => window.confirm(recordsCopy[language].entry.changedDay));
+    if (!base) throw new Error(copy.error.stillPending);
     intent.base = base;
     const record = snapshotEntryRecord(base, profile.recordGeneration);
     const recorded: RecordedCoachAction[] = [];
@@ -699,10 +718,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       if (a.type === 'add_meal' || a.type === 'add_workout') recorded.push({ type: a.type, dateStr: actionDate, entryId: intent.entryIds[index] });
     }
     let failureMessage: string | undefined;
-    if (!await updateRecord(actionDate, record, { feedback: 'contextual', onFailure: failure => { failureMessage = failure.message; } })) {
-      throw new Error(failureMessage || 'No se pudo completar el guardado. Revisá los registros de esa fecha antes de reintentar.');
+    if (!await updateRecord(actionDate, record, { feedback: 'contextual', onFailure: failure => { failureMessage = recordFailureLabel(language, failure); } })) {
+      throw new Error(failureMessage || copy.error.write);
     }
-    if (conversation.isCurrent(token)) appendReply(`Registrado ${actionDate === currentToday ? 'hoy' : `el ${recordDate(actionDate)}`}: ${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
+    if (conversation.isCurrent(token)) {
+      const prefix = actionDate === currentToday ? copy.receipt.savedToday : interpolate(copy.receipt.savedDate, { date: recordDate(actionDate, language) });
+      appendReply(`${prefix}${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
+    }
   };
 
   const confirmActions = async (retainedTouchFocus = false) => {
@@ -727,7 +749,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       confirmed = true;
     } catch (error) {
       if (conversation.isCurrent(token)) {
-        const failureMessageId = appendReply(error instanceof Error ? error.message : 'No se pudo guardar.');
+        const failureMessageId = appendReply(error instanceof Error ? error.message : copy.error.save);
         setPending(current => current && { ...current, failureMessageId });
       }
     } finally {
@@ -744,12 +766,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       const saved = await confirmCoachGoal(proposal, goalEffectiveToday(), userId);
       if (!conversation.isCurrent(token)) return;
       dismissGoal(id);
-      appendReply(saved.status === 'cancelled' ? 'Objetivo cancelado. Tus registros no cambiaron.'
-        : proposal.operation === 'update' ? 'Objetivo actualizado y guardado. Lo usaré para evaluar tus registros del período.'
-          : `Objetivo aceptado y guardado.${saved.activity ? ` Actividad: ${WORKOUT_GOAL_ACTIVITIES[saved.activity]}.` : ''} Podés consultarlo en otras conversaciones para revisar tus registros del período.`);
+      appendReply(saved.status === 'cancelled' ? copy.replies.goalCancelled
+        : proposal.operation === 'update' ? copy.replies.goalUpdated
+          : interpolate(copy.replies.goalAccepted, { activity: saved.activity
+            ? interpolate(copy.replies.goalActivity, { activity: goalPresentation[language].activities[saved.activity] }) : '' }));
     } catch (error) {
       if (conversation.isCurrent(token)) {
-        appendReply(error instanceof Error ? error.message : 'No se pudo guardar el objetivo.');
+        appendReply(error instanceof Error && language === 'es' ? error.message : copy.error.goalSave);
       }
     } finally { conversation.finish(token); }
   };
@@ -902,10 +925,12 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const observationSource = goalStatus === 'loading' ? previousGoals : goals;
   const observationStatus = observationSource?.status;
   const observationGoals = observationSource?.ownerId === userId ? observationSource.goals : undefined;
-  const proactiveInsight = useMemo(() => observationStatus
+  const canonicalInsight = useMemo(() => observationStatus
     ? buildProactiveInsight(currentContext, observationStatus === 'ready' ? observationGoals : undefined, goalHistory, goalToday)
     : null, [currentContext, observationStatus, observationGoals, goalHistory, goalToday]);
-  const suggestions = proactiveInsight?.suggestions ?? [];
+  const recentActivities = useMemo(() => proactiveWorkoutNames(currentContext), [currentContext]);
+  const proactiveInsight = canonicalInsight && localizeProactiveInsight(canonicalInsight, language, recentActivities);
+  const suggestions = canonicalInsight?.suggestions ?? [];
 
   const startConversation = () => {
     const current = conversation.getSnapshot();
@@ -924,7 +949,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       setPending(null);
       setIsEditingProposal(false);
     } catch {
-      toast.error('No se pudo borrar la conversación local.');
+      toast.error(copy.thread.deleteFailed);
       return;
     }
     const reader = messagesScrollRef.current;
@@ -974,9 +999,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const recall = !attachment && !current.goalDecision && goalProposalRecallQuery(text);
     if (recall === 'explicit' || (recall === 'referential' && current.goalOfferIsCurrent)) {
       const pendingCount = current.pendingGoals.length;
-      const reply = pendingCount > 1 ? `Siguen pendientes ${pendingCount} propuestas en esta conversación.`
-        : pendingCount === 1 ? 'Sigue pendiente una propuesta en esta conversación.'
-          : 'No quedan propuestas de objetivos pendientes en esta conversación.';
+      const reply = pendingCount ? translatePlural(language, pendingCount, copy.replies.pendingGoals) : copy.replies.noPendingGoals;
       proactiveReference.current = undefined;
       setProactiveExpanded(false);
       if (fromComposer) setInputValue('');
@@ -998,7 +1021,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     } : null;
     // Keep short evidence follow-ups tied to the observation; a new topic or
     // attachment returns to the ordinary conversation/action flow.
-    const evidenceFollowup = /^[¿\s]*(?:por que\b|que registros\b|explica\b|en que te bas|y el periodo anterior\b)/iu.test(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    const evidenceFollowup = /^[¿\s]*(?:por que\b|que registros\b|explica\b|en que te bas|y el periodo anterior\b|why\b|which records\b|what records\b|explain\b|what is that based on\b|and the previous period\b)/iu.test(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
     const observationId = !attachment ? proactiveInsightId ?? (evidenceFollowup ? proactiveReference.current : undefined) : undefined;
     proactiveReference.current = observationId;
     setProactiveExpanded(false);
@@ -1006,7 +1029,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const now = new Date();
     const localTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const userMsg: Message = { id: Date.now().toString(), role: 'user',
-      text: attachment?.kind === 'image' ? `📷 Foto de comida${text.trim() ? `\n${text.trim()}` : ''}` : text,
+      text: attachment?.kind === 'image' ? `${copy.thread.photoMessage}${text.trim() ? `\n${text.trim()}` : ''}` : text,
       localTime };
     const newHistory = [...current.messages, userMsg];
     
@@ -1024,7 +1047,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       const yesterdayStr = formatDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
       const dayBeforeStr = formatDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2));
       const todayRecord = activeProfile?.records?.[todayStr];
-      if (!activeProfile || activeProfile.user_id !== userId) throw new Error('Esperá a que se cargue tu perfil para consultar al asistente.');
+      if (!activeProfile || activeProfile.user_id !== userId) throw new Error(copy.error.loadProfile);
       const coachContext = buildCoachContext(activeProfile, todayStr);
       const systemPrompt = `Contexto diario calculado por Calori.
 ${buildDailyEnergyContext(activeProfile, todayRecord, todayStr)}
@@ -1038,7 +1061,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         ? decisionChoice ?? { token: current.goalDecision.token }
         : undefined;
       const response = await generateAIResponse(newHistory, systemPrompt, todayStr, attachment, coachContext, observationId,
-        { conversationId: conversation.getGoalConversationId(), decision });
+        { conversationId: conversation.getGoalConversationId(), decision }, language);
       receivedResponse = true;
       if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;
       // Prepare model-supplied titles only once. Edits and retries must retain
@@ -1054,24 +1077,32 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       const nextDecision = attachment ? current.goalDecision : requestedActions ? null : response.goalDecision ?? null;
       const goalProposals = requestedActions || nextDecision ? [] : response.goalProposals ?? (response.goalProposal ? [response.goalProposal] : []);
       const proposals = actions.filter(a => a.type === 'add_meal' || a.type === 'add_workout');
-      const direct = actions.filter(a => a.type !== 'add_meal' && a.type !== 'add_workout');
+      const directCandidates = actions.filter(a => a.type !== 'add_meal' && a.type !== 'add_workout');
+      const needsExplicitRequest = !attachment && withholdsRecordConsent(text) && directCandidates.length > 0;
+      const direct = needsExplicitRequest ? [] : directCandidates;
       const rejected = requestedActions ? response.actions as DataAction[] : [];
       let replyText = requestedActions && !actions.length
         ? rejected.some(a => isValidDateStr(a?.payload?.dateStr) && a.payload.dateStr > todayStr)
-          ? 'Puedo registrar comidas y entrenamientos de hoy o de fechas pasadas, pero no futuras.'
+          ? copy.error.futureRecord
           : rejected.some(a => isValidDateStr(a?.payload?.dateStr) && a.payload.dateStr < todayStr &&
             (a.type === 'set_steps' || a.type === 'add_water' || a.type === 'set_weight'))
-            ? 'Por ahora solo puedo registrar agua, pasos y peso del día actual.'
-            : 'Revisá la fecha y los datos necesarios para registrar la comida o el entrenamiento.'
-        : response.reply.replace(/\b(registré|guardé|cargué|anoté|actualicé)\b/gi, 'puedo ayudarte a registrar');
-      if (proposals.length && /\b(?:registrar[eé]|(?:lo\s+)?voy\s+a\s+(?:registrar(?:lo)?|cargar(?:lo)?))(?!\w)/iu.test(replyText)) {
-        replyText = 'Preparé este registro para que lo confirmes.';
+            ? copy.error.habitsToday
+            : copy.error.invalidRecord
+        : language === 'es' ? response.reply.replace(/\b(registré|guardé|cargué|anoté|actualicé)\b/gi, 'puedo ayudarte a registrar') : response.reply;
+      const writeClaim = language === 'en' ? englishWriteClaim.test(response.reply) || englishRecordClaim.test(response.reply)
+        : /\b(?:registrar[eé]|(?:lo\s+)?voy\s+a\s+(?:registrar(?:lo)?|cargar(?:lo)?))(?!\w)/iu.test(replyText);
+      if (proposals.length && writeClaim) {
+        replyText = copy.replies.recordReady;
       }
-      if (goalProposals.length && /\b(?:guard[eé]|registr[eé]|cancel[eé]|modifiqu[eé]|acept[eé]|actualic[eé])\b|objetivo (?:guardado|aceptado|cancelado|actualizado)/iu.test(response.reply)) {
+      const goalClaim = language === 'en' ? writeClaim || englishGoalClaim.test(response.reply)
+        : /\b(?:guard[eé]|registr[eé]|cancel[eé]|modifiqu[eé]|acept[eé]|actualic[eé])\b|objetivo (?:guardado|aceptado|cancelado|actualizado)/iu.test(response.reply);
+      if (goalProposals.length && goalClaim) {
         replyText = goalProposals.length > 1
-          ? 'Revisá y confirmá cada objetivo por separado.'
-          : 'Preparé esta propuesta de objetivo para que la revises y confirmes. Todavía no está guardada.';
+          ? copy.replies.goalsReady
+          : copy.replies.goalReady;
       }
+      if (needsExplicitRequest && !proposals.length) replyText = copy.replies.explicitRequest;
+      else if (language === 'en' && writeClaim && !goalProposals.length && !proposals.length && (!requestedActions || actions.length)) replyText = copy.replies.recordHelp;
       
       const botMsg: Message = {
         id: (Date.now() + 1).toString(),
@@ -1094,7 +1125,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           setPending({ dateStr: proposalDate, actions: proposals, registerAgain: [], commit: newActionDraft(proposals, proposalDate),
             ...(proposals.length === 1 && proposals[0].type === 'add_meal' && submittedDraft?.image ? { queryPhoto: submittedDraft.image } : {}) });
         } else {
-          appendReply('Indicame una fecha por vez para confirmar esos registros.');
+          appendReply(copy.error.oneDate);
         }
       }
     } catch (error) {
@@ -1107,7 +1138,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       }
       const errorMessage = error instanceof Error && error.message
         ? error.message
-        : 'Ha ocurrido un error al intentar conectarme al servidor de IA.';
+        : copy.error.response;
 
       const id = new Date().getTime().toString();
       if (mounted.current) rememberReplyAnchor(id);
@@ -1132,13 +1163,13 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
     setIsProcessingImage(true);
     const selection = imageSelection.current;
     try {
-      const data = await blobToBase64(pendingImage.blob);
-      if (!data) throw new Error('La imagen está vacía.');
+      const data = await blobToBase64(pendingImage.blob, copy.error.photoRead);
+      if (!data) throw new Error(copy.error.photoEmpty);
       if (!mounted.current || selection !== imageSelection.current) return;
       const attachment: MediaAttachment = { kind: 'image', mimeType: pendingImage.blob.type, data };
       await handleSend(inputValue, { attachment, fromComposer: true });
     } catch {
-      if (mounted.current && selection === imageSelection.current) toast.error('No pude preparar esta imagen. Probá con una foto más liviana.');
+      if (mounted.current && selection === imageSelection.current) toast.error(copy.error.photoTooLarge);
     } finally {
       if (selection === imageSelection.current) {
         imageBusy.current = false;
@@ -1192,16 +1223,16 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
     setIsProcessingAudio(true);
     try {
-      const data = await blobToBase64(result, 'No se pudo leer el audio. Volvé a grabarlo.');
-      if (!data) throw new Error('El audio está vacío.');
+      const data = await blobToBase64(result, copy.error.audioRead);
+      if (!data) throw new Error(copy.error.audioEmpty);
       if (!mounted.current) return;
-      const transcript = await transcribeAudio({ kind: 'audio', mimeType: result.type, data });
+      const transcript = await transcribeAudio({ kind: 'audio', mimeType: result.type, data }, currentLanguage.current);
       if (!mounted.current) return;
       setInputValue(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + transcript);
       focusAfterDictation('input', selection);
     } catch (error) {
       if (mounted.current) {
-        reportDictationError(error instanceof Error ? error.message : 'No pude transcribir el audio. Intentá nuevamente.');
+        reportDictationError(error instanceof Error ? error.message : copy.error.transcribe);
         focusAfterDictation('microphone');
       }
     } finally {
@@ -1217,7 +1248,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       ? [editor.selectionStart, editor.selectionEnd, editor.selectionDirection] as const : undefined;
     setShowPhotoMenu(false);
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      toast.error('Este navegador no permite grabar audio. Podés escribir tu mensaje.');
+      toast.error(copy.error.audioUnsupported);
       return;
     }
     audioBusy.current = true;
@@ -1235,7 +1266,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       stopWaiting();
       audioBusy.current = false;
       setIsRequestingAudio(false);
-      reportDictationError('Se canceló el acceso al micrófono al salir de Calori. Podés volver a grabar.');
+      reportDictationError(copy.error.micLeft);
     };
     releaseMicrophoneRequest.current = stopWaiting;
     document.addEventListener('visibilitychange', onVisibility);
@@ -1250,7 +1281,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       if (waiting && mounted.current) {
         audioBusy.current = false;
         setIsRequestingAudio(false);
-        toast.error(microphoneError(error));
+        toast.error(microphoneError(error, language));
         focusAfterDictation('microphone');
       }
       return;
@@ -1258,32 +1289,32 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
     setIsRequestingAudio(false);
     try {
-      dictation.current = recordCoachDictation(stream, result => completeDictation(result, selection));
+      dictation.current = recordCoachDictation(stream, result => completeDictation(result, selection), language);
       setRecording({ startedAt: performance.now(), stream });
     } catch (error) {
       audioBusy.current = false;
-      toast.error(error instanceof Error ? error.message : 'No se pudo iniciar el dictado.');
+      toast.error(error instanceof Error ? error.message : copy.error.dictationStart);
       focusAfterDictation('microphone');
     }
   };
 
   const observation = !isPastConversation && currentContext && (
-    <aside className="chat-proactive" aria-label="Una observación para vos" data-insight-kind={proactiveInsight?.kind}
+    <aside className="chat-proactive" aria-label={copy.observe.region} data-insight-kind={proactiveInsight?.kind}
       data-conversation={hasMessages ? 'active' : 'empty'}>
       {proactiveInsight ? <details open={proactiveExpanded} onToggle={event => setProactiveExpanded(event.currentTarget.open)}>
         <summary className="chat-proactive-heading">
           <span className="chat-proactive-eyebrow">
             {hasMessages ? <ChartLineUp size={17} weight="bold" aria-hidden="true" />
               : <img src="/brand/calori-logo-symbol.png" className="coach-welcome-mark" alt="" width="32" height="32" />}
-            {hasMessages ? 'Observación del Coach' : proactiveInsight.kind === 'goal' ? 'Tu objetivo' : 'Tus registros'}
+            {hasMessages ? copy.observe.title : proactiveInsight.kind === 'goal' ? copy.observe.yourGoal : copy.observe.yourRecords}
           </span>
-          {!hasMessages && <span className="chat-proactive-title">{observationHeading(proactiveInsight)}</span>}
+          {!hasMessages && <span className="chat-proactive-title">{observationHeading(proactiveInsight, language)}</span>}
           <CaretDown className="chat-proactive-toggle" size={18} weight="bold" aria-hidden="true" />
         </summary>
         <div className="chat-proactive-body">
-          {hasMessages && <h3 className="chat-proactive-title">{observationHeading(proactiveInsight)}</h3>}
-          <p className="chat-proactive-observation">{proactiveInsight.kind === 'goal' ? 'Objetivo confirmado · ' : 'Período · '}
-            {periodLabel(proactiveInsight.period.startDate, proactiveInsight.period.endDate)}
+          {hasMessages && <h3 className="chat-proactive-title">{observationHeading(proactiveInsight, language)}</h3>}
+          <p className="chat-proactive-observation">{proactiveInsight.kind === 'goal' ? copy.observe.confirmed : copy.observe.period}{' · '}
+            {periodLabel(proactiveInsight.period.startDate, proactiveInsight.period.endDate, language)}
           </p>
           <button type="button" className="chat-proactive-action"
             onClick={() => {
@@ -1291,32 +1322,32 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
               return handleSend(proactiveInsight.prompt, { proactiveInsightId: proactiveInsight.id });
             }}
             disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || !!pendingImage || hasPending || !currentContext || goalStatus === 'loading'}>
-            {proactiveInsight.kind === 'goal' ? 'Consultar mi avance' : 'Preguntar al Coach'}<ArrowRight size={16} weight="bold" aria-hidden="true" />
+            {proactiveInsight.kind === 'goal' ? copy.observe.askProgress : copy.observe.askCoach}<ArrowRight size={16} weight="bold" aria-hidden="true" />
           </button>
           <details className="chat-proactive-evidence">
-            <summary>En qué se basa <CaretDown size={13} aria-hidden="true" /></summary>
+            <summary>{copy.observe.evidence} <CaretDown size={13} aria-hidden="true" /></summary>
             <p>{proactiveInsight.observation}</p>
-            <p>Hoy sigue en curso.</p>
+            <p>{copy.observe.ongoing}</p>
             <ul>{proactiveInsight.evidence.map(item => <li key={item}>{item}</li>)}</ul>
             <p>{proactiveInsight.limitation}</p>
           </details>
           {goalStatus === 'loading' && observationStatus !== 'error' &&
-            <p role="status" className="chat-observation-feedback">Actualizando tus objetivos…</p>}
+            <p role="status" className="chat-observation-feedback">{copy.observe.updatingGoals}</p>}
           {observationStatus === 'error' && <div className="chat-observation-feedback">
-            <p role="status">{goalStatus === 'loading' ? 'Consultando tus objetivos…' : 'No pude consultar tus objetivos. Esta observación usa tus registros.'}</p>
+            <p role="status">{goalStatus === 'loading' ? copy.observe.queryingGoals : copy.observe.goalsUnavailable}</p>
             <button type="button" className="chat-secondary" disabled={goalStatus === 'loading'}
               onClick={event => {
                 event.currentTarget.closest('.chat-proactive')?.querySelector('summary')?.focus({ preventScroll: true });
                 void goals.reload();
-              }}>Reintentar consulta de objetivos</button>
+              }}>{copy.observe.retryGoals}</button>
           </div>}
         </div>
-      </details> : <p role="status" className="chat-observation-loading">Consultando tus objetivos…</p>}
+      </details> : <p role="status" className="chat-observation-loading">{copy.observe.queryingGoals}</p>}
     </aside>
   );
   const welcome = !isPastConversation && !hasMessages && !!currentContext && !!proactiveInsight;
   const desktopWelcome = !isPastConversation && !hasMessages && !isTyping && !hasPending;
-  const starters = welcome ? initialSuggestions(proactiveInsight) : [];
+  const starters = welcome && canonicalInsight ? initialSuggestions(canonicalInsight) : [];
 
   return (
     <div className="assistant-view" data-welcome={welcome} data-desktop-welcome={desktopWelcome}>
@@ -1326,32 +1357,32 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-assistant" />
         <div className="chat-heading-title">
           <h1 className="screen-title">Coach</h1>
-          <p>Nutrición y entrenamiento</p>
+          <p>{copy.header.subtitle}</p>
         </div>
         <div className="chat-heading-actions">
           <button ref={goalsTriggerRef} type="button" onClick={() => { setShowGoals(true); void goals.reload(); }}
             disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending}
-            aria-label="Mis objetivos" aria-haspopup="dialog" aria-expanded={showGoals} title="Mis objetivos">
-            <Target className="chat-action-icon" size={19} aria-hidden="true" /><span>Mis objetivos</span>
+            aria-label={copy.header.goals} aria-haspopup="dialog" aria-expanded={showGoals} title={copy.header.goals}>
+            <Target className="chat-action-icon" size={19} aria-hidden="true" /><span>{copy.header.goals}</span>
           </button>
           <button type="button" onClick={() => setShowHistory(prev => !prev)} disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending}
-            ref={historyTrigger} aria-label="Historial" aria-expanded={showHistory}
-            aria-controls={showHistory ? 'coach-history-date' : undefined} title="Historial">
-            <ClockCounterClockwise className="chat-action-icon" size={19} aria-hidden="true" /><span>Historial</span>
+            ref={historyTrigger} aria-label={copy.header.history} aria-expanded={showHistory}
+            aria-controls={showHistory ? 'coach-history-date' : undefined} title={copy.header.history}>
+            <ClockCounterClockwise className="chat-action-icon" size={19} aria-hidden="true" /><span>{copy.header.history}</span>
           </button>
           <button type="button" onClick={startConversation} disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending || isPastConversation}
-            aria-label="Nueva conversación" title="Nueva conversación">
-            <Plus className="chat-action-icon" size={19} aria-hidden="true" /><span>Nueva<span className="coach-action-detail"> conversación</span></span>
+            aria-label={copy.header.newConversation} title={copy.header.newConversation}>
+            <Plus className="chat-action-icon" size={19} aria-hidden="true" /><span>{copy.header.newShort}<span className="coach-action-detail"> {copy.header.newSuffix}</span></span>
           </button>
         </div>
       </header>
-      {showGoals && <CoachGoalsPanel resource={goals} history={goalHistory} today={goalToday} userId={userId}
+      {showGoals && <CoachGoalsPanel language={language} resource={goals} history={goalHistory} today={goalToday} userId={userId}
         restoreFocusTo={goalsTriggerRef} onClose={() => setShowGoals(false)} />}
 
       {(showHistory || isPastConversation) && (
         <div className="chat-history-picker">
           {showHistory && <label className="chat-history-field">
-            <span>Conversación</span>
+            <span>{copy.thread.conversation}</span>
             <span className="chat-history-select">
               <select ref={historySelect} id="coach-history-date" value={dateStr} className="chat-field"
                 onChange={e => { setShowHistory(false); onSelectDate(e.target.value); }}
@@ -1362,7 +1393,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                   }
                 }}>
                 {conversationDates(userId, today).map(date => (
-                  <option key={date} value={date}>{date === today ? 'Hoy' : new Date(`${date}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</option>
+                  <option key={date} value={date}>{date === today ? copy.thread.today : recordDate(date, language)}</option>
                 ))}
               </select>
               <CaretDown size={18} aria-hidden="true" />
@@ -1371,12 +1402,12 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           {isPastConversation && <>
             <div className="chat-history-past">
               <p className="chat-history-date">
-                <time dateTime={dateStr}>{new Date(`${dateStr}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}</time>
-                <span className="chat-history-mode">Solo lectura</span>
+                <time dateTime={dateStr}>{recordDate(dateStr, language)}</time>
+                <span className="chat-history-mode">{copy.thread.readOnly}</span>
               </p>
-              <button type="button" onClick={() => onSelectDate(today)} className="chat-return-today">Volver a hoy</button>
+              <button type="button" onClick={() => onSelectDate(today)} className="chat-return-today">{copy.thread.returnToday}</button>
             </div>
-            {hasPending && <p className="chat-history-notice">Esta propuesta quedó sin confirmar en una conversación anterior. Volvé a hoy para pedir el registro nuevamente.</p>}
+            {hasPending && <p className="chat-history-notice">{copy.thread.pendingPast}</p>}
           </>}
         </div>
       )}
@@ -1394,92 +1425,98 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           if (followsLatest.current) positions?.delete(storageKey);
           else positions?.set(storageKey, log.scrollTop);
         }}
-        role="log" aria-label="Conversación con Coach" aria-live="polite" aria-relevant="additions text">
+        role="log" aria-label={copy.thread.log} aria-live="polite" aria-relevant="additions text">
         <div ref={messagesContentRef} className="chat-message-list">
-        {goalDecision && !isPastConversation && <CoachGoalDecisionCard decision={goalDecision}
+        {goalDecision && !isPastConversation && <CoachGoalDecisionCard language={language} decision={goalDecision}
           busy={isTyping || !!pending || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen}
-          onChoose={choice => { void handleSend(goalDecisionLabels[choice], { decisionChoice: { token: goalDecision.token, choice } }); }} />}
-        {pendingGoals.map(proposal => <CoachGoalConfirmation key={proposal.id} proposal={proposal} busy={isTyping || isPastConversation} inConversation
+          onChoose={choice => { void handleSend(goalEditor[language].choices[choice], { decisionChoice: { token: goalDecision.token, choice } }); }} />}
+        {pendingGoals.map(proposal => <CoachGoalConfirmation language={language} key={proposal.id} proposal={proposal} busy={isTyping || isPastConversation} inConversation
           onConfirm={() => { void confirmGoal(proposal.id); }} onDismiss={() => { if (!conversation.isBusy()) dismissGoal(proposal.id); }}
           edit={proposal.operation === 'accept' && !isPastConversation
             ? { today: goalToday, onReview: next => reviewGoal(proposal, next) } : undefined} />)}
         {pending && (
-          <div className="chat-confirmation chat-record-proposal order-last" role="region" aria-label="Propuesta de registros para revisar"
+          <div className="chat-confirmation chat-record-proposal order-last" role="region" aria-label={copy.proposal.region}
             aria-busy={isConfirming} aria-describedby={pending.failureMessageId ? 'coach-error-' + pending.failureMessageId : undefined}>
             <div className="chat-proposal-heading">
-              <h3 className="chat-proposal-state"><span role="status">{isConfirming ? 'Confirmando el guardado…'
-                : pending.failureMessageId ? 'Guardado pendiente de reintento' : isEditingProposal ? 'Edición de la propuesta' : 'Propuesta pendiente'}</span></h3>
-              <time className="chat-proposal-date" dateTime={pending.dateStr}>{recordDate(pending.dateStr)}</time>
+              <h3 className="chat-proposal-state"><span role="status">{isConfirming ? copy.proposal.confirming
+                : pending.failureMessageId ? copy.proposal.retryState : isEditingProposal ? copy.proposal.editing : copy.proposal.pending}</span></h3>
+              <time className="chat-proposal-date" dateTime={pending.dateStr}>{recordDate(pending.dateStr, language)}</time>
             </div>
             {repeatedActions.some(Boolean) && <p className="chat-proposal-replay-notice" aria-live="polite">
-              {actionsToSave.length === 1 ? 'Se guardará 1 registro nuevo.' : actionsToSave.length
-                ? `Se guardarán ${actionsToSave.length} registros nuevos.` : 'No hay registros nuevos para guardar.'} Los ya registrados no se agregarán otra vez salvo que lo elijas.
+              {actionsToSave.length ? translatePlural(language, actionsToSave.length, copy.proposal.newCount) : copy.proposal.noneNew} {copy.proposal.noDuplicates}
             </p>}
             {pending.actions.map((action, index) => (
               <div key={index} className="chat-proposal-item" data-record-state={repeatedActions[index] && !pending.registerAgain.includes(index) ? 'already-saved' : 'new'}>
                 {repeatedActions[index] && <div className="chat-already-recorded">
-                  <p>Ya registrado en esta conversación</p>
+                  <p>{copy.proposal.alreadySaved}</p>
                   <label>
                     <input type="checkbox" checked={pending.registerAgain.includes(index)} disabled={isTyping || isPastConversation}
                       onChange={event => { const checked = event.target.checked; setPending(previous => previous && ({ ...previous,
                         registerAgain: checked ? [...previous.registerAgain.filter(value => value !== index), index]
                           : previous.registerAgain.filter(value => value !== index) })); }}
                       />
-                    {action.type === 'add_meal' ? 'Registrar otra comida igual' : 'Registrar otro ejercicio igual'}
+                    {action.type === 'add_meal' ? copy.proposal.repeatMeal : copy.proposal.repeatWorkout}
                   </label>
                 </div>}
-                {pending.queryPhoto && <ProposalPhoto photo={pending.queryPhoto} />}
+                {pending.queryPhoto && <ProposalPhoto language={language} photo={pending.queryPhoto} />}
                 {isEditingProposal ? (
                   <div className="chat-proposal-edit grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {(action.type === 'add_meal'
-                      ? [{ field: 'name', label: 'Nombre de la comida', type: 'text' },
-                        { field: 'calories', label: 'Calorías (kcal)', type: 'number' },
-                        { field: 'time', label: 'Hora', type: 'time' }]
-                      : [{ field: 'activity', label: 'Actividad', type: 'text' },
-                        { field: 'duration', label: 'Duración (min)', type: 'number' },
-                        { field: 'calories', label: 'Calorías (kcal)', type: 'number' },
-                        { field: 'time', label: 'Hora', type: 'time' },
-                        { field: 'distance', label: 'Distancia (km, opcional)', type: 'number' },
-                        { field: 'pace', label: 'Ritmo (min/km, opcional)', type: 'text' }]
+                      ? [{ field: 'name', label: copy.proposal.mealName, type: 'text' },
+                        { field: 'calories', label: copy.proposal.calories, type: 'number' },
+                        { field: 'time', label: copy.proposal.time, type: 'time' }]
+                      : [{ field: 'activity', label: copy.proposal.activity, type: 'text' },
+                        { field: 'duration', label: copy.proposal.duration, type: 'number' },
+                        { field: 'calories', label: copy.proposal.calories, type: 'number' },
+                        { field: 'time', label: copy.proposal.time, type: 'time' },
+                        { field: 'distance', label: copy.proposal.distance, type: 'text' },
+                        { field: 'pace', label: copy.proposal.pace, type: 'text' }]
                     ).map(({ field, label, type }) => {
-                      const hint = proposalFieldHint(field, action.payload[field]);
+                      const value = action.payload[field];
+                      const isDistance = field === 'distance';
+                      const inputValue = isDistance ? pending.distanceDrafts?.[index] ??
+                        (typeof value === 'number' && Number.isFinite(value) ? formatDecimalInput(language, value) : '') : String(value ?? '');
+                      const hint = proposalFieldHint(field, value, language);
                       const hintId = `coach-${action.type}-${field}-${index}-hint`;
                       return <label key={field} className={`flex flex-col gap-1${field === 'name' ? ' sm:col-span-2' : ''}`}>
                         {label}
-                        <input type={type} value={String(action.payload[field] ?? '')} disabled={isTyping || isPastConversation}
+                        <input type={type} value={inputValue} inputMode={isDistance ? 'decimal' : undefined} disabled={isTyping || isPastConversation}
                           min={type === 'number' ? '0' : undefined} step={type === 'number' ? 'any' : undefined}
-                          placeholder={field === 'name' ? 'Ej. milanesa con papas' : undefined}
+                          placeholder={field === 'name' ? copy.proposal.mealExample : undefined}
                           aria-invalid={hint ? true : undefined} aria-describedby={hint ? hintId : undefined}
-                          onChange={e => editProposal(index, field, type === 'number'
-                            ? (e.target.value === '' ? undefined : Number(e.target.value)) : e.target.value)}
+                          onChange={event => {
+                            const draft = event.target.value;
+                            if (isDistance) editProposal(index, field, draft.trim() ? parseDecimalInput(draft) : undefined, draft);
+                            else editProposal(index, field, type === 'number' ? (draft === '' ? undefined : Number(draft)) : draft);
+                          }}
                           className="chat-field" />
                         {hint && <span id={hintId} className="chat-proposal-name-hint">{hint}</span>}
                       </label>;
                     })}
                     {action.type === 'add_meal' && (
                       <label className="flex flex-col gap-1">
-                        Tipo
+                        {copy.proposal.type}
                         <select value={String(action.payload.type)} disabled={isTyping || isPastConversation} onChange={e => editProposal(index, 'type', e.target.value)}
                           className="chat-field">
-                          {(['Desayuno', 'Almuerzo', 'Merienda', 'Cena', 'Snack'] as MealType[]).map(type => <option key={type}>{type}</option>)}
+                          {mealTypes.map(type => <option key={type} value={type}>{mealTypeLabel(language, type)}</option>)}
                         </select>
                       </label>
                     )}
                     <label className="flex flex-col gap-1 sm:col-span-2">
-                      Detalles
+                      {copy.proposal.details}
                       <textarea value={String(action.payload.details ?? '')} disabled={isTyping || isPastConversation} onChange={e => editProposal(index, 'details', e.target.value)}
                         className="chat-field" />
                     </label>
                   </div>
                 ) : (
-                  <ProposedEntrySummary action={action} reviewed={!!pending.editedEntries?.includes(index)} />
+                  <ProposedEntrySummary language={language} action={action} reviewed={!!pending.editedEntries?.includes(index)} />
                 )}
               </div>
             ))}
             {pending.needsValidation && !isPastConversation && <p className="chat-proposal-validation" role="alert">
-              Revisá la fecha y los campos de la propuesta antes de confirmar.
+              {copy.proposal.reviewFields}
             </p>}
-            {isPastConversation && <p className="chat-proposal-footnote">El guardado no está confirmado. Esta conversación es de solo lectura.</p>}
+            {isPastConversation && <p className="chat-proposal-footnote">{copy.proposal.past}</p>}
             <div className="chat-proposal-actions" onPointerDown={event => {
               const reader = messagesScrollRef.current;
               const shell = reader?.closest<HTMLElement>('.app-shell-coach');
@@ -1502,34 +1539,34 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                   touchStartedInEditor.current = false;
                   return confirmActions(retained);
                 }}
-                className="chat-proposal-confirm">Confirmar</button>
+                className="chat-proposal-confirm">{copy.proposal.confirm}</button>
               <button type="button" disabled={isTyping || isPastConversation} onClick={() => {
                 const invalid = messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]');
                 if (isEditingProposal && invalid) { invalid.focus(); return; }
                 setIsEditingProposal(!isEditingProposal);
-              }} className="chat-secondary">{isEditingProposal && !isPastConversation ? 'Revisar cambios' : 'Editar'}</button>
+              }} className="chat-secondary">{isEditingProposal && !isPastConversation ? copy.proposal.review : copy.proposal.edit}</button>
               <button type="button" disabled={isTyping} onClick={() => {
                 if (conversation.isBusy()) return;
-                conversation.update({ pending: null, isEditingProposal: false }); appendReply('Registro cancelado.');
+                conversation.update({ pending: null, isEditingProposal: false }); appendReply(copy.proposal.cancelled);
               }}
-                className="chat-secondary chat-proposal-discard">Cancelar</button>
+                className="chat-secondary chat-proposal-discard">{copy.proposal.cancel}</button>
             </div>
           </div>
         )}
         {messages.length === 0 && (
           <div className="chat-empty">
             {observation}
-            {isPastConversation ? <p>No hay mensajes en esta conversación.</p> : !currentContext ? <p className="chat-observation-loading" role="status">Cargando tus registros…</p> : null}
-            {starters.length > 0 && <div className="chat-empty-suggestions" role="group" aria-label="Preguntas sugeridas">
-              <p className="coach-starters-label" aria-hidden="true">Preguntas sugeridas</p>
+            {isPastConversation ? <p>{copy.thread.empty}</p> : !currentContext ? <p className="chat-observation-loading" role="status">{copy.thread.loading}</p> : null}
+            {starters.length > 0 && <div className="chat-empty-suggestions" role="group" aria-label={copy.thread.suggestions}>
+              <p className="coach-starters-label" aria-hidden="true">{copy.thread.suggestions}</p>
               {starters.map(suggestion => (
                 <button key={suggestion} type="button" onClick={() => {
                   textInputRef.current?.focus({ preventScroll: true });
-                  return handleSend(suggestion);
+                  return handleSend(localizeCoachSuggestion(suggestion, language, recentActivities));
                 }}
                   disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || !!pendingImage || hasPending || !activeProfile || goalStatus === 'loading'}
                   className="chat-suggestion">
-                  {suggestion}<ArrowRight size={16} aria-hidden="true" />
+                  {localizeCoachSuggestion(suggestion, language, recentActivities)}<ArrowRight size={16} aria-hidden="true" />
                 </button>
               ))}
             </div>}
@@ -1549,12 +1586,12 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           ].filter(Boolean).join(' ');
           return (
             <div key={msg.id} id={msg.id === pending?.failureMessageId ? 'coach-error-' + msg.id : undefined} data-coach-message-id={msg.id}
-              tabIndex={saved ? -1 : undefined} role="group" aria-label={msg.role === 'user' ? 'Vos' : 'Coach'}
+              tabIndex={saved ? -1 : undefined} role="group" aria-label={msg.role === 'user' ? copy.thread.you : 'Coach'}
               className={messageClass}>
               {saved ? null : editorial ? <span className="chat-byline" aria-hidden="true">Coach</span> : (
                 <div className="chat-message-avatar flex-shrink-0 w-8 h-8 flex items-center justify-center">
                   {msg.role === 'user' ? (
-                    <UserAvatar userId={userId} path={activeProfile?.user_id === userId ? activeProfile.avatar_path : null}
+                    <UserAvatar language={language} userId={userId} path={activeProfile?.user_id === userId ? activeProfile.avatar_path : null}
                       revision={avatarRevision} size={32} />
                   ) : (
                     <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-message" />
@@ -1563,8 +1600,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
               )}
               {structured ? (
                 <div className="chat-coach-stack">
-                  {msg.goalProgress && (msg.goalProgress === 'all' || goals.status !== 'ready' || goals.goals.some(goal => goal.status === 'active' && goal.type === msg.goalProgress)) ? <CoachGoalCards resource={goals} history={goalHistory} today={goalToday}
-                    type={msg.goalProgress === 'all' ? undefined : msg.goalProgress} limit={2} /> : msg.coachCard && <CoachInsightCard card={msg.coachCard} />}
+                  {msg.goalProgress && (msg.goalProgress === 'all' || goals.status !== 'ready' || goals.goals.some(goal => goal.status === 'active' && goal.type === msg.goalProgress)) ? <CoachGoalCards language={language} resource={goals} history={goalHistory} today={goalToday}
+                    type={msg.goalProgress === 'all' ? undefined : msg.goalProgress} limit={2} /> : msg.coachCard && <CoachInsightCard language={language} card={msg.coachCard} />}
                   <div className="chat-bubble">
                     <div className="chat-markdown">
                       <ReactMarkdown>{msg.text}</ReactMarkdown>
@@ -1577,18 +1614,18 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     <div className="chat-markdown">
                       {msg.recordedActions?.length ? <>
                         <div className="chat-receipt-heading">
-                          <p className="chat-save-status"><CheckCircle size={18} aria-hidden="true" />Guardado confirmado</p>
-                          <time dateTime={msg.recordedActions[0].dateStr}>{recordDate(msg.recordedActions[0].dateStr)}</time>
+                          <p className="chat-save-status"><CheckCircle size={18} aria-hidden="true" />{copy.thread.savingConfirmed}</p>
+                          <time dateTime={msg.recordedActions[0].dateStr}>{recordDate(msg.recordedActions[0].dateStr, language)}</time>
                         </div>
                         <ReceiptSummary text={msg.text} receipts={msg.recordedActions}
                           records={activeProfile?.user_id === userId ? activeProfile.records : undefined} />
                         <div className="chat-receipt-links">
                           {msg.recordedActions.map((receipt, index, group) => <ReceiptRecord key={receipt.type + receipt.dateStr + receipt.entryId}
-                            receipt={receipt} records={activeProfile?.user_id === userId ? activeProfile.records : undefined}
+                            language={language} receipt={receipt} records={activeProfile?.user_id === userId ? activeProfile.records : undefined}
                             position={index + 1} count={group.length} />)}
                         </div>
                       </> : responseError ? <div className="chat-response-error">
-                        <p><span aria-hidden="true">!</span> No se completó la consulta</p>
+                        <p><span aria-hidden="true">!</span> {copy.thread.responseError}</p>
                         <ReactMarkdown>{msg.text.slice('❌ '.length)}</ReactMarkdown>
                       </div> : <ReactMarkdown>{msg.text}</ReactMarkdown>}
                     </div>
@@ -1601,9 +1638,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           );
         })}
         {isTyping && !pending && (
-          <div className="chat-typing mr-auto" role="status" aria-label="Coach está respondiendo">
+          <div className="chat-typing mr-auto" role="status" aria-label={copy.thread.replying}>
             <div className="chat-bubble chat-typing-indicator" aria-hidden="true">
-              <span className="chat-typing-label">Coach está respondiendo</span>
+              <span className="chat-typing-label">{copy.thread.replying}</span>
               <span aria-hidden="true" className="chat-typing-dot" />
               <span aria-hidden="true" className="chat-typing-dot" />
               <span aria-hidden="true" className="chat-typing-dot" />
@@ -1618,20 +1655,20 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       {!isPastConversation && <footer ref={composerRef} className={`chat-composer ${isRecording ? 'chat-composer-recording' : ''}`}>
         {/* Quick Suggestions */}
         {hasMessages && currentContext && <details className="chat-composer-suggestions">
-          <summary><Lightbulb size={16} aria-hidden="true" /> Sugerencias <CaretDown size={14} aria-hidden="true" /></summary>
+          <summary><Lightbulb size={16} aria-hidden="true" /> {copy.compose.suggestions} <CaretDown size={14} aria-hidden="true" /></summary>
           <div className="chat-suggestion-list">
-            {!suggestions.length && <p className="chat-empty-label">Buscando sugerencias para tus registros…</p>}
+            {!suggestions.length && <p className="chat-empty-label">{copy.compose.loadingSuggestions}</p>}
             {suggestions.map(suggestion => (
               <button type="button" key={suggestion}
                 onClick={event => {
                   const disclosure = event.currentTarget.closest('details');
                   disclosure?.querySelector('summary')?.focus({ preventScroll: true });
                   if (disclosure) disclosure.open = false;
-                  void handleSend(suggestion);
+                  void handleSend(localizeCoachSuggestion(suggestion, language, recentActivities));
                 }}
                 disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || !!pendingImage || hasPending || !activeProfile || goalStatus === 'loading'}
                 className="chat-suggestion">
-                {suggestion}
+                {localizeCoachSuggestion(suggestion, language, recentActivities)}
               </button>
             ))}
           </div>
@@ -1640,31 +1677,31 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         <div className="chat-composer-frame" data-voice={isRecording ? 'recording' : isRequestingAudio ? 'permission' : isProcessingAudio ? 'transcribing' : undefined}>
         {pendingImage && (
           <div className="chat-image-preview">
-            <img src={pendingImage.previewUrl} alt="Foto de comida adjunta" />
-            <span className="min-w-0 flex-1 text-sm">Foto adjunta</span>
+            <img src={pendingImage.previewUrl} alt={copy.compose.photoAlt} />
+            <span className="min-w-0 flex-1 text-sm">{copy.compose.photoAttached}</span>
             <button type="button" onClick={() => {
               clearPendingImage();
               photoMenuRef.current?.querySelector<HTMLButtonElement>('.chat-image-button')?.focus({ preventScroll: true });
-            }} aria-label="Quitar foto" className="chat-image-remove">
+            }} aria-label={copy.compose.removePhoto} className="chat-image-remove">
               <X size={16} weight="bold" aria-hidden="true" />
             </button>
           </div>
         )}
-        {isProcessingImage && <p className="chat-audio-status" role="status">Preparando imagen…</p>}
+        {isProcessingImage && <p className="chat-audio-status" role="status">{copy.compose.preparingImage}</p>}
         {isRecording && (
           <div className="chat-recording-bar">
-            <span className="chat-recording-label"><span className="chat-recording-dot" aria-hidden="true" /><span role="status">Grabando…</span>
+            <span className="chat-recording-label"><span className="chat-recording-dot" aria-hidden="true" /><span role="status">{copy.compose.recording}</span>
               {recording && <DictationReadout {...recording} />}
             </span>
-            <button type="button" onClick={cancelRecording} className="chat-cancel-dictation">Cancelar</button>
+            <button type="button" onClick={cancelRecording} className="chat-cancel-dictation">{copy.compose.cancel}</button>
             <button ref={finishDictationRef} type="button" onClick={stopRecording} className="chat-finish-dictation"><Check size={16} weight="bold" aria-hidden="true" />
-              <span className="chat-desktop-title">Finalizar dictado</span><span className="chat-mobile-title">Finalizar</span></button>
+              <span className="chat-desktop-title">{copy.compose.finishDictation}</span><span className="chat-mobile-title">{copy.compose.finish}</span></button>
           </div>
         )}
         {(isRequestingAudio || isProcessingAudio) && (
           <p className="chat-audio-status" role="status">
             {isProcessingAudio && <span className="chat-transcribe-spinner" aria-hidden="true" />}
-            {isRequestingAudio ? 'Solicitando acceso al micrófono…' : 'Transcribiendo…'}
+            {isRequestingAudio ? copy.compose.requestingMicrophone : copy.compose.transcribing}
           </p>
         )}
         <form 
@@ -1673,7 +1710,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         >
           <textarea
             ref={textInputRef}
-            aria-label="Mensaje para Coach"
+            aria-label={copy.compose.message}
             rows={1}
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
@@ -1685,7 +1722,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             }}
             readOnly={isTyping || isProcessingImage}
             disabled={isRequestingAudio || isRecording || isProcessingAudio || !!pending || !activeProfile}
-            placeholder="Escribí al Coach…"
+            placeholder={copy.compose.placeholder}
             className="chat-textarea"
           />
           <div ref={photoMenuRef} className="chat-photo-control relative flex-none"
@@ -1694,15 +1731,15 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             }}>
             <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp"
               onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void selectImage(file); }}
-              className="hidden" tabIndex={-1} aria-label="Elegir foto de galería" />
+              className="hidden" tabIndex={-1} aria-label={copy.compose.galleryInput} />
             <button ref={photoTriggerRef} type="button" onClick={() => setShowPhotoMenu(previous => !previous)}
               disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending || !activeProfile}
-              aria-label="Adjuntar foto de comida" aria-haspopup="menu" aria-expanded={showPhotoMenu}
+              aria-label={copy.compose.attach} aria-haspopup="menu" aria-expanded={showPhotoMenu}
               aria-controls={photoOptionsId}
               className="chat-image-button">
               <ImageSquare size={21} aria-hidden="true" />
             </button>
-              <div ref={photoOptionsRef} id={photoOptionsId} className="chat-photo-menu" role="menu" aria-label="Opciones de foto"
+              <div ref={photoOptionsRef} id={photoOptionsId} className="chat-photo-menu" role="menu" aria-label={copy.compose.photoOptions}
                 data-open={showPhotoMenu} aria-hidden={!showPhotoMenu} inert={!showPhotoMenu}
                 onKeyDown={event => {
                   if (event.key === 'Tab') {
@@ -1726,17 +1763,17 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     options.scrollTop = item.offsetTop + item.offsetHeight - options.clientHeight;
                   }
                 }}>
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { void openCamera(); }}><Camera size={20} aria-hidden="true" /><span>Tomar foto</span></button>
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { void openCamera(); }}><Camera size={20} aria-hidden="true" /><span>{copy.compose.camera}</span></button>
                 <button type="button" role="menuitem" tabIndex={-1} onClick={() => {
                   photoTriggerRef.current?.focus({ preventScroll: true });
                   setShowPhotoMenu(false);
                   galleryInputRef.current?.click();
-                }}><ImageSquare size={20} aria-hidden="true" /><span>Elegir de galería</span></button>
+                }}><ImageSquare size={20} aria-hidden="true" /><span>{copy.compose.gallery}</span></button>
               </div>
           </div>
           <button type="button" onClick={startRecording}
             disabled={isRecording || isRequestingAudio || isProcessingAudio || isProcessingImage || isCameraOpen || isTyping || hasPending || !activeProfile}
-            aria-label="Iniciar dictado por voz"
+            aria-label={copy.compose.dictation}
             className={`chat-audio-button ${isRecording ? 'chat-audio-recording' : ''}`}>
             <Microphone size={21} aria-hidden="true" />
           </button>
@@ -1744,7 +1781,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             type="submit"
             disabled={(!inputValue.trim() && !pendingImage) || isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage ||
               isCameraOpen || !!pending || (pendingGoals.length > 1 && !canRecallFromComposer) || !activeProfile}
-            aria-label="Enviar mensaje"
+            aria-label={copy.compose.send}
             className="chat-send"
             onPointerDown={event => {
               if (event.pointerType === 'touch' && document.activeElement === textInputRef.current &&
@@ -1766,18 +1803,18 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         </div>
       </footer>}
       {isCameraOpen && createPortal(
-        <dialog ref={cameraDialogRef} className="chat-camera-panel" aria-label="Tomar foto"
+        <dialog ref={cameraDialogRef} className="chat-camera-panel" aria-label={copy.compose.camera}
           onCancel={event => { event.preventDefault(); closeCamera(); }}>
-            <h3>Tomar foto</h3>
+            <h3>{copy.compose.camera}</h3>
             <div className="chat-camera-frame">
               <video ref={cameraVideoRef} autoPlay playsInline muted onLoadedMetadata={() => setIsCameraReady(true)}
-                aria-label="Vista previa de cámara" />
-              {!isCameraReady && <div className="chat-camera-loading" role="status">Abriendo cámara…</div>}
+                aria-label={copy.compose.cameraPreview} />
+              {!isCameraReady && <div className="chat-camera-loading" role="status">{copy.compose.openingCamera}</div>}
             </div>
             <div className="chat-camera-actions">
-              <button type="button" onClick={closeCamera} className="chat-camera-cancel">Cancelar</button>
+              <button type="button" onClick={closeCamera} className="chat-camera-cancel">{copy.proposal.cancel}</button>
               <button type="button" onClick={() => { void capturePhoto(); }} disabled={!isCameraReady}
-                className="chat-camera-capture"><Camera size={20} aria-hidden="true" />Capturar</button>
+                className="chat-camera-capture"><Camera size={20} aria-hidden="true" />{copy.compose.capture}</button>
             </div>
         </dialog>, document.body
       )}
