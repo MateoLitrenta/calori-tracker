@@ -1,12 +1,22 @@
 # Estado actual de Calori
 
-## Internacionalización · Acceso y navegación 6B.1 en revisión
+## Internacionalización · Pantallas internas 6B.2 en revisión
+
+Inicio, Datos y Perfil están disponibles en español e inglés en el PR #119. Inicio traduce el balance, los hábitos, el calendario, el historial y el ciclo completo de comidas y entrenamientos. Datos traduce gráficos, ejes, comparativas y explicaciones de cobertura. Perfil incorpora datos personales, peso registrado y base, objetivo energético, logros, historial, cuenta y gestión de datos. [PR #119](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Catálogos](../src/i18n)
+
+La interfaz traduce las categorías al mostrarlas. Por ejemplo, la opción «Lunch» guarda `Almuerzo`, «Gym» guarda `Gimnasio` y «Calorie deficit» guarda `Déficit`. Los nombres, las descripciones y las notas libres se conservan literalmente. Peso, altura y distancia admiten coma y punto decimal y se convierten a números al guardar. Las fechas de almacenamiento, unidades, cálculos y reglas de agrupación siguen usando los mismos contratos. [Registros](../src/i18n/records.ts) · [Formatos compartidos](../src/i18n/language.ts)
+
+El laboratorio comprobó cambio de idioma durante la edición, equivalencia de métricas y aislamiento entre cuentas. En Datos, el período y el detalle seleccionado se recuperan al volver desde el selector de Perfil en la misma cuenta. Las comprobaciones de logros utilizaron objetivos sintéticos locales. [Recorridos y seis capturas](evidence/i18n-internal-6b-2/README.md)
+
+Para 6B.3 quedan el Coach bilingüe, sus conversaciones, prompts e interpretación de objetivos en inglés y las capturas comerciales de la landing. Los textos libres devueltos por el estimador se muestran en su idioma original. Continúa pendiente comprobar un correo real de recuperación y los destinos de retorno autorizados del proveedor. [Inventario](internacionalizacion-6b.md)
+
+## Internacionalización · Acceso y navegación 6B.1 aprobada técnicamente
 
 El PR #119 incorpora registro, inicio de sesión, recuperación de contraseña y los cuatro pasos del onboarding en español e inglés. La navegación privada en escritorio y móvil, los estados de carga, los errores de acceso y la confirmación de cierre de sesión usan el idioma elegido. Perfil comparte con la landing el selector Automático, Español y English, junto a Apariencia. El atributo `lang` acompaña al idioma visible también en las rutas privadas. Las etiquetas del onboarding se traducen en pantalla y el perfil sigue guardando los valores originales. [PR #119](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Catálogos por dominio](../src/i18n)
 
 El laboratorio completó ocho recorridos en Chrome y WebKit con cuentas sintéticas, en Claro y Oscuro, a 320, 390 y 1440 px. El cambio de idioma conservó la sesión y los campos en edición. La recuperación cubrió el retorno válido, el enlace vencido y el guardado de una nueva contraseña. Queda pendiente verificar la entrega real de correo y los destinos de retorno habilitados por el proveedor. [Resultados y tres capturas](evidence/i18n-access-6b-1/README.md)
 
-Los bloques 6B.2 y 6B.3 quedan pendientes. El contenido de Inicio, Datos, Coach y el resto de Perfil sigue en español, al igual que las capturas de producto de la landing. [Inventario actualizado](internacionalizacion-6b.md)
+La CI del candidato `e7eefcbd8edd5e5f79fe0790eb1926e280e7624a` aprobó 931 regresiones, 14 pruebas de esquema y 5 del ensayo autenticado. [CI de 6B.1](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47113441733)
 
 ## Internacionalización · Landing bilingüe de la etapa 6A
 
