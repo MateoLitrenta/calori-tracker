@@ -155,12 +155,15 @@ export function evaluateCoachGoal(goal: CoachGoal, history: HabitDay[], today: s
 }
 
 export function promisesGoalConfirmation(reply: string): boolean {
-  const text = reply.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const text = reply.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'");
   return text.split(/[.!?;\n]/).some(clause =>
-    !/\bno\s+(?:hay|quedan|quedaron|pude|recibi|prepare|podes|puedes)\b/.test(clause)
+    !/\b(?:no\s+(?:hay|quedan|quedaron|pude|recibi|prepare|podes|puedes|new|pending|proposals?)|(?:didn't|couldn't|can't|cannot|did not|could not)\s+(?:prepare|verify|find|receive))\b/.test(clause)
     && (/\b(?:podes|puedes|podras|se pueden)\s+(?:revisar y )?(?:confirmar|aceptar)(?:lo|la|los|las)?\s+(?:cada\b|amb[oa]s\b|los objetivos\b|las propuestas\b|por separado\b)/.test(clause)
       || /\b(?:confirma|acepta|revisa)\w*\b.{0,55}\b(?:boton(?:es)?|tarjetas?|por separado)\b/.test(clause)
-      || /\b(?:objetivos?|metas?|propuestas?|tarjetas?)\b.{0,50}\b(?:para (?:confirmar|aceptar)|list[oa]s? para guardar|esperan (?:tu )?confirmacion)\b/.test(clause)));
+      || /\b(?:objetivos?|metas?|propuestas?|tarjetas?)\b.{0,50}\b(?:para (?:confirmar|aceptar)|list[oa]s? para guardar|esperan (?:tu )?confirmacion)\b/.test(clause)
+      || /\b(?:confirm|accept)\b.{0,55}\b(?:button|cards?|separately|individually)\b|\b(?:button|cards?)\b.{0,40}\b(?:confirm|accept)\b/.test(clause)
+      || /\b(?:goals?|targets?|proposals?|cards?)\b.{0,50}\b(?:to (?:confirm|accept)|ready to save|awaiting (?:your )?confirmation)\b/.test(clause)
+      || /\b(?:confirm|accept)\s+(?:each (?:goal|proposal)|both goals|the (?:goals?|proposals?))\b/.test(clause)));
 }
 
 export function isActionableCoachingQuery(messages: { role: string; text: string }[]): boolean {
@@ -168,9 +171,13 @@ export function isActionableCoachingQuery(messages: { role: string; text: string
   const last = (users.at(-1)?.text ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (/\b(?:registra(?:me)?|anota(?:me)?|carga(?:me)?|agrega(?:me)?|guardar (?:esta|la) comida)\b/.test(last)
     || /\b(?:quiero|necesito|podes|puedes|podrias)\b.*\b(?:registrar|anotar|cargar|agregar)\b/.test(last)
-    || /^(?:recien|acabo de|comi|cene|almorce|tome|bebi|entrene|jugue|hice|termine|me pese)\b/.test(last.trim())) return false;
+    || /^(?:recien|acabo de|comi|cene|almorce|tome|bebi|entrene|jugue|hice|termine|me pese)\b/.test(last.trim())
+    || /\b(?:log|record|add|save|track)\s+(?:(?:my|the|a|this|today's)\s+)?(?:meals?|breakfast|lunch|dinner|snack|workouts?|exercise|steps|water|weight)\b/.test(last)
+    || /^i (?:just |already )?(?:ate|had|drank|played|worked out|ran|swam|walked|trained|weighed myself)\b/.test(last.trim())
+    || /\b(?:calorie|caloric|energy) balance\b/.test(last)) return false;
   if (/\b(?:plan\w*|rutina|organiz\w*|objetivos?|recomenda\w*|mejor\w*|disponib\w*|equipamiento|experiencia|prefer\w*|cambiemos|cancel\w*)\b|\bquiero (?:entrenar|caminar|dejar de seguir)\b|como me fue|solo (?:tengo|puedo)|\b(?:los|el) (?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)\b.*\b(?:juego|puedo|dispongo|entreno)\b/.test(last)) return true;
-  return (/^[¿\s]*(?:y\b|por que\b|si\b|dale\b|solo\b|cambi\w*\b)/.test(last)
+  if (/\b(?:goals?|targets?|plans?|routines?|recommend\w*|suggest\w*|equipment|availability|preferences?)\b|\bi (?:want|need) to (?:train|walk|run|stop tracking)\b/.test(last)) return true;
+  return (/^[¿\s]*(?:y\b|por que\b|si\b|dale\b|solo\b|cambi\w*\b|and\b|why\b|yes\b|sure\b|only\b|change\b)/.test(last)
     || /^(?:\d+\s*(?:minutos|min|dias|veces)|mancuernas|en casa|sin equipamiento)\b/.test(last.trim())) && users.length > 1
     ? isActionableCoachingQuery(users.slice(0, -1)) : false;
 }

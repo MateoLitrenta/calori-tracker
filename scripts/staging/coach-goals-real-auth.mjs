@@ -726,4 +726,39 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal(await section.locator('[data-goal-result=fulfilled]').count(), 0);
     assert.equal(modelCalls, callsBefore);
   });
+
+  await t.test('English batch has independent confirmations with a real local authenticated session', async () => {
+    const owner = await signup(base, 'english-batch');
+    sql(`insert into public.profiles(id,user_id,name,age,gender,height_cm,weight_kg,goal,activity_level,onboarding_completed)
+      values ('${owner.id}','${owner.id}','English rehearsal',30,'Masculino',170,70,'Mantenimiento','Sedentario',true)`);
+    const [today, start, end] = sql(`select coach_private.today(),
+      date_trunc('month', coach_private.today()::timestamp)::date,
+      (date_trunc('month', coach_private.today()::timestamp) + interval '1 month - 1 day')::date`).split('|');
+    const goalConversationId = randomUUID();
+    const prompt = { role: 'user', text: 'I want to go to the gym 12 times and run 8 times this month.' };
+    const chat = messages => json(chatAPI, owner, { method: 'POST', body: JSON.stringify({ language: 'en', today, goalConversationId, messages }) });
+    const read = async () => (await json(goalsAPI, owner)).goals.map(({ id }) => id).sort();
+    const confirm = proposal => json(goalsAPI, owner, { method: 'POST', body: JSON.stringify({ proposal }) });
+
+    const before = modelCalls;
+    const proposed = await chat([prompt]);
+    assert.equal(modelCalls - before, 1);
+    assert.deepEqual(specs(proposed), [['gym', 12, start, end], ['running', 8, start, end]]);
+    assert.match(proposed.reply, /I prepared 2 separate goals.*confirm them individually/);
+    assert.deepEqual(proposed.actions, []);
+    assert.deepEqual(await read(), []);
+
+    const acknowledged = await chat([prompt, { role: 'bot', text: proposed.reply }, { role: 'user', text: 'Yes.' }]);
+    assert.deepEqual(goalProposals(acknowledged), []);
+    assert.deepEqual(acknowledged.actions, []);
+    assert.deepEqual(await read(), [], 'A brief chat acknowledgement must not confirm either proposal');
+
+    const [gym, run] = goalProposals(proposed);
+    assert.notEqual(gym.id, run.id);
+    assert.equal((await confirm(gym)).id, gym.id);
+    assert.deepEqual(await read(), [gym.id]);
+    assert.equal((await confirm(run)).id, run.id);
+    assert.deepEqual(await read(), [gym.id, run.id].sort());
+    assert.deepEqual(await goalRows(b, '&user_id=eq.' + owner.id), []);
+  });
 });

@@ -1,6 +1,10 @@
 import { coachDates } from '../src/utils/coachDates.ts';
-import { classifyGoalActivity, goalPresetRange, isGoalDate, isGoalStartAllowed, parseGoalValues, WORKOUT_GOAL_ACTIVITIES,
+import { goalDates, goalPresetRange, isGoalDate, isGoalStartAllowed, parseGoalValues,
   type CoachGoalValues, type WorkoutGoalActivity } from '../src/utils/coachGoals.ts';
+import { goalPresentation } from '../src/i18n/goalPresentation.ts';
+import { interpolate, languageTags, type Language } from '../src/i18n/language.ts';
+import { goalCopy } from './coachGoalCopy.ts';
+import { canonicalEnglishGoalText, foldGoalText, goalRequestActivity, nonCommittingGoalText } from './coachGoalLanguage.ts';
 
 type Message = { role: string; text: string };
 type Period = { startDate: string; endDate: string };
@@ -11,17 +15,17 @@ export type WorkoutGoalConversation =
   | { values?: never; valuesList?: never; reply: string };
 // Remove affirmative leads before folding accents, so conditional «si» stays visible.
 export function stripAffirmation(text: string) {
-  return text.normalize('NFC').trim().replace(/^(?:(?:ahora\s+sí|sí|dale)(?:\s*,\s*|\s+(?=\S)))+/iu, '');
+  return text.normalize('NFC').trim().replace(/^(?:(?:ahora\s+sí|sí|dale|yes|sure|okay|ok)(?:\s*,\s*|\s+(?=\S)))+/iu, '');
 }
-const affirmativeOnly = /^(?:(?:ahora\s+)?sí|dale)[.!]*$/iu;
+const affirmativeOnly = /^(?:(?:ahora\s+)?sí|dale|yes|sure|okay|ok|go ahead)[.!]*$/iu;
 const goalTypos: Record<string, string> = {
   gimnacio: 'gimnasio', gimansio: 'gimnasio', gimnasoi: 'gimnasio', gymnasio: 'gimnasio',
   runing: 'running', runnig: 'running',
   diciemrbe: 'diciembre', dicimebre: 'diciembre', diciembe: 'diciembre', dicienbre: 'diciembre',
   seciones: 'sesiones', sesioens: 'sesiones',
 };
-const normalize = (text: string) => stripAffirmation(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')
+const surface = (text: string) => foldGoalText(stripAffirmation(text)).replace(/[.!?]+$/, '');
+const normalize = (text: string) => canonicalEnglishGoalText(surface(text))
   .replace(/\b\w+\b/g, word => Object.hasOwn(goalTypos, word) ? goalTypos[word] : word);
 const counts: Record<string, number> = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
   once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20,
@@ -43,8 +47,9 @@ const request = new RegExp(`${requestStart}( por semana| a la semana)?(?: (?:dur
 // can only ask for clarification, never produce a commitment from model data.
 const dateToken = `(?:\\d{1,4}(?:[-/]\\d{1,4}){0,2}|de|al|${monthNamePattern})`;
 const unclearRangeRequest = new RegExp(`${requestStart} (del ${dateToken}(?: ${dateToken})*)$`);
-const nonCommittingRange = /["“”«»]|\b(?:no|nunca|tampoco|si|quizas|tal vez|o|pero|supongamos|hipoteticamente)\b|\bsin (?:guardar|registrar|aceptar)\b/;
+const unclearActivityRange = new RegExp(`^quiero (?<workout>.+?) (?<range>del ${dateToken}(?: ${dateToken})*)$`);
 const clarifyPeriod = new RegExp(`^(?:(?:perdon,? )?(?:(?:es|era) para |quise decir |para |durante |en )?)(${periodText})(?:,? no (?:${periodText}))?$`);
+const clarifyTarget = new RegExp(`^(?:perdon,? )?quise decir ${count}(?: (?:sesiones?|entrenamientos?|veces|dias))?(?:,? no ${count}(?: (?:sesiones?|entrenamientos?|veces|dias))?)?$`);
 const totalChoice = new RegExp(`^(?:quiero|prefiero|acepto) (?:una meta|un objetivo) total de ${count} (?:sesiones|entrenamientos)(?: (?:durante |para |en )?(${periodText}))?(?:,? (?:sin exigir|sin tener que cumplir) (?:tres|\\d+) (?:sesiones|veces) (?:por|cada) semana)?$`);
 const weeklyChoice = new RegExp(`^(?:quiero|prefiero|acepto) (?:la opcion semanal|un objetivo semanal)(?: (?:de )?${count} sesiones)?(?: (?:durante|para) (?:los )?proximos siete dias)?$`);
 const saveReference = /^(?:¿)?(?:quiero guardar (?:mi|el) objetivo(?: que acabamos de definir)?|(?:podes|puedes) guardar mi objetivo|guardar mi objetivo)$/;
@@ -66,6 +71,7 @@ const workoutCountBeforeActivity = new RegExp(`^${count} ${activityNoun} (.+)$`)
 const workoutCountAfterActivity = new RegExp(`^(.+?) otr[oa]s ${count}(?: (?:entrenamientos?|sesiones?|veces))?$`);
 const eachWorkout = new RegExp(`^${count} (?:entrenamientos?|sesiones?|veces) (?:de|para|por) cada (?:un[oa]|actividad|objetivo|meta)(?: (?:durante |para |en )?(${periodText}))?$`);
 const stepTerm = new RegExp(`^${count} dias (?:de|con) (?:al menos )?([0-9.]{3,7}) pasos$`);
+const dailySteps = /^(?:caminar )?(?:al menos )?(\d+|\d{1,3}(?:\.\d{3})+) pasos todos los dias$/;
 const periodSuffix = new RegExp(` (?:durante |para |en )?(?<period>${periodText})$`);
 const periodPrefix = new RegExp(`^(?:(?:en|durante|para) )?(?<period>${periodText})(?:, *| )(?<body>.+)$`);
 const goalPartSeparator = /[,;] *(?:y +)?| +y +(?!uno\b)/;
@@ -75,7 +81,7 @@ const workoutFrequency = new RegExp(`\\b${count} ${workoutUnit}\\b`);
 const prospectiveWorkout = /^(?:hacer|completar|realizar|alcanzar|asistir|ir|entrenar|correr|trotar|nadar|caminar|salir a|sumar|llegar a)\b/;
 
 const classifyActivity = (text: string | undefined) =>
-  classifyGoalActivity(text?.replace(/^(?:(?:ir|jugar) al|salir a) /, ''));
+  text ? goalRequestActivity(text.replace(/^(?:(?:ir|jugar) al|salir a) /, '')) : undefined;
 
 function requestHead(text: string) {
   const personal = personalGoal.test(text);
@@ -97,13 +103,18 @@ const cleanUserText = (text: string) => normalize(text)
   .replace(/(?: y guardarlo en calori|\. quiero guardarlo en calori(?: para que puedas hacer seguimiento de mi progreso)?)$/, '')
   .replace(/ (?:comenzando|empezando) hoy$/, '');
 
+export function goalPeriodClarification(text: string) {
+  return cleanUserText(text).match(clarifyPeriod)?.[1];
+}
+
 export function isGoalCreationRequest(text: string) {
   const normalized = cleanUserText(text);
-  if (nonCommittingRange.test(normalized)) return false;
+  if (nonCommittingGoalText(normalized)) return false;
   const { body, personal, creates, wants, sharedPrefix } = requestHead(normalized);
   return personal || ((creates || wants) && goalObject.test(body))
     || (wants && !creates && prospectiveWorkout.test(body) && workoutFrequency.test(body)
-      && (sharedPrefix !== undefined || periodSuffix.test(body)));
+      && (sharedPrefix !== undefined || periodSuffix.test(body)))
+    || (wants && !creates && (dailySteps.test(body) || dailySteps.test(body.replace(periodSuffix, ''))));
 }
 
 function period(value: string, today: string): Period | undefined {
@@ -141,7 +152,7 @@ function period(value: string, today: string): Period | undefined {
   return { startDate, endDate: end.toISOString().slice(0, 10) };
 }
 
-type GoalTerm = { type?: 'workout_sessions' | 'step_days'; target?: number; stepThreshold?: number | null;
+type GoalTerm = { type?: 'workout_sessions' | 'step_days'; target?: number; everyDay?: true; stepThreshold?: number | null;
   activity?: WorkoutGoalActivity; periodText?: string };
 
 function parseGoalTerm(text: string, allowPartial = true, workoutUnits = false): GoalTerm | undefined {
@@ -152,6 +163,8 @@ function parseGoalTerm(text: string, allowPartial = true, workoutUnits = false):
   const trailing = suffix?.groups?.period;
   if (prefix && trailing && prefix.period !== trailing) return;
   const requestedPeriod = prefix?.period ?? trailing;
+  const daily = term.match(dailySteps);
+  if (daily) return { type: 'step_days', everyDay: true, stepThreshold: Number(daily[1].replaceAll('.', '')), periodText: requestedPeriod };
   const step = term.match(stepTerm);
   if (step) {
     const threshold = /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(step[2]) ? Number(step[2].replace(/\./g, '')) : NaN;
@@ -187,7 +200,7 @@ function parseGoalTerm(text: string, allowPartial = true, workoutUnits = false):
 // An explicit list may share a trailing period. A list with individual
 // periods must name every period, so an ambiguous term cannot inherit one.
 function explicitGoalTerms(text: string): GoalTerm[] | undefined {
-  if (nonCommittingRange.test(text)) return;
+  if (nonCommittingGoalText(text)) return;
   const { personal, wants, creates, sharedPrefix, body } = requestHead(text);
   if (!personal && !wants && !(creates && goalObject.test(body))) return;
   if (!personal && !sharedPrefix && (request.test(text) || unclearRangeRequest.test(text))) return;
@@ -235,18 +248,25 @@ function explicitGoalTerms(text: string): GoalTerm[] | undefined {
 }
 
 const goalIncomplete = (term: GoalTerm) =>
-  !term.type || term.target == null || !term.periodText || (term.type === 'step_days' && term.stepThreshold == null);
+  !term.type || (!term.everyDay && term.target == null) || !term.periodText || (term.type === 'step_days' && term.stepThreshold == null);
 
 const validTarget = (target: number | undefined) => target != null && target >= 1 && target <= 31;
 
+function correctedTarget(text: string, previous: number | undefined) {
+  const match = text.match(clarifyTarget);
+  if (!match || (match[2] && asCount(match[2]) !== previous)) return;
+  return asCount(match[1]);
+}
+
 function completeGoalTerm(term: GoalTerm, text: string): GoalTerm | undefined {
-  if (nonCommittingRange.test(text)) return;
-  const number = term.type && !validTarget(term.target) ? text.match(singleCount) : undefined;
+  if (nonCommittingGoalText(text)) return;
+  const number = term.type && !term.everyDay && !validTarget(term.target) ? text.match(singleCount) : undefined;
   const fragment = parseGoalTerm(text) ?? (number ? { target: asCount(number[1]) } : undefined);
   if (!fragment) return;
   if (
     (term.type && fragment.type && term.type !== fragment.type) ||
     (term.activity && fragment.activity && term.activity !== fragment.activity) ||
+    (term.everyDay && fragment.target != null) || (validTarget(term.target) && fragment.everyDay) ||
     (validTarget(term.target) && fragment.target != null && term.target !== fragment.target) ||
     (term.stepThreshold != null && fragment.stepThreshold != null && term.stepThreshold !== fragment.stepThreshold) ||
     (term.periodText && fragment.periodText && term.periodText !== fragment.periodText)
@@ -254,52 +274,63 @@ function completeGoalTerm(term: GoalTerm, text: string): GoalTerm | undefined {
   return { ...term, ...fragment, periodText: fragment.periodText ?? term.periodText };
 }
 
-function missingFields(terms: GoalTerm[]) {
+function missingFields(terms: GoalTerm[], language: Language) {
+  const copy = goalCopy[language].conversation;
+  const labels = copy.fields;
+  const activityName = (value: WorkoutGoalActivity) => goalPresentation[language].activities[value].toLocaleLowerCase(languageTags[language]);
+  const list = (fields: (string | false)[]) => {
+    const valid = fields.filter((field): field is string => !!field);
+    return language === 'es' ? valid.join(' y ') : new Intl.ListFormat(languageTags[language]).format(valid);
+  };
   if (terms.length > 1) {
     const missing = terms.findIndex(goalIncomplete);
-    const { activity, type, target, periodText, stepThreshold } = terms[missing];
-    const fields = [!type && 'el tipo', target == null && 'la cantidad',
-      type === 'step_days' && stepThreshold == null && 'el mínimo diario de pasos', !periodText && 'el período'].filter(Boolean);
-    return `Indicame ${fields.join(' y ')} del objetivo ${activity ? `de ${WORKOUT_GOAL_ACTIVITIES[activity].toLocaleLowerCase('es-AR')}` : missing + 1}. Todavía no se guardó ningún objetivo.`;
+    const { activity, type, target, everyDay, periodText, stepThreshold } = terms[missing];
+    const fields = list([!type && labels.kind, !everyDay && target == null && labels.target,
+      type === 'step_days' && stepThreshold == null && labels.threshold, !periodText && labels.period]);
+    const goal = activity ? (language === 'es' ? `de ${activityName(activity)}` : `${missing + 1} (${activityName(activity)})`) : missing + 1;
+    return interpolate(copy.batchMissing, { fields, goal });
   }
-  const { activity, type, target, periodText, stepThreshold } = terms[0];
-  const fields = [!type && 'el tipo de objetivo', target == null && (type === 'step_days' ? 'la cantidad de días' : 'la meta'),
-    type === 'step_days' && stepThreshold == null && 'el mínimo diario de pasos', !periodText && 'el período'].filter(Boolean);
-  const requests = fields.length === 3 ? `${fields.slice(0, 2).join(', ')} y ${fields[2]}` : fields.join(' y ');
+  const { activity, type, target, everyDay, periodText, stepThreshold } = terms[0];
   if (target != null && !periodText && type === 'workout_sessions' && activity)
-    return `Conservo tu meta de ${target} sesiones de ${WORKOUT_GOAL_ACTIVITIES[activity].toLocaleLowerCase('es-AR')}. ¿Qué período o fechas querés usar? Todavía no se guardó ningún objetivo.`;
-  return `Indicame ${requests} para preparar el objetivo. No se guardó ningún cambio.`;
+    return interpolate(copy.missingActivityPeriod, { count: target, activity: activityName(activity) });
+  const fields = [!type && labels.goalKind, !everyDay && target == null && (type === 'step_days' ? labels.days : labels.goal),
+    type === 'step_days' && stepThreshold == null && labels.threshold, !periodText && labels.period];
+  const valid = fields.filter(Boolean);
+  return interpolate(copy.singleMissing, { fields: language === 'es' && valid.length === 3
+    ? `${valid.slice(0, 2).join(', ')} y ${valid[2]}` : list(fields) });
 }
 
-function resolveExplicitTerms(terms: GoalTerm[], today: string): WorkoutGoalConversation {
-  if (!terms.length) return { reply: 'No pude verificar todas las actividades y períodos de esta solicitud. Indicame la cantidad, la actividad registrada que querés seguir y el período de cada objetivo. Todavía no se guardó ningún objetivo.' };
+function resolveExplicitTerms(terms: GoalTerm[], today: string, language: Language): WorkoutGoalConversation {
+  const copy = goalCopy[language].conversation;
+  if (!terms.length) return { reply: copy.unverified };
   if (terms.some(term => term.target != null && !validTarget(term.target)))
-    return { reply: 'La meta debe estar entre 1 y 31. ¿Qué cantidad querés usar? Todavía no se guardó ningún objetivo.' };
-  if (terms.some(goalIncomplete)) return { reply: missingFields(terms) };
+    return { reply: copy.count };
+  if (terms.some(goalIncomplete)) return { reply: missingFields(terms, language) };
   const values: CoachGoalValues[] = [];
-  for (const { periodText: requested, ...term } of terms) {
-    if (!requested) return { reply: 'Indicame el período de cada objetivo. Todavía no se guardó ningún objetivo.' };
+  for (const { periodText: requested, everyDay, ...term } of terms) {
+    if (!requested) return { reply: copy.periodEach };
     const dates = period(requested, today);
-    const goal = dates && parseGoalValues({ ...term, ...dates });
-    if (!goal) return { reply: 'Revisá la cantidad, la actividad y las fechas. El período debe tener de 1 a 31 días. Todavía no se guardó ningún objetivo.' };
-    if (!isGoalStartAllowed(goal, today)) return { reply: 'Revisá el período. Puede comenzar este mes, en los últimos 7 días o hasta 31 días hacia adelante, y tiene que incluir hoy o una fecha futura. Todavía no se guardó ningún objetivo.' };
+    const goal = dates && parseGoalValues({ ...term, ...dates, target: everyDay ? goalDates(dates).length : term.target });
+    if (!goal) return { reply: copy.invalid };
+    if (!isGoalStartAllowed(goal, today)) return { reply: copy.scope };
     values.push(goal);
   }
   if (new Set(values.map(goal => JSON.stringify(goal))).size !== values.length)
-    return { reply: 'Hay objetivos iguales en la solicitud. Indicame cuáles querés seguir. Todavía no se guardó ningún objetivo.' };
+    return { reply: copy.duplicate };
   return values.length === 1 ? { values: values[0] } : { valuesList: values };
 }
 
 function goalRequestScope(messages: Message[]) {
-  let scope: { statement: string; clarifications: string[] } | undefined;
+  let scope: { statement: string; clarifications: string[]; originals: string[] } | undefined;
   for (const message of messages) {
     if (message.role !== 'user') continue;
     const text = cleanUserText(message.text);
     if (isGoalCreationRequest(message.text)) {
-      scope = { statement: text, clarifications: [] };
+      scope = { statement: text, clarifications: [], originals: [surface(message.text)] };
     } else if (scope && (clarifyPeriod.test(text) ||
-      (!nonCommittingRange.test(text) && (singleCount.test(text) || parseGoalTerm(text))))) {
+      (!nonCommittingGoalText(text) && (singleCount.test(text) || parseGoalTerm(text))))) {
       scope.clarifications.push(text);
+      scope.originals.push(surface(message.text));
     } else {
       scope = undefined;
     }
@@ -373,6 +404,8 @@ export function verifySemanticGoalCandidates(messages: Message[], today: string,
   if (!isGoalDate(today) || !Array.isArray(candidateList) || candidateList.length < 1 || candidateList.length > 8) return;
   const scope = goalRequestScope(messages);
   if (!scope) return;
+  // A lexical alias can validate a field's meaning, never serve as its source quote.
+  const needsOriginalQuote = scope.originals.some(text => canonicalEnglishGoalText(text) !== text);
   const head = requestHead(scope.statement);
   const batch = head.body.match(batchHeader);
   const body = batch ? batch[2] : head.body;
@@ -394,6 +427,10 @@ export function verifySemanticGoalCandidates(messages: Message[], today: string,
     const candidate = parseGoalValues(raw);
     if (!candidate || (raw.operation != null && raw.operation !== 'accept') || !isGoalStartAllowed(candidate, today)) return;
     const evidence = evidenceObject(raw.evidence);
+    if (needsOriginalQuote && ['clause', 'target', 'activity', 'period', 'stepThreshold'].some(key => {
+      const field = evidence[key];
+      return typeof field === 'string' && field.trim() && !scope.originals.some(text => consumeLiteral(text, surface(field)) !== undefined);
+    })) return;
     const quotedClause = literalField(evidence.clause);
     const quotedTarget = literalField(evidence.target);
     const quotedActivity = literalField(evidence.activity);
@@ -441,7 +478,7 @@ export function verifySemanticGoalCandidates(messages: Message[], today: string,
 // Only complete, allowlisted user statements contribute values. Bot replies are
 // never evidence of intent or persistence. An unrelated/ambiguous user turn
 // breaks the draft instead of borrowing a stale goal from another topic.
-export function workoutGoalConversation(messages: Message[], today: string): WorkoutGoalConversation | undefined {
+export function workoutGoalConversation(messages: Message[], today: string, language: Language = 'es'): WorkoutGoalConversation | undefined {
   if (!isGoalDate(today)) return;
   let draft: Draft | undefined;
   let explicitTerms: GoalTerm[] | undefined;
@@ -450,6 +487,16 @@ export function workoutGoalConversation(messages: Message[], today: string): Wor
   for (const message of messages) {
     if (message.role !== 'user') continue;
     const text = cleanUserText(message.text);
+    const range = text.match(unclearActivityRange)?.groups;
+    if (range && !nonCommittingGoalText(text) && !period(range.range, today)) {
+      const term = parseGoalTerm(range.workout, false);
+      if (term?.type === 'workout_sessions' && term.activity && term.target != null) {
+        draft = { target: term.target, activity: term.activity, weekly: false };
+        explicitTerms = undefined;
+        invalidPeriod = true; unclearRange = true;
+        continue;
+      }
+    }
     const terms = explicitGoalTerms(text);
     if (terms) {
       draft = undefined;
@@ -462,6 +509,12 @@ export function workoutGoalConversation(messages: Message[], today: string): Wor
       const missingPeriods = explicitTerms.filter(term => !term.periodText).length;
       if (correction && (allSharePeriod || missingPeriods === 1)) {
         explicitTerms = explicitTerms.map(term => allSharePeriod || !term.periodText ? { ...term, periodText: correction[1] } : term);
+        continue;
+      }
+      const current = explicitTerms.length === 1 ? explicitTerms[0] : undefined;
+      const target = current?.type && !current.everyDay ? correctedTarget(text, current.target) : undefined;
+      if (current && target !== undefined) {
+        explicitTerms = [{ ...current, target }];
         continue;
       }
       if (saveReference.test(text) || noOtherGoals.test(text)) continue;
@@ -490,7 +543,7 @@ export function workoutGoalConversation(messages: Message[], today: string): Wor
       continue;
     }
     const incomplete = text.match(unclearRangeRequest);
-    if (incomplete && !nonCommittingRange.test(text)) {
+    if (incomplete && !nonCommittingGoalText(text)) {
       draft = { target: asCount(incomplete[1] ?? incomplete[2]), ...(incomplete[2] && text.includes('ir al gimnasio') ? { activity: 'gym' } : {}), weekly: false };
       invalidPeriod = true; unclearRange = true;
       continue;
@@ -499,9 +552,12 @@ export function workoutGoalConversation(messages: Message[], today: string): Wor
     const correction = text.match(clarifyPeriod);
     const total = text.match(totalChoice);
     const weekly = text.match(weeklyChoice);
+    const target = correctedTarget(text, draft.target);
     if (correction) {
       draft.period = period(correction[1], today); invalidPeriod = !draft.period;
       unclearRange = invalidPeriod && correction[1].startsWith('del ');
+    } else if (target !== undefined) {
+      draft.target = target;
     } else if (total) {
       draft.target = asCount(total[1]); draft.weekly = false;
       if (total[2]) { draft.period = period(total[2], today); invalidPeriod = !draft.period;
@@ -515,19 +571,21 @@ export function workoutGoalConversation(messages: Message[], today: string): Wor
       draft = undefined; invalidPeriod = false; unclearRange = false;
     }
   }
-  if (explicitTerms) return resolveExplicitTerms(explicitTerms, today);
+  if (explicitTerms) return resolveExplicitTerms(explicitTerms, today, language);
   if (!draft) return;
-  if (unclearRange) return { reply: `Conservo tu meta de ${draft.target} sesiones. Para confirmar ese rango, usá fechas completas con el formato «del AAAA-MM-DD al AAAA-MM-DD», o indicá día, mes y año. Si cambia el año, escribilo en ambas fechas. Todavía no se guardó ningún objetivo.` };
-  if (invalidPeriod) return { reply: 'El período debe tener entre 1 y 31 días y fechas válidas. ¿Qué fechas querés usar? Todavía no se guardó ningún objetivo.' };
+  const copy = goalCopy[language].conversation;
+  const count = draft.target;
+  if (unclearRange) return { reply: interpolate(copy.ambiguousRange, { count }) };
+  if (invalidPeriod) return { reply: copy.invalidPeriod };
   if (draft.period && !parseGoalValues({ type: 'workout_sessions', target: 1, ...draft.period, stepThreshold: null })) {
-    return { reply: `Conservo tu meta de ${draft.target} sesiones. El período debe tener entre 1 y 31 días con fechas válidas y ordenadas. Revisá las fechas o usá el formato «del AAAA-MM-DD al AAAA-MM-DD»; todavía no se guardó ningún objetivo.` };
+    return { reply: interpolate(copy.invalidRange, { count }) };
   }
-  if (draft.period && draft.period.endDate < today) return { reply: 'Ese período ya pasó. Conservo la meta que pediste: ¿qué período futuro querés usar? Todavía no se guardó ningún objetivo.' };
-  if (draft.weekly) return { reply: `Pediste ${draft.target} sesiones por semana. Calori guarda un total de sesiones por período y no puede exigir una frecuencia cada semana. Podés elegir un objetivo semanal de ${draft.target} sesiones en los próximos 7 días, o indicar y aceptar un total para el mes, sin exigir esa frecuencia semanal. ¿Cuál preferís? Todavía no se guardó ningún objetivo.` };
-  if (!draft.period) return { reply: `Conservo tu meta de ${draft.target} sesiones. ¿Qué período o fechas querés usar? Todavía no se guardó ningún objetivo.` };
+  if (draft.period && draft.period.endDate < today) return { reply: copy.past };
+  if (draft.weekly) return { reply: interpolate(copy.recurring, { count }) };
+  if (!draft.period) return { reply: interpolate(copy.missingPeriod, { count }) };
   const values = parseGoalValues({ type: 'workout_sessions', target: draft.target, ...draft.period,
     stepThreshold: null, ...(draft.activity ? { activity: draft.activity } : {}) });
-  if (!values) return { reply: 'La meta debe ser de 1 a 31 sesiones en un período de 1 a 31 días con fechas válidas. ¿Qué valores querés usar? Todavía no se guardó ningún objetivo.' };
-  if (!isGoalStartAllowed(values, today)) return { reply: 'El inicio debe estar dentro de este mes, los últimos 7 días o los próximos 31 días. ¿Qué fechas querés usar? Conservo la cantidad de sesiones; todavía no se guardó ningún objetivo.' };
+  if (!values) return { reply: copy.badWorkoutTarget };
+  if (!isGoalStartAllowed(values, today)) return { reply: copy.badStart };
   return { values };
 }
