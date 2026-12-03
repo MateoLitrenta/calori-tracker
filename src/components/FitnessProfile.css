@@ -272,6 +272,17 @@
 .profile-information { min-width: 0; container: profile-appearance / inline-size; }
 .profile-appearance-row { display: grid; gap: 10px; padding-top: 10px; }
 .profile-theme-control { max-width: min(100%, 26rem); }
+.profile-language-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  max-width: 26rem;
+  margin-block-start: 14px;
+  padding-block-start: 8px;
+  border-top: 1px solid var(--fit-rule);
+}
+.profile-language-placeholder { display: grid; place-items: center; inline-size: var(--fit-target); block-size: var(--fit-target); }
 .profile-account-panel { min-width: 0; border-top: 1px solid var(--fit-rule); padding-top: var(--fit-space); }
 .profile-setting-row {
   display: flex;

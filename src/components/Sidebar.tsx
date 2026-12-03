@@ -5,21 +5,26 @@ import { useAppStore } from '../hooks/useAppStore';
 import UserAvatar from './UserAvatar';
 import SelectionIndicator from './SelectionIndicator';
 import type { Tab } from './BottomNav';
+import { access } from '../i18n/access.ts';
+import type { Language } from '../i18n/language.ts';
+import { navigation } from '../i18n/navigation.ts';
 
 interface SidebarProps {
   activeTab: Tab;
   onTabChange: (tab: Tab) => void;
   onAuthOpen: () => void;
+  language?: Language;
 }
 
-export default function Sidebar({ activeTab, onTabChange, onAuthOpen }: SidebarProps) {
+export default function Sidebar({ activeTab, onTabChange, onAuthOpen, language = 'es' }: SidebarProps) {
   const { user, activeProfile, avatarRevision, signOut } = useAppStore();
+  const copy = navigation[language];
 
   const navItems = [
-    { id: 'home', label: 'Inicio', icon: House },
-    { id: 'chat', label: 'Coach', icon: ChatCircle },
-    { id: 'charts', label: 'Datos', icon: ChartBar },
-    { id: 'profile', label: 'Perfil', icon: User },
+    { id: 'home', icon: House },
+    { id: 'chat', icon: ChatCircle },
+    { id: 'charts', icon: ChartBar },
+    { id: 'profile', icon: User },
   ] as const;
 
   return (
@@ -31,9 +36,9 @@ export default function Sidebar({ activeTab, onTabChange, onAuthOpen }: SidebarP
         </div>
 
         {user && (
-          <nav aria-label="Navegación principal" className="flex flex-col gap-2">
+          <nav aria-label={copy.primary} className="flex flex-col gap-2">
             <SelectionIndicator value={activeTab} selector='button[aria-current="page"]' className="sidebar-nav-indicator" />
-            {navItems.map(({ id, label, icon: Icon }) => {
+            {navItems.map(({ id, icon: Icon }) => {
               const isActive = activeTab === id;
               return (
                 <button
@@ -44,7 +49,7 @@ export default function Sidebar({ activeTab, onTabChange, onAuthOpen }: SidebarP
                   className="sidebar-nav-item"
                 >
                   <Icon size={24} weight={isActive ? 'fill' : 'regular'} aria-hidden="true" />
-                  {label}
+                  {copy.tabs[id]}
                 </button>
               );
             })}
@@ -55,9 +60,9 @@ export default function Sidebar({ activeTab, onTabChange, onAuthOpen }: SidebarP
       <div className="flex flex-col gap-4 mt-8 pt-6 border-t sidebar-footer">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium sidebar-label">
-            Tema Visual
+            {copy.sidebar.theme}
           </span>
-          <ThemeToggle />
+          <ThemeToggle language={language} />
         </div>
         
         {user ? (
@@ -68,18 +73,18 @@ export default function Sidebar({ activeTab, onTabChange, onAuthOpen }: SidebarP
                 revision={avatarRevision} size={40} />
               <div className="flex flex-col overflow-hidden">
                 <span className="text-sm font-bold truncate">
-                  {activeProfile?.user_id === user.id ? activeProfile.name : 'Usuario'}
+                  {activeProfile?.user_id === user.id ? activeProfile.name : copy.sidebar.account}
                 </span>
                 <span className="text-xs sidebar-label truncate">
                   {user.email}
                 </span>
               </div>
             </div>
-            <SignOutButton key={user.id} signOut={signOut}
+            <SignOutButton key={user.id} signOut={signOut} language={language}
               className="flex items-center gap-2 px-3 py-2 mt-2 text-sm font-medium sidebar-signout min-h-11 rounded-[var(--radius-control)] transition-colors"
             >
               <SignOut size={18} aria-hidden="true" />
-              Cerrar Sesión
+              {access[language].signOut.action}
             </SignOutButton>
           </div>
         ) : (
@@ -87,7 +92,7 @@ export default function Sidebar({ activeTab, onTabChange, onAuthOpen }: SidebarP
             onClick={onAuthOpen}
             className="flex items-center justify-center w-full px-4 py-2 sidebar-login min-h-11 rounded-[var(--radius-control)] font-medium text-sm transition-colors"
           >
-            Ingresar / Registrarse
+            {copy.sidebar.signInOrRegister}
           </button>
         )}
       </div>

@@ -15,14 +15,14 @@ import SignOutButton from './SignOutButton';
 import toast from 'react-hot-toast';
 import { parseISO } from 'date-fns';
 import { latestWeightMeasurement } from '../utils/profileWeight';
+import { access } from '../i18n/access.ts';
+import { common } from '../i18n/common.ts';
+import type { Language } from '../i18n/language.ts';
+import LanguageSelector from '../i18n/LanguageSelector';
+import { appearanceThemes, navigation } from '../i18n/navigation.ts';
 
 const weightDateFormatter = new Intl.DateTimeFormat('es-AR', { dateStyle: 'long' });
 
-const themeOptions = [
-  { value: 'system', label: 'Sistema' },
-  { value: 'light', label: 'Claro' },
-  { value: 'dark', label: 'Oscuro' },
-] as const;
 const goalOptions = [
   { value: 'Déficit', label: 'Déficit' },
   { value: 'Mantenimiento', label: 'Mantenimiento' },
@@ -46,9 +46,12 @@ const passwordMessages = {
 
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
-export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<LeaveGuard | null> }) {
+export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
   const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut } = useAppStore();
   const { theme, setTheme } = useTheme();
+  const settings = navigation[language].settings;
+  const signOutCopy = access[language].signOut;
+  const themeOptions = appearanceThemes.map(value => ({ value, label: common[language].theme.options[value] }));
 
   const [base, setBase] = useState<Personal | null>(null);
   const [changes, setChanges] = useState<Partial<Personal>>({});
@@ -187,9 +190,9 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
     }
   }, [resetError, isResetting]);
 
-  if (!user || !activeProfile || activeProfile.user_id !== user.id) return <ViewSkeleton view="profile" />;
+  if (!user || !activeProfile || activeProfile.user_id !== user.id) return <ViewSkeleton view="profile" language={language} />;
   const { name, sex, age, weight, height } = { ...(base ?? activeProfile), ...changes };
-  if (sex == null || age == null || weight == null || height == null) return <ViewSkeleton view="profile" />;
+  if (sex == null || age == null || weight == null || height == null) return <ViewSkeleton view="profile" language={language} />;
   const measurement = isEditing ? undefined : latestWeightMeasurement(activeProfile.records);
 
   function change<K extends keyof Personal>(key: K, value: Personal[K]) {
@@ -547,16 +550,19 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
 
       <ProfileAchievements key={user.id} userId={user.id} />
 
-      <section className="profile-panel profile-settings" aria-label="Configuración">
+      <section className="profile-panel profile-settings" aria-label={settings.title}>
         <div className="profile-settings-grid">
           <section className="profile-information" aria-labelledby="profile-information-heading">
-            <h2 id="profile-information-heading" className="profile-section-title"><SlidersHorizontal size={20} aria-hidden="true" /> Apariencia</h2>
+            <h2 id="profile-information-heading" className="profile-section-title"><SlidersHorizontal size={20} aria-hidden="true" /> {settings.appearance}</h2>
             <div className="profile-appearance-row">
-              <p className="profile-muted profile-appearance-copy">Elegí cómo querés ver Calori.</p>
-              <SegmentedControl className="profile-theme-control segmented-control--glass" label="Apariencia" options={themeOptions}
+              <p className="profile-muted profile-appearance-copy">{settings.appearanceHint}</p>
+              <SegmentedControl className="profile-theme-control segmented-control--glass" label={settings.appearance} options={themeOptions}
                 value={theme} onChange={setTheme} />
             </div>
-
+            <div className="profile-language-row">
+              <h3 className="profile-subheading">{settings.language}</h3>
+              <LanguageSelector />
+            </div>
           </section>
           <section className="profile-account-panel" aria-labelledby="profile-account-heading">
             <h2 id="profile-account-heading" className="profile-section-title"><LockKey size={20} aria-hidden="true" /> Cuenta y seguridad</h2>
@@ -601,12 +607,12 @@ export default function ProfileView({ beforeLeave }: { beforeLeave?: RefObject<L
                 </form>
               )}
             </div>
-            <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut}
+            <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut} language={language}
               disabled={profileSaving || photoBusy || passwordBusy || isResetting}
               hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword)}
               className="profile-button profile-button-neutral profile-signout">
               <SignOut size={20} aria-hidden="true" />
-              {isSigningOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+              {isSigningOut ? signOutCopy.pending : signOutCopy.action}
             </SignOutButton>
           </section>
         </div>
