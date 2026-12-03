@@ -89,12 +89,13 @@ test('energy-goal labels use the original persisted values as keys in both langu
   assert.deepEqual(profiles.map(({ goal }) => goal), goals);
 });
 
-function CurrentLanguage() {
-  const { language } = useLanguage();
-  return React.createElement('output', null, language);
+function CurrentLanguage({ onRender }) {
+  const { language, preference } = useLanguage();
+  onRender?.();
+  return React.createElement('output', { 'data-preference': preference }, language);
 }
 
-function selectorFixture(t, { browserLanguage, blocked = false }) {
+function selectorFixture(t, { browserLanguage, blocked = false, onRender }) {
   const dom = new JSDOM('<main></main>', { url: 'https://calori.test/' });
   const previous = Object.fromEntries(['window', 'document', 'Node', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, globalThis[key]]));
   const window = dom.window;
@@ -103,7 +104,7 @@ function selectorFixture(t, { browserLanguage, blocked = false }) {
   if (blocked) Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
   const root = createRoot(window.document.querySelector('main'));
   const render = key => act(async () => root.render(React.createElement(LanguageProvider, { key },
-    React.createElement(LanguageSelector), React.createElement(CurrentLanguage))));
+    React.createElement(LanguageSelector), React.createElement(CurrentLanguage, { onRender }))));
   const click = element => act(async () => element.click());
   const trigger = () => window.document.querySelector('.language-trigger');
   const option = name => [...window.document.querySelectorAll('.language-options button')].find(node => node.textContent.trim() === name);
@@ -114,6 +115,7 @@ function selectorFixture(t, { browserLanguage, blocked = false }) {
   });
   return { window, render, click, trigger, option,
     output: () => window.document.querySelector('output').textContent,
+    preference: () => window.document.querySelector('output').dataset.preference,
     changeBrowser: language => act(async () => {
       browserLanguage = language;
       window.dispatchEvent(new window.Event('languagechange'));
@@ -159,4 +161,56 @@ test('language selector remains functional in memory when storage is blocked', a
   await click(option('English'));
   assert.equal(output(), 'en');
   assert.equal(trigger().getAttribute('aria-label'), 'Change language');
+});
+
+test('language preference follows local storage changes from other tabs while manual mode takes priority', async t => {
+  let renders = 0;
+  const { window, render, output, preference, changeBrowser } = selectorFixture(t, {
+    browserLanguage: 'es-AR', onRender() { renders++; },
+  });
+  const { localStorage, sessionStorage } = window;
+  const receive = (storageArea, key, newValue = null) => act(async () => {
+    window.dispatchEvent(new window.StorageEvent('storage', { storageArea, key, newValue, url: 'https://calori.test/app' }));
+  });
+  const updatePreference = async value => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, value);
+    await receive(localStorage, LANGUAGE_STORAGE_KEY, value);
+  };
+  const settings = () => [output(), preference()];
+
+  await render('first');
+  assert.deepEqual(settings(), ['es', 'auto']);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, 'en');
+  sessionStorage.setItem(LANGUAGE_STORAGE_KEY, 'en');
+  await receive(localStorage, 'calori-theme', 'light');
+  await receive(sessionStorage, LANGUAGE_STORAGE_KEY, 'en');
+  await receive(sessionStorage, null);
+  assert.deepEqual(settings(), ['es', 'auto']);
+
+  await receive(localStorage, LANGUAGE_STORAGE_KEY, 'en');
+  assert.deepEqual(settings(), ['en', 'en']);
+  const manualRenders = renders;
+  await receive(localStorage, LANGUAGE_STORAGE_KEY, 'en');
+  await receive(localStorage, LANGUAGE_STORAGE_KEY, 'es');
+  await changeBrowser('es-MX');
+  assert.deepEqual(settings(), ['en', 'en']);
+  assert.equal(renders, manualRenders, 'Identical or stale events leave consumers unchanged');
+
+  await updatePreference('auto');
+  assert.deepEqual(settings(), ['es', 'auto']);
+  await changeBrowser('en-GB');
+  assert.deepEqual(settings(), ['en', 'auto']);
+
+  await updatePreference('en');
+  assert.deepEqual(settings(), ['en', 'en']);
+  localStorage.clear();
+  await receive(localStorage, null);
+  assert.deepEqual(settings(), ['en', 'auto']);
+  await changeBrowser('es-AR');
+  assert.deepEqual(settings(), ['es', 'auto']);
+
+  await updatePreference('en');
+  localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+  await receive(localStorage, LANGUAGE_STORAGE_KEY);
+  assert.deepEqual(settings(), ['es', 'auto']);
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { List } from '@phosphor-icons/react';
 import LanguageSelector from '../i18n/LanguageSelector';
 import { landing } from '../i18n/landing.ts';
-import type { Language } from '../i18n/language.ts';
+import { isLanguageStorageChange, readLanguageSettings, type Language } from '../i18n/language.ts';
 import { useLanguage } from '../i18n/languageContext.ts';
 import { landingAnchorTop, type AnchorBounds } from '../utils/landingAnchor';
 import './LandingNavigation.css';
@@ -115,10 +115,16 @@ export default function LandingNavigation({ brand, actions, mobileLogin, mobileR
   }, [language, preference]);
 
   useEffect(() => {
-    if (preference !== 'auto') return;
-    window.addEventListener('languagechange', rememberPosition, true);
-    return () => window.removeEventListener('languagechange', rememberPosition, true);
-  }, [preference, rememberPosition]);
+    const rememberStoragePosition = (event: StorageEvent) => {
+      if (isLanguageStorageChange(event) && readLanguageSettings().language !== language) rememberPosition();
+    };
+    if (preference === 'auto') window.addEventListener('languagechange', rememberPosition, true);
+    window.addEventListener('storage', rememberStoragePosition, true);
+    return () => {
+      window.removeEventListener('languagechange', rememberPosition, true);
+      window.removeEventListener('storage', rememberStoragePosition, true);
+    };
+  }, [language, preference, rememberPosition]);
 
   useEffect(() => {
     const header = headerRef.current;

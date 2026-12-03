@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { LanguageContext } from './languageContext.ts';
-import { LANGUAGE_STORAGE_KEY, readLanguageSettings, resolveLanguage, type Language, type LanguagePreference } from './language.ts';
+import { isLanguageStorageChange, LANGUAGE_STORAGE_KEY, readLanguageSettings, resolveLanguage, type Language, type LanguagePreference } from './language.ts';
 
 export function LanguageProvider({ children, initialLanguage }: { children: ReactNode; initialLanguage?: Language }) {
   const [settings, setSettings] = useState(() => initialLanguage
@@ -13,8 +13,17 @@ export function LanguageProvider({ children, initialLanguage }: { children: Reac
       const next = resolveLanguage('auto', window.navigator.language);
       return next.language === current.language ? current : next;
     });
+    const followStorage = (event: StorageEvent) => {
+      if (!isLanguageStorageChange(event)) return;
+      const next = readLanguageSettings();
+      setSettings(current => next.language === current.language && next.preference === current.preference ? current : next);
+    };
     window.addEventListener('languagechange', followBrowser);
-    return () => window.removeEventListener('languagechange', followBrowser);
+    window.addEventListener('storage', followStorage);
+    return () => {
+      window.removeEventListener('languagechange', followBrowser);
+      window.removeEventListener('storage', followStorage);
+    };
   }, []);
 
   const setPreference = (preference: LanguagePreference) => {

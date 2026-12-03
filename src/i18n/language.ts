@@ -25,6 +25,11 @@ export function readLanguageSettings(browser = typeof window === 'undefined' ? u
   return resolveLanguage(saved, browser?.navigator.language);
 }
 
+export function isLanguageStorageChange(event: StorageEvent, browser = window) {
+  if (event.key !== LANGUAGE_STORAGE_KEY && event.key !== null) return false;
+  try { return event.storageArea === browser.localStorage; } catch { return false; }
+}
+
 export function languageStartupSource() {
   return `(() => {
     let saved;
