@@ -1,8 +1,16 @@
 # Estado actual de Calori
 
-## Internacionalización · Etapa 6A en revisión
+## Internacionalización · Acceso y navegación 6B.1 en revisión
 
-Calori incorpora una landing en español e inglés con diccionarios tipados y `Intl` para números, fechas y plurales. La navegación pública ofrece «Automático», «Español» y «English». En Automático usa español si el idioma principal del navegador empieza por `es` e inglés en los demás casos. La preferencia manual se guarda en el navegador. El HTML inicial y React usan el mismo idioma. Los llamados a la acción y las anclas funcionan mediante enlaces nativos desde el HTML inicial. El selector queda operativo al montar React. La aplicación interna y las capturas de demostración siguen en español durante esta etapa. [Evidencia y rendimiento](evidence/i18n-landing-6a/README.md) · [Inventario y propuesta para 6B](internacionalizacion-6b.md)
+El PR #119 incorpora registro, inicio de sesión, recuperación de contraseña y los cuatro pasos del onboarding en español e inglés. La navegación privada en escritorio y móvil, los estados de carga, los errores de acceso y la confirmación de cierre de sesión usan el idioma elegido. Perfil comparte con la landing el selector Automático, Español y English, junto a Apariencia. El atributo `lang` acompaña al idioma visible también en las rutas privadas. Las etiquetas del onboarding se traducen en pantalla y el perfil sigue guardando los valores originales. [PR #119](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Catálogos por dominio](../src/i18n)
+
+El laboratorio completó ocho recorridos en Chrome y WebKit con cuentas sintéticas, en Claro y Oscuro, a 320, 390 y 1440 px. El cambio de idioma conservó la sesión y los campos en edición. La recuperación cubrió el retorno válido, el enlace vencido y el guardado de una nueva contraseña. Queda pendiente verificar la entrega real de correo y los destinos de retorno habilitados por el proveedor. [Resultados y tres capturas](evidence/i18n-access-6b-1/README.md)
+
+Los bloques 6B.2 y 6B.3 quedan pendientes. El contenido de Inicio, Datos, Coach y el resto de Perfil sigue en español, al igual que las capturas de producto de la landing. [Inventario actualizado](internacionalizacion-6b.md)
+
+## Internacionalización · Landing bilingüe de la etapa 6A
+
+Calori incorpora una landing en español e inglés con diccionarios tipados y `Intl` para números, fechas y plurales. La navegación pública ofrece «Automático», «Español» y «English». En Automático usa español si el idioma principal del navegador empieza por `es` e inglés en los demás casos. La preferencia manual se guarda en el navegador. El HTML inicial y React usan el mismo idioma. Los llamados a la acción y las anclas funcionan mediante enlaces nativos desde el HTML inicial. El selector queda operativo al montar React. [Evidencia y rendimiento](evidence/i18n-landing-6a/README.md)
 
 ## Liquid Glass · Landing 1.1 integrada
 
