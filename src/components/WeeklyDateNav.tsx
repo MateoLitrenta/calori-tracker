@@ -1,25 +1,29 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { CalendarBlank, CaretLeft, CaretRight } from '@phosphor-icons/react';
 import { addDays, format, parseISO, startOfISOWeek } from 'date-fns';
-import { es } from 'date-fns/locale/es';
+import { formatHomeDate, home, homeDateLocale } from '../i18n/home.ts';
+import type { Language } from '../i18n/language.ts';
 import { formatDateStr } from '../utils/helpers';
 import { homeDateBounds, homeWeek, isHomeDate, moveHomeWeek } from '../utils/homeDateNavigation';
 import SelectionIndicator from './SelectionIndicator';
 import './WeeklyDateNav.css';
 
-export default function WeeklyDateNav({ selectedDateStr, today, onSelectDate, onOpenCalendar }: {
+export default function WeeklyDateNav({ selectedDateStr, today, onSelectDate, onOpenCalendar, language = 'es' }: {
   selectedDateStr: string;
   today: string;
   onSelectDate: (date: string) => boolean;
-  onOpenCalendar: () => void;
+  onOpenCalendar: (opener: HTMLButtonElement) => void;
+  language?: Language;
 }) {
+  const { today: todayLabel, dateNavigation: copy } = home[language];
   const days = homeWeek(selectedDateStr), { min } = homeDateBounds(today);
-  const date = parseISO(selectedDateStr), titleId = useId();
+  const titleId = useId();
   const rootRef = useRef<HTMLElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const calendarRef = useRef<HTMLButtonElement>(null);
-  const label = format(date, selectedDateStr.slice(0, 4) === today.slice(0, 4) ? "EEEE d 'de' MMMM" : "EEEE d 'de' MMMM 'de' yyyy", { locale: es });
-  const compactLabel = `${selectedDateStr === today ? 'Hoy · ' : ''}${format(date, selectedDateStr.slice(0, 4) === today.slice(0, 4) ? 'd MMM' : 'd MMM yy', { locale: es })}`;
+  const sameYear = selectedDateStr.slice(0, 4) === today.slice(0, 4);
+  const label = formatHomeDate(language, selectedDateStr, sameYear ? 'weekday' : 'full');
+  const compactLabel = `${selectedDateStr === today ? `${todayLabel} · ` : ''}${formatHomeDate(language, selectedDateStr, sameYear ? 'compact' : 'compactYear')}`;
   const crossesMonth = days[0].slice(0, 7) !== days[6].slice(0, 7);
   const reveal = (day: string) => {
     const strip = stripRef.current, button = rootRef.current?.querySelector<HTMLButtonElement>(`[data-day="${day}"]`);
@@ -68,36 +72,36 @@ export default function WeeklyDateNav({ selectedDateStr, today, onSelectDate, on
   };
   const currentWeek = formatDateStr(startOfISOWeek(parseISO(today)));
   const firstWeek = formatDateStr(startOfISOWeek(parseISO(min)));
-  return <section ref={rootRef} className="home-date-nav" aria-label="Fecha de Inicio">
+  return <section ref={rootRef} className="home-date-nav" aria-label={copy.title}>
     <div className="home-date-heading">
-      <button type="button" aria-label="Semana anterior" disabled={days[0] <= firstWeek} onClick={() => onSelectDate(moveHomeWeek(selectedDateStr, -1, today))}>
+      <button type="button" aria-label={copy.previousWeek} disabled={days[0] <= firstWeek} onClick={() => onSelectDate(moveHomeWeek(selectedDateStr, -1, today))}>
         <CaretLeft size={19} aria-hidden="true" />
       </button>
       <div className="home-date-context" data-date-context={selectedDateStr === today ? 'today' : 'past'} aria-live="polite" aria-atomic="true">
-        <span className="home-date-kicker sr-only">{selectedDateStr === today ? 'Hoy' : 'Fecha anterior'}</span>
+        <span className="home-date-kicker sr-only">{selectedDateStr === today ? todayLabel : copy.past}</span>
         <h2 id={titleId}><time dateTime={selectedDateStr} aria-label={label}><span className="home-date-long-label">{label}</span><span className="home-date-compact-label">{compactLabel}</span></time></h2>
-        {crossesMonth && <span className="home-date-mobile-week">{format(parseISO(days[0]), 'd MMM', { locale: es })}–{format(parseISO(days[6]), 'd MMM', { locale: es })} · lun–dom</span>}
+        {crossesMonth && <span className="home-date-mobile-week">{formatHomeDate(language, days[0], 'compact')}–{formatHomeDate(language, days[6], 'compact')} · {copy.weekRange}</span>}
       </div>
       {selectedDateStr !== today && <button type="button" className="home-date-today" onClick={event => {
         const hadFocus = event.currentTarget === document.activeElement;
         if (onSelectDate(today) && hadFocus) calendarRef.current?.focus({ preventScroll: true });
-      }}>Hoy</button>}
-      <button ref={calendarRef} type="button" className="home-date-calendar" aria-label="Abrir calendario mensual" onClick={onOpenCalendar}>
+      }}>{todayLabel}</button>}
+      <button ref={calendarRef} type="button" className="home-date-calendar" aria-label={copy.open} onClick={event => onOpenCalendar(event.currentTarget)}>
         <CalendarBlank size={21} aria-hidden="true" />
       </button>
-      <button type="button" aria-label="Semana siguiente" disabled={days[0] >= currentWeek} onClick={() => onSelectDate(moveHomeWeek(selectedDateStr, 1, today))}>
+      <button type="button" aria-label={copy.nextWeek} disabled={days[0] >= currentWeek} onClick={() => onSelectDate(moveHomeWeek(selectedDateStr, 1, today))}>
         <CaretRight size={19} aria-hidden="true" />
       </button>
     </div>
-    <div ref={stripRef} className="home-week-scroll" role="region" aria-label="Días de la semana; desplazamiento horizontal si es necesario" tabIndex={0}>
+    <div ref={stripRef} className="home-week-scroll" role="region" aria-label={copy.weekDays} tabIndex={0}>
     <div className="home-week-days" role="group" aria-labelledby={titleId}>
       <SelectionIndicator value={selectedDateStr} selector='button[aria-pressed="true"]' className="home-week-indicator" />
       {days.map(day => <button type="button" key={day} data-day={day}
         disabled={!isHomeDate(day, today)} aria-pressed={day === selectedDateStr}
         aria-current={day === today ? 'date' : undefined}
-        aria-label={`${format(parseISO(day), "EEEE d 'de' MMMM 'de' yyyy", { locale: es })}${day === today ? ' · Hoy' : ''}${day > today ? ' · Fecha futura, no disponible' : ''}`}
+        aria-label={`${formatHomeDate(language, day, 'full')}${day === today ? ` · ${todayLabel}` : ''}${day > today ? ` · ${copy.future}` : ''}`}
         onKeyDown={event => moveFocus(event, day)} onClick={() => onSelectDate(day)}>
-        <span>{format(parseISO(day), 'EEE', { locale: es })}</span>
+        <span>{format(parseISO(day), 'EEE', { locale: homeDateLocale[language] })}</span>
         <strong>{format(parseISO(day), 'd')}</strong>
       </button>)}
     </div>

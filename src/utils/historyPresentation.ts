@@ -1,9 +1,11 @@
 import type { DailyRecord, DailyRecordsMap, UserProfile, WorkoutEntry } from '../types';
+import { energyBalanceLabel } from '../i18n/energy.ts';
+import { homeHistory } from '../i18n/homeHistory.ts';
+import type { Language } from '../i18n/language.ts';
 import {
   aggregateEnergy,
   createWeightResolver,
   getBalanceCategory,
-  getBalanceLabel,
   getNetBalance,
   hasEnergyData,
 } from './helpers';
@@ -45,7 +47,9 @@ export function getHistoryDay(
   profile: UserProfile,
   today: string,
   weight?: number,
+  language: Language = 'es',
 ) {
+  const copy = homeHistory[language];
   const future = date > today;
   const activity = !future && hasHistoryActivity(record);
   const withMeals = activity && !!record?.meals.length;
@@ -60,12 +64,12 @@ export function getHistoryDay(
     canColorBalance,
     category: getBalanceCategory(canColorBalance ? balance : null),
     label: canColorBalance
-      ? getBalanceLabel(balance)
+      ? energyBalanceLabel(language, balance)
       : state === 'future'
-        ? 'Fecha futura'
+        ? copy.future
         : state === 'partial'
-          ? 'Registro parcial · Sin comidas'
-          : 'Sin registros',
+          ? copy.partialNoMeals
+          : copy.noRecords,
     sports: getHistorySports(future ? [] : record?.workouts),
   };
 }
@@ -77,7 +81,9 @@ export function getHistoryPeriod(
   profile: UserProfile,
   today: string,
   weightAt?: ReturnType<typeof createWeightResolver>,
+  language: Language = 'es',
 ) {
+  const copy = homeHistory[language];
   const unique = [...new Set(dates)];
   const elapsed = unique.filter((date) => date <= today);
   const foodDays = elapsed.filter((date) => !!records[date]?.meals.length).length;
@@ -102,10 +108,10 @@ export function getHistoryPeriod(
     canColorBalance,
     category: getBalanceCategory(canColorBalance ? summary.averageBalance : null),
     label: canColorBalance
-      ? getBalanceLabel(summary.averageBalance)
+      ? energyBalanceLabel(language, summary.averageBalance)
       : provisional
-        ? 'Promedio provisional'
-        : 'Sin datos energéticos',
+        ? copy.average.provisional
+        : copy.noEnergy,
     sports: getHistorySports(elapsed.flatMap((date) => records[date]?.workouts ?? [])),
   };
 }

@@ -1,6 +1,9 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { addDays, addMonths, endOfMonth, format, parseISO, startOfMonth, startOfISOWeek } from 'date-fns';
-import { es } from 'date-fns/locale/es';
+import { formatHomeDate, formatHomeTime, home, homeDateLocale } from '../i18n/home.ts';
+import { homeHistory } from '../i18n/homeHistory.ts';
+import { formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
+import { mealTypeLabel, workoutActivityLabel } from '../i18n/records.ts';
 import {
   ArrowUpRight,
   ArrowDown,
@@ -44,54 +47,39 @@ interface HeatmapProps {
   onHistoryStateChange?: (state: ActivityHistoryState) => void;
   openDayBlocked?: boolean;
   onReturnToDraft?: () => void;
+  language?: Language;
 }
-const views = [
-  { value: 'week', label: 'Semana' },
-  { value: 'month', label: 'Mes' },
-  { value: 'year', label: 'Año' },
-] as const;
-const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const periods = ['week', 'month', 'year'] as const;
 const hasActivity = hasHistoryActivity;
-const countLabel = (count: number, one: string, many: string) =>
-  count + ' ' + (count === 1 ? one : many);
-const number = (value: number) => value.toLocaleString('es-AR', { maximumFractionDigits: 20 });
-const dateLabel = (date: string) => format(parseISO(date), "EEEE d 'de' MMMM 'de' yyyy", { locale: es });
-const monthLabel = (date: string) => format(parseISO(date), "MMMM 'de' yyyy", { locale: es });
-const signed = (value: number) => (value > 0 ? '+' : '') + number(value);
-const averageLabel = (info: ReturnType<typeof getHistoryPeriod>) => info.provisional
-  ? 'Promedio provisional' : info.category.startsWith('deficit-') ? 'Déficit promedio'
-    : info.category.startsWith('surplus-') ? 'Superávit promedio'
-      : info.category === 'neutral' ? 'Equilibrio promedio' : 'Balance del período';
-const averageBasis = (info: ReturnType<typeof getHistoryPeriod>) => {
-  if (!info.summary.days) return 'Todavía no hay días con datos energéticos para calcular un promedio.';
-  if (!info.provisional) return 'El promedio usa los días con comidas registradas. Pueden faltar otras comidas de esos días.';
-  const missing = countLabel(info.energyWithoutMeals, 'día sin comidas', 'días sin comidas');
-  return `Historial incluye ${missing} con pasos o ejercicio. Datos usa sólo días con comidas para su balance.`;
-};
-const sportsLabel = (sports: HistorySports) =>
-  [
-    sports.football ? 'Fútbol: ' + sports.football : '',
-    sports.gym ? 'Gimnasio: ' + sports.gym : '',
-    sports.other ? 'Otros entrenamientos: ' + sports.other : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-function SportMarks({ sports }: { sports: HistorySports }) {
+const displayNumber = (language: Language, value: number) => formatNumber(language, value, { maximumFractionDigits: 20 });
+const signedNumber = (language: Language, value: number) => `${value > 0 ? '+' : ''}${displayNumber(language, value)}`;
+const averageKind = (info: ReturnType<typeof getHistoryPeriod>) => info.provisional ? 'provisional'
+  : info.category.startsWith('deficit-') ? 'deficit'
+    : info.category.startsWith('surplus-') ? 'surplus'
+      : info.category === 'neutral' ? 'neutral' : 'other';
+
+const sports = ['football', 'gym', 'other'] as const;
+function sportLabel(language: Language, kind: typeof sports[number], count: number) {
+  const copy = homeHistory[language];
+  return `${kind === 'other' ? copy.otherSports : copy[kind]}: ${displayNumber(language, count)}`;
+}
+
+function SportMarks({ sports, language }: { sports: HistorySports; language: Language }) {
   if (!sports.total) return null;
   return (
     <span className="ah-sports" aria-hidden="true">
       {sports.football > 0 && (
-        <span data-sport="football" title={'Fútbol: ' + sports.football}>
+        <span data-sport="football" title={sportLabel(language, 'football', sports.football)}>
           <SoccerBall weight="fill" />
         </span>
       )}
       {sports.gym > 0 && (
-        <span data-sport="gym" title={'Gimnasio: ' + sports.gym}>
+        <span data-sport="gym" title={sportLabel(language, 'gym', sports.gym)}>
           <Barbell weight="fill" />
         </span>
       )}
       {sports.other > 0 && (
-        <span data-sport="other" title={'Otros entrenamientos: ' + sports.other}>
+        <span data-sport="other" title={sportLabel(language, 'other', sports.other)}>
           <Pulse weight="bold" />
         </span>
       )}
@@ -99,11 +87,13 @@ function SportMarks({ sports }: { sports: HistorySports }) {
   );
 }
 function BalanceReading({
+  language,
   value,
   category,
   label,
   unit = 'kcal',
 }: {
+  language: Language;
   value: number | null;
   category: string;
   label: string;
@@ -117,10 +107,10 @@ function BalanceReading({
       <span className="ah-balance-label">{label}</span>
       <b>
         {value === null ? (
-          'Sin datos energéticos'
+          homeHistory[language].noEnergy
         ) : (
           <>
-            {signed(value)} <small>{unit}</small>
+            {signedNumber(language, value)} <small>{unit}</small>
           </>
         )}
       </b>
@@ -163,7 +153,18 @@ export default function Heatmap({
   onHistoryStateChange,
   openDayBlocked,
   onReturnToDraft,
+  language = 'es',
 }: HeatmapProps) {
+  const copy = homeHistory[language];
+  const homeCopy = home[language];
+  const views = periods.map(value => ({ value, label: copy.period[value] }));
+  const number = (value: number) => displayNumber(language, value);
+  const signed = (value: number) => signedNumber(language, value);
+  const countLabel = (count: number, key: keyof typeof copy.count) => translatePlural(language, count, copy.count[key]);
+  const dateLabel = (date: string) => formatHomeDate(language, date, 'full');
+  const monthLabel = (date: string) => formatHomeDate(language, date, 'month');
+  const sportsLabel = (summary: HistorySports) => sports.filter(kind => summary[kind] > 0)
+    .map(kind => sportLabel(language, kind, summary[kind])).join(' · ');
   const today = formatDateStr(new Date());
   const minDate = parseISO(today).getFullYear() - 1 + '-01-01';
   const clampDate = (date: string) => (date < minDate ? minDate : date > today ? today : date);
@@ -227,7 +228,7 @@ export default function Heatmap({
     blockedId = useId();
   const dayRequest = useRef<{ date: string; focus: boolean } | null>(null),
     surfaceRef = useRef<HTMLDivElement>(null);
-  const calendar = useMemo(() => buildHistoryPeriods(parseISO(today)), [today]);
+  const calendar = useMemo(() => buildHistoryPeriods(parseISO(today), language), [language, today]);
   const yearDates = calendar.year.find((period) => period.key.startsWith(String(year)))?.dates ?? [];
   const monthDates = yearDates.filter((date) => date.startsWith(month.slice(0, 7)));
   const weeks = monthWeeks(month);
@@ -239,17 +240,19 @@ export default function Heatmap({
   const weekDates = Array.from({ length: 7 }, (_, index) => formatDateStr(addDays(weekStart, index)));
   const scopeDates = state.view === 'year' ? yearDates : state.view === 'month' ? monthDates : weekDates;
   const weightAt = useMemo(() => createWeightResolver(profile, records), [profile, records]);
-  const periodInfo = getHistoryPeriod(records, scopeDates, profile, today, weightAt);
+  const periodInfo = getHistoryPeriod(records, scopeDates, profile, today, weightAt, language);
   const summary = periodInfo.summary;
+  const averageBasis = !summary.days ? copy.averageBasis.empty : !periodInfo.provisional ? copy.averageBasis.regular
+    : interpolate(copy.averageBasis.partial, { days: countLabel(periodInfo.energyWithoutMeals, 'withoutMeals') });
   const selectedWeight = weightAt(selected);
-  const selectedInfo = getHistoryDay(dayRecord, selected, profile, today, selectedWeight);
+  const selectedInfo = getHistoryDay(dayRecord, selected, profile, today, selectedWeight, language);
   const registeredDays = periodInfo.activityDays;
   const events = [
     ...(dayRecord?.meals ?? []).map((meal) => ({
       id: meal.id,
       kind: 'meal',
       name: meal.name,
-      label: meal.type,
+      label: mealTypeLabel(language, meal.type),
       time: meal.time,
       metric: number(meal.calories) + ' kcal',
       sports: null,
@@ -257,8 +260,8 @@ export default function Heatmap({
     ...(dayRecord?.workouts ?? []).map((workout) => ({
       id: workout.id,
       kind: 'workout',
-      name: workout.activity,
-      label: 'Entrenamiento',
+      name: workoutActivityLabel(language, workout.activity),
+      label: copy.workout,
       time: workout.time,
       metric: number(workout.duration) + ' min',
       sports: getHistorySports([workout]),
@@ -382,18 +385,18 @@ export default function Heatmap({
       missingMeals = activity && !record?.meals.length,
       future = date > today,
       unavailable = future || date < minDate;
-    const energy = getHistoryDay(record, date, profile, today, weightAt(date));
+    const energy = getHistoryDay(record, date, profile, today, weightAt(date), language);
     const habitText =
-      ((record?.steps ?? 0) > 0 ? ' · ' + number(record!.steps) + ' pasos' : '') +
-      ((record?.water ?? 0) > 0 ? ' · ' + number(record!.water) + ' ml de agua' : '') +
-      ((record?.weight ?? 0) > 0 ? ' · Peso ' + number(record!.weight!) + ' kg' : '');
+      ((record?.steps ?? 0) > 0 ? ' · ' + translatePlural(language, record!.steps, homeCopy.habits.stepCount) : '') +
+      ((record?.water ?? 0) > 0 ? ' · ' + interpolate(copy.water, { volume: number(record!.water) }) : '') +
+      ((record?.weight ?? 0) > 0 ? ' · ' + interpolate(copy.weight, { weight: number(record!.weight!) }) : '');
     const status = activity
-      ? countLabel(record?.meals.length ?? 0, 'comida', 'comidas') +
+      ? countLabel(record?.meals.length ?? 0, 'meal') +
         ' · ' +
-        countLabel(record?.workouts.length ?? 0, 'entrenamiento', 'entrenamientos') +
+        countLabel(record?.workouts.length ?? 0, 'workout') +
         habitText +
-        (missingMeals ? ' · Sin comidas registradas' : '')
-      : 'Sin registros';
+        (missingMeals ? ` · ${homeCopy.energy.withoutMeals}` : '')
+      : copy.noRecords;
     return (
       <button
         type="button"
@@ -408,19 +411,18 @@ export default function Heatmap({
         disabled={unavailable}
         aria-label={
           dateLabel(date) +
-          (date === today ? ' · Hoy' : '') +
+          (date === today ? ` · ${homeCopy.today}` : '') +
           ' · ' +
           (unavailable
             ? future
-              ? (activity ? 'Fecha futura · ' + status : 'Fecha futura · No disponible')
-              : 'Fuera del período disponible'
+              ? `${copy.future} · ${activity ? status : copy.unavailable}`
+              : copy.outOfRange
             : status +
-              (energy.canColorBalance ? ' · ' + energy.label : energy.activity ? ' · Parcial' : '') +
+              (energy.canColorBalance ? ' · ' + energy.label : energy.activity ? ` · ${copy.partial}` : '') +
               (energy.balance !== null
                 ? ' · ' +
-                  signed(energy.balance) +
-                  ' kcal' +
-                  (!energy.canColorBalance ? ' provisional' : '')
+                  (energy.canColorBalance ? `${signed(energy.balance)} kcal`
+                    : interpolate(copy.provisionalAmount, { amount: `${signed(energy.balance)} kcal` }))
                 : '') +
               (energy.sports.total ? ' · ' + sportsLabel(energy.sports) : ''))
         }
@@ -435,12 +437,12 @@ export default function Heatmap({
         <span className="ah-day-number">{parseISO(date).getDate()}</span>
         {!unavailable && energy.activity && (
           <span className="ah-day-balance">
-            {energy.canColorBalance && energy.balance !== null ? signed(energy.balance) : 'Parcial'}
+            {energy.canColorBalance && energy.balance !== null ? signed(energy.balance) : copy.partial}
           </span>
         )}
         {future && (
           <span className="ah-day-state ah-day-state--future" aria-hidden="true">
-            {activity ? 'Con datos' : null}
+            {activity ? copy.withData : null}
           </span>
         )}
         {!unavailable && !activity && (
@@ -448,7 +450,7 @@ export default function Heatmap({
         )}
         <span className="ah-day-marks" aria-hidden="true">
           {!!record?.meals.length && !unavailable && <ForkKnife weight="fill" />}
-          {!unavailable && <SportMarks sports={energy.sports} />}
+          {!unavailable && <SportMarks language={language} sports={energy.sports} />}
           {activity && !record?.meals.length && !record?.workouts.length && !unavailable && (
             <span className="ah-other-mark" />
           )}
@@ -461,10 +463,9 @@ export default function Heatmap({
       ? String(year)
       : state.view === 'month'
         ? monthLabel(month)
-        : format(weekStart, 'd MMM', { locale: es }) +
+        : formatHomeDate(language, weekDates[0], 'compact') +
           ' – ' +
-          format(addDays(weekStart, 6), 'd MMM yyyy', { locale: es });
-  const viewLabel = views.find((view) => view.value === state.view)!.label;
+          formatHomeDate(language, weekDates[6], 'short');
 
   return (
     <section
@@ -472,12 +473,12 @@ export default function Heatmap({
       ref={historyRef}
       data-history-root
       tabIndex={-1}
-      aria-label="Historial de actividad"
+      aria-label={copy.label}
       onClick={(event) => event.stopPropagation()}
     >
       <header className="ah-header">
-        <h2>Tu actividad</h2>
-        <SegmentedControl className="ah-view-switch segmented-control--glass" label="Período del historial" options={views}
+        <h2>{homeCopy.activity}</h2>
+        <SegmentedControl className="ah-view-switch segmented-control--glass" label={copy.periodLabel} options={views}
           value={state.view} onChange={view => change({ view, anchor: selected })} />
       </header>
       <div className="ah-layout">
@@ -486,16 +487,16 @@ export default function Heatmap({
             <div>
               <h3 aria-live="polite" aria-atomic="true">{heading}</h3>
               <p className="ah-period-note">
-                {state.view === 'week' && <span className="ah-period-boundary">Lunes a domingo</span>}
+                {state.view === 'week' && <span className="ah-period-boundary">{copy.weekBoundary}</span>}
                 <span>{registeredDays
-                  ? countLabel(registeredDays, 'día con registros', 'días con registros')
-                  : 'Sin registros hasta hoy en este período'}</span>
+                  ? countLabel(registeredDays, 'withRecords')
+                  : copy.noPeriodRecords}</span>
               </p>
             </div>
-            <div className="ah-nav-actions" role="group" aria-label="Navegación del período">
+            <div className="ah-nav-actions" role="group" aria-label={copy.periodNavigation}>
               <button
                 type="button"
-                aria-label={viewLabel + ' anterior'}
+                aria-label={copy.previous[state.view]}
                 disabled={!canMove(-1)}
                 onClick={() => move(-1)}
               >
@@ -506,11 +507,11 @@ export default function Heatmap({
                 className="ah-today"
                 onClick={returnToToday}
               >
-                Hoy
+                {homeCopy.today}
               </button>
               <button
                 type="button"
-                aria-label={viewLabel + ' siguiente'}
+                aria-label={copy.next[state.view]}
                 disabled={!canMove(1)}
                 onClick={() => move(1)}
               >
@@ -521,16 +522,16 @@ export default function Heatmap({
           <div className="ah-motion-viewport">
             <div className="ah-motion-surface" ref={motionRef}>
               {state.view === 'year' ? (
-                <div className="ah-year" role="group" aria-label={'Meses de ' + year}>
+                <div className="ah-year" role="group" aria-label={interpolate(copy.yearMonths, { year })}>
                   {Array.from({ length: 12 }, (_, index) => {
                     const key = year + '-' + String(index + 1).padStart(2, '0'),
                       monthDays = yearDates.filter((date) => date.startsWith(key)),
                       dates = monthDays.filter((date) => date <= today),
-                      monthInfo = getHistoryPeriod(records, dates, profile, today, weightAt),
+                      monthInfo = getHistoryPeriod(records, dates, profile, today, weightAt, language),
                       count = monthInfo.activityDays,
                       current = key === today.slice(0, 7),
                       future = key > today.slice(0, 7),
-                      caption = current ? 'En curso' : null;
+                      caption = current ? copy.inProgress : null;
                     return (
                       <button
                         className="ah-month history-month"
@@ -544,28 +545,22 @@ export default function Heatmap({
                         type="button"
                         disabled={key > today.slice(0, 7)}
                         aria-label={
-                          'Ver ' +
-                          monthLabel(key + '-01') +
-                          (current ? ' · En curso' : '') + (key === selected.slice(0, 7) ? ' · Mes consultado' : '') +
+                          interpolate(copy.viewMonth, { month: monthLabel(key + '-01') }) +
+                          (current ? ` · ${copy.inProgress}` : '') + (key === selected.slice(0, 7) ? ` · ${copy.selectedMonth}` : '') +
                           (future
-                            ? ' · Próximamente'
+                            ? ` · ${copy.upcoming}`
                             : ' · ' +
-                              monthInfo.foodDays +
-                              ' de ' +
-                              countLabel(monthInfo.elapsedDays, 'día con comidas', 'días con comidas') +
+                              interpolate(copy.monthFoodCoverage, { withFood: number(monthInfo.foodDays), elapsed: countLabel(monthInfo.elapsedDays, 'withMeals') }) +
                               ' · ' +
-                              countLabel(count, 'día con registros', 'días con registros') +
+                              countLabel(count, 'withRecords') +
                               (monthInfo.summary.averageBalance !== null
                                 ? ' · ' +
-                                  monthInfo.label +
-                                  ' ' +
-                                  signed(monthInfo.summary.averageBalance) +
-                                  ' kcal/día · Base ' +
-                                  countLabel(monthInfo.summary.days, 'día energético', 'días energéticos')
+                                  interpolate(copy.periodDailyBalance, { balance: monthInfo.label,
+                                    value: signed(monthInfo.summary.averageBalance), base: countLabel(monthInfo.summary.days, 'energy') })
                                 : '') +
                               (monthInfo.sports.total
                                 ? ' · ' +
-                                  countLabel(monthInfo.sports.total, 'entrenamiento', 'entrenamientos') +
+                                  countLabel(monthInfo.sports.total, 'workout') +
                                   ' · ' +
                                   sportsLabel(monthInfo.sports)
                                 : ''))
@@ -589,7 +584,7 @@ export default function Heatmap({
                       >
                         <span className="ah-month-heading">
                           <span className="ah-month-name">
-                            {format(new Date(year, index, 1), 'MMMM', { locale: es })}
+                            {format(new Date(year, index, 1), 'MMMM', { locale: homeDateLocale[language] })}
                           </span>
                           {caption && <span className="ah-month-caption">{caption}</span>}
                         </span>
@@ -598,27 +593,24 @@ export default function Heatmap({
                             if (date > today || !hasActivity(records[date])) {
                               return <span key={date} data-state={date > today ? 'future' : 'empty'} />;
                             }
-                            const day = getHistoryDay(records[date], date, profile, today, weightAt(date));
+                            const day = getHistoryDay(records[date], date, profile, today, weightAt(date), language);
                             return <span key={date} data-state="recorded" data-balance={day.canColorBalance ? day.category : 'partial'} />;
                           })}
                         </span>
-                        {count > 0 && <span className="ah-month-coverage">{countLabel(count, 'día con registros', 'días con registros')}</span>}
+                        {count > 0 && <span className="ah-month-coverage">{countLabel(count, 'withRecords')}</span>}
                         {(future || count === 0) && (
-                          <strong>{future ? 'Próximamente' : 'Sin registros'}</strong>
+                          <strong>{future ? copy.upcoming : copy.noRecords}</strong>
                         )}
                         {!future && count > 0 && monthInfo.foodDays === 0 && (
-                          <strong>Registro parcial</strong>
+                          <strong>{copy.partialLog}</strong>
                         )}
                         {!future && monthInfo.foodDays > 0 && (
                           <BalanceReading
+                            language={language}
                             value={monthInfo.summary.averageBalance}
                             category={monthInfo.category}
-                            label={
-                              monthInfo.provisional
-                                ? 'Provisional'
-                                : averageLabel(monthInfo).replace(' promedio', '')
-                            }
-                            unit="kcal/día"
+                            label={copy.shortAverage[averageKind(monthInfo)]}
+                            unit={copy.perDay}
                           />
                         )}
                       </button>
@@ -630,13 +622,13 @@ export default function Heatmap({
                   {state.view === 'month' && (
                     <div className="ah-compact-week">
                       <p>
-                        Semana {activeWeek + 1} de {weeks.length}
-                        <span>Deslizá para ver los siete días</span>
+                        {interpolate(copy.weekOfMonth, { week: activeWeek + 1, total: weeks.length })}
+                        <span>{copy.swipeWeek}</span>
                       </p>
                       <div>
                         <button
                           type="button"
-                          aria-label="Semana anterior del mes"
+                          aria-label={copy.previousMonthWeek}
                           disabled={
                             activeWeek === 0 ||
                             !weeks[activeWeek - 1]?.some(
@@ -650,7 +642,7 @@ export default function Heatmap({
                         </button>
                         <button
                           type="button"
-                          aria-label="Semana siguiente del mes"
+                          aria-label={copy.nextMonthWeek}
                           disabled={
                             activeWeek === weeks.length - 1 ||
                             !weeks[activeWeek + 1]?.some(
@@ -671,14 +663,14 @@ export default function Heatmap({
                     role="group"
                     aria-label={
                       state.view === 'month'
-                        ? 'Calendario de ' + monthLabel(month)
-                        : 'Fechas de la semana'
+                        ? interpolate(copy.monthCalendar, { month: monthLabel(month) })
+                        : copy.weekDates
                     }
                     aria-describedby={helpId}
                     onKeyDown={navigateDays}
                   >
                     <div className="ah-weekdays" aria-hidden="true">
-                      {weekdays.map((day) => (
+                      {copy.weekdays.map((day) => (
                         <span key={day}>{day}</span>
                       ))}
                     </div>
@@ -693,46 +685,45 @@ export default function Heatmap({
                     )}
                   </div>
                   <p id={helpId} className="sr-only">
-                    Flechas para cambiar de fecha; Inicio y Fin para los extremos de la semana; RePág y
-                    AvPág para cambiar de mes. Seleccionar no abre ni modifica el registro diario.
+                    {copy.guide}
                   </p>
                 </>
               )}
               <div className="ah-calendar-tools">
                 <details className="ah-key-disclosure">
-                  <summary>Indicadores del calendario</summary>
-                  <p className="ah-balance-key" aria-label="Lectura del balance">
+                  <summary>{copy.calendarKey}</summary>
+                  <p className="ah-balance-key" aria-label={copy.balanceReading}>
                     <span>
                       <i className={getHeatmapColor(-300)} aria-hidden="true" />
-                      Déficit (−)
+                      {copy.deficitKey}
                     </span>
                     <span>
                       <i className={getHeatmapColor(0)} aria-hidden="true" />
-                      Equilibrio (0)
+                      {copy.neutralKey}
                     </span>
                     <span>
                       <i className={getHeatmapColor(300)} aria-hidden="true" />
-                      Superávit (+)
+                      {copy.surplusKey}
                     </span>
-                    <span><i className="ah-key-partial" aria-hidden="true" />Parcial</span>
+                    <span><i className="ah-key-partial" aria-hidden="true" />{copy.partial}</span>
                   </p>
                   {state.view === 'year' ? (
-                    <p className="ah-period-note">Cada marca es un día, de izquierda a derecha. El déficit baja y el superávit sube. En el centro, una marca sólida indica equilibrio y una doble indica registro parcial. La guía tenue indica días sin registros y se corta en las fechas futuras.</p>
+                    <p className="ah-period-note">{copy.yearGuide}</p>
                   ) : <div className="ah-key">
-                    <span><i className="ah-key-selection" aria-hidden="true" />Día consultado</span>
-                    <span><i className="ah-key-today" aria-hidden="true" />Hoy</span>
-                    <span><Minus aria-hidden="true" />Sin registros</span>
-                    <span><Clock aria-hidden="true" />Fecha futura · número atenuado</span>
-                    <span><ForkKnife aria-hidden="true" />Comida</span>
-                    <span><SoccerBall aria-hidden="true" />Fútbol</span>
-                    <span><Barbell aria-hidden="true" />Gimnasio</span>
-                    <span><Pulse aria-hidden="true" />Otros</span>
+                    <span><i className="ah-key-selection" aria-hidden="true" />{copy.selectedDay}</span>
+                    <span><i className="ah-key-today" aria-hidden="true" />{homeCopy.today}</span>
+                    <span><Minus aria-hidden="true" />{copy.noRecords}</span>
+                    <span><Clock aria-hidden="true" />{copy.futureKey}</span>
+                    <span><ForkKnife aria-hidden="true" />{copy.meal}</span>
+                    <span><SoccerBall aria-hidden="true" />{copy.football}</span>
+                    <span><Barbell aria-hidden="true" />{copy.gym}</span>
+                    <span><Pulse aria-hidden="true" />{copy.other}</span>
                   </div>}
                 </details>
                 <button type="button" className="ah-detail-jump" aria-controls={detailId} onClick={() => {
                   detailRef.current?.focus({ preventScroll: true });
                   detailRef.current?.scrollIntoView({ block: 'start' });
-                }}>Ver detalle del día <ArrowDown aria-hidden="true" /></button>
+                }}>{copy.detailJump} <ArrowDown aria-hidden="true" /></button>
               </div>
 
             </div>
@@ -744,42 +735,42 @@ export default function Heatmap({
           id={detailId}
           role="region"
           tabIndex={-1}
-          aria-label="Detalle del día"
+          aria-label={copy.detail}
         >
           <div className="ah-detail-heading" aria-live="polite" aria-atomic="true">
-            <p className="ah-eyebrow">{selected === today ? 'Fecha consultada · Hoy' : 'Fecha consultada'}</p>
+            <p className="ah-eyebrow">{copy.consulted}{selected === today && ` · ${homeCopy.today}`}</p>
             <h3>{dateLabel(selected)}</h3>
             <p className="ah-day-status" data-empty={!hasData} data-incomplete={incomplete}>
               {!hasData
-                ? 'Sin registros'
+                ? copy.noRecords
                 : incomplete
-                  ? 'Actividad sin comidas registradas'
-                  : countLabel(dayRecord!.meals.length, 'comida', 'comidas') +
+                  ? copy.noMealsActivity
+                  : countLabel(dayRecord!.meals.length, 'meal') +
                     (dayRecord!.workouts.length
-                      ? ' · ' + countLabel(dayRecord!.workouts.length, 'entrenamiento', 'entrenamientos')
+                      ? ' · ' + countLabel(dayRecord!.workouts.length, 'workout')
                       : '')}
             </p>
           </div>
           {hasData && (
             <div className="ah-day-energy" data-energy={selectedInfo.category}>
               {selectedInfo.canColorBalance ? (
-                <BalanceReading value={selectedInfo.balance} category={selectedInfo.category}
-                  label={selectedInfo.label + ' · Con comidas registradas'} />
+                <BalanceReading language={language} value={selectedInfo.balance} category={selectedInfo.category}
+                  label={`${selectedInfo.label} · ${copy.foodLogged}`} />
               ) : (
                 <p className="ah-incomplete-note" data-balance="empty">
-                  {selectedInfo.balance === null ? 'Sin datos energéticos' : 'Balance provisional'} · Sin comidas registradas
+                  {selectedInfo.balance === null ? copy.noEnergy : homeCopy.energy.provisional} · {homeCopy.energy.withoutMeals}
                 </p>
               )}
               {selectedInfo.balance !== null && (
                 <dl className="ah-day-channels">
                   <div>
-                    <dt>Calorías consumidas</dt>
+                    <dt>{homeCopy.energy.intake}</dt>
                     <dd>{selectedInfo.withMeals
                       ? <>{number(getCaloriesIngested(dayRecord))} <small>kcal</small></>
-                      : <span className="ah-missing">Sin comidas registradas</span>}</dd>
+                      : <span className="ah-missing">{homeCopy.energy.withoutMeals}</span>}</dd>
                   </div>
                   <div>
-                    <dt>Gasto estimado</dt>
+                    <dt>{homeCopy.energy.expenditure}</dt>
                     <dd>{number(calculateDailyExpenditure(profile, dayRecord, selectedWeight))} <small>kcal</small></dd>
                   </div>
                 </dl>
@@ -789,7 +780,7 @@ export default function Heatmap({
           {!hasData ? (
             <div className="ah-empty">
               <CalendarBlank aria-hidden="true" />
-              <p>Las comidas, entrenamientos y hábitos que registres para esta fecha aparecerán acá.</p>
+              <p>{copy.emptyDetail}</p>
             </div>
           ) : (
             <>
@@ -797,12 +788,12 @@ export default function Heatmap({
                 {visibleEvents.map((event) => (
                   <li key={event.kind + event.id}>
                     <span className="ah-entry-icon" aria-hidden="true">
-                      {event.kind === 'meal' ? <ForkKnife /> : <SportMarks sports={event.sports!} />}
+                      {event.kind === 'meal' ? <ForkKnife /> : <SportMarks language={language} sports={event.sports!} />}
                     </span>
                     <div>
                       <span className="ah-entry-caption">
                         {event.label}
-                        {event.time ? ' · ' + event.time : ''}
+                        {event.time ? ' · ' + formatHomeTime(language, event.time) : ''}
                       </span>
                       <strong>{event.name}</strong>
                     </div>
@@ -812,19 +803,19 @@ export default function Heatmap({
               </ul>
               {(dayRecord?.meals.length ?? 0) > 3 && (
                 <p className="ah-more">
-                  {countLabel(dayRecord!.meals.length - 3, 'comida', 'comidas')} más en el detalle completo
+                  {interpolate(copy.moreMeals, { count: countLabel(dayRecord!.meals.length - 3, 'meal') })}
                 </p>
               )}
               <dl className="ah-habits">
                 {(dayRecord?.steps ?? 0) > 0 && (
                   <div>
-                    <dt>Pasos</dt>
+                    <dt>{homeCopy.habits.steps}</dt>
                     <dd>{number(dayRecord!.steps)}</dd>
                   </div>
                 )}
                 {(dayRecord?.water ?? 0) > 0 && (
                   <div>
-                    <dt>Agua</dt>
+                    <dt>{homeCopy.habits.water}</dt>
                     <dd>
                       {number(dayRecord!.water)} <small>ml</small>
                     </dd>
@@ -832,7 +823,7 @@ export default function Heatmap({
                 )}
                 {(dayRecord?.weight ?? 0) > 0 && (
                   <div>
-                    <dt>Peso</dt>
+                    <dt>{homeCopy.habits.weight}</dt>
                     <dd>
                       {number(dayRecord!.weight!)} <small>kg</small>
                     </dd>
@@ -841,8 +832,8 @@ export default function Heatmap({
               </dl>
               {incomplete && (
                 <p className="ah-incomplete-note">
-                  {selectedInfo.balance !== null ? `Saldo calculado con la ingesta registrada: ${signed(selectedInfo.balance)} kcal. ` : ''}
-                  Falta registrar comidas para interpretar el balance del día.
+                  {selectedInfo.balance !== null && `${interpolate(copy.provisionalDetail, { value: signed(selectedInfo.balance) })} `}
+                  {homeCopy.energy.provisionalSuffix}
                 </p>
               )}
             </>
@@ -850,11 +841,11 @@ export default function Heatmap({
           {openDayBlocked && (
             <div className="ah-draft-warning">
               <p role="status" id={blockedId}>
-                Guardá o cerrá el registro en edición antes de abrir otro día.
+                {copy.openBlocked}
               </p>
               {onReturnToDraft && (
                 <button type="button" onClick={onReturnToDraft}>
-                  Volver al borrador
+                  {copy.backToDraft}
                 </button>
               )}
             </div>
@@ -867,35 +858,35 @@ export default function Heatmap({
             disabled={openDayBlocked}
             onClick={() => onSelectDate(selected)}
           >
-            Ver y editar el {format(parseISO(selected), "d 'de' MMMM", { locale: es })}
+            {interpolate(copy.openDate, { date: formatHomeDate(language, selected, 'monthDay') })}
             <ArrowUpRight aria-hidden="true" />
           </button>
           <p className="ah-open-hint">
-            Esta acción cambia el día de registro en Inicio.
+            {copy.openHint}
           </p>
         </div>
         {state.view !== 'year' && (
           <section
-            aria-label={`Resumen de ${viewLabel.toLowerCase()}`}
+            aria-label={copy.summaryLabel[state.view]}
             className="ah-period-summary"
             data-period={state.view}
             data-provisional={periodInfo.provisional}
           >
-            <h3>Resumen {state.view === 'month' ? 'del mes' : 'de la semana'}</h3>
+            <h3>{copy.summary[state.view]}</h3>
             <BalanceReading
+              language={language}
               value={summary.averageBalance}
               category={periodInfo.category}
-              label={averageLabel(periodInfo)}
-              unit="kcal/día"
+              label={copy.average[averageKind(periodInfo)]}
+              unit={copy.perDay}
             />
             <p>
-              {periodInfo.foodDays}/{countLabel(periodInfo.elapsedDays, 'día con comidas', 'días con comidas')} · Base:{' '}
-              {countLabel(summary.days, 'día con datos energéticos', 'días con datos energéticos')}
+              {interpolate(copy.foodCoverage, { withFood: number(periodInfo.foodDays), elapsed: countLabel(periodInfo.elapsedDays, 'withMeals'), base: countLabel(summary.days, 'energyData') })}
             </p>
-            <p className="ah-average-basis">{averageBasis(periodInfo)}</p>
+            <p className="ah-average-basis">{averageBasis}</p>
             {periodInfo.sports.total > 0 && (
               <p className="ah-period-sports">
-                {countLabel(periodInfo.sports.total, 'entrenamiento', 'entrenamientos')} ·{' '}
+                {countLabel(periodInfo.sports.total, 'workout')} ·{' '}
                 {sportsLabel(periodInfo.sports)}
               </p>
             )}
@@ -903,45 +894,40 @@ export default function Heatmap({
         )}
       </div>
       <details className="ah-energy">
-        <summary>Ver resumen energético</summary>
+        <summary>{copy.energyDisclosure}</summary>
         <div>
           <p>
-            Promedios de {summary.days}{' '}
-            {summary.days === 1 ? 'día con datos energéticos' : 'días con datos energéticos'}. Los días
-            sin datos y futuros no se completan.
+            {interpolate(copy.averages, { days: countLabel(summary.days, 'energyData') })}
           </p>
-          <p className="ah-average-basis">{averageBasis(periodInfo)}</p>
+          <p className="ah-average-basis">{averageBasis}</p>
           <dl>
             <div>
-              <dt>{periodInfo.provisional ? 'Balance promedio provisional' : 'Balance promedio'} · días con datos energéticos</dt>
+              <dt>{periodInfo.provisional ? copy.provisionalBalance : copy.averageBalance} · {copy.energyDaysLabel}</dt>
               <dd>
                 {summary.averageBalance === null
-                  ? 'Sin datos'
-                  : (summary.averageBalance > 0 ? '+' : '') +
-                    number(summary.averageBalance) +
-                    ' kcal/día'}
+                  ? homeCopy.energy.noData
+                  : `${signed(summary.averageBalance)} ${copy.perDay}`}
               </dd>
             </div>
             <div>
-              <dt>Balance acumulado</dt>
+              <dt>{homeCopy.energy.total}</dt>
               <dd>
                 {summary.balance === null
-                  ? 'Sin datos'
-                  : (summary.balance > 0 ? '+' : '') + number(summary.balance) + ' kcal'}
+                  ? homeCopy.energy.noData
+                  : `${signed(summary.balance)} kcal`}
               </dd>
             </div>
             <div>
-              <dt>Consumidas en el período</dt>
-              <dd>{summary.days ? number(summary.consumed) + ' kcal' : 'Sin datos'}</dd>
+              <dt>{copy.periodIntake}</dt>
+              <dd>{summary.days ? number(summary.consumed) + ' kcal' : homeCopy.energy.noData}</dd>
             </div>
             <div>
-              <dt>Gasto estimado del período</dt>
-              <dd>{summary.days ? number(summary.expenditure) + ' kcal' : 'Sin datos'}</dd>
+              <dt>{copy.periodSpend}</dt>
+              <dd>{summary.days ? number(summary.expenditure) + ' kcal' : homeCopy.energy.noData}</dd>
             </div>
           </dl>
           <p>
-            Un día con pasos o ejercicio puede no incluir todas sus comidas: su balance es provisional.
-            Pasos y entrenamiento pueden solaparse.
+            {copy.coverageReminder}
           </p>
         </div>
       </details>

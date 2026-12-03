@@ -14,6 +14,9 @@ import { HabitDraftController } from '../src/lib/habitDraft.ts';
 
 const source = await readFile(new URL('../src/components/DailyPanel.tsx', import.meta.url), 'utf8');
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
+const resolveModule = specifier => specifier.startsWith('../i18n/')
+  ? new URL(specifier.replace(/(?:\.ts)?$/, '.ts'), new URL('../src/components/', import.meta.url)).href
+  : import.meta.resolve(specifier);
 // Decorative icons are exercised by the browser matrix; keep event-handler tests focused.
 const withoutIcons = source => source.replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g,
   (_, names) => names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'));
@@ -21,7 +24,7 @@ const shellSource = await readFile(new URL('../src/components/EntryFormShell.tsx
 const shellCode = ts.transpileModule(withoutIcons(shellSource), { compilerOptions: { module: ts.ModuleKind.ESNext,
   jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
   .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(specifier === 'react-dom'
-    ? stub('export const createPortal = children => children;') : import.meta.resolve(specifier))}`);
+    ? stub('export const createPortal = children => children;') : resolveModule(specifier))}`);
 const shellUrl = `data:text/javascript;base64,${Buffer.from(shellCode).toString('base64')}`;
 const textareaSource = await readFile(new URL('../src/components/AutoResizeTextarea.tsx', import.meta.url), 'utf8');
 const textareaCode = ts.transpileModule(textareaSource, { compilerOptions: { module: ts.ModuleKind.ESNext,
@@ -32,13 +35,14 @@ const estimateResultSource = await readFile(new URL('../src/components/EntryEsti
 const estimateResultCode = ts.transpileModule(withoutIcons(estimateResultSource), { compilerOptions: { module: ts.ModuleKind.ESNext,
   jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
   .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(specifier === '../utils/helpers'
-    ? new URL('../src/utils/helpers.ts', import.meta.url).href : import.meta.resolve(specifier))}`);
+    ? new URL('../src/utils/helpers.ts', import.meta.url).href : resolveModule(specifier))}`);
 const estimateResultUrl = `data:text/javascript;base64,${Buffer.from(estimateResultCode).toString('base64')}`;
 globalThis.__entryServices = { estimateMeal: async () => ({}), estimateWorkout: async () => ({}), toast: { error() {} } };
 const imports = {
   '@phosphor-icons/react': stub('export const ForkKnife=()=>null, Flame=()=>null, Barbell=()=>null, Drop=()=>null, Trash=()=>null, Check=()=>null, PencilSimple=()=>null, Scales=()=>null, Sneaker=()=>null, X=()=>null, CaretRight=()=>null, Clock=()=>null, Sparkle=()=>null;'),
   '../utils/helpers': new URL('../src/utils/helpers.ts', import.meta.url).href,
   '../utils/workoutCategories': new URL('../src/utils/workoutCategories.ts', import.meta.url).href,
+  '../i18n/languageContext': stub("export const useLanguage = () => ({ language: globalThis.__entryServices.language ?? 'es' });"),
   '../services/aiService': stub('export const estimateMeal = (...args) => globalThis.__entryServices.estimateMeal(...args); export const estimateWorkout = (...args) => globalThis.__entryServices.estimateWorkout(...args);'),
   '../services/aiTransport': new URL('../src/services/aiTransport.ts', import.meta.url).href,
   '../lib/supabase': stub('export const supabase = { storage: { from: () => globalThis.__entryServices.storage } };'),
@@ -53,7 +57,7 @@ const imports = {
 };
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,
   jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
-  .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(imports[specifier] || import.meta.resolve(specifier))}`);
+  .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(imports[specifier] || resolveModule(specifier))}`);
 const { default: DailyPanel } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const profile = { id: 'test', name: 'Test', age: 30, sex: 'Masculino', weight: 70,
   height: 170, goal: 'Mantenimiento', activity: 'Moderado', records: {} };
@@ -1359,7 +1363,7 @@ for (const mobile of [false, true]) test(`weight dialog names its historical day
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(edited, '72,5');
     edited.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
-  assert.equal(edited.value, '72.5');
+  assert.equal(edited.value, '72,5');
   // JSDOM does not perform implicit Enter submission. Send the key, then invoke
   // that native form action: only onSubmit may write, never an extra key handler.
   await act(() => edited.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
@@ -1578,4 +1582,37 @@ test('exercise receipt opens the correct typed record even with shared names and
   await act(() => target.click());
   await act(() => document.querySelector('.record-detail-edit').click());
   assert.equal(document.getElementById('edit-workout-activity').value, 'Caminata');
+});
+
+test('daily records and habits follow language changes without changing free descriptions or the weight draft', async t => {
+  const day = '2026-11-12';
+  const previousLanguage = globalThis.__entryServices.language;
+  t.after(() => { globalThis.__entryServices.language = previousLanguage; });
+  globalThis.__entryServices.language = 'es';
+  const record = { ...base, dateStr: day, water: 1500, steps: 7200, weight: 71.25,
+    meals: [{ id: 'meal', name: 'Pollo de casa', type: 'Almuerzo', calories: 1234.56, time: '12:35' }],
+    workouts: [{ id: 'workout', activity: 'Correr', duration: 42, calories: 350, muscles: [], time: '17:45' }],
+  };
+  const view = await journalDOM(t, { record, dateStr: day });
+  assert.match(view.list().textContent, /12:35 · Almuerzo/);
+  assert.match(document.querySelector('.daily-habits').textContent, /71,25/);
+  await act(() => document.querySelector('.habit-edit').click());
+  const weight = document.querySelector('input[name="weight"]');
+  assert.equal(weight.value, '71,25');
+  await act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(weight, '72,5');
+    weight.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  globalThis.__entryServices.language = 'en';
+  await view.render();
+  assert.equal(document.querySelector('input[name="weight"]'), weight);
+  assert.equal(weight.value, '72,5');
+  assert.match(document.querySelector('.entry-weight-form').textContent, /Weight \(kg\).*Save weight/);
+  assert.match(view.list().textContent, /Pollo de casa12:35 PM · Lunch\+1,234\.56 kcal/);
+  assert.match(view.list().textContent, /Running5:45 PM · Workout · 42 min/);
+  assert.match(document.querySelector('.daily-habits').textContent, /Water1,500 ml.*Steps7,200.*71\.25/);
+  await act(() => weight.form.requestSubmit());
+  assert.deepEqual(view.saves.map(({ day, record }) => ({ day, weight: record.weight })), [{ day, weight: 72.5 }]);
+  assert.deepEqual(view.saves[0].record.meals, record.meals);
+  assert.deepEqual(view.saves[0].record.workouts, record.workouts);
 });

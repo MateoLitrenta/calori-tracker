@@ -11,8 +11,8 @@ import { getHeatmapActivities } from '../src/utils/heatmapActivity.ts';
 const source = await readFile(new URL('../src/utils/historyPresentation.ts', import.meta.url), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023,
-} }).outputText.replace(/from ['"]\.\/(helpers|heatmapActivity)['"]/g,
-  (_, name) => 'from ' + JSON.stringify(new URL('../src/utils/' + name + '.ts', import.meta.url).href));
+} }).outputText.replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => 'from ' + JSON.stringify(
+  new URL(specifier.replace(/(?:\.ts)?$/, '.ts'), new URL('../src/utils/', import.meta.url)).href));
 const { getHistoryDay, getHistoryPeriod, getHistorySports, hasHistoryActivity } =
   await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 

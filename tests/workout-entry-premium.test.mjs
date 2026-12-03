@@ -45,6 +45,7 @@ async function compile(file) {
   const result = moduleUrl(code); modules.set(file, result); return result;
 }
 const { default: DailyPanel } = await import(await compile(path.join(sourceRoot, 'components/DailyPanel.tsx')));
+const { LanguageContext } = await import(await compile(path.join(sourceRoot, 'i18n/languageContext.ts')));
 const dateStr = formatDateStr(new Date());
 const profile = { id: 'local-fixture', user_id: 'local-user', name: 'Fixture', age: 30,
   sex: 'Masculino', weight: 70, height: 170, goal: 'Mantenimiento', activity: 'Moderado' };
@@ -79,11 +80,14 @@ async function mount(t, options = {}) {
   const root = createRoot(document.getElementById('root'));
   let refresh;
   let switchContext;
+  let changeLanguage;
   function App() {
+    const [language, setLanguage] = React.useState(options.language ?? 'es');
     const [current, setCurrent] = React.useState(record);
     const [user, setUser] = React.useState({ ...profile, ...options.profile });
     const [date, setDate] = React.useState(selectedDate);
     React.useEffect(() => {
+      changeLanguage = setLanguage;
       refresh = (next, generation = user.recordGeneration) => { record = next; setCurrent(next); setUser(previous => ({ ...previous, recordGeneration: generation })); };
       switchContext = ({ newDate, userId }) => {
         if (newDate) setDate(newDate);
@@ -91,7 +95,7 @@ async function mount(t, options = {}) {
       };
     }, [user.recordGeneration]);
     const records = { ...options.records, [date]: current };
-    return React.createElement(DailyPanel, { profile: { ...user, records }, dateStr: date, record: current, records,
+    return React.createElement(LanguageContext.Provider, { value: { language } }, React.createElement(DailyPanel, { profile: { ...user, records }, dateStr: date, record: current, records,
       onUpdateRecord: async (date, next, writeOptions) => {
         saves.push({ date, record: structuredClone(next) });
         const success = options.save ? await options.save(date, next) : true;
@@ -104,7 +108,7 @@ async function mount(t, options = {}) {
           }
         } else writeOptions?.onFailure?.({ kind: options.failureKind ?? 'ambiguous', message: 'El registro cambió. Revisá tu borrador.' });
         return success;
-      } });
+      } }));
   }
   await act(() => root.render(React.createElement(App)));
   let disposed = false;
@@ -141,10 +145,80 @@ async function mount(t, options = {}) {
     removePhoto: () => act(() => globalThis.__workoutEntryServices.photoProps.onRemove()),
     editMeal: async () => { await click([...document.querySelectorAll('.daily-record-open')].find(node => node.textContent.includes(record.meals[0]?.name))); await click(document.querySelector('.record-detail-edit')); },
     refresh: (next, generation) => act(() => refresh(next, generation)),
+    language: value => act(() => changeLanguage(value)),
     switchContext: context => act(() => switchContext(context)),
     estimate: () => click([...document.querySelectorAll('button')].find(node => node.textContent.includes('Estimar con IA'))),
     settle: callback => act(async () => { callback(); await new Promise(setImmediate); }) };
 }
+
+test('changing language during meal editing keeps original names, notes, calories and meal type', async t => {
+  const view = await mount(t);
+  await view.openMeal();
+  const description = 'Cena con María · Lunch special';
+  const notes = 'Sin cebolla, extra rice';
+  await view.fill('add-meal-description', description);
+  await view.fill('add-meal-type', 'Almuerzo');
+  await view.fill('add-meal-calories', '1325');
+  await view.fill('add-meal-notes', notes);
+  await view.language('en');
+  const select = document.getElementById('add-meal-type');
+  assert.equal(select.value, 'Almuerzo');
+  assert.equal(select.selectedOptions[0].textContent, 'Lunch');
+  assert.equal(document.getElementById('add-meal-description').value, description);
+  assert.equal(document.getElementById('add-meal-notes').value, notes);
+  assert.equal(view.saves.length, 0);
+  await view.click(view.button('Save meal'));
+  assert.deepEqual(view.record().meals.map(m => [m.name, m.type, m.details, m.calories]), [[description, 'Almuerzo', notes, 1325]]);
+  await view.editMeal();
+  await view.fill('edit-meal-type', 'Cena');
+  await view.language('es');
+  assert.equal(document.querySelector('#edit-meal-type option:checked').textContent, 'Cena');
+  await view.submit();
+  assert.equal(view.record().meals[0].type, 'Cena');
+  assert.equal(view.record().meals[0].name, description);
+});
+
+test('workout choices and distance drafts survive locale changes without translating stored fields', async t => {
+  const view = await mount(t, { language: 'en' });
+  await view.click(view.button('Add workout'));
+  await view.click(view.button('Running'));
+  assert.equal(document.getElementById('add-workout-activity').value, 'Running');
+  await view.fill('add-workout-distance', '7,25');
+  await view.fill('add-workout-duration', '42');
+  await view.fill('add-workout-calories', '430');
+  await view.language('es');
+  assert.equal(document.getElementById('add-workout-distance').value, '7,25');
+  assert.equal(document.getElementById('add-workout-activity').value, 'Correr');
+  await view.submit();
+  const saved = view.record().workouts[0];
+  assert.deepEqual([saved.activity, saved.distance], ['Correr', 7.25]);
+  await view.edit();
+  await view.language('en');
+  await view.fill('edit-workout-activity', 'Sendero de la sierra / Trail');
+  await view.fill('edit-workout-distance', '8.75');
+  await view.submit();
+  assert.deepEqual(view.record().workouts.map(w => [w.id, w.activity, w.distance]), [[saved.id, 'Sendero de la sierra / Trail', 8.75]]);
+});
+
+test('estimate status and retry errors follow language while original provider content stays intact', async t => {
+  let failed = false;
+  const view = await mount(t, { estimateMeal: () => {
+    if (failed) throw new AIRequestError('Revisá los datos enviados e intentá nuevamente.', 400, 'invalid');
+    return { calories: 1425, description: 'Cena de la casa', assumptions: ['Porción original / original portion'] };
+  } });
+  await view.openMeal();
+  await view.fill('add-meal-description', 'Cena de la casa');
+  await view.estimate();
+  await view.language('en');
+  assert.match(document.querySelector('.entry-estimate-value').textContent, /1,425 kcal/);
+  assert.match(document.querySelector('.entry-estimate-details').textContent, /Porción original \/ original portion/);
+  failed = true;
+  await view.click(view.button('Estimate with AI'));
+  assert.match(document.querySelector('.entry-estimate-notice').textContent, /Check the details/);
+  await view.language('es');
+  assert.match(document.querySelector('.entry-estimate-notice').textContent, /Revisá los datos/);
+  assert.equal(view.saves.length, 0);
+});
 
 test('failed meal/workout saves keep long drafts and reuse their original entry IDs on explicit retry', async t => {
   for (const kind of ['meal', 'workout']) {
@@ -353,7 +427,7 @@ test('editing unknown legacy activity keeps exact saved data and existing distan
   await view.edit();
   assert.equal(document.getElementById('edit-workout-activity').value, legacy.activity);
   assert.equal(document.getElementById('edit-workout-notes').value, legacy.details);
-  assert.equal(document.getElementById('edit-workout-distance').value, '7.25');
+  assert.equal(document.getElementById('edit-workout-distance').value, '7,25');
   assert.equal(document.getElementById('edit-workout-pace').value, '6:54');
   assert.equal(document.querySelectorAll('.entry-activity-chips [aria-pressed="true"]').length, 0);
   assert.equal(view.saves.length, 0, 'Opening edit must not silently save or normalize activity');
