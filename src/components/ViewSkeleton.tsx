@@ -14,6 +14,7 @@ import { access } from '../i18n/access.ts';
 import { common } from '../i18n/common.ts';
 import { formatDate, interpolate, type Language } from '../i18n/language.ts';
 import { appearanceThemes, navigation } from '../i18n/navigation.ts';
+import { insights, insightsPeriods } from '../i18n/insights.ts';
 
 export default function ViewSkeleton({ view, coachHistory, language = 'es' }: {
   view: Tab;
@@ -221,7 +222,7 @@ function renderProfileSkeleton(language: Language) {
 
 function renderChartsSkeleton(language: Language) {
   const copy = navigation[language];
-  const insights = copy.skeleton.insights;
+  const charts = insights[language];
   return (
     <div key="charts" role="status" aria-live="polite" aria-label={copy.loading} className="charts-view view-skeleton view-skeleton-charts">
       <span className="sr-only">{copy.loadingView.charts}</span>
@@ -232,8 +233,8 @@ function renderChartsSkeleton(language: Language) {
         </div>
         <div aria-hidden="true" className="segmented-control segmented-control--glass charts-period charts-skeleton-period">
           <span className="segmented-control-indicator" />
-          {[insights.week, insights.month, insights.year].map(period => <span key={period} className="charts-skeleton-segment">
-            <span className="charts-skeleton-segment-label">{period}</span>
+          {insightsPeriods.map(period => <span key={period} className="charts-skeleton-segment">
+            <span className="charts-skeleton-segment-label">{charts.period.labels[period]}</span>
           </span>)}
         </div>
       </header>
@@ -248,7 +249,7 @@ function renderChartsSkeleton(language: Language) {
           </div>
           <div className="charts-summary-secondary">
             <dl className="charts-summary-metrics">
-              {[insights.intake, insights.comparableExpenditure].map(metric => <div key={metric}>
+              {[charts.metrics.intake, charts.metrics.expenditure].map(metric => <div key={metric}>
                 <dt>{metric}</dt>
                 <dd><span className="charts-skeleton-block charts-skeleton-value" />
                   <span className="charts-unit"><span className="charts-skeleton-block charts-skeleton-unit" /></span>
@@ -266,10 +267,10 @@ function renderChartsSkeleton(language: Language) {
       <section aria-hidden="true" className="charts-panel charts-energy">
         <div className="charts-plot-heading">
           <div>
-            <h2>{insights.intakeVsExpenditure}</h2>
+            <h2>{charts.plot.heading}</h2>
             <p className="charts-secondary"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
           </div>
-          <div className="charts-legend"><span><i />{insights.intake}</span><span><i />{insights.comparableExpenditure}</span></div>
+          <div className="charts-legend"><span><i />{charts.metrics.intake}</span><span><i />{charts.metrics.expenditure}</span></div>
         </div>
         <div className="charts-plot" data-period="Semana">
           <div className="charts-scale">
@@ -309,7 +310,7 @@ function renderChartsSkeleton(language: Language) {
       </section>
 
       <section aria-hidden="true" className="charts-panel charts-activity-panel">
-        <h2>{insights.activity}</h2>
+        <h2>{charts.activity.heading}</h2>
         <div className="charts-activity">
           {[0, 1, 2, 3].map(metric => <div key={metric}>
             <span className="charts-skeleton-block charts-skeleton-icon" />
@@ -321,7 +322,7 @@ function renderChartsSkeleton(language: Language) {
       </section>
 
       <section aria-hidden="true" className="charts-panel charts-comparison">
-        <h2>{insights.comparison}</h2>
+        <h2>{charts.comparison.heading}</h2>
         <div className="charts-comparison-periods">
           {[0, 1].map(period => <div key={period}>
             <h3><span className="charts-skeleton-block charts-skeleton-label" /></h3>

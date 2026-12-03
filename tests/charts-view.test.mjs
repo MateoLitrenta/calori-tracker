@@ -16,6 +16,7 @@ const imports = {
     };
     export { useCallback, useEffect, useMemo, useRef, useLayoutEffect };`),
   '../lib/bottomNavDrag': new URL('../src/lib/bottomNavDrag.ts', import.meta.url).href,
+  '../i18n/languageContext.ts': stub('export const useLanguage = () => ({ language: globalThis.__chartsHarness.language ?? "es" });'),
   '../hooks/useAppStore': stub(`export const useAppStore = () => ({
     activeProfile: globalThis.__chartsHarness.profile,
     user: { id: 'test-user' }, avatarRevision: 0, signOut() {}
@@ -59,8 +60,8 @@ const workout = calories => ({ id: 'workout-a', activity: 'Correr', duration: 30
 const record = (dateStr, options = {}) => ({ dateStr, date: new NativeDate(`${dateStr}T12:00:00`),
   meals: [], workouts: [], steps: 0, water: 0, ...options });
 
-function render(records = {}, period = 'Semana', selectedBucket = null, referenceDay = today) {
-  globalThis.__chartsHarness = { profile: { ...profile, records }, period, selectedBucket };
+function render(records = {}, period = 'Semana', selectedBucket = null, referenceDay = today, language = 'es') {
+  globalThis.__chartsHarness = { profile: { ...profile, records }, period, selectedBucket, language };
   globalThis.Date = class extends NativeDate {
     constructor(...args) { super(...(args.length ? args : [`${referenceDay}T12:00:00`])); }
     static now() { return new NativeDate(`${referenceDay}T12:00:00`).getTime(); }
@@ -651,4 +652,71 @@ test('a future-only week shows the dated meal separately and explains the cutoff
   const summary = nodes(view.tree, el => el.props.className === 'charts-panel charts-summary')[0];
   assert.match(html(summary), /Sin comidas registradas hasta hoy/);
   assert.equal(nodes(summary, el => el.props.className === 'charts-summary-supplemental').length, 0);
+});
+
+test('English Insights localizes controls, details, date ranges, coverage, and comparison values', () => {
+  const previous = {
+    '2026-09-21': record('2026-09-21', { meals: [meal(1800)] }),
+    '2026-09-22': record('2026-09-22', { meals: [meal(1800)] }),
+  };
+  const records = { ...weeklyRecords, ...previous,
+    '2026-10-01': record('2026-10-01', { meals: [{ ...meal(1250), name: 'Milanesa casera' }], steps: 1, water: 250, weight: 80.5 }),
+  };
+  const { tree, html: markup } = render(records, 'Semana', '2026-09-29', today, 'en');
+  const find = (className, root = tree) => nodes(root, element => element.props.className === className)[0];
+  assert.match(markup, /<h1 class="screen-title">Insights<\/h1>/);
+  assert.match(markup, /Sep 28 – Oct 4, 2026/);
+  const control = nodes(tree, element => element.props['aria-label'] === 'Period')[0];
+  assert.deepEqual(nodes(control, element => element.type === 'button').map(text), ['Week', 'Month', 'Year']);
+  assert.deepEqual(kpis(tree), [
+    { label: 'Average balance', value: '+290' },
+    { label: 'Intake', value: '2,250' },
+    { label: 'Comparable expenditure', value: '1,960' },
+  ]);
+  assert.match(text(find('charts-summary-note')), /All three averages use 2 days with meals/);
+  assert.match(text(find('charts-summary-supplemental')), /3 days with energy data/);
+  assert.match(text(find('charts-method-note')), /same days with logged meals/);
+  assert.match(text(find('charts-axis-caption')), /Balance below each period · kcal/);
+
+  const bucket = nodes(tree, element => element.props['aria-pressed'] && element.props.className === 'charts-bucket')[0];
+  assert.equal(bucket.props['data-state'], 'activity-only');
+  assert.equal(bucket.props.title, bucket.props['aria-label']);
+  assert.match(bucket.props.title, /^Tuesday, Sep 29, 2026\. Intake: No meals logged\. Expenditure without meals: 2,080 kcal\. Balance: No data\. No comparable balance\.$/);
+  const detail = find('charts-detail');
+  assert.equal(detail.props['aria-label'], 'Chart details');
+  assert.equal(find('charts-detail-clear', detail).props['aria-label'], 'Clear chart selection');
+  assert.match(text(detail), /No comparable balance0 days with meals/);
+
+  const comparison = find('charts-panel charts-comparison');
+  assert.match(text(comparison), /Current · Sep 28, 2026 – Sep 30, 2026/);
+  assert.match(text(comparison), /Previous · Sep 21, 2026 – Sep 27, 2026/);
+  assert.deepEqual(nodes(comparison, element => element.type === 'dd').map(text), ['+450 kcal/day', '+180 kcal/day', '+270 kcal/day']);
+  assert.match(markup, /Future date · Oct 1, 2026 · Milanesa casera \(1,250 kcal\) · 1 step · 250 ml of water · 80\.5 kg/);
+  assert.doesNotMatch(markup, /Consumidas|Período|Pasos promedio/);
+});
+
+test('translated weeks, clipped groups and months preserve selections and exact bar percentages', () => {
+  for (const [period, date, labels] of [
+    ['Semana', '2026-09-30', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']],
+    ['Mes', '2026-09-29', ['Sep 1–7', 'Sep 8–14', 'Sep 15–21', 'Sep 22–28', 'Sep 29–30']],
+    ['Año', '2026-09-01', ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']],
+  ]) {
+    const { tree: es } = render(weeklyRecords, period, date);
+    const { tree: en } = render(weeklyRecords, period, date, today, 'en');
+    const buckets = tree => nodes(tree, element => element.props.className === 'charts-bucket').map(element => ({
+      active: element.props['aria-pressed'], state: element.props['data-state'],
+      bars: nodes(element, child => child.props.style?.height).map(child => child.props.style.height),
+    }));
+    assert.deepEqual(buckets(en), buckets(es));
+    assert.equal(buckets(en).filter(bucket => bucket.active).length, 1);
+    assert.deepEqual(nodes(en, element => element.props.className === 'charts-bucket-label').map(text), labels);
+    const scale = tree => nodes(nodes(tree, element => element.props.className === 'charts-scale')[0], element => element.type === 'span').map(text);
+    assert.deepEqual(scale(en).map(label => Number(label.replaceAll(',', ''))),
+      scale(es).map(label => Number(label.replaceAll('.', ''))));
+    if (period === 'Año') {
+      assert.match(text(en), /With energy data · Sep/);
+      assert.ok(nodes(en, element => element.props['aria-label'] === 'View previous months')[0]);
+      assert.ok(nodes(en, element => element.props['aria-label'] === 'View next months')[0]);
+    }
+  }
 });

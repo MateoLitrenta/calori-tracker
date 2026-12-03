@@ -21,10 +21,6 @@ interface NavigationMessages {
       achievementsHint: string; goalHistory: string; account: string; email: string; password: string;
       change: string; management: string;
     };
-    insights: {
-      week: string; month: string; year: string; intake: string; comparableExpenditure: string;
-      intakeVsExpenditure: string; activity: string; comparison: string;
-    };
   };
 }
 
@@ -60,10 +56,6 @@ export const navigation = {
         achievementsHint: 'Acá vas a ver tu último logro cuando cumplas un objetivo.', goalHistory: 'Historial de objetivos',
         account: 'Cuenta y seguridad', email: 'Correo electrónico', password: 'Contraseña', change: 'Cambiar', management: 'Gestión de datos',
       },
-      insights: {
-        week: 'Semana', month: 'Mes', year: 'Año', intake: 'Consumidas', comparableExpenditure: 'Gasto comparable',
-        intakeVsExpenditure: 'Consumidas vs gasto', activity: 'Actividad', comparison: 'Comparado con el período anterior',
-      },
     },
   },
   en: {
@@ -94,10 +86,6 @@ export const navigation = {
         achievements: 'Achievements and goals', achieved: 'goals achieved',
         achievementsHint: 'Your latest achievement will appear here when you reach a goal.', goalHistory: 'Goal history',
         account: 'Account and security', email: 'Email', password: 'Password', change: 'Change', management: 'Data management',
-      },
-      insights: {
-        week: 'Week', month: 'Month', year: 'Year', intake: 'Intake', comparableExpenditure: 'Comparable expenditure',
-        intakeVsExpenditure: 'Intake vs. expenditure', activity: 'Activity', comparison: 'Compared with the previous period',
       },
     },
   },

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildChartStats } from '../src/utils/chartStats.ts';
+import { chartPresentation } from '../src/utils/chartPresentation.ts';
 import { calculateBMR, calculateDailyExpenditure, getBalanceCategory, getBalanceLabel } from '../src/utils/helpers.ts';
 
 const meal = calories => ({ id: String(calories), name: 'Comida', type: 'Almuerzo', calories });
@@ -9,6 +10,21 @@ const record = (dateStr, overrides = {}) => ({ dateStr, date: new Date(`${dateSt
   meals: [], workouts: [], steps: 0, water: 0, ...overrides });
 const profile = records => ({ id: 'test', name: 'Mateo', age: 30, sex: 'Masculino',
   height: 180, weight: 80, goal: 'Mantenimiento', activity: 'Activo', records });
+
+test('localized presentation preserves calendar boundaries, balance values and missing samples', () => {
+  const user = profile({ '2025-12-31': record('2025-12-31', { meals: [meal(2780)] }) });
+  const stats = buildChartStats(user, 'Semana', '2026-01-02');
+  const [es, en] = ['es', 'en'].map(chartPresentation);
+  assert.equal(es.range(stats.start, stats.end, true), '29 dic 2025 – 4 ene 2026');
+  assert.equal(en.range(stats.start, stats.end, true), 'Dec 29, 2025 – Jan 4, 2026');
+  assert.deepEqual([es.kcal(stats.summary.balance, true, true), en.kcal(stats.summary.balance, true, true)],
+    ['+1.000 kcal/día', '+1,000 kcal/day']);
+  assert.deepEqual([es.mealDays(stats.summary.mealDays), en.mealDays(stats.summary.mealDays)], ['1 día con comidas', '1 day with meals']);
+  assert.deepEqual([es.number(1234.5), en.number(1234.5)], ['1.234,5', '1,234.5']);
+  assert.deepEqual([es.kcal(stats.buckets[0].summary.balance), en.kcal(stats.buckets[0].summary.balance)], ['Sin datos', 'No data']);
+  assert.equal(stats.summary.balance, 1000);
+  assert.equal(stats.buckets[0].summary.balance, null);
+});
 
 test('the primary week averages share meal coverage and broad expenditure uses every energetic day', () => {
   const user = profile({
