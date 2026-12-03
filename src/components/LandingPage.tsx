@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Plus } from '@phosphor-icons/react';
 import { landing } from '../i18n/landing';
+import type { Language } from '../i18n/language';
 import { useLanguage } from '../i18n/languageContext';
 import { useTheme } from './ThemeProvider';
 import ThemeToggle from './ThemeToggle';
@@ -32,8 +33,9 @@ type Shot = keyof typeof shots;
 type Theme = ReturnType<typeof useTheme>['theme'];
 type Tone = 'light' | 'dark';
 
-function shotAttributes(shot: Shot, tone: Tone, sizes: string) {
-  const base = '/landing/product/' + shot + '-' + tone;
+function shotAttributes(shot: Shot, tone: Tone, sizes: string, language: Language) {
+  const directory = language === 'en' ? '/landing/product/en/' : '/landing/product/';
+  const base = directory + shot + '-' + tone;
   const dimensions = shots[shot];
   return {
     src: base + '.webp',
@@ -54,11 +56,14 @@ function ProductShot({ shot, narrowShot, theme, alt, sizes = phoneSizes, narrowS
   narrowSizes?: string;
   priority?: boolean;
 }) {
+  const { language } = useLanguage();
   const tone = theme === 'dark' ? 'dark' : 'light';
   const narrow = '(max-width: 640px)';
   const dark = '(prefers-color-scheme: dark)';
+  // WebKit can request an eager img's URL before React inserts it into picture.
+  const usePictureSource = priority && narrowShot !== undefined;
   const source = (name: Shot, color: Tone, widthHint: string) => {
-    const { srcSet, sizes, width, height } = shotAttributes(name, color, widthHint);
+    const { srcSet, sizes, width, height } = shotAttributes(name, color, widthHint, language);
     return { srcSet, sizes, width, height };
   };
 
@@ -67,7 +72,8 @@ function ProductShot({ shot, narrowShot, theme, alt, sizes = phoneSizes, narrowS
       {narrowShot && theme === 'system' && <source media={narrow + ' and ' + dark} {...source(narrowShot, 'dark', narrowSizes)} />}
       {narrowShot && <source media={narrow} {...source(narrowShot, tone, narrowSizes)} />}
       {theme === 'system' && <source media={dark} {...source(shot, 'dark', sizes)} />}
-      <img {...shotAttributes(shot, tone, sizes)} alt={alt} loading={priority ? 'eager' : 'lazy'}
+      {usePictureSource && <source {...source(shot, tone, sizes)} />}
+      <img {...(usePictureSource ? shots[shot] : shotAttributes(shot, tone, sizes, language))} alt={alt} loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'low'} decoding={priority ? 'auto' : 'async'} />
     </picture>
   );

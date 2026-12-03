@@ -355,7 +355,7 @@ test('landing anchor geometry centers compact content and clears the sticky menu
   assert.equal(landingAnchorTop({ top: 40, bottom: 240, heading: 45 }, 88, 888), 0);
 });
 
-test('English landing uses the same sections, account paths, product assets and accessible descriptions', t => {
+test('English landing uses the same sections and routes with its own images and accessible descriptions', async t => {
   const render = language => {
     globalThis.__entryHarness.language = language;
     const dom = new JSDOM(markup(mount(LandingPage, { onNavigate() {} }).render()));
@@ -366,9 +366,27 @@ test('English landing uses the same sections, account paths, product assets and 
   const es = render('es');
   const en = render('en');
   const values = (doc, selector, attribute) => [...doc.querySelectorAll(selector)].map(node => node.getAttribute(attribute));
-  for (const [selector, attribute] of [['section[id]', 'id'], ['a[href]', 'href'], ['main img', 'srcset']]) {
+  for (const [selector, attribute] of [['section[id]', 'id'], ['a[href]', 'href']]) {
     assert.deepEqual(values(en, selector, attribute), values(es, selector, attribute));
   }
+  assert.equal(en.querySelector('.lp-hero-screen img').hasAttribute('src'), false);
+  assert.equal(en.querySelector('.lp-hero-screen img').hasAttribute('srcset'), false);
+  assert.ok(en.querySelector('.lp-hero-screen source:not([media])').srcset.startsWith('/landing/product/en/inicio-desktop-'));
+  for (const [selector, attribute] of [['.lp-product-shot img[src]', 'src'], ['.lp-product-shot > [srcset]', 'srcset']]) {
+    const sources = values(es, selector, attribute);
+    assert.ok(sources.length && sources.every(source => source.startsWith('/landing/product/')));
+    assert.deepEqual(values(en, selector, attribute),
+      sources.map(source => source.replaceAll('/landing/product/', '/landing/product/en/')));
+  }
+  const variants = new Set(values(en, '.lp-product-shot > [srcset]', 'srcset').flatMap(source =>
+    source.split(', ').flatMap(candidate => ['light', 'dark'].map(tone =>
+      candidate.split(' ')[0].replace(/-(light|dark)(?=(@2x)?\.webp$)/, `-${tone}`)))));
+  assert.equal(variants.size, 52);
+  await Promise.all([...variants].map(async source => {
+    const media = await readFile(new URL(`../public${source}`, import.meta.url));
+    assert.equal(media.toString('ascii', 0, 4), 'RIFF', source);
+    assert.equal(media.toString('ascii', 8, 12), 'WEBP', source);
+  }));
   assert.equal(en.querySelector('h1').textContent, 'More than calorie counting. Understand your progress.');
   assert.equal(en.querySelector('main a[href="/register"]').textContent, 'Get started for free');
   assert.equal(en.querySelector('main a[href="#registro"]').textContent, 'How it works');
@@ -408,20 +426,21 @@ test('landing metadata names the canonical site and uses existing branded images
   assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20), icon[25]], [64, 64, 6]);
 });
 
-test('only the landing preloads one responsive hero and two fonts for the initial theme and viewport', async t => {
+test('only the landing preloads one responsive hero for the initial language, theme and viewport', async t => {
   const entry = await readLandingHtml();
-  for (const [path, width, preference, systemDark, expectedHero] of [
-    ['/', 390, 'light', true, 'inicio-mobile-light'],
-    ['/', 1440, 'dark', false, 'inicio-desktop-dark'],
-    ['/', 640, 'system', true, 'inicio-mobile-dark'],
-    ['/', 641, 'system', false, 'inicio-desktop-light'],
-    ['/login', 390, 'system', true, null],
+  for (const [path, width, preference, systemDark, language, expectedHero] of [
+    ['/', 390, 'light', true, 'es', 'inicio-mobile-light'],
+    ['/', 1440, 'dark', false, 'en', 'en/inicio-desktop-dark'],
+    ['/', 640, 'system', true, 'en', 'en/inicio-mobile-dark'],
+    ['/', 641, 'system', false, 'es', 'inicio-desktop-light'],
+    ['/login', 390, 'system', true, 'en', null],
   ]) {
     const dom = new JSDOM(entry, {
       url: `https://calori.test${path}`,
       runScripts: 'dangerously',
       beforeParse(window) {
         window.localStorage.setItem('calori-theme', preference);
+        window.localStorage.setItem('calori-language', language);
         window.matchMedia = query => ({ matches: query === '(max-width: 640px)' ? width <= 640 :
           query === '(prefers-color-scheme: dark)' && systemDark });
       },
@@ -448,9 +467,12 @@ test('only the landing preloads one responsive hero and two fonts for the initia
   }
 });
 
-const publicStartupTemplate = ['es', 'en'].map(language => `<template id="landing-${language}">
+const publicStartupTemplate = ['es', 'en'].map(language => {
+  const directory = language === 'en' ? '/landing/product/en/' : '/landing/product/';
+  return `<template id="landing-${language}">
   <main><a href="/register">${landing[language].nav.register}</a><picture class="lp-product-shot">
-  <img src="/landing/product/inicio-desktop-light.webp" srcset="/landing/product/inicio-desktop-light@2x.webp 2x"></picture></main></template>`).join('');
+  <img src="${directory}inicio-desktop-light.webp" srcset="${directory}inicio-desktop-light@2x.webp 2x"></picture></main></template>`;
+}).join('');
 
 test('landing startup offers a native CTA until the application finishes loading', async t => {
   const entry = await readLandingHtml();
@@ -548,8 +570,12 @@ test('first public HTML selects one language, its metadata and correctly themed 
     assert.equal(doc.querySelector('#landing-startup a').textContent, localized.nav.register);
     const picture = doc.querySelector('#landing-startup picture img');
     const tone = blocked ? 'dark' : theme;
-    assert.equal(picture.getAttribute('src'), `/landing/product/inicio-desktop-${tone}.webp`);
-    assert.equal(picture.getAttribute('srcset'), `/landing/product/inicio-desktop-${tone}@2x.webp 2x`);
+    const directory = expected === 'en' ? '/landing/product/en/' : '/landing/product/';
+    assert.equal(picture.getAttribute('src'), `${directory}inicio-desktop-${tone}.webp`);
+    assert.equal(picture.getAttribute('srcset'), `${directory}inicio-desktop-${tone}@2x.webp 2x`);
+    const preload = doc.querySelector('link[rel="preload"]');
+    assert.equal(preload.as, 'image');
+    assert.ok(preload.imageSrcset.startsWith(`${directory}inicio-desktop-${tone}.webp `));
   }
 });
 

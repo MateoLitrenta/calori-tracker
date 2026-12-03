@@ -42,7 +42,7 @@
           name => name.startsWith('sb-') && name.endsWith('-auth-token'),
         ); } catch {}
       }
-      // Match the landing picture and the theme resolved above before React starts.
+      // Match the landing picture, language and theme before React starts.
       if (showPublicStartup) {
         const mobile = window.matchMedia('(max-width: 640px)').matches;
         const size = mobile ? 'mobile' : 'desktop';
@@ -51,7 +51,8 @@
         const hero = document.createElement('link');
         hero.rel = 'preload';
         hero.as = 'image';
-        const base = '/landing/product/inicio-' + size + '-' + tone;
+        const directory = initialLandingLanguage === 'en' ? '/landing/product/en/' : '/landing/product/';
+        const base = directory + 'inicio-' + size + '-' + tone;
         hero.imageSrcset = base + '.webp ' + width + 'w, ' + base + '@2x.webp ' + width * 2 + 'w';
         hero.imageSizes = mobile ? '(max-width: 420px) calc(100vw - 3rem), 390px' :
           '(min-width: 1260px) 850px, (min-width: 64rem) 69vw, 88vw';
