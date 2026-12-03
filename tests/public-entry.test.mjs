@@ -12,6 +12,7 @@ import { formatDateStr } from '../src/utils/helpers.ts';
 import { landingAnchorTop } from '../src/utils/landingAnchor.ts';
 import { localizeLandingHtml } from '../build/landingHtml.ts';
 import { landing } from '../src/i18n/landing.ts';
+import { recoveryListener } from '../src/lib/passwordRecovery.ts';
 
 async function readLandingHtml() {
   return localizeLandingHtml(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
@@ -40,7 +41,9 @@ const imports = {
   './ThemeToggle': stub('export default function ThemeToggle() { return null; }'),
   '../i18n/landing': new URL('../src/i18n/landing.ts', import.meta.url).href,
   '../i18n/languageContext': stub("export const useLanguage = () => ({ language: globalThis.__entryHarness.language ?? 'es', preference: 'auto', setPreference() {} });"),
-  './i18n/useLandingDocument': stub('export const useLandingDocument = () => {};'),
+  './i18n/useDocumentLanguage': stub("export const useDocumentLanguage = () => globalThis.__entryHarness.language ?? 'es';"),
+  '../i18n/useDocumentLanguage': stub("export const useDocumentLanguage = () => globalThis.__entryHarness.language ?? 'es';"),
+  '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
   '../lib/avatar': stub('export const prepareAvatar = () => {};'),
@@ -75,8 +78,12 @@ async function moduleURL(path, resolutions = imports) {
       names.split(',').map(name => name.trim()).filter(Boolean).map(name => `const ${name} = () => null;`).join('\n'));
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
-  } }).outputText.replace(/from ["']([^"']+)["']/g,
-    (_, specifier) => `from ${JSON.stringify(resolutions[specifier] || import.meta.resolve(specifier))}`);
+  } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
+    const target = resolutions[specifier] ?? (specifier.includes('/i18n/')
+      ? new URL(specifier.replace(/(?:\.ts)?$/, '.ts'), new URL(path, import.meta.url)).href
+      : import.meta.resolve(specifier));
+    return `from ${JSON.stringify(target)}`;
+  });
   return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 }
 const loadModule = async path => import(await moduleURL(path));
@@ -93,6 +100,7 @@ const { default: ProfileAchievements } = await loadModule('../src/components/Pro
 
 const { resolveEntryRoute } = await loadModule('../src/utils/entryRoute.ts');
 const { default: AuthModal } = await loadModule('../src/components/AuthModal.tsx');
+const { default: PasswordRecoveryPage } = await loadModule('../src/components/PasswordRecoveryPage.tsx');
 const { default: Onboarding } = await loadModule('../src/components/Onboarding.tsx');
 imports['./LandingNavigation'] = await moduleURL('../src/components/LandingNavigation.tsx', {
   '../i18n/landing.ts': imports['../i18n/landing'],
@@ -499,7 +507,8 @@ test('landing startup stays separate from session contents and direct login', as
     });
     t.after(() => dom.window.close());
     const { document } = dom.window;
-    assert.deepEqual(reads, ['calori-theme']);
+    assert.deepEqual(reads, ['calori-theme', 'calori-language']);
+    assert.equal(document.documentElement.lang, 'en');
     assert.equal(document.getElementById('landing-startup'), null);
     assert.equal(document.querySelectorAll('link[rel="preload"]').length, 0);
   }
@@ -549,6 +558,63 @@ function fillCredentials(view) {
   }
   return view.render();
 }
+
+test('reset link requires a confirmed recovery event and tracks the account through sign-out', async () => {
+  const changes = [];
+  const receive = recoveryListener(state => changes.push(state));
+  const session = { user: { id: 'synthetic-recovery' } };
+  receive('INITIAL_SESSION', session);
+  await new Promise(done => setTimeout(done, 5));
+  assert.deepEqual(changes, [{ status: 'expired' }]);
+  receive('INITIAL_SESSION', session);
+  receive('PASSWORD_RECOVERY', session);
+  await new Promise(done => setTimeout(done, 5));
+  assert.deepEqual(changes.at(-1), { status: 'ready', owner: session.user.id });
+  receive('TOKEN_REFRESHED', session);
+  assert.equal(changes.length, 2);
+  receive('SIGNED_IN', { user: { id: 'another-synthetic-user' } });
+  assert.deepEqual(changes.at(-1), { status: 'expired' });
+  receive('PASSWORD_RECOVERY', session);
+  receive('SIGNED_OUT', null);
+  assert.deepEqual(changes.at(-1), { status: 'expired' });
+});
+
+test('password recovery validates both fields in ES and EN and sends a single authenticated update', async t => {
+  t.after(() => { delete globalThis.__entryHarness.language; });
+  const owner = 'synthetic-recovery';
+  for (const [language, mismatch, done] of [['es', /no coinciden/, /contraseña está actualizada/],
+    ['en', /don’t match/, /password has been updated/]]) {
+    globalThis.__entryHarness.language = language;
+    const view = mount(PasswordRecoveryPage, { access: { status: 'ready', owner } });
+    const input = (id, value) => node(view.render(), el => el.props.id === id).props.onChange({ target: { value } });
+    const writes = [];
+    let finish;
+    globalThis.__entryHarness.auth.getSession = async () => ({ data: { session: { user: { id: owner } } } });
+    globalThis.__entryHarness.auth.updateUser = data => { writes.push(data); return new Promise(resolve => { finish = resolve; }); };
+    input('reset-password', 'new-synthetic-password');
+    input('reset-confirm', 'typo');
+    await submit(view.render());
+    assert.match(markup(view.render()), mismatch);
+    assert.deepEqual(writes, []);
+    input('reset-confirm', 'new-synthetic-password');
+    const pending = submit(view.render());
+    await submit(view.render());
+    assert.deepEqual(writes, [{ password: 'new-synthetic-password' }]);
+    finish({ error: null });
+    await pending;
+    assert.match(markup(view.render()), done);
+    assert.equal(node(view.render(), el => el.props.href === '/app').type, 'a');
+    assert.equal(nodes(view.render(), el => el.type === 'input').length, 0);
+  }
+  const view = mount(PasswordRecoveryPage, { access: { status: 'ready', owner } });
+  for (const id of ['reset-password', 'reset-confirm']) node(view.render(), el => el.props.id === id)
+    .props.onChange({ target: { value: 'new-synthetic-password' } });
+  globalThis.__entryHarness.auth.getSession = async () => ({ data: { session: { user: { id: 'another-user' } } } });
+  globalThis.__entryHarness.auth.updateUser = () => assert.fail('An account transition must hide the form');
+  await submit(view.render());
+  assert.equal(nodes(view.render(), el => el.type === 'input').length, 0);
+  assert.match(markup(view.render()), /no longer available/);
+});
 
 test('login uses password authentication, prevents duplicate submits, and closes after success', async () => {
   const calls = [];
@@ -1528,5 +1594,220 @@ test('App starts each new session on Home and preserves tabs for the same user',
     assert.equal(view.slots[0], 'home');
   } finally {
     globalThis.window = previousWindow;
+  }
+});
+
+function restoreEntryProperty(t, target, key) {
+  const descriptor = Object.getOwnPropertyDescriptor(target, key);
+  t.after(() => {
+    if (descriptor) Object.defineProperty(target, key, descriptor);
+    else delete target[key];
+  });
+}
+
+function localizedEntryHarness(t, language) {
+  const harness = globalThis.__entryHarness;
+  restoreEntryProperty(t, harness, 'language');
+  restoreEntryProperty(t, harness, 'hooks');
+  harness.language = language;
+  return harness;
+}
+
+const entryLocales = {
+  es: {
+    login: 'Iniciar sesión', register: 'Crear cuenta', loginToast: 'Sesión iniciada', signupToast: '¡Bienvenido a Calori!',
+    invalidCredentials: 'Credenciales inválidas', passwordRequired: 'Ingresá tu contraseña.',
+    confirmEmail: 'Revisá tu email', forgot: '¿Olvidaste tu contraseña?', reset: 'Enviar enlace', back: 'Volver a iniciar sesión',
+    recoveryMessage: 'Si hay una cuenta asociada a ese email, recibirás un enlace para cambiar tu contraseña.',
+    recoveryError: 'No pudimos procesar la solicitud. Intentá de nuevo.',
+    nav: ['Inicio', 'Coach', 'Datos', 'Perfil'], navLabel: 'Navegación principal',
+  },
+  en: {
+    login: 'Log in', register: 'Create account', loginToast: 'You’re logged in', signupToast: 'Welcome to Calori!',
+    invalidCredentials: 'Your email or password is incorrect.', passwordRequired: 'Enter your password.',
+    confirmEmail: 'Check your email', forgot: 'Forgot your password?', reset: 'Send reset link', back: 'Back to log in',
+    recoveryMessage: 'If there’s an account associated with that email address, you’ll receive a link to reset your password.',
+    recoveryError: 'We couldn’t process your request. Try again.',
+    nav: ['Home', 'Coach', 'Insights', 'Profile'], navLabel: 'Main navigation',
+  },
+};
+
+for (const [language, expected] of Object.entries(entryLocales)) {
+  test(`localized access preserves credential contracts and translates login and signup in ${language}`, async t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness.auth, 'signInWithPassword');
+    restoreEntryProperty(t, harness.auth, 'signUp');
+    restoreEntryProperty(t, harness.toast, 'success');
+    const toasts = [];
+    const logins = [];
+    let closed = 0;
+    harness.toast.success = message => toasts.push(message);
+    harness.auth.signInWithPassword = async credentials => {
+      logins.push(credentials);
+      return { error: logins.length === 1 ? { code: 'invalid_credentials', message: 'Provider detail' } : null };
+    };
+    const login = mount(AuthModal, { onClose() { closed++; } });
+    const assertAlert = (view, message) => assert.equal(node(view.render(), element => element.props.role === 'alert').props.children, message);
+    await submit(login.render());
+    assert.equal(node(login.render(), element => element.props.id === 'auth-email').props['aria-invalid'], true);
+    node(login.render(), element => element.props.id === 'auth-email').props.onChange({ target: { value: 'ana@example.com' } });
+    await submit(login.render());
+    assertAlert(login, expected.passwordRequired);
+    assert.equal(node(login.render(), element => element.props.id === 'auth-password').props['aria-describedby'], 'auth-form-error');
+    assert.deepEqual(logins, []);
+
+    const credentials = { email: 'ana@example.com', password: 'secret123' };
+    const loginTree = fillCredentials(login);
+    assert.equal(node(loginTree, element => element.props.type === 'submit').props.children, expected.login);
+    await submit(loginTree);
+    assertAlert(login, expected.invalidCredentials);
+    assert.equal(node(login.render(), element => element.props.id === 'auth-email').props.value, credentials.email);
+    await submit(login.render());
+    assert.deepEqual(logins, [credentials, credentials]);
+    assert.equal(closed, 1);
+    assert.deepEqual(toasts, [expected.loginToast]);
+
+    const signups = [];
+    harness.auth.signUp = async fields => {
+      signups.push(fields);
+      return { data: { session: signups.length === 1 ? null : { user: { id: 'new-user' } } }, error: null };
+    };
+    for (const immediateSession of [false, true]) {
+      const registration = mount(AuthModal, { initialMode: 'register', onClose() { closed++; } });
+      const form = fillCredentials(registration);
+      const inputs = nodes(form, element => element.type === 'input');
+      assert.deepEqual(inputs.map(input => input.props.name), ['email', 'password']);
+      assert.equal(node(form, element => element.props.type === 'submit').props.children, expected.register);
+      await submit(form);
+      if (!immediateSession) {
+        assert.equal(node(registration.render(), element => element.type === 'h2').props.children, expected.confirmEmail);
+        assert.equal(closed, 1);
+      }
+    }
+    assert.deepEqual(signups, [credentials, credentials]);
+    assert.equal(closed, 2);
+    assert.deepEqual(toasts, [expected.loginToast, expected.signupToast]);
+  });
+
+  test(`localized recovery requests have a generic account response and a retryable error in ${language}`, async t => {
+    const harness = localizedEntryHarness(t, language);
+    restoreEntryProperty(t, harness.auth, 'resetPasswordForEmail');
+    restoreEntryProperty(t, globalThis, 'window');
+    globalThis.window = { location: { origin: 'https://calori.example', pathname: '/login' } };
+    const calls = [];
+    const view = mount(AuthModal, { presentation: 'page', onClose() { assert.fail('Recovery must leave the user on the access screen'); } });
+    const click = label => node(view.render(), element => element.type === 'button' && element.props.children === label).props.onClick();
+    const email = 'ana@example.com';
+    for (const outcome of [null, { status: 404, code: 'user_not_found' }, { status: 429, code: 'over_email_send_rate_limit' }]) {
+      harness.auth.resetPasswordForEmail = async (...args) => {
+        calls.push(args);
+        return { error: outcome };
+      };
+      click(expected.forgot);
+      const form = view.render();
+      const fields = nodes(form, element => element.type === 'input');
+      assert.deepEqual(fields.map(field => field.props.name), ['email']);
+      assert.equal(node(form, element => element.props.type === 'submit').props.children, expected.reset);
+      fields[0].props.onChange({ target: { value: email } });
+      await submit(view.render());
+      const status = node(view.render(), element => element.props.role === 'status');
+      assert.equal(node(status, element => element.type === 'h2').props.children, expected.confirmEmail);
+      assert.equal(node(status, element => element.type === 'p').props.children, expected.recoveryMessage);
+      click(expected.back);
+      assert.equal(node(view.render(), element => element.props.id === 'auth-password').props.autoComplete, 'current-password');
+    }
+    harness.auth.resetPasswordForEmail = async (...args) => {
+      calls.push(args);
+      return { error: { status: 503, message: 'Internal provider detail' } };
+    };
+    click(expected.forgot);
+    await submit(view.render());
+    assert.equal(node(view.render(), element => element.props.role === 'alert').props.children, expected.recoveryError);
+    assert.equal(node(view.render(), element => element.props.id === 'auth-email').props.value, email);
+    assert.equal(node(view.render(), element => element.props.type === 'submit').props.disabled, false);
+    assert.deepEqual(calls, Array.from({ length: 4 }, () => [email, { redirectTo: 'https://calori.example/reset-password' }]));
+    assert.equal(window.location.pathname, '/login');
+  });
+}
+
+test('changing the onboarding language preserves the authenticated account, progress and draft values', async t => {
+  const harness = localizedEntryHarness(t, 'es');
+  restoreEntryProperty(t, harness, 'profileStore');
+  restoreEntryProperty(t, globalThis, 'window');
+  globalThis.window = { location: { pathname: '/onboarding' } };
+  const saved = [];
+  const user = { id: profile.user_id };
+  const store = { user, activeProfile: profile, loading: false, async completeOnboarding(fields) { saved.push(fields); },
+    async signOut() { assert.fail('Switching language must keep the session'); } };
+  harness.profileStore = store;
+  const app = mount(App, {});
+  const onboarding = () => node(app.render(), element => element.type.name === 'Onboarding');
+  const initial = onboarding();
+  const view = mount(Onboarding, initial.props);
+  const field = name => node(view.render(), element => element.props.id === `onboarding-${name}`);
+  field('name').props.onChange({ target: { value: '  Álex  ' } });
+  field('sex').props.onChange({ target: { value: 'Masculino' } });
+  field('height').props.onChange({ target: { value: '168.5' } });
+  field('weight').props.onChange({ target: { value: '' } });
+  await submit(view.render());
+  assert.equal(node(view.render(), element => element.props.id === 'onboarding-weight-error').props.children, 'Ingresá un peso mayor que 0, en kg.');
+
+  harness.language = 'en';
+  assert.equal(onboarding().key, initial.key);
+  assert.equal(harness.profileStore.user, user);
+  assert.equal(onboarding().props.profile, profile);
+  assert.equal(field('name').props.value, '  Álex  ');
+  assert.equal(field('height').props.value, '168.5');
+  assert.equal(field('sex').props.value, 'Masculino');
+  assert.equal(node(field('sex'), element => element.props.value === 'Masculino' && element.type === 'option').props.children, 'Male');
+  assert.equal(node(view.render(), element => element.props.id === 'onboarding-weight-error').props.children, 'Enter a weight greater than 0 in kg.');
+  field('weight').props.onChange({ target: { value: '64.25' } });
+  await submit(view.render());
+  assert.match(markup(view.render()), /Step 2 of 4/);
+  node(view.render(), element => element.props.name === 'registration-preference' && element.props.value === 'workouts').props.onChange();
+  await submit(view.render());
+  assert.match(markup(view.render()), /Use AI to help estimate the calories you burned during a workout/);
+
+  harness.language = 'es';
+  assert.match(markup(view.render()), /Paso 3 de 4/);
+  assert.match(markup(view.render()), /estim[aá]r las calorías de un entrenamiento/);
+  await submit(view.render());
+  assert.deepEqual(saved, []);
+  await submit(view.render());
+  assert.deepEqual(saved, [{ name: 'Álex', age: details.age, sex: 'Masculino', height: 168.5, weight: 64.25 }]);
+  assert.equal(store.user, user);
+  assert.equal(window.location.pathname, '/onboarding');
+});
+
+test('both authenticated navigations localize their labels without changing the active route or destination identifiers', t => {
+  const harness = localizedEntryHarness(t, 'es');
+  restoreEntryProperty(t, harness, 'profileStore');
+  restoreEntryProperty(t, globalThis, 'window');
+  globalThis.window = { location: { pathname: '/app' } };
+  const user = { id: profile.user_id };
+  harness.profileStore = { user, activeProfile: { ...profile, onboarding_completed: true }, loading: false };
+  const app = mount(App, {});
+  const getProps = name => node(app.render(), element => element.type.name === name).props;
+  getProps('Sidebar').onTabChange('charts');
+  const tabs = ['home', 'chat', 'charts', 'profile'];
+  for (const [language, expected] of Object.entries(entryLocales)) {
+    harness.language = language;
+    for (const Component of [Sidebar, BottomNav]) {
+      const props = getProps(Component.name);
+      assert.equal(props.activeTab, 'charts');
+      assert.equal(props.language, language);
+      const selected = [];
+      const rendered = mount(Component, { ...props, onTabChange: tab => selected.push(tab) }).render();
+      const nav = node(rendered, element => element.type === 'nav');
+      assert.equal(nav.props['aria-label'], expected.navLabel);
+      const buttons = nodes(nav, element => element.type === 'button');
+      const labels = buttons.map(button => button.props.children[1]).map(label => typeof label === 'string' ? label : label.props.children);
+      assert.deepEqual(labels, expected.nav);
+      assert.equal(buttons.findIndex(button => button.props['aria-current'] === 'page'), 2);
+      buttons.forEach(button => button.props.onClick());
+      assert.deepEqual(selected, tabs);
+    }
+    assert.equal(harness.profileStore.user, user);
+    assert.equal(window.location.pathname, '/app');
   }
 });

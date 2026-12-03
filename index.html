@@ -34,8 +34,9 @@
     <script>
       // A persisted session keeps the normal application loading screen.
       // This presentation hint never reads session values or decides the route.
-      let showPublicStartup = window.location.pathname === '/';
+      let showPublicStartup = window.location.pathname === '/' && new URLSearchParams(window.location.hash.slice(1)).get('type') !== 'recovery';
       let initialLandingLanguage;
+      /* resolve-landing-language */
       if (showPublicStartup) {
         try { showPublicStartup = !Object.keys(localStorage).some(
           name => name.startsWith('sb-') && name.endsWith('-auth-token'),
@@ -43,7 +44,6 @@
       }
       // Match the landing picture and the theme resolved above before React starts.
       if (showPublicStartup) {
-        /* resolve-landing-language */
         const mobile = window.matchMedia('(max-width: 640px)').matches;
         const size = mobile ? 'mobile' : 'desktop';
         const width = mobile ? 390 : 992;

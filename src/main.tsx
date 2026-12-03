@@ -13,7 +13,12 @@ let started = false
 function startApplication() {
   if (started) return
   started = true
-  void import('./AppEntry')
+  if (location.pathname.replace(/\/$/, '') === '/reset-password' ||
+      new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery') {
+    void import('./RecoveryEntry')
+  } else {
+    void import('./AppEntry')
+  }
 }
 
 if (publicHero) {

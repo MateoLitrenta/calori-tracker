@@ -33,7 +33,8 @@ async function moduleURL(path) {
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
   } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
-    const target = imports[specifier] || (specifier.startsWith('../utils/')
+    const target = imports[specifier] || (specifier.startsWith('../i18n/')
+      ? new URL(specifier, new URL(path, import.meta.url)).href : specifier.startsWith('../utils/')
       ? new URL(`../src/utils/${specifier.slice('../utils/'.length)}.ts`, import.meta.url).href
       : import.meta.resolve(specifier));
     return `from ${JSON.stringify(target)}`;

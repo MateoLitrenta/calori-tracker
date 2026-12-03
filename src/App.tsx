@@ -7,7 +7,9 @@ import ViewSkeleton from './components/ViewSkeleton';
 import { useAppStore } from './hooks/useAppStore';
 import toast, { Toaster } from 'react-hot-toast';
 import LandingPage from './components/LandingPage';
-import { useLandingDocument } from './i18n/useLandingDocument';
+import { useDocumentLanguage } from './i18n/useDocumentLanguage';
+import { navigation } from './i18n/navigation';
+import { access } from './i18n/access';
 import Onboarding from './components/Onboarding';
 import SignOutButton from './components/SignOutButton';
 import { followCoachViewport } from './lib/coachViewport';
@@ -66,7 +68,8 @@ function App() {
   const userId = user?.id ?? null;
   const profileReady = !!user && activeProfile?.user_id === user.id;
   const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed);
-  useLandingDocument(loading && !user ? undefined : route === '/' && !user);
+  const language = useDocumentLanguage();
+  const copy = navigation[language];
   const isCoachLayout = activeTab === 'chat' && route === '/app' && (profileReady || (loading && !!user));
   const reportEntryActivity = useCallback((active: boolean) => {
     setHomeEntry(current => current.ownerId === userId && current.active === active ? current : { ownerId: userId, active });
@@ -96,7 +99,7 @@ function App() {
   const changeTab = (next: Tab) => {
     if (next === activeTab) return;
     if (activeTab === 'home' && homeEntry.ownerId === userId && homeEntry.active) {
-      toast.error('Guardá o cerrá el registro en edición antes de cambiar de sección. Tu borrador se conserva.', { id: 'entry-navigation-blocked' });
+      toast.error(copy.shell.blockedDraft, { id: 'entry-navigation-blocked' });
       return;
     }
     const leave = () => {
@@ -156,7 +159,7 @@ function App() {
   }, [isCoachLayout]);
 
   if (loading && !user) {
-    return <main data-entry-pending className="auth-entry min-h-dvh flex items-center justify-center p-4"><p role="status" className="auth-secondary text-sm">Cargando sesión…</p></main>;
+    return <main data-entry-pending className="auth-entry min-h-dvh flex items-center justify-center p-4"><p role="status" className="auth-secondary text-sm">{copy.shell.loadingSession}</p></main>;
   }
 
   if (!user) {
@@ -171,9 +174,9 @@ function App() {
   if (!loading && (!profileReady || !activeProfile)) {
     return <main className="auth-entry min-h-dvh flex items-center justify-center p-4">
       <div className="auth-entry-card w-full max-w-sm text-center">
-        <p role="alert">No pudimos cargar tu perfil.</p>
-        <button type="button" className="auth-primary w-full mt-6 p-3" onClick={() => window.location.reload()}>Reintentar</button>
-        <SignOutButton key={user.id} className="auth-secondary p-3 min-h-11" signOut={signOut}>Cerrar sesión</SignOutButton>
+        <p role="alert">{copy.shell.profileUnavailable}</p>
+        <button type="button" className="auth-primary w-full mt-6 p-3" onClick={() => window.location.reload()}>{copy.shell.retry}</button>
+        <SignOutButton key={user.id} language={language} className="auth-secondary p-3 min-h-11" signOut={signOut}>{access[language].signOut.action}</SignOutButton>
       </div>
     </main>;
   }
@@ -182,7 +185,7 @@ function App() {
     return <><Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} /><Onboarding key={user.id} profile={activeProfile} onComplete={completeOnboarding} onSignOut={signOut} /></>;
   }
 
-  const tabSkeleton = <ViewSkeleton view={activeTab}
+  const tabSkeleton = <ViewSkeleton view={activeTab} language={language}
     coachHistory={isCoachLayout && user ? { ownerId: user.id, conversations: coachConversations } : undefined} />;
 
   return (
@@ -191,6 +194,7 @@ function App() {
       
       {/* Desktop Sidebar */}
       <Sidebar 
+        language={language}
         activeTab={activeTab} 
         onTabChange={changeTab}
         onAuthOpen={() => setIsAuthOpen(true)}
@@ -205,7 +209,7 @@ function App() {
                 <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol" />
                 <h1 className="screen-title">
                   <span className="md:hidden">Calori</span>
-                  <span className="hidden md:inline">Inicio</span>
+                  <span className="hidden md:inline">{copy.tabs.home}</span>
                 </h1>
               </div>
             </header>
@@ -222,7 +226,7 @@ function App() {
                     onEntryActiveChange={reportEntryActivity} />}
                   {activeTab === 'chat' && <ChatView scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={composerDraft} />}
                   {activeTab === 'charts' && <ChartsView />}
-                  {activeTab === 'profile' && <ProfileView key={user.id} beforeLeave={profileBeforeLeave} />}
+                  {activeTab === 'profile' && <ProfileView key={user.id} language={language} beforeLeave={profileBeforeLeave} />}
                 </RestoreTabScroll>
               </Suspense>
             )}
@@ -232,7 +236,7 @@ function App() {
       
       {/* Mobile Bottom Nav */}
       {user && (
-        <BottomNav activeTab={activeTab} onTabChange={changeTab} />
+        <BottomNav language={language} activeTab={activeTab} onTabChange={changeTab} />
       )}
 
       {isAuthOpen && (
