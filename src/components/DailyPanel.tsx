@@ -581,7 +581,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         reader.onerror = reject; reader.readAsDataURL(mealPhoto);
       }) } : undefined;
       if (!sameFoodInput()) return;
-      const result = await estimateMeal({ name: mealName, details: mealDetails, type: mealType, attachment });
+      const result = await estimateMeal({ name: mealName, details: mealDetails, type: mealType, attachment }, language);
       if (!sameFoodInput()) return;
       markEntryChanged();
       // Keep the category sent to the estimator even if the draft was reclassified while it ran.
@@ -611,7 +611,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setEstimating(true);
     try {
       const result = await estimateWorkout({ activity: workActivity, duration: Number(workDuration), details,
-        profile: { sex: profile.sex, age: profile.age, weight: dayWeight, height: profile.height } });
+        profile: { sex: profile.sex, age: profile.age, weight: dayWeight, height: profile.height } }, language);
       if (session !== estimateSessionRef.current) return;
         markEntryChanged();
       setWorkEstimate({ calories: result.calories, assumptions: result.assumptions, context, inputVersion, calorieVersion, contextKey: estimateContextKey });

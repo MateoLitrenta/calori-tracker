@@ -1,0 +1,48 @@
+import type { Catalog } from './language.ts';
+import { goalDecisionLabels } from '../utils/coachGoalDecision.ts';
+
+const es = {
+  periods: { week: 'Esta semana', month: 'Este mes', next_month: 'Próximo mes', custom: 'Fechas personalizadas' },
+  edit: 'Editar propuesta', create: 'Nuevo objetivo', type: 'Tipo de objetivo', workouts: 'Entrenamientos', steps: 'Pasos',
+  activity: 'Actividad', any: 'Cualquier entrenamiento', period: 'Período', start: 'Fecha de inicio', end: 'Fecha de fin',
+  sessions: 'Cantidad de sesiones', days: 'Cantidad de días', dailySteps: 'Pasos por día',
+  reviewChanges: 'Revisar cambios', review: 'Revisar objetivo', back: 'Volver',
+  invalid: 'Revisá la cantidad y las fechas. El período puede durar hasta 31 días y debe terminar hoy o más adelante.',
+  editGroup: 'Edición de objetivo', confirmGroup: 'Confirmación de objetivo', proposed: 'Objetivo propuesto',
+  cancelTitle: 'Cancelar objetivo aceptado', updateTitle: 'Modificar objetivo aceptado',
+  sessionTarget: { one: '{count} sesión de {activity}', other: '{count} sesiones de {activity}' },
+  stepTarget: { one: '{count} día con al menos {steps} pasos registrados', other: '{count} días con al menos {steps} pasos registrados' },
+  training: 'entrenamiento', countsActivity: 'Cuenta las sesiones registradas de esta actividad.',
+  countsSessions: 'Cuenta las sesiones de entrenamiento registradas.', saveOnConfirm: 'Solo se guarda al confirmar.',
+  periodActivity: 'Cuenta las sesiones registradas como {activity} durante el período.',
+  allSessions: 'Cuenta todas las sesiones de entrenamiento registradas del período.',
+  stopTracking: 'Dejarás de seguir este objetivo.', saveOnlyGoal: 'Solo se guarda al confirmar. No registra actividades ni cambia tu perfil.',
+  confirm: { cancel: 'Confirmar cancelación', update: 'Confirmar modificación', accept: 'Aceptar objetivo' },
+  discard: 'Descartar propuesta', decision: 'Decisión sobre el objetivo', choose: 'Elegí cómo seguir',
+  existing: 'Objetivo existente', requested: 'Nueva cantidad solicitada', chooseGoal: 'Elegí el que querés editar en «Mis objetivos».',
+  choices: goalDecisionLabels,
+};
+export const goalEditor = {
+  es,
+  en: {
+    periods: { week: 'This week', month: 'This month', next_month: 'Next month', custom: 'Custom dates' },
+    edit: 'Edit proposal', create: 'New goal', type: 'Goal type', workouts: 'Workouts', steps: 'Steps',
+    activity: 'Activity', any: 'Any workout', period: 'Period', start: 'Start date', end: 'End date',
+    sessions: 'Number of sessions', days: 'Number of days', dailySteps: 'Steps per day',
+    reviewChanges: 'Review changes', review: 'Review goal', back: 'Back',
+    invalid: 'Check the quantity and dates. The period can last up to 31 days and must end today or later.',
+    editGroup: 'Edit goal', confirmGroup: 'Goal confirmation', proposed: 'Proposed goal',
+    cancelTitle: 'Cancel accepted goal', updateTitle: 'Change accepted goal',
+    sessionTarget: { one: '{count} {activity} session', other: '{count} {activity} sessions' },
+    stepTarget: { one: '{count} day with at least {steps} logged steps', other: '{count} days with at least {steps} logged steps' },
+    training: 'workout', countsActivity: 'Counts logged sessions for this activity.',
+    countsSessions: 'Counts logged workout sessions.', saveOnConfirm: 'Saved only when you confirm.',
+    periodActivity: 'Counts sessions logged as {activity} during the period.',
+    allSessions: 'Counts all workout sessions logged during the period.',
+    stopTracking: 'You’ll stop tracking this goal.', saveOnlyGoal: 'Confirming saves only this goal. Your activities and profile stay the same.',
+    confirm: { cancel: 'Confirm cancellation', update: 'Confirm changes', accept: 'Accept goal' },
+    discard: 'Discard proposal', decision: 'Goal decision', choose: 'Choose how to proceed',
+    existing: 'Existing goal', requested: 'New target requested', chooseGoal: 'Choose the goal to edit in “My goals”.',
+    choices: { update: 'Change goal', create: 'Create another goal', cancel: 'Cancel' },
+  },
+} satisfies Catalog<typeof es>;
