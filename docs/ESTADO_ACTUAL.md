@@ -1,6 +1,16 @@
 # Estado actual de Calori
 
-## Internacionalización · Pantallas internas 6B.2 en revisión
+## Internacionalización · Coach bilingüe 6B.3 en revisión
+
+El Coach usa español e inglés en conversaciones nuevas, observaciones, tarjetas, dictado, propuestas de registro y gestión de objetivos. Cambiar el idioma desde Perfil conserva el hilo, la posición de lectura, los borradores y las confirmaciones pendientes de esa cuenta. Los mensajes anteriores conservan su texto. Los objetivos múltiples se revisan y confirman por separado. Las consultas de progreso usan la misma evidencia de actividad y fechas en ambos idiomas. [PR #119 en Draft](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Contratos y pruebas](../tests/coach-language.test.mjs) · [Casos de objetivos](../tests/coach-goal-language.test.mjs)
+
+La API admite `es` y `en` y conserva español al omitirse el campo. Las explicaciones de estimaciones de comidas, fotos y entrenamientos usan el idioma elegido al iniciar la solicitud. El dictado pide conservar las palabras y el idioma que se oyen. Las pruebas simularon Gemini para el balance, las propuestas, las estimaciones y la transcripción. Los recorridos de foto y dictado en Chrome y WebKit utilizaron una imagen sintética, un micrófono simulado y una transcripción suministrada en el otro idioma. [Casos del cliente](../tests/ai-transport.test.mjs) · [Ensayo con autenticación local](../scripts/staging/coach-goals-real-auth.mjs)
+
+Las siete escenas de la landing inglesa se capturaron desde la interfaz en inglés. Hay 52 variantes WebP entre escenas y recortes, densidades y temas. El ensayo de primera carga comprobó una sola descarga del hero elegido en 24 combinaciones de Chrome y WebKit. [Rendimiento, dos capturas y recorrido en video](evidence/i18n-coach-6b-3/README.md)
+
+Los objetivos siguen suspendidos en Preview. Su revisión funcional utiliza el laboratorio aislado. El entorno disponible usa un proveedor sintético. Quedan pendientes la calidad de las respuestas de Gemini real, la precisión de estimaciones visuales y dictados reales, la validación conversacional exhaustiva y las verificaciones internacionales de zona horaria, unidades, SEO y correos transaccionales, incluida la recuperación y sus destinos de retorno. [Seguimiento internacional](internacionalizacion-6b.md)
+
+## Internacionalización · Pantallas internas 6B.2 aprobadas técnicamente
 
 Inicio, Datos y Perfil están disponibles en español e inglés en el PR #119. Inicio traduce el balance, los hábitos, el calendario, el historial y el ciclo completo de comidas y entrenamientos. Datos traduce gráficos, ejes, comparativas y explicaciones de cobertura. Perfil incorpora datos personales, peso registrado y base, objetivo energético, logros, historial, cuenta y gestión de datos. [PR #119](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Catálogos](../src/i18n)
 
