@@ -1,6 +1,12 @@
 # Estado actual de Calori
 
-## Liquid Glass · Landing 1.1 en revisión
+## Internacionalización · Etapa 6A en revisión
+
+Calori incorpora una landing en español e inglés con diccionarios tipados y `Intl` para números, fechas y plurales. La navegación pública ofrece «Automático», «Español» y «English». En Automático usa español si el idioma principal del navegador empieza por `es` e inglés en los demás casos. La preferencia manual se guarda en el navegador. El HTML inicial y React usan el mismo idioma. Los llamados a la acción y las anclas funcionan mediante enlaces nativos desde el HTML inicial. El selector queda operativo al montar React. La aplicación interna y las capturas de demostración siguen en español durante esta etapa. [Evidencia y rendimiento](evidence/i18n-landing-6a/README.md) · [Inventario y propuesta para 6B](internacionalizacion-6b.md)
+
+## Liquid Glass · Landing 1.1 integrada
+
+El PR #118 se integró en `main` como `f1cebdae9fd65b4b85f35d5b2a7de2c55d0a3603`. La última CI de esa etapa aprobó 910 pruebas de regresión, 14 de esquema y 5 del ensayo autenticado. [PR #118](https://github.com/MateoLitrenta/calori-tracker/pull/118)
 
 El refinamiento del PR #118 parte del candidato `47e33fc74bdac7c3239728298a685f6971d41a9d`. La página usa recortes de la aplicación capturados a DPR 2 con datos sintéticos y ajusta la composición del hero, el registro inteligente y las demostraciones del Coach. La navegación persistente marca la sección consultada y centra el contenido que entra en pantalla. En secciones largas alinea el título por debajo del menú. Las comparativas muestran la llegada de las anclas, los recortes a su tamaño real y el protocolo de rendimiento. [PR #118](https://github.com/MateoLitrenta/calori-tracker/pull/118) · [Comparativas y medición](evidence/liquid-glass-landing-1-1/README.md)
 

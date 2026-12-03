@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { Sun, Moon, Desktop } from '@phosphor-icons/react';
+import { common } from '../i18n/common.ts';
+import type { Language } from '../i18n/language.ts';
 import { useTheme } from './ThemeProvider';
 
-export default function ThemeToggle() {
+export default function ThemeToggle({ language }: { language?: Language } = {}) {
   const { theme, setTheme } = useTheme();
+  const labels = common[language ?? 'es'].theme;
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -18,9 +21,9 @@ export default function ThemeToggle() {
   }, []);
 
   const themes = [
-    { value: 'light', label: 'Claro', icon: Sun },
-    { value: 'dark', label: 'Oscuro', icon: Moon },
-    { value: 'system', label: 'Sistema', icon: Desktop },
+    { value: 'light', label: labels.options.light, icon: Sun },
+    { value: 'dark', label: labels.options.dark, icon: Moon },
+    { value: 'system', label: labels.options.system, icon: Desktop },
   ] as const;
 
   const currentIcon = themes.find((t) => t.value === theme)?.icon || Desktop;
@@ -29,17 +32,24 @@ export default function ThemeToggle() {
   return (
     <div className="relative" ref={dropdownRef} onKeyDown={event => {
       if (event.key === 'Escape' && isOpen) {
+        if (language) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         setIsOpen(false);
-        dropdownRef.current?.querySelector('button')?.focus();
+        dropdownRef.current?.querySelector('button')?.focus(language ? { preventScroll: true } : undefined);
       }
     }}>
       <button
-        aria-label="Cambiar Tema" aria-expanded={isOpen}
+        aria-label={labels.change} aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         className="appearance-trigger w-11 h-11 flex items-center justify-center"
-        title="Cambiar Tema"
+        title={labels.change}
       >
-        <CurrentIcon size={20} />
+        {language ? <>
+          <Sun size={20} className="lp-theme-light" aria-hidden="true" />
+          <Moon size={20} className="lp-theme-dark" aria-hidden="true" />
+        </> : <CurrentIcon size={20} />}
       </button>
 
       {isOpen && (
@@ -50,7 +60,7 @@ export default function ThemeToggle() {
               onClick={() => {
                 setTheme(value);
                 setIsOpen(false);
-                dropdownRef.current?.querySelector('button')?.focus();
+                dropdownRef.current?.querySelector('button')?.focus(language ? { preventScroll: true } : undefined);
               }}
               aria-pressed={theme === value}
               className="w-full text-left px-4 py-2 text-sm flex items-center gap-2"

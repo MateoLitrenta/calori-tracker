@@ -4,6 +4,8 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build, defineConfig, type Plugin } from 'vite'
+import { localizeLandingHtml } from './build/landingHtml.ts'
+import type { Language } from './src/i18n/language.ts'
 
 const commit = process.env.VERCEL_GIT_COMMIT_SHA ?? ''
 const previewCommit = process.env.VERCEL_ENV === 'preview' && /^[a-f0-9]{40}$/.test(commit) ? commit : ''
@@ -32,10 +34,10 @@ function landingStartup(): Plugin {
       await writeFile(modulePath, entry.code)
       try {
         const { renderLandingStartup } = await import(pathToFileURL(modulePath).href) as {
-          renderLandingStartup: (tone: 'light' | 'dark') => string;
+          renderLandingStartup: (language: Language) => string;
         }
-        const templates = (['light', 'dark'] as const).map(tone =>
-          '<template id="landing-' + tone + '">' + renderLandingStartup(tone) + '</template>',
+        const templates = (['es', 'en'] as const).map(language =>
+          '<template id="landing-' + language + '">' + renderLandingStartup(language) + '</template>',
         )
         return html.replace('<!-- landing-startup -->', () => templates.join('\n'))
       } finally {
@@ -47,5 +49,5 @@ function landingStartup(): Plugin {
 
 export default defineConfig({
   define: { __CALORI_PREVIEW_COMMIT__: JSON.stringify(previewCommit) },
-  plugins: [react(), landingStartup()],
+  plugins: [react(), { name: 'calori-document-language', transformIndexHtml: localizeLandingHtml }, landingStartup()],
 })

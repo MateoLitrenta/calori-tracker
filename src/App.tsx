@@ -7,6 +7,7 @@ import ViewSkeleton from './components/ViewSkeleton';
 import { useAppStore } from './hooks/useAppStore';
 import toast, { Toaster } from 'react-hot-toast';
 import LandingPage from './components/LandingPage';
+import { useLandingDocument } from './i18n/useLandingDocument';
 import Onboarding from './components/Onboarding';
 import SignOutButton from './components/SignOutButton';
 import { followCoachViewport } from './lib/coachViewport';
@@ -65,6 +66,7 @@ function App() {
   const userId = user?.id ?? null;
   const profileReady = !!user && activeProfile?.user_id === user.id;
   const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed);
+  useLandingDocument(loading && !user ? undefined : route === '/' && !user);
   const isCoachLayout = activeTab === 'chat' && route === '/app' && (profileReady || (loading && !!user));
   const reportEntryActivity = useCallback((active: boolean) => {
     setHomeEntry(current => current.ownerId === userId && current.active === active ? current : { ownerId: userId, active });

@@ -10,6 +10,12 @@ import postcss from 'postcss';
 import { CoachConversationStore, coachHistoryKey } from '../src/lib/coachConversation.ts';
 import { formatDateStr } from '../src/utils/helpers.ts';
 import { landingAnchorTop } from '../src/utils/landingAnchor.ts';
+import { localizeLandingHtml } from '../build/landingHtml.ts';
+import { landing } from '../src/i18n/landing.ts';
+
+async function readLandingHtml() {
+  return localizeLandingHtml(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
+}
 
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 globalThis.__entryHarness = { auth: {}, db: {}, toast: { success() {} } };
@@ -32,6 +38,9 @@ const imports = {
   'react-hot-toast': stub('export default globalThis.__entryHarness.toast; export const Toaster = () => null;'),
   './DiscardDraftDialog': stub('export default function DiscardDraftDialog() { return null; }'),
   './ThemeToggle': stub('export default function ThemeToggle() { return null; }'),
+  '../i18n/landing': new URL('../src/i18n/landing.ts', import.meta.url).href,
+  '../i18n/languageContext': stub("export const useLanguage = () => ({ language: globalThis.__entryHarness.language ?? 'es', preference: 'auto', setPreference() {} });"),
+  './i18n/useLandingDocument': stub('export const useLandingDocument = () => {};'),
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
   '../lib/avatar': stub('export const prepareAvatar = () => {};'),
@@ -86,6 +95,9 @@ const { resolveEntryRoute } = await loadModule('../src/utils/entryRoute.ts');
 const { default: AuthModal } = await loadModule('../src/components/AuthModal.tsx');
 const { default: Onboarding } = await loadModule('../src/components/Onboarding.tsx');
 imports['./LandingNavigation'] = await moduleURL('../src/components/LandingNavigation.tsx', {
+  '../i18n/landing.ts': imports['../i18n/landing'],
+  '../i18n/languageContext.ts': imports['../i18n/languageContext'],
+  '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   '../utils/landingAnchor': new URL('../src/utils/landingAnchor.ts', import.meta.url).href,
 });
 const { default: LandingPage } = await loadModule('../src/components/LandingPage.tsx');
@@ -333,8 +345,35 @@ test('landing anchor geometry centers compact content and clears the sticky menu
   assert.equal(landingAnchorTop({ top: 40, bottom: 240, heading: 45 }, 88, 888), 0);
 });
 
+test('English landing uses the same sections, account paths, product assets and accessible descriptions', t => {
+  const render = language => {
+    globalThis.__entryHarness.language = language;
+    const dom = new JSDOM(markup(mount(LandingPage, { onNavigate() {} }).render()));
+    t.after(() => dom.window.close());
+    return dom.window.document;
+  };
+  t.after(() => { delete globalThis.__entryHarness.language; });
+  const es = render('es');
+  const en = render('en');
+  const values = (doc, selector, attribute) => [...doc.querySelectorAll(selector)].map(node => node.getAttribute(attribute));
+  for (const [selector, attribute] of [['section[id]', 'id'], ['a[href]', 'href'], ['main img', 'srcset']]) {
+    assert.deepEqual(values(en, selector, attribute), values(es, selector, attribute));
+  }
+  assert.equal(en.querySelector('h1').textContent, 'More than calorie counting. Understand your progress.');
+  assert.equal(en.querySelector('main a[href="/register"]').textContent, 'Get started for free');
+  assert.equal(en.querySelector('main a[href="#registro"]').textContent, 'How it works');
+  for (const selector of ['h2', 'figcaption', '.lp-faq summary', '.lp-faq details p']) {
+    const translated = [...en.querySelectorAll(selector)];
+    const original = es.querySelectorAll(selector);
+    assert.ok(translated.length && translated.length === original.length);
+    assert.ok(translated.every((node, i) => node.textContent.trim() && node.textContent !== original[i].textContent));
+  }
+  const originalAlts = values(es, 'main img', 'alt');
+  assert.ok(values(en, 'main img', 'alt').every((alt, i) => alt && alt !== originalAlts[i]));
+});
+
 test('landing metadata names the canonical site and uses existing branded images', async t => {
-  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const entry = await readLandingHtml();
   const dom = new JSDOM(entry);
   t.after(() => dom.window.close());
   const { document } = dom.window;
@@ -360,7 +399,7 @@ test('landing metadata names the canonical site and uses existing branded images
 });
 
 test('only the landing preloads one responsive hero and two fonts for the initial theme and viewport', async t => {
-  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const entry = await readLandingHtml();
   for (const [path, width, preference, systemDark, expectedHero] of [
     ['/', 390, 'light', true, 'inicio-mobile-light'],
     ['/', 1440, 'dark', false, 'inicio-desktop-dark'],
@@ -399,10 +438,12 @@ test('only the landing preloads one responsive hero and two fonts for the initia
   }
 });
 
-const publicStartupTemplate = '<template id="landing-light"><main><a href="/register">Empezá gratis</a></main></template>';
+const publicStartupTemplate = ['es', 'en'].map(language => `<template id="landing-${language}">
+  <main><a href="/register">${landing[language].nav.register}</a><picture class="lp-product-shot">
+  <img src="/landing/product/inicio-desktop-light.webp" srcset="/landing/product/inicio-desktop-light@2x.webp 2x"></picture></main></template>`).join('');
 
 test('landing startup offers a native CTA until the application finishes loading', async t => {
-  const entry = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const entry = await readLandingHtml();
   const dom = new JSDOM(entry.replace('<!-- landing-startup -->', publicStartupTemplate), {
     url: 'https://calori.test/',
     runScripts: 'dangerously',
@@ -417,7 +458,7 @@ test('landing startup offers a native CTA until the application finishes loading
   const startup = document.getElementById('landing-startup');
   assert.equal(startup.previousElementSibling, root);
   const cta = startup.querySelector('a');
-  assert.equal(cta.textContent, 'Empezá gratis');
+  assert.equal(cta.textContent, 'Get started for free');
   assert.equal(cta.href, 'https://calori.test/register');
   assert.equal(cta.onclick, null);
 
@@ -435,7 +476,7 @@ test('landing startup offers a native CTA until the application finishes loading
 });
 
 test('landing startup stays separate from session contents and direct login', async t => {
-  const entry = (await readFile(new URL('../index.html', import.meta.url), 'utf8'))
+  const entry = (await readLandingHtml())
     .replace('<!-- landing-startup -->', publicStartupTemplate);
   const sessionKey = 'sb-synthetic-project-auth-token';
   for (const [path, persisted] of [['/', true], ['/login', false]]) {
@@ -461,6 +502,43 @@ test('landing startup stays separate from session contents and direct login', as
     assert.deepEqual(reads, ['calori-theme']);
     assert.equal(document.getElementById('landing-startup'), null);
     assert.equal(document.querySelectorAll('link[rel="preload"]').length, 0);
+  }
+});
+
+test('first public HTML selects one language, its metadata and correctly themed assets before React', async t => {
+  const html = (await readLandingHtml()).replace('<!-- landing-startup -->', publicStartupTemplate);
+  for (const [browser, stored, theme, blocked, expected] of [
+    ['es-MX', null, 'light', false, 'es'], ['fr-FR', null, 'dark', false, 'en'],
+    ['en-GB', 'es', 'dark', false, 'es'], ['es-AR', 'en', 'light', false, 'en'],
+    [undefined, 'outdated', 'dark', false, 'en'], ['es-ES', null, null, true, 'es'],
+  ]) {
+    const dom = new JSDOM(html, {
+      url: 'https://calori.test/', runScripts: 'dangerously',
+      beforeParse(window) {
+        Object.defineProperty(window.navigator, 'language', { value: browser });
+        window.matchMedia = () => ({ matches: false });
+        if (blocked) {
+          Object.defineProperty(window, 'localStorage', { get() { throw new window.DOMException('Blocked', 'SecurityError'); } });
+        } else {
+          if (stored) window.localStorage.setItem('calori-language', stored);
+          window.localStorage.setItem('calori-theme', theme);
+        }
+      },
+    });
+    t.after(() => dom.window.close());
+    const doc = dom.window.document;
+    const localized = landing[expected];
+    assert.equal(doc.documentElement.lang, expected === 'es' ? 'es-AR' : 'en');
+    assert.equal(doc.title, localized.metadata.title);
+    for (const [selector, field] of [['name="description"', 'description'], ['property="og:locale"', 'locale'],
+      ['property="og:image:alt"', 'imageAlt'], ['name="twitter:title"', 'title'], ['name="twitter:description"', 'description']]) {
+      assert.equal(doc.querySelector(`meta[${selector}]`).content, localized.metadata[field]);
+    }
+    assert.equal(doc.querySelector('#landing-startup a').textContent, localized.nav.register);
+    const picture = doc.querySelector('#landing-startup picture img');
+    const tone = blocked ? 'dark' : theme;
+    assert.equal(picture.getAttribute('src'), `/landing/product/inicio-desktop-${tone}.webp`);
+    assert.equal(picture.getAttribute('srcset'), `/landing/product/inicio-desktop-${tone}@2x.webp 2x`);
   }
 });
 
