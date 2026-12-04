@@ -1,5 +1,6 @@
 import type { Language } from '../i18n/language.ts';
 import { aiMessages } from '../i18n/aiMessages.ts';
+import { commercialCopy, isCommercialError } from '../i18n/commercial.ts';
 import { supabase } from '../lib/supabase.ts';
 
 export class AIRequestError extends Error {
@@ -24,7 +25,7 @@ const failure = (language: Language, status: number, retryAfterSeconds?: number)
     : status === 429 ? 'quota_exceeded' : 'service_unavailable', retryAfterSeconds);
 };
 
-export async function requestAI(body: Record<string, unknown>): Promise<any> {
+export async function requestAI(body: Record<string, unknown>, operationId = crypto.randomUUID()): Promise<any> {
   const language = body.language === 'en' ? 'en' : 'es';
   let token: string | undefined;
   try {
@@ -40,11 +41,16 @@ export async function requestAI(body: Record<string, unknown>): Promise<any> {
   const timer = setTimeout(() => controller.abort(), 60000);
   try {
     const response = await fetch('/api/ai/chat', { method: 'POST', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': operationId, Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
     const payload = await response.json().catch(() => undefined);
     if (!response.ok) {
       const seconds = Number(response.headers.get('Retry-After'));
-      throw failure(language, response.status, Number.isInteger(seconds) && seconds > 0 ? seconds : undefined);
+      const retryAfter = Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
+      const code: unknown = payload?.code;
+      if (isCommercialError(code)) {
+        throw new AIRequestError(commercialCopy[language].errors[code], response.status, code, retryAfter);
+      }
+      throw failure(language, response.status, retryAfter);
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw failure(language, 502);
     return payload;

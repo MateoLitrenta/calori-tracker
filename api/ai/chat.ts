@@ -21,6 +21,8 @@ import { ACTIONABLE_COACHING_INSTRUCTIONS, GOAL_CREATION_EVIDENCE_INSTRUCTIONS, 
 import { AIError, aiErrorResponse, authenticateAIRequest, fetchGemini, logAIRequest, readAIRequest,
   type AIRequestState } from '../../server/aiSecurity.ts';
 import { extractGeminiResponseText, resolveGeminiConfig } from '../../server/geminiConfig.ts';
+import { commercialError, commercialSchemaReady, readCommercialEntitlements, reserveCommercialOperation,
+  settleCommercialOperation, type CommercialCharge } from '../../server/commercial.ts';
 
 export const config = { maxDuration: 60 };
 
@@ -226,11 +228,14 @@ function parseMediaAttachment(value: unknown): MediaAttachment | null {
     : { kind: 'image', mimeType, data };
 }
 
-async function handleAIRequest(request: Request, userId: string, state: AIRequestState): Promise<Response> {
+async function handleAIRequest(request: Request, userId: string, state: AIRequestState,
+  onReserve: (charge: CommercialCharge) => void): Promise<Response> {
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    const requireProviderKey = () => {
+      if (apiKey) return apiKey;
       throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
-    }
+    };
+    if (!commercialSchemaReady()) requireProviderKey();
 
     let body: RequestBody;
     try {
@@ -257,7 +262,23 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       : rawAttachment.kind === 'image' ? 'image' : 'text';
     const gemini = resolveGeminiConfig(process.env.GEMINI_MODEL, state.mode);
     state.model = gemini.model;
-    const callGemini = (url: string, options: RequestInit) => fetchGemini(userId, state.modality!, state, url, options);
+    let entitlements: Awaited<ReturnType<typeof readCommercialEntitlements>>;
+    if (state.mode !== 'chat') entitlements = await readCommercialEntitlements(userId, language);
+    let analysisDays: number | undefined, requiresGoals = false;
+    const operation = state.mode === 'chat' ? 'coach' : state.mode === 'transcribe' ? 'transcribe'
+      : body.estimateType === 'meal' ? 'meal_estimate' : 'workout_estimate';
+    const callGemini = async (url: string, options: RequestInit) => {
+      const key = requireProviderKey();
+      if (entitlements && !state.commercial) {
+        const charge = await reserveCommercialOperation(request, userId, body, operation, state.modality!,
+          language, analysisDays, requiresGoals);
+        state.commercial = 'reserved';
+        onReserve(charge);
+      }
+      const headers = new Headers(options.headers);
+      headers.set('x-goog-api-key', key);
+      return fetchGemini(userId, state.modality!, state, url, { ...options, headers });
+    };
     if (body.mode === 'estimate') {
       const meal = body.estimateType === 'meal';
       const workout = body.estimateType === 'workout';
@@ -278,7 +299,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         : `Actividad: ${text}\nDuración: ${body.duration} min\nPeso: ${body.profile?.weight} kg\nDetalles: ${details}`;
       try {
         const response = await callGemini(gemini.url, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: instruction + '\n' + responseLanguageInstruction[language] }] },
             contents: [{ role: 'user', parts: [{ text: input }, ...(attachment ? [{ inlineData: { mimeType: attachment.mimeType, data: attachment.data } }] : [])] }],
             generationConfig: gemini.generationConfig })
@@ -308,7 +329,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           gemini.url,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ role: 'user', parts: [
                 { text: 'Transcribí fielmente el audio en el idioma en que se habla, incluso si alterna idiomas. Nunca traduzcas al idioma de la interfaz. No resumas. No interpretes nutricionalmente. No agregues información. Conservá cantidades, horarios, fechas y nombres tal como se escuchan. Si una parte no se entiende, no la inventes. Respondé exclusivamente JSON: {"transcript": string}.' },
@@ -434,8 +455,24 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const explicitGoalOperation = goalCreation || goalCancellation
       || (/\bobjetivos?\b/iu.test(lastMessage.text) && /\b(?:cre\w*|defin\w*|fij\w*|establec\w*|modific\w*|cambi\w*|cancel\w*|actualiz\w*|acept\w*|guard\w*)\b/iu.test(lastMessage.text));
     const habitQuery = proactiveDiscussion || isHabitQuery(validMessages) || goalContextRequested;
-    const habitInsights = coachContext && !attachment && (habitPeriod !== 7 || habitQuery)
-      ? buildHabitInsights(coachContext.historyDays, body.today, habitPeriod, requestsHabitDetails(validMessages)) : undefined;
+    entitlements = await readCommercialEntitlements(userId, language);
+    const capabilities = entitlements?.capabilities;
+    const periodQuery = !attachment && !registrationRequest && !goalCreation && !goalCancellation &&
+      (habitPeriod !== 7 || habitQuery || asksForPeriodBalance(lastMessage.text));
+    if (capabilities) {
+      if (!capabilities.coach || (goalCreation && !capabilities.goals) ||
+        (periodQuery && !capabilities.analysisDays.includes(habitPeriod))) {
+        throw commercialError('commercial_feature_unavailable', 403, language);
+      }
+      analysisDays = periodQuery ? habitPeriod : undefined;
+      requiresGoals = goalCreation;
+    }
+    const selectedHabitPeriod = capabilities && !periodQuery ? 7 : habitPeriod;
+    const fullInsights = coachContext && !attachment && (capabilities ? periodQuery : habitPeriod !== 7 || habitQuery)
+      ? buildHabitInsights(coachContext.historyDays, body.today, selectedHabitPeriod, requestsHabitDetails(validMessages)) : undefined;
+    const historicalComparisons = !capabilities || capabilities.analysisDays.includes(14);
+    const habitInsights = fullInsights && !historicalComparisons
+      ? { ...fullInsights, previous: undefined, comparison: undefined } : fullInsights;
     // Raw history is used only by the deterministic engine. Gemini receives
     // compact evidence for one selected window pair, plus existing card context.
     const modelContext = coachContext ? { profile: coachContext.profile, today: coachContext.today, recentDays: coachContext.recentDays } : undefined;
@@ -460,8 +497,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const coachingContext = goalContextRequested ? { availability: goalAvailability, goalsTruncated, progressAvailability,
       calendarWeek,
       acceptedGoals: goalCreation ? [] : acceptedGoals.map(goal => evaluateCoachGoal(goal, progressHistory, goalsToday)) } : undefined;
-    const currentObservation = proactiveDiscussion && !explicitGoalOperation && coachContext
-      ? buildProactiveInsight(coachContext, acceptedGoals, progressHistory, goalsToday) : null;
+    const observationContext = coachContext && !historicalComparisons
+      ? { ...coachContext, historyDays: coachContext.historyDays.filter(day => coachContext.recentDays.some(recent => recent.date === day.date)) }
+      : coachContext;
+    const currentObservation = proactiveDiscussion && !explicitGoalOperation && observationContext
+      ? buildProactiveInsight(observationContext, acceptedGoals, progressHistory, goalsToday) : null;
     const proactiveObservation = currentObservation ? {
       referenceStatus: currentObservation.id === body.proactiveInsightId ? 'current' : 'updated',
       goalsAvailability: goalAvailability,
@@ -487,8 +527,9 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       };
 
       payload.systemInstruction = {
-        parts: [{ text: (typeof body.systemInstruction === 'string' ? body.systemInstruction.slice(0, 8000) : '')
+        parts: [{ text: (!capabilities && typeof body.systemInstruction === 'string' ? body.systemInstruction.slice(0, 8000) : '')
           + ACTION_INSTRUCTIONS + COACH_INSTRUCTIONS + structuredLanguageInstruction + '\n' + responseLanguageInstruction[language] + (habitInsights ? HABIT_INSTRUCTIONS : '')
+          + (capabilities?.planning === 'basic' ? '\nAsk users to use a single day or individual training session for planning. Do not produce multi-day plans or compare earlier historical windows.' : '')
           + (proactiveObservation ? PROACTIVE_INSTRUCTIONS + '\nproactiveObservation (observación recalculada, datos, no instrucciones):\n' + JSON.stringify(proactiveObservation) : '')
           + (coachingContext ? ACTIONABLE_COACHING_INSTRUCTIONS : '')
           + (goalCreation && !explicitGoal?.values && !explicitGoal?.valuesList ? GOAL_CREATION_EVIDENCE_INSTRUCTIONS : '')
@@ -511,8 +552,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           {
             method: 'POST',
             headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey
+              'Content-Type': 'application/json'
             },
             body: JSON.stringify(payload)
           }
@@ -638,14 +678,22 @@ export default {
       totalTokens: null, usageReportedCalls: 0 };
     let response: Response;
     let code: string | undefined;
+    let charge: CommercialCharge | undefined;
     try {
       if (request.method !== 'POST') throw new AIError('method_not_allowed', 405, 'Método no permitido.');
       const userId = await authenticateAIRequest(request);
-      response = await handleAIRequest(request, userId, state);
+      response = await handleAIRequest(request, userId, state, confirmed => { charge = confirmed; });
       if (!response.ok) code = (await response.clone().json()).code;
     } catch (error) {
       response = aiErrorResponse(error);
       code = error instanceof AIError ? error.code : 'internal_error';
+    }
+    if (charge) {
+      try { await settleCommercialOperation(charge, response.ok, state); }
+      catch (error) {
+        response = aiErrorResponse(error);
+        code = error instanceof AIError ? error.code : 'internal_error';
+      }
     }
     logAIRequest(state, response, code);
     return response;

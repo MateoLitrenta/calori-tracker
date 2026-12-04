@@ -6,6 +6,7 @@ import './CoachRecords.css';
 import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
 import { coach } from '../i18n/coach.ts';
+import { commercialCopy } from '../i18n/commercial.ts';
 import { goalEditor } from '../i18n/goalEditor.ts';
 import { goalPresentation } from '../i18n/goalPresentation.ts';
 import { formatDecimalInput, formatNumber, interpolate, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
@@ -22,7 +23,7 @@ import { CoachGoalCards } from './CoachGoalCard';
 import { useCoachGoals, type CoachGoalsResource } from '../hooks/useCoachGoals';
 import { goalProgressQuery, goalProposalRecallQuery } from '../utils/coachGoalPresentation';
 import type { CoachGoalDecisionInput } from '../utils/coachGoalDecision';
-import { confirmCoachGoal } from '../services/coachGoals';
+import { CoachGoalsError, confirmCoachGoal } from '../services/coachGoals';
 import { buildGoalHistory, goalEffectiveToday, type CoachGoalProposal } from '../utils/coachGoals';
 import { buildCoachCard, parseCoachCard } from '../utils/coachPresentation';
 import { buildCoachContext } from '../utils/coachContext';
@@ -772,7 +773,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
             ? interpolate(copy.replies.goalActivity, { activity: goalPresentation[language].activities[saved.activity] }) : '' }));
     } catch (error) {
       if (conversation.isCurrent(token)) {
-        appendReply(error instanceof Error && language === 'es' ? error.message : copy.error.goalSave);
+        const limited = error instanceof CoachGoalsError && error.code === 'commercial_active_goal_limit';
+        appendReply(limited ? commercialCopy[language].errors.commercial_active_goal_limit
+          : error instanceof Error && language === 'es' ? error.message : copy.error.goalSave);
       }
     } finally { conversation.finish(token); }
   };
