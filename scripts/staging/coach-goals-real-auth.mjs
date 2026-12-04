@@ -264,14 +264,15 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
   const nativeFetch = globalThis.fetch;
   const realOrigins = new Set([base, authUrl, postgrest.url]);
   let modelCalls = 0;
+  let modelReply = {
+    reply: 'Preparé los objetivos que pediste. Podés confirmar cada uno.',
+    actions: [], presentation: 'none',
+  };
   globalThis.fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.origin === 'https://generativelanguage.googleapis.com') {
       modelCalls += 1;
-      return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({
-        reply: 'Preparé los objetivos que pediste. Podés confirmar cada uno.',
-        actions: [], presentation: 'none',
-      }) }] } }] }));
+      return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(modelReply) }] } }] }));
     }
     assert.ok(realOrigins.has(url.origin), 'Unexpected network destination: ' + url.hostname);
     return nativeFetch(input, init);
@@ -760,5 +761,86 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal((await confirm(run)).id, run.id);
     assert.deepEqual(await read(), [gym.id, run.id].sort());
     assert.deepEqual(await goalRows(b, '&user_id=eq.' + owner.id), []);
+  });
+
+  await t.test('commercial status, authorization and idempotency through GoTrue and PostgREST', async sub => {
+    const priorSchemaFlag = process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA;
+    const priorModelReply = modelReply;
+    const statusPath = '/api/commercial/status';
+    sub.after(() => {
+      if (priorSchemaFlag === undefined) delete process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA;
+      else process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA = priorSchemaFlag;
+      modelReply = priorModelReply;
+      handlers.delete(statusPath);
+    });
+
+    const [free, pro, ultra] = await Promise.all(['free', 'pro', 'ultra'].map(plan => signup(base, 'commercial-' + plan)));
+    for (const migration of ['001_catalog.sql', '002_ai_quota.sql']) {
+      sql(sqlFile(join('supabase/proposals/commercial-v7-a', migration)));
+    }
+    sql(`insert into commercial_private.subscriptions
+      (user_id,plan_id,price_id,billing_period,status,source,period_starts_at,period_ends_at) values
+      ('${pro.id}','pro','pro-month-usd-v1','month','active','manual',now()-interval '1 day',now()+interval '29 days'),
+      ('${ultra.id}','ultra','ultra-month-usd-v1','month','active','manual',now()-interval '1 day',now()+interval '29 days');`);
+    const post = (body, headers) => ({ method: 'POST', headers, body: JSON.stringify(body) });
+    const rpc = name => base + '/rest/v1/rpc/' + name;
+    // The migration sends NOTIFY asynchronously. Probe a new read-only RPC with
+    // the local service token before asking a browser role to exercise its ACL.
+    let exposed = false;
+    for (let attempt = 0; attempt < 40 && !exposed; attempt += 1) {
+      const result = await fetch(rpc('get_commercial_ai_usage'), {
+        ...post({ p_user_id: free.id }), signal: AbortSignal.timeout(3000),
+        headers: { apikey: publishableKey, 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.SUPABASE_AI_SECRET_KEY },
+      });
+      const body = await result.json();
+      if (result.ok) exposed = true;
+      else {
+        assert.equal(result.status, 404);
+        assert.equal(body.code, 'PGRST202');
+        await delay(100);
+      }
+    }
+    assert.ok(exposed, 'PostgREST should reload the commercial RPC schema');
+
+    handlers.set(statusPath, (await vite.ssrLoadModule('/api/commercial/status.ts')).default);
+    const status = base + statusPath;
+    process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA = 'true';
+    assert.deepEqual(await json(status, free), { enabled: false });
+    await json(status, null, {}, 401);
+
+    sql('update commercial_private.settings set enabled = true where singleton;');
+    const lookup = account => json(`${status}?user_id=${ultra.id}&p_user_id=${ultra.id}&plan=ultra`, account);
+    for (const [account, plan, daily, monthly, periods] of [
+      [free, 'free', 2, 30, []], [pro, 'pro', 10, 100, [7]], [ultra, 'ultra', 30, 200, [7, 14, 30]],
+    ]) {
+      const effective = await lookup(account);
+      assert.equal(effective.enabled, true);
+      assert.equal(effective.entitlements.plan, plan);
+      assert.deepEqual(effective.entitlements.capabilities.analysisDays, periods);
+      assert.deepEqual(effective.usage.daily, { limit: daily, used: 0, remaining: daily });
+      assert.deepEqual(effective.usage.monthly, { limit: monthly, used: 0, remaining: monthly });
+    }
+
+    const deniedRead = await json(rpc('get_commercial_entitlements'), free, post({ p_user_id: ultra.id }), 403);
+    assert.equal(deniedRead.code, '42501');
+    const deniedReserve = await json(rpc('reserve_commercial_ai'), free, post({
+      p_user_id: free.id, p_operation_id: randomUUID(), p_modality: 'text', p_operation: 'meal_estimate', p_fingerprint: 'b'.repeat(64),
+    }), 403);
+    assert.equal(deniedReserve.code, '42501');
+
+    const before = modelCalls;
+    const deniedCoach = await json(chatAPI, free, post({ language: 'en', today: sql('select coach_private.today()'),
+      messages: [{ role: 'user', text: 'What is my calorie balance today?' }] }), 403);
+    assert.equal(deniedCoach.code, 'commercial_feature_unavailable');
+    assert.equal(modelCalls, before);
+
+    modelReply = { estimated: true, calories: 210, description: 'Cooked lentils', assumptions: ['One cooked serving'] };
+    const entry = post({ mode: 'estimate', estimateType: 'meal', language: 'en', text: 'Cooked lentils' }, { 'Idempotency-Key': randomUUID() });
+    assert.deepEqual(await json(chatAPI, free, entry), modelReply);
+    const repeated = await json(chatAPI, free, entry, 409);
+    assert.equal(repeated.code, 'commercial_duplicate');
+    assert.equal(modelCalls, before + 1);
+    assert.deepEqual((await lookup(free)).usage.daily, { limit: 2, used: 1, remaining: 1 });
+    assert.deepEqual((await lookup(ultra)).usage.daily, { limit: 30, used: 0, remaining: 30 });
   });
 });
