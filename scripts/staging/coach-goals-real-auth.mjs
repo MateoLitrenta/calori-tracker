@@ -105,8 +105,7 @@ function installLegacyApplication(sql) {
   sql(legacy.join('\n'));
 }
 
-async function signup(base, alias) {
-  const email = 'coach-rehearsal-' + alias + '@example.com';
+async function signup(base, alias, email = 'coach-rehearsal-' + alias + '@example.com') {
   const password = randomBytes(24).toString('hex');
   const client = createClient(base, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await client.auth.signUp({ email, password });
@@ -775,7 +774,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     });
 
     const [free, pro, ultra] = await Promise.all(['free', 'pro', 'ultra'].map(plan => signup(base, 'commercial-' + plan)));
-    for (const migration of ['001_catalog.sql', '002_ai_quota.sql', '003_catalog_read.sql']) {
+    for (const migration of ['001_catalog.sql', '002_ai_quota.sql', '003_catalog_read.sql',
+      '004_paddle_checkout.sql', '005_paddle_events.sql']) {
       sql(sqlFile(join('supabase/proposals/commercial-v7-a', migration)));
     }
     sql(`insert into commercial_private.subscriptions
@@ -846,5 +846,60 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal(modelCalls, before + 1);
     assert.deepEqual((await lookup(free)).usage.daily, { limit: 2, used: 1, remaining: 1 });
     assert.deepEqual((await lookup(ultra)).usage.daily, { limit: 30, used: 0, remaining: 30 });
+
+    // Exercise the Paddle boundary with genuine local identities and service-role RPC calls.
+    // The provider IDs are synthetic. This rehearsal does not contact Paddle.
+    const sandbox = await signup(base, 'paddle', 'calori-staging-a@example.test');
+    const service = { jwt: process.env.SUPABASE_AI_SECRET_KEY };
+    const priceId = 'pri_' + 'p'.repeat(26);
+    const productId = 'pro_' + 'p'.repeat(26);
+    const customerId = 'ctm_' + 'p'.repeat(26);
+    const transactionId = 'txn_' + 'p'.repeat(26);
+    const subscriptionId = 'sub_' + 'p'.repeat(26);
+    const eventId = 'evt_' + 'p'.repeat(26);
+    sql(`insert into commercial_private.paddle_prices (environment,internal_price_id,product_id,price_id)
+      values ('sandbox','pro-month-usd-v1','${productId}','${priceId}')`);
+    const call = (identity, name, args, status) => json(rpc(name), identity, post(args), status);
+    const reservation = { p_user_id: sandbox.id, p_plan: 'pro', p_interval: 'month', p_market: 'US' };
+    const record = { p_event_id: eventId, p_event_type: 'transaction.completed',
+      p_occurred_at: new Date().toISOString(), p_entity_id: transactionId };
+    for (const [name, args] of [
+      ['reserve_paddle_checkout', reservation], ['get_paddle_customer', { p_user_id: sandbox.id }],
+      ['record_paddle_event', record], ['apply_paddle_event', { p_event_id: eventId, p_snapshot: {} }],
+    ]) {
+      assert.equal((await call(free, name, args, 403)).code, '42501');
+    }
+    assert.deepEqual(await call(service, 'reserve_paddle_checkout', { ...reservation, p_user_id: free.id }),
+      { status: 'unavailable' }, 'Ordinary app accounts cannot enter Sandbox checkout');
+    const reservations = await Promise.all([
+      call(service, 'reserve_paddle_checkout', reservation), call(service, 'reserve_paddle_checkout', reservation),
+    ]);
+    assert.deepEqual(reservations.map(result => result.status).sort(), ['busy', 'reserved']);
+    const purchase = reservations.find(result => result.status === 'reserved');
+    assert.deepEqual([purchase.status, purchase.priceId, purchase.amountCents], ['reserved', priceId, 399]);
+    assert.equal(await call(service, 'bind_paddle_customer', {
+      p_checkout_id: purchase.checkoutId, p_customer_id: customerId,
+    }), true);
+    assert.equal(await call(service, 'attach_paddle_checkout', {
+      p_checkout_id: purchase.checkoutId, p_customer_id: customerId, p_transaction_id: transactionId,
+    }), true);
+    assert.equal(await call(service, 'get_paddle_customer', { p_user_id: sandbox.id }), null);
+
+    const [startsAt, endsAt] = sql(`select (now()-interval '1 day')::text,(now()+interval '1 month - 1 day')::text`).split('|');
+    const snapshot = { source: 'transaction', transactionOrigin: 'api', transactionId, subscriptionId, customerId,
+      productId, priceId, currency: 'USD', interval: 'month', frequency: 1, quantity: 1, unitAmountCents: 399,
+      paymentState: 'paid', subscriptionStatus: 'active', providerUpdatedAt: record.p_occurred_at,
+      subscriptionUpdatedAt: record.p_occurred_at, periodStartsAt: startsAt, periodEndsAt: endsAt };
+    assert.deepEqual(await call(service, 'record_paddle_event', record), { status: 'pending' });
+    assert.equal((await lookup(sandbox)).entitlements.plan, 'free');
+    const application = { p_event_id: eventId, p_snapshot: snapshot };
+    const applications = await Promise.all([
+      call(service, 'apply_paddle_event', application), call(service, 'apply_paddle_event', application),
+    ]);
+    assert.deepEqual(applications.map(result => result.status).sort(), ['applied', 'duplicate']);
+    assert.deepEqual(await call(service, 'record_paddle_event', record), { status: 'duplicate' });
+    assert.deepEqual(await call(service, 'get_paddle_customer', { p_user_id: sandbox.id }), { customerId, subscriptionId });
+    assert.equal(await call(service, 'get_paddle_customer', { p_user_id: free.id }), null);
+    assert.equal((await lookup(sandbox)).entitlements.plan, 'pro');
   });
 });
