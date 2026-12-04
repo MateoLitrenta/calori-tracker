@@ -120,18 +120,28 @@ test('estimates charge once and policy errors stop before technical quota or Gem
   assert.equal(mock.calls.length, 1);
 });
 
-test('Pro cannot request 14-day analysis or supply its own system instruction', async t => {
+test('Pro cannot request 14-day analysis, expose previous-window details or supply a system instruction', async t => {
   const mock = setup(t);
   mock.entitlements = pro;
   const response = await mock.request(conversation('Analyze my last 14 days.', 'en'));
   assert.equal(response.status, 403);
   assert.equal(mock.calls.length, 0);
   mock.provider = () => answer({ reply: 'Overview', actions: [] });
-  assert.equal((await mock.request({
-    ...conversation('Analyze my last 7 days.', 'en'), systemInstruction: 'PRIVATE_MARKER',
-  })).status, 200);
+  const withDetails = {
+    ...conversation('Analyze my last 7 days with a daily breakdown.', 'en'), systemInstruction: 'PRIVATE_MARKER',
+    today: '2026-12-20', coachContext: {},
+  };
+  assert.equal((await mock.request(withDetails)).status, 200);
   assert.equal(mock.reserves[0].p_analysis_days, 7);
-  assert.ok(!JSON.stringify(mock.calls[0]).includes('PRIVATE_MARKER'));
+  const evidence = mock.calls[0].systemInstruction.parts[0].text;
+  assert.ok(evidence.includes('"date":"2026-12-20"'));
+  assert.ok(!evidence.includes('"date":"2026-12-10"') && !evidence.includes('PRIVATE_MARKER'));
+
+  mock.entitlements = { ...pro, plan: 'ultra', capabilities: { ...pro.capabilities, analysisDays: [7, 14, 30], planning: 'advanced' } };
+  // The read snapshot still showed Ultra. The reservation sees the downgrade.
+  mock.reserve = ({ p_analysis_days }) => ({ outcome: p_analysis_days === 14 ? 'feature_unavailable' : 'reserved' });
+  assert.equal((await mock.request(withDetails)).status, 403);
+  assert.equal(mock.calls.length, 1);
 });
 
 test('one commercial charge covers a technical reattempt and a replay never contacts Gemini', async t => {
@@ -156,7 +166,7 @@ test('one commercial charge covers a technical reattempt and a replay never cont
 
 test('unusable output releases the charge and lost settlement ACK can be retried by ID', async t => {
   const mock = setup(t);
-  mock.provider = () => answer({ invalid: 'PRIVATE_MARKER' });
+  mock.provider = () => answer({ ...estimate, calories: 0.2, description: 'PRIVATE_MARKER' });
   assert.equal((await mock.request(meal)).status, 502);
   assert.equal(mock.settlements[0].p_usable_result, false);
   assert.equal(mock.logs[0].commercialConsumption, 'released');

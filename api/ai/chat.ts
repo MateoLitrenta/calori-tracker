@@ -308,11 +308,12 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         const raw = extractGeminiResponseText(data);
         const result = JSON.parse(raw || '{}');
         const label = meal ? result.description : result.activity;
-        if (result.estimated !== true || typeof result.calories !== 'number' || !Number.isFinite(result.calories) || result.calories <= 0 ||
+        const calories = typeof result.calories === 'number' ? Math.round(result.calories) : NaN;
+        if (result.estimated !== true || !Number.isFinite(calories) || calories <= 0 ||
           typeof label !== 'string' || !label.trim() || !Array.isArray(result.assumptions) || !result.assumptions.every((a: unknown) => typeof a === 'string')) {
           return json({ error: 'No pude estimar las calorías con esos datos.' }, 502);
         }
-        return json({ calories: Math.round(result.calories), [meal ? 'description' : 'activity']: label.trim().slice(0, 200),
+        return json({ calories, [meal ? 'description' : 'activity']: label.trim().slice(0, 200),
           assumptions: result.assumptions.slice(0, 4).map((a: string) => a.slice(0, 200)), estimated: true });
       } catch (error) {
         if (error instanceof AIError) throw error;
@@ -471,8 +472,12 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const fullInsights = coachContext && !attachment && (capabilities ? periodQuery : habitPeriod !== 7 || habitQuery)
       ? buildHabitInsights(coachContext.historyDays, body.today, selectedHabitPeriod, requestsHabitDetails(validMessages)) : undefined;
     const historicalComparisons = !capabilities || capabilities.analysisDays.includes(14);
+    // The previous window is part of the evidence. Require its capability at
+    // reservation time as well, in case the plan changed during this request.
+    if (capabilities && historicalComparisons && fullInsights) analysisDays = Math.max(selectedHabitPeriod, 14);
     const habitInsights = fullInsights && !historicalComparisons
-      ? { ...fullInsights, previous: undefined, comparison: undefined } : fullInsights;
+      ? { ...fullInsights, previous: undefined, comparison: undefined, daily: fullInsights.daily?.slice(-selectedHabitPeriod) }
+      : fullInsights;
     // Raw history is used only by the deterministic engine. Gemini receives
     // compact evidence for one selected window pair, plus existing card context.
     const modelContext = coachContext ? { profile: coachContext.profile, today: coachContext.today, recentDays: coachContext.recentDays } : undefined;
