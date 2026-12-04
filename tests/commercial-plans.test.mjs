@@ -49,7 +49,7 @@ function setup(t) {
   const root = createRoot(document.querySelector('#root'));
   const opener = document.querySelector('#open');
   const render = (status = statusFor(), language = 'es', onClose = () => {}) => {
-    act(() => root.render(React.createElement(CommercialPlans, { status, language, onClose })));
+    act(() => root.render(React.createElement(CommercialPlans, { status, language, onClose, userId: 'account-a' })));
     return document.querySelector('dialog');
   };
   t.after(() => {
@@ -117,9 +117,28 @@ test('plan matrix uses the comparable catalog and the modal restores its launche
   assert.deepEqual([...cells('Conversational Coach')].map(cell => cell.textContent), ['Not included', 'Included', 'Included']);
   assert.deepEqual([...cells('Coach analysis periods')].map(cell => cell.textContent), ['Not included', '7 days', '7, 14, and 30 days']);
   assert.equal(dialog.querySelector('.commercial-plan-current').textContent, 'Current plan');
+  assert.equal(dialog.querySelectorAll('[data-plan="free"] .commercial-plan-highlights li').length, 3);
+  assert.equal(dialog.querySelectorAll('[data-plan="pro"] .commercial-plan-highlights li').length, 4);
+  assert.match(dialog.querySelector('[data-plan="ultra"] .commercial-plan-highlights').textContent, /Up to 30 days of analysis/);
+  assert.doesNotMatch(dialog.querySelector('[data-plan="ultra"] .commercial-plan-highlights').textContent, /Advanced planning/);
   const cancel = new window.Event('cancel', { cancelable: true });
   act(() => dialog.dispatchEvent(cancel));
   assert.ok(cancel.defaultPrevented);
   assert.equal(document.querySelector('dialog'), null);
   assert.equal(document.activeElement, opener);
+});
+
+test('Sandbox enables the available paid offers and the owned portal while plan changes stay disabled', t => {
+  const { render } = setup(t);
+  const free = statusFor('free');
+  free.paddleSandbox = { checkout: true, portal: false };
+  let dialog = render(free, 'en');
+  const actions = () => [...dialog.querySelectorAll('.commercial-plan-action')].map(button => [button.textContent, button.disabled]);
+  assert.deepEqual(actions(), [['Subscribe to Pro', false], ['Subscribe to Ultra', false]]);
+  assert.match(dialog.textContent, /Paddle test checkout/);
+  const pro = statusFor('pro');
+  pro.paddleSandbox = { checkout: true, portal: true };
+  dialog = render(pro, 'en');
+  assert.deepEqual(actions(), [['Switch to Free', true], ['Manage plan', false], ['Switch to Ultra', true]]);
+  assert.match(dialog.textContent, /Plan changes are not available yet/);
 });

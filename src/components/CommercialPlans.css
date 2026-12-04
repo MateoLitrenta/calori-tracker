@@ -156,6 +156,31 @@
 
 .commercial-plan-savings { color: var(--fit-accent); font-weight: 700; }
 
+.commercial-plan-highlights {
+  display: grid;
+  gap: 6px;
+  margin-block: 3px 1px;
+  padding: 0;
+  color: var(--fit-ink);
+  list-style: none;
+  font-size: .875rem;
+  line-height: 1.3;
+}
+
+.commercial-plan-highlights li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.commercial-plan-highlights svg {
+  flex: none;
+  align-self: start;
+  margin-block-start: 1px;
+  color: var(--fit-accent);
+}
+
 .commercial-plan-action {
   align-self: start;
   min-block-size: var(--fit-target);
@@ -170,6 +195,19 @@
   font-size: .8125rem;
   text-align: start;
 }
+
+.commercial-plan-action:not(:disabled) {
+  color: var(--fit-accent);
+  border-color: color-mix(in srgb, var(--fit-accent) 36%, var(--fit-rule));
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.commercial-plan-action:not(:disabled):hover { background: var(--fit-soft); }
+.commercial-plan-action:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: 2px; }
+.commercial-plans-payment { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.commercial-plans-payment p { font-size: .875rem; }
+.commercial-plans [role='alert'] { color: var(--fit-danger); }
 
 .commercial-plans-unavailable,
 .commercial-plan-details > p {
@@ -225,7 +263,7 @@
   .commercial-plan-pricing,
   .commercial-plan-card > .commercial-plan-price { text-align: end; }
   .commercial-plan-price { justify-content: end; }
-  .commercial-plan-action { grid-column: 1 / -1; justify-self: start; }
+  .commercial-plan-action, .commercial-plan-highlights { grid-column: 1 / -1; justify-self: start; }
 
   .commercial-plan-comparison,
   .commercial-plan-comparison :is(thead, tbody) { display: block; }

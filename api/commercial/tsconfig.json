@@ -1,4 +1,4 @@
 {
   "extends": "../ai/tsconfig.json",
-  "include": ["status.ts"]
+  "include": ["**/*.ts"]
 }

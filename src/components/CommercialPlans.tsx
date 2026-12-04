@@ -1,8 +1,10 @@
 import { Check, Minus, X } from '@phosphor-icons/react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { commercialCopy } from '../i18n/commercial.ts';
+import { commercialPaymentsCopy } from '../i18n/commercialPayments.ts';
 import { commercialPlansCopy } from '../i18n/commercialPlans.ts';
 import { formatNumber, interpolate, languageTags, translatePlural, type Language } from '../i18n/language.ts';
+import { openPaddleCheckout, openPaddlePortal, PaddleActionError, refreshPaddleStatus, type PaddleActionErrorCode } from '../services/paddleCheckout.ts';
 import { commercialPlanOrder, type BillingPeriod, type CommercialPlanSummary, type CommercialPrice, type PlanId } from '../types/commercial.ts';
 import type { ActiveCommercialStatus } from '../types/commercialUsage.ts';
 import SegmentedControl from './SegmentedControl';
@@ -12,6 +14,7 @@ const periods = ['month', 'year'] as const;
 
 interface CommercialPlansProps {
   status: ActiveCommercialStatus;
+  userId: string;
   language: Language;
   onClose: () => void;
 }
@@ -49,6 +52,22 @@ function PlanPrice({ language, period, plan, offers }: {
       </div>}
     </div>
   );
+}
+
+function PlanHighlights({ summary: { capabilities, limits }, language }: { summary: CommercialPlanSummary; language: Language }) {
+  const copy = commercialPlansCopy[language];
+  const shared = commercialCopy[language];
+  const days = Math.max(0, ...capabilities.analysisDays);
+  const highlights = [
+    capabilities.coach ? shared.capabilities.coach : copy.manualHighlight,
+    capabilities.workoutEstimate ? shared.capabilities.workoutEstimate : capabilities.mealEstimate && shared.capabilities.mealEstimate,
+    translatePlural(language, limits.daily, copy.requestHighlight),
+    capabilities.analysisDays.length > 1 ? interpolate(copy.analysisHighlight, { count: formatNumber(language, days) })
+      : capabilities.goals && translatePlural(language, limits.activeGoals, copy.goalHighlight),
+  ];
+  return <ul className="commercial-plan-highlights">
+    {highlights.map(highlight => highlight && <li key={highlight}><Check size={15} weight="bold" aria-hidden="true" />{highlight}</li>)}
+  </ul>;
 }
 
 function PlanComparison({ language, catalog, headingId }: { language: Language; catalog: CommercialPlanSummary[]; headingId: string }) {
@@ -98,17 +117,23 @@ function PlanComparison({ language, catalog, headingId }: { language: Language; 
   );
 }
 
-export function CommercialPlans({ status, language, onClose }: CommercialPlansProps) {
+export function CommercialPlans({ status, userId, language, onClose }: CommercialPlansProps) {
   const [period, setPeriod] = useState<BillingPeriod>('month');
+  const [action, setAction] = useState<'checkout' | 'portal' | null>(null);
+  const [feedback, setFeedback] = useState<PaddleActionErrorCode | 'completed' | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const operation = useRef<AbortController | null>(null);
   const titleId = useId();
   const checkoutId = useId();
   const comparisonId = useId();
   const copy = commercialPlansCopy[language];
+  const payments = commercialPaymentsCopy[language];
   const shared = commercialCopy[language];
   const { plan: currentPlan, catalog, prices } = status.entitlements;
   const ordered = commercialPlanOrder.flatMap(plan => catalog.filter(summary => summary.plan === plan));
+  const checkoutEnabled = status.paddleSandbox?.checkout === true;
+  const portalEnabled = status.paddleSandbox?.portal === true;
 
   useLayoutEffect(() => {
     const surface = dialog.current;
@@ -117,10 +142,46 @@ export function CommercialPlans({ status, language, onClose }: CommercialPlansPr
     surface.showModal();
     heading.current?.focus({ preventScroll: true });
     return () => {
+      operation.current?.abort();
       surface.close();
       if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true });
     };
   }, []);
+
+  async function startPaddle(plan: PlanId, manage: boolean) {
+    if (operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setFeedback(null);
+    setAction(manage ? 'portal' : 'checkout');
+    const restore = (result: 'completed' | 'closed' | 'error') => {
+      if (controller.signal.aborted) return;
+      const surface = dialog.current;
+      if (surface && !surface.open) surface.showModal();
+      // React re-enables the controls after this checkout turn finishes.
+      window.setTimeout(() => {
+        if (surface?.open) (surface.querySelector<HTMLButtonElement>(`[data-plan="${plan}"] .commercial-plan-action:not(:disabled)`) ?? heading.current)?.focus({ preventScroll: true });
+      });
+      operation.current = null;
+      setAction(null);
+      if (result !== 'closed') setFeedback(result === 'error' ? 'unavailable' : 'completed');
+    };
+    try {
+      if (manage) {
+        await openPaddlePortal(userId, controller.signal);
+        restore('closed');
+      } else if (plan !== 'free') {
+        await openPaddleCheckout(userId, plan, period, {
+          language, theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light', signal: controller.signal,
+          beforeOpen: () => dialog.current?.close(), onDismiss: restore,
+        });
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      restore('closed');
+      setFeedback(error instanceof PaddleActionError ? error.code : manage ? 'portal' : 'unavailable');
+    }
+  }
 
   return (
     <dialog ref={dialog} className="commercial-plans" data-testid="commercial-plans" data-period={period} aria-labelledby={titleId} aria-modal="true"
@@ -136,22 +197,34 @@ export function CommercialPlans({ status, language, onClose }: CommercialPlansPr
         <SegmentedControl className="commercial-plan-period segmented-control--glass" label={copy.billingPeriod}
           options={periods.map(value => ({ value, label: shared.periods[value] }))} value={period} onChange={setPeriod} />
         <div className="commercial-plan-cards">
-          {ordered.map(({ plan }) => {
+          {ordered.map(summary => {
+            const { plan } = summary;
             const current = plan === currentPlan;
             const name = shared.plans[plan];
-            const action = current ? copy.managePlan : interpolate(currentPlan === 'free' ? copy.subscribe : copy.changePlan, { plan: name });
+            const actionLabel = current ? copy.managePlan : interpolate(currentPlan === 'free' ? copy.subscribe : copy.changePlan, { plan: name });
+            const canPurchase = checkoutEnabled && currentPlan === 'free' && !current && plan !== 'free'
+              && prices.some(price => price.plan === plan && price.billingPeriod === period && price.amountCents > 0);
+            const canManage = portalEnabled && current && plan !== 'free';
             return <article className="commercial-plan-card" key={plan} data-plan={plan} data-current={current}>
               <div className="commercial-plan-card-heading">
                 <h3>{name}</h3>
                 {current && <span className="commercial-plan-current"><Check size={14} weight="bold" aria-hidden="true" />{copy.current}</span>}
               </div>
               <PlanPrice language={language} period={period} plan={plan} offers={prices} />
-              {!(plan === 'free' && current) && <button className="commercial-plan-action" type="button" disabled
-                aria-describedby={checkoutId}>{action}</button>}
+              <PlanHighlights summary={summary} language={language} />
+              {!(plan === 'free' && current) && <button className="commercial-plan-action" type="button"
+                disabled={Boolean(action) || !(canPurchase || canManage)} onClick={() => { void startPaddle(plan, canManage); }}
+                aria-describedby={checkoutId}>{actionLabel}</button>}
             </article>;
           })}
         </div>
-        <p className="commercial-plans-unavailable" id={checkoutId}>{copy.paymentsUnavailable}</p>
+        <p className="commercial-plans-unavailable" id={checkoutId}>{checkoutEnabled && currentPlan === 'free' ? payments.sandbox
+          : checkoutEnabled || portalEnabled ? payments.planChangesDisabled : copy.paymentsUnavailable}</p>
+        {action && <p role="status" className="commercial-plans-unavailable">{action === 'portal' ? payments.openingPortal : payments.openingCheckout}</p>}
+        {feedback === 'completed' && <div className="commercial-plans-payment"><p role="status">{payments.received}</p>
+          <button type="button" className="commercial-plan-action" onClick={() => refreshPaddleStatus(userId)}>{payments.refresh}</button>
+        </div>}
+        {feedback && feedback !== 'completed' && <p role="alert" className="commercial-plans-unavailable">{payments.errors[feedback]}</p>}
         <PlanComparison language={language} catalog={ordered} headingId={comparisonId} />
       </div>
     </dialog>

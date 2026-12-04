@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { supabase } from '../src/lib/supabase.ts';
+import { openPaddleCheckout, openPaddlePortal } from '../src/services/paddleCheckout.ts';
+import { replaceDictationGlobal } from './fixtures/coach-dictation.mjs';
+
+const transactionId = 'txn_' + 'a'.repeat(26);
+const session = id => ({ data: { session: { user: { id }, access_token: 'synthetic' } }, error: null });
+const checkout = (changes = {}) => Response.json({ environment: 'sandbox', transactionId, clientToken: 'test_synthetic', ...changes });
+
+test('a server-created Sandbox transaction goes to Paddle by reference and dismissal and logout cannot grant access', async t => {
+  let emit;
+  const calls = [];
+  const sdk = {
+    Environment: { set: value => calls.push(['environment', value]) },
+    Initialize: ({ token, eventCallback }) => { calls.push(['initialize', token]); emit = eventCallback; },
+    Checkout: { open: value => calls.push(['open', value]), close: () => calls.push(['close']) },
+  };
+  replaceDictationGlobal(t, globalThis, 'window', { Paddle: sdk });
+  t.mock.method(supabase.auth, 'getSession', async () => session('account-a'));
+  const request = t.mock.method(globalThis, 'fetch', async () => checkout());
+  const signal = new AbortController().signal;
+  const results = [];
+  const options = { signal, language: 'es', theme: 'dark', beforeOpen: () => calls.push(['before']), onDismiss: value => results.push(value) };
+
+  await openPaddleCheckout('account-a', 'pro', 'year', options);
+  const [url, init] = request.mock.calls[0].arguments;
+  assert.equal(url, '/api/commercial/checkout');
+  assert.equal(init.headers.Authorization, 'Bearer synthetic');
+  assert.deepEqual(JSON.parse(init.body), { plan: 'pro', interval: 'year' });
+  assert.deepEqual(calls, [['environment', 'sandbox'], ['initialize', 'test_synthetic'], ['before'], ['open', {
+    transactionId, settings: { displayMode: 'overlay', allowLogout: false, showAddDiscounts: false,
+      allowedPaymentMethods: ['card'], locale: 'es', theme: 'dark' },
+  }]]);
+  emit({ name: 'checkout.completed', data: { transaction_id: 'txn_' + 'b'.repeat(26) } });
+  emit({ name: 'checkout.payment.failed', data: { transaction_id: transactionId } });
+  emit({ name: 'checkout.closed', data: { transaction_id: transactionId } });
+  assert.deepEqual(results, ['closed']);
+
+  await openPaddleCheckout('account-a', 'pro', 'year', options);
+  emit({ name: 'checkout.completed', data: { transaction_id: transactionId } });
+  emit({ name: 'checkout.closed', data: { transaction_id: transactionId } });
+  assert.deepEqual(results, ['closed', 'completed']);
+  assert.equal(calls.filter(([kind]) => kind === 'initialize').length, 1);
+
+  const logout = new AbortController();
+  await openPaddleCheckout('account-a', 'pro', 'year', { ...options, signal: logout.signal });
+  logout.abort();
+  emit({ name: 'checkout.closed', data: { transaction_id: transactionId } });
+  assert.deepEqual(calls.at(-1), ['close']);
+  assert.deepEqual(results, ['closed', 'completed']);
+  assert.ok(request.mock.calls.every(({ arguments: [path] }) => path === '/api/commercial/checkout'));
+});
+
+test('a stale session, live token and invalid transaction never open checkout', async t => {
+  let account = 'account-a';
+  let result = () => checkout({ clientToken: 'live_synthetic' });
+  t.mock.method(supabase.auth, 'getSession', async () => session(account));
+  const request = t.mock.method(globalThis, 'fetch', async () => result());
+  const options = { signal: new AbortController().signal, beforeOpen: () => assert.fail('Checkout opened') };
+  await assert.rejects(openPaddleCheckout('another', 'ultra', 'month', options), { code: 'session' });
+  assert.equal(request.mock.callCount(), 0);
+  await assert.rejects(openPaddleCheckout('account-a', 'ultra', 'month', options), { code: 'unavailable' });
+  result = () => checkout({ transactionId: 'not-a-paddle-id' });
+  await assert.rejects(openPaddleCheckout('account-a', 'ultra', 'month', options), { code: 'unavailable' });
+  result = () => { account = 'other'; return checkout(); };
+  await assert.rejects(openPaddleCheckout('account-a', 'ultra', 'month', options), { code: 'session' });
+});
+
+test('portal opens only the official Sandbox origin and does not send a customer identifier from the browser', async t => {
+  const destinations = [];
+  replaceDictationGlobal(t, globalThis, 'window', { location: { assign: url => destinations.push(url) } });
+  t.mock.method(supabase.auth, 'getSession', async () => session('account-a'));
+  let url = 'https://sandbox-customer-portal.paddle.com/cpl_synthetic?action=overview&token=synthetic';
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ url }));
+  const signal = new AbortController().signal;
+  await openPaddlePortal('account-a', signal);
+  assert.deepEqual(destinations, [url]);
+  const [path, { body }] = request.mock.calls[0].arguments;
+  assert.equal(path, '/api/commercial/portal');
+  assert.deepEqual(JSON.parse(body), {});
+  for (url of ['https://customer-portal.paddle.com/cpl_synthetic', 'http://sandbox-customer-portal.paddle.com/cpl_synthetic',
+    'https://sandbox-customer-portal.paddle.com.example.test/cpl_synthetic']) {
+    await assert.rejects(openPaddlePortal('account-a', signal), { code: 'portal' });
+  }
+  assert.equal(destinations.length, 1);
+});

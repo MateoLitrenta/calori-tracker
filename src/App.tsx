@@ -267,7 +267,7 @@ function App() {
       )}
       {commercialOwner && plansOwner === commercialOwner && commercialResource.status === 'ready' && (
         <Suspense fallback={null}>
-          <CommercialPlans status={commercialResource.value} language={language} onClose={closePlans} />
+          <CommercialPlans key={commercialOwner} userId={commercialOwner} status={commercialResource.value} language={language} onClose={closePlans} />
         </Suspense>
       )}
     </div>
