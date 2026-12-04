@@ -155,7 +155,7 @@ async function json(url, owner, init = {}, status = 200) {
     ...(owner ? { Authorization: 'Bearer ' + owner.jwt, apikey: publishableKey } : {}),
   } });
   const body = await response.json();
-  assert.equal(response.status, status, JSON.stringify({ url: new URL(url).pathname, status: response.status, error: body.code }));
+  assert.equal(response.status, status, JSON.stringify({ url: new URL(url).pathname, status: response.status, error: body?.code }));
   return body;
 }
 

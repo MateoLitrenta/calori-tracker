@@ -184,7 +184,8 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
   }
 
   return (
-    <dialog ref={dialog} className="commercial-plans" data-testid="commercial-plans" data-period={period} aria-labelledby={titleId} aria-modal="true"
+    <dialog ref={dialog} className="commercial-plans" data-testid="commercial-plans" data-period={period}
+      data-paddle-active={action === 'checkout' || undefined} aria-labelledby={titleId} aria-modal="true"
       onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="commercial-plans-content">
@@ -202,7 +203,7 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
             const current = plan === currentPlan;
             const name = shared.plans[plan];
             const actionLabel = current ? copy.managePlan : interpolate(currentPlan === 'free' ? copy.subscribe : copy.changePlan, { plan: name });
-            const canPurchase = checkoutEnabled && currentPlan === 'free' && !current && plan !== 'free'
+            const canPurchase = checkoutEnabled && currentPlan === 'free' && !current && plan !== 'free' && feedback !== 'completed'
               && prices.some(price => price.plan === plan && price.billingPeriod === period && price.amountCents > 0);
             const canManage = portalEnabled && current && plan !== 'free';
             return <article className="commercial-plan-card" key={plan} data-plan={plan} data-current={current}>

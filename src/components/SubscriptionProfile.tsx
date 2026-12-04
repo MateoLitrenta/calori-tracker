@@ -1,9 +1,11 @@
-import { useId, useState } from 'react';
-import { ArrowRight, CaretDown, CreditCard } from '@phosphor-icons/react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowRight, ArrowUpRight, CaretDown, CreditCard } from '@phosphor-icons/react';
 import { commercialCopy } from '../i18n/commercial.ts';
+import { commercialPaymentsCopy } from '../i18n/commercialPayments.ts';
 import { commercialProfileCopy } from '../i18n/commercialProfile.ts';
 import { formatDate, formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
 import type { CommercialStatusResource } from '../lib/commercialStatusStore.ts';
+import { openPaddlePortal, PaddleActionError, type PaddleActionErrorCode } from '../services/paddleCheckout.ts';
 import type { CommercialSubscription } from '../types/commercial.ts';
 import type { CommercialUsage, UsageBucket } from '../types/commercialUsage.ts';
 import './SubscriptionProfile.css';
@@ -49,11 +51,12 @@ function UsageRow({ name, bucket, language, refreshing }: {
 
 interface SubscriptionProfileProps {
   resource: CommercialStatusResource;
+  userId: string;
   language: Language;
   onOpenPlans: () => void;
 }
 
-export default function SubscriptionProfile({ resource, language, onOpenPlans }: SubscriptionProfileProps) {
+export default function SubscriptionProfile({ resource, userId, language, onOpenPlans }: SubscriptionProfileProps) {
   const headingId = useId();
   if (!resource.availableContext || resource.status === 'disabled' || resource.status === 'inactive') return null;
   const copy = commercialProfileCopy[language];
@@ -72,7 +75,7 @@ export default function SubscriptionProfile({ resource, language, onOpenPlans }:
       <p className="profile-muted" role="alert">{copy.loadError}</p>
       <button type="button" onClick={resource.refresh} className="profile-button profile-button-neutral">{copy.retry}</button>
     </div>}
-    {resource.status === 'ready' && <SubscriptionOverview resource={resource} language={language} onOpenPlans={onOpenPlans} />}
+    {resource.status === 'ready' && <SubscriptionOverview key={userId} resource={resource} userId={userId} language={language} onOpenPlans={onOpenPlans} />}
   </section>;
 }
 
@@ -80,13 +83,36 @@ type OverviewProps = Omit<SubscriptionProfileProps, 'resource'> & {
   resource: Extract<CommercialStatusResource, { status: 'ready' }>;
 };
 
-function SubscriptionOverview({ resource, language, onOpenPlans }: OverviewProps) {
+function SubscriptionOverview({ resource, userId, language, onOpenPlans }: OverviewProps) {
   const managementId = useId();
   const [showManagement, setShowManagement] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [portalError, setPortalError] = useState<PaddleActionErrorCode | null>(null);
+  const portalRequest = useRef<AbortController | null>(null);
   const copy = commercialProfileCopy[language];
+  const payments = commercialPaymentsCopy[language];
   const commercial = commercialCopy[language];
   const { entitlements: { plan, subscription }, usage } = resource.value;
   const previousSubscription = subscription && subscription.plan !== plan;
+  const hasPortal = resource.value.paddleSandbox?.portal === true;
+  useEffect(() => () => portalRequest.current?.abort(), [userId]);
+
+  async function manageSubscription() {
+    if (!hasPortal) { setShowManagement(value => !value); return; }
+    if (portalRequest.current) return;
+    const controller = new AbortController();
+    portalRequest.current = controller;
+    setPortalLoading(true);
+    setPortalError(null);
+    try {
+      await openPaddlePortal(userId, controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) setPortalError(error instanceof PaddleActionError ? error.code : 'portal');
+    } finally {
+      if (!controller.signal.aborted) setPortalLoading(false);
+      portalRequest.current = null;
+    }
+  }
   return <>
     <dl className="profile-subscription-details">
       <div><dt>{copy.currentPlan}</dt><dd><strong className="profile-subscription-plan" data-plan={plan}>{commercial.plans[plan]}</strong></dd></div>
@@ -120,11 +146,14 @@ function SubscriptionOverview({ resource, language, onOpenPlans }: OverviewProps
       <button type="button" className="profile-button profile-button-primary" onClick={onOpenPlans}>
         {copy.compare} <ArrowRight size={17} aria-hidden="true" />
       </button>
-      <button type="button" className="profile-button profile-button-neutral" aria-expanded={showManagement}
-        aria-controls={managementId} onClick={() => setShowManagement(value => !value)}>
-        {copy.manage} <CaretDown size={16} aria-hidden="true" />
+      <button type="button" className="profile-button profile-button-neutral" disabled={portalLoading}
+        aria-expanded={hasPortal ? undefined : showManagement} aria-controls={hasPortal ? undefined : managementId}
+        aria-describedby={hasPortal ? managementId : undefined} onClick={() => { void manageSubscription(); }}>
+        {copy.manage} {hasPortal ? <ArrowUpRight size={16} aria-hidden="true" /> : <CaretDown size={16} aria-hidden="true" />}
       </button>
     </div>
-    <p id={managementId} className="profile-muted" hidden={!showManagement}>{copy.manageDescription}</p>
+    <p id={managementId} className="profile-muted" hidden={!hasPortal && !showManagement}>{hasPortal ? payments.manageDetails : copy.manageDescription}</p>
+    {portalLoading && <p role="status" className="profile-muted">{payments.openingPortal}</p>}
+    {portalError && <p role="alert" className="profile-muted">{payments.errors[portalError]}</p>}
   </>;
 }

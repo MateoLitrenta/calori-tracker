@@ -32,6 +32,7 @@ const reference = 'bac0849b-2d56-48cb-b083-ae6f452ea07d';
 const checkoutId = '453667a1-46dd-4ffd-b743-5ffc89c6b486';
 const entity = (prefix, c) => prefix + '_' + c.repeat(26);
 const customerId = entity('ctm', 'c');
+const addressId = entity('add', 'a');
 const transactionId = entity('txn', 't');
 const subscriptionId = entity('sub', 'u');
 const expiresAt = Math.floor(Date.now() / 1000) + 600;
@@ -64,17 +65,17 @@ function fixture(t, { plan = 'pro', interval = 'month', amount = 399, existing =
   const price = {
     id: entity('pri', plan === 'pro' ? interval === 'month' ? 'p' : 'q' : interval === 'month' ? 'w' : 'y'),
     product_id: entity('pro', plan === 'pro' ? 'm' : 'n'),
-    status: 'active', trial_period: null, unit_price_overrides: [],
+    status: 'active', trial_period: null, unit_price_overrides: [], quantity: { minimum: 1, maximum: 1 },
     billing_cycle: { interval, frequency: 1 }, unit_price: { amount: String(amount), currency_code: 'USD' },
   };
   const transaction = {
-    id: transactionId, status: 'draft', customer_id: customerId, subscription_id: null,
+    id: transactionId, status: existing ? 'billed' : 'ready', customer_id: customerId, address_id: addressId, subscription_id: null,
     collection_mode: 'automatic', currency_code: 'USD', discount_id: null,
     items: [{ quantity: 1, price }],
   };
   const requests = [];
   const data = {
-    reservation: existing ? 'resume' : 'reserved', attach: true, transactionStatus: 201,
+    reservation: existing ? 'resume' : 'reserved', attach: true, transactionStatus: 201, billingStatus: 200,
     sent: null, price, transaction, requests, reserved: null, portalBody: null, providerFailure: false,
     portalUrl: 'https://sandbox-customer-portal.paddle.com/cpl_fixture?action=overview&token=fixture',
   };
@@ -113,15 +114,25 @@ function fixture(t, { plan = 'pro', interval = 'month', amount = 399, existing =
         return Response.json({ data: [] });
       }
       if (path === '/customers') {
-        assert.deepEqual(body, { email: 'calori-' + reference + '@example.com', marketing_consent: false });
+        assert.deepEqual(body, { email: 'calori-' + reference + '@example.com', name: 'Calori Sandbox', marketing_consent: false });
         return Response.json({ data: { ...body, id: customerId, status: 'active' } });
+      }
+      if (path === '/customers/' + customerId + '/addresses') {
+        if (!body) return Response.json({ data: [] });
+        assert.deepEqual(body, { description: 'Calori Sandbox', country_code: 'US', postal_code: '10001' });
+        return Response.json({ data: { ...body, customer_id: customerId, status: 'active', id: addressId } });
       }
       if (path === '/transactions') {
         data.sent = body;
         if (data.providerFailure) throw new Error('Fixture lost the response');
         return Response.json({ data: transaction }, { status: data.transactionStatus });
       }
-      if (path === '/transactions/' + transactionId) return Response.json({ data: transaction });
+      if (path === '/transactions/' + transactionId) {
+        if (init.method !== 'PATCH') return Response.json({ data: transaction });
+        assert.deepEqual(body, { status: 'billed' });
+        if (data.billingStatus === 200) transaction.status = 'billed';
+        return Response.json({ data: transaction }, { status: data.billingStatus });
+      }
       if (path === '/customers/' + customerId + '/portal-sessions') {
         data.portalBody = body;
         return Response.json({ data: { customer_id: customerId, urls: { general: { overview: data.portalUrl } } } });
@@ -143,10 +154,12 @@ for (const [plan, interval, amount] of [
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(data.reserved, { p_user_id: owner, p_plan: plan, p_interval: interval, p_market: 'GLOBAL' });
     assert.deepEqual(data.sent, {
-      items: [{ price_id: data.price.id, quantity: 1 }], customer_id: customerId, collection_mode: 'automatic',
+      items: [{ price_id: data.price.id, quantity: 1 }], customer_id: customerId, address_id: addressId, collection_mode: 'automatic',
       currency_code: 'USD', custom_data: { calori_checkout_id: checkoutId },
     });
-    assert.ok(data.requests.at(-1).endsWith('/attach_paddle_checkout'));
+    assert.ok(data.requests.at(-2).endsWith('/attach_paddle_checkout'));
+    assert.equal(data.requests.at(-1), 'PATCH ' + sandbox + '/transactions/' + transactionId);
+    assert.equal(data.transaction.status, 'billed');
   });
 }
 
@@ -170,7 +183,7 @@ test('blocks sales by default and refuses non-Sandbox credentials even in the la
   assert.equal(data.requests.some(request => request.includes('/rpc/')), false);
 });
 
-test('only resumes an abandoned draft and will not accidentally create a second subscription', async t => {
+test('resumes the same abandoned billed transaction and blocks a second subscription', async t => {
   const data = fixture(t, { existing: true });
   assert.equal((await checkout.fetch(post('checkout', { plan: 'pro', interval: 'month' }))).status, 200);
   assert.equal(data.sent, null);
@@ -178,6 +191,18 @@ test('only resumes an abandoned draft and will not accidentally create a second 
   assert.equal((await checkout.fetch(post('checkout', { plan: 'pro', interval: 'month' }))).status, 409);
   data.reservation = 'subscription_exists';
   assert.equal((await checkout.fetch(post('checkout', { plan: 'pro', interval: 'month' }))).status, 409);
+});
+
+test('a ready transaction stays private until Paddle locks it as billed', async t => {
+  const data = fixture(t, { existing: true });
+  data.transaction.status = 'ready';
+  data.billingStatus = 422;
+  assert.equal((await checkout.fetch(post('checkout', { plan: 'pro', interval: 'month' }))).status, 503);
+  assert.equal(data.sent, null);
+  assert.equal(data.requests.some(request => request.endsWith('/release_paddle_checkout')), false);
+  data.billingStatus = 200;
+  assert.equal((await checkout.fetch(post('checkout', { plan: 'pro', interval: 'month' }))).status, 200);
+  assert.equal(data.transaction.status, 'billed');
 });
 
 test('rejects a changed catalog price before opening a checkout', async t => {

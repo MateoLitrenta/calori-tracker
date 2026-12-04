@@ -1,0 +1,53 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createServer } from 'vite';
+import checkout from '../../api/commercial/checkout.ts';
+import portal from '../../api/commercial/portal.ts';
+import status from '../../api/commercial/status.ts';
+import webhook from '../../api/commercial/paddle/webhook.ts';
+import { getPaddleSandboxConfig } from '../../server/paddle/client.ts';
+
+const config = getPaddleSandboxConfig();
+if (!config || !process.env.SUPABASE_AI_SECRET_KEY) {
+  process.exitCode = 1;
+  console.error('Falta la configuración local de Paddle Sandbox o el checkout apunta a otro Supabase.');
+} else {
+  const routes = new Map([
+    ['/api/commercial/status', status],
+    ['/api/commercial/checkout', checkout],
+    ['/api/commercial/portal', portal],
+    ['/api/commercial/paddle/webhook', webhook],
+  ]);
+  const server = await createServer({
+    server: { host: '127.0.0.1', port: 4230, strictPort: true },
+    plugins: [{
+      name: 'calori-paddle-sandbox-api',
+      configureServer(vite) {
+        vite.middlewares.use(async (incoming, outgoing, next) => {
+          const url = new URL(incoming.url, config.checkoutOrigin);
+          const handler = routes.get(url.pathname);
+          if (!handler) return next();
+          try {
+            const method = incoming.method;
+            const headers = new Headers();
+            for (const [name, value] of Object.entries(incoming.headers)) {
+              if (typeof value === 'string') headers.set(name, value);
+              else for (const entry of value ?? []) headers.append(name, entry);
+            }
+            // Preserve the original bytes so webhook signature verification happens before parsing.
+            const body = method === 'GET' || method === 'HEAD' ? undefined : Readable.toWeb(incoming);
+            const response = await handler.fetch(new Request(url, { method, headers, body, duplex: 'half' }));
+            outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+            if (response.body) await pipeline(Readable.fromWeb(response.body), outgoing);
+            else outgoing.end();
+          } catch {
+            if (!outgoing.headersSent) outgoing.writeHead(503, { 'Cache-Control': 'no-store' });
+            if (!outgoing.writableEnded) outgoing.end();
+          }
+        });
+      },
+    }],
+  });
+  await server.listen();
+  console.log('Calori Paddle Sandbox · ' + config.checkoutOrigin + '/app');
+}

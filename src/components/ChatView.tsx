@@ -6,6 +6,7 @@ import './CoachRecords.css';
 import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
 import { coach } from '../i18n/coach.ts';
+import { commercialContextCopy } from '../i18n/commercialContext.ts';
 import { commercialFeatureIssue, commercialIssueFrom, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
 import CommercialNotice from './CommercialNotice.tsx';
 import { resolveHabitPeriod } from '../utils/habitInsights.ts';
@@ -297,7 +298,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const currentLanguage = useRef(language);
   useLayoutEffect(() => { currentLanguage.current = language; }, [language]);
   const storageKey = coachHistoryKey(userId, dateStr);
-  const commercial = useCommercialExperience()?.resource;
+  const commercialExperience = useCommercialExperience();
+  const commercial = commercialExperience?.resource;
   const commercialStatus = commercial?.status === 'ready' ? commercial.value : undefined;
   const coachRestricted = commercialFeatureIssue(commercialStatus, { feature: 'coach' });
   const coachAvailable = !coachRestricted;
@@ -364,6 +366,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const [proactiveExpanded, setProactiveExpanded] = useState(!hasMessages);
   const proactiveReference = useRef<string | undefined>(undefined);
   const isPastConversation = dateStr !== today;
+  const pro = commercialStatus?.entitlements.catalog.find(summary => summary.plan === 'pro');
+  const showCoachWelcome = Boolean(commercialExperience && commercialStatus?.entitlements.plan === 'free'
+    && coachRestricted && pro?.capabilities.coach && !hasMessages && !isPastConversation
+    && conversationDates(userId, today).length === 1);
+  const coachWelcome = commercialContextCopy[language].coachWelcome;
   const [showHistory, setShowHistory] = useState(false);
   const historySelect = useRef<HTMLSelectElement>(null);
   useLayoutEffect(() => {
@@ -1588,7 +1595,21 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         {messages.length === 0 && (
           <div className="chat-empty">
             {observation}
-            {isPastConversation ? <p>{copy.thread.empty}</p> : !currentContext ? <p className="chat-observation-loading" role="status">{copy.thread.loading}</p> : null}
+            {showCoachWelcome && <section className="chat-free-welcome" data-coach-free-welcome>
+              <Lightbulb className="chat-free-welcome-mark" size={24} aria-hidden="true" />
+              <h2>{coachWelcome.title}</h2>
+              <p>{coachWelcome.description}</p>
+              <ul>
+                {pro?.capabilities.analysisDays.includes(7) && <li>{coachWelcome.balance}</li>}
+                {pro?.capabilities.workoutEstimate && <li>{coachWelcome.workout}</li>}
+                {pro?.capabilities.goals && <li>{coachWelcome.goals}</li>}
+              </ul>
+              <button type="button" className="chat-secondary" onClick={commercialExperience?.openPlans}>
+                {coachWelcome.compare} <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </section>}
+            {isPastConversation ? <p>{copy.thread.empty}</p> : !showCoachWelcome && !currentContext
+              ? <p className="chat-observation-loading" role="status">{copy.thread.loading}</p> : null}
             {!coachRestricted && starters.length > 0 && <div className="chat-empty-suggestions" role="group" aria-label={copy.thread.suggestions}>
               <p className="coach-starters-label" aria-hidden="true">{copy.thread.suggestions}</p>
               {starters.map(suggestion => (
@@ -1685,7 +1706,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
       {/* Input Area */}
       {!isPastConversation && <footer ref={composerRef} className={`chat-composer ${isRecording ? 'chat-composer-recording' : ''}`}>
-        {visibleCommercialIssue && <CommercialNotice issue={visibleCommercialIssue} language={language}
+        {visibleCommercialIssue && (!showCoachWelcome || commercialIssue) && <CommercialNotice issue={visibleCommercialIssue} language={language}
           dismiss={commercialIssue ? () => setCommercialIssue(null) : undefined} />}
         {/* Quick Suggestions */}
         {hasMessages && !coachRestricted && currentContext && <details className="chat-composer-suggestions">

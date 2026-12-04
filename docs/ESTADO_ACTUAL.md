@@ -1,5 +1,13 @@
 # Estado actual de Calori
 
+## Etapa 7C.1 · Pagos web en Paddle Sandbox
+
+El PR #120 continúa en Draft sobre el candidato 7B `5543a89acc8760f7b28c330eb6a95c71535f418e`. El checkout local recibe una única línea recurrente, verifica el precio del catálogo y vincula la transacción a la cuenta autenticada. Perfil abre el portal de Paddle para la cuenta vinculada. La comparación y el panel vacío de Coach Free explican los beneficios disponibles en español e inglés. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía del laboratorio](paddle-sandbox-7c1.md)
+
+Las notificaciones verifican la firma sobre los bytes recibidos, deduplican por evento y reconcilian el estado con la API de Sandbox. Supabase conserva la autorización, los períodos pagados y el consumo existente. Las propuestas `004` y `005` se aplican en bases desechables. Preview y Production conservan las ventas desactivadas. [Propuestas comerciales](../supabase/proposals/commercial-v7-a)
+
+El ensayo con Paddle real requiere la configuración de una cuenta Sandbox y la aprobación de un destino HTTPS que exponga sólo el webhook. Quedan pendientes la política de prorrateo, la validación económica y la sincronización futura con RevenueCat y las tiendas. [Ensayo y estrategia de sincronización](paddle-sandbox-7c1.md)
+
 ## Etapa 7B · Experiencia comercial Liquid Glass en revisión
 
 El PR #120 continúa en Draft sobre la base aprobada `3843e2f15c0e140ed5cf747680f34465ac93fee9`. Perfil incorpora Mi suscripción, con plan, facturación, vigencia y consumo diario, mensual, de fotografías y dictados. La comparación muestra Free, Pro y Ultra en español e inglés. El importe anual, el equivalente mensual y el ahorro se calculan desde los precios del catálogo autenticado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Catálogo y transición](monetizacion-7a.md)

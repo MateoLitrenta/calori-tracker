@@ -583,7 +583,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
 
       <ProfileAchievements key={user.id} userId={user.id} language={language} />
 
-      {commercial && <SubscriptionProfile resource={commercial.resource} language={language} onOpenPlans={commercial.openPlans} />}
+      {commercial && <SubscriptionProfile resource={commercial.resource} userId={user.id} language={language} onOpenPlans={commercial.openPlans} />}
 
       <section className="profile-panel profile-settings" aria-label={settings.title}>
         <div className="profile-settings-grid">

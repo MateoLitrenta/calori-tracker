@@ -123,7 +123,9 @@ export async function openPaddleCheckout(ownerId: string, plan: PaidPlan, interv
   }
 
   let completed = false;
+  let launchTimeout: ReturnType<typeof setTimeout> | undefined;
   const release = () => {
+    clearTimeout(launchTimeout);
     receiveCheckoutEvent = undefined;
     signal.removeEventListener('abort', abort);
   };
@@ -131,12 +133,16 @@ export async function openPaddleCheckout(ownerId: string, plan: PaidPlan, interv
     release();
     try { paddle.Checkout.close(); } catch { /* A failed launch may have no checkout to close. */ }
   };
+  const failLaunch = () => {
+    abort();
+    onDismiss(completed ? 'completed' : 'error');
+  };
   signal.addEventListener('abort', abort, { once: true });
   receiveCheckoutEvent = (event) => {
     if (event.name === 'checkout.error') {
-      abort();
-      onDismiss(completed ? 'completed' : 'error');
+      failLaunch();
     } else if (event.data?.transaction_id === result.transactionId) {
+      clearTimeout(launchTimeout);
       if (event.name === 'checkout.completed' && !completed) {
         completed = true;
         notifyCommercialStatusChanged(ownerId);
@@ -148,6 +154,7 @@ export async function openPaddleCheckout(ownerId: string, plan: PaidPlan, interv
   };
   try {
     beforeOpen();
+    launchTimeout = setTimeout(failLaunch, 15_000);
     paddle.Checkout.open({ transactionId: result.transactionId, settings: {
       displayMode: 'overlay', locale: language, theme, allowLogout: false, showAddDiscounts: false, allowedPaymentMethods: ['card'],
     } });
