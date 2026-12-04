@@ -44,7 +44,7 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
   };
   const beginCreate = () => {
     const restricted = commercialFeatureIssue(commercialStatus, { feature: 'goals' });
-    if (restricted) { setCommercialIssue(restricted); return; }
+    if (restricted) { setCommercialIssue(restricted); commercial?.refresh(); return; }
     returnGoalId.current = null;
     reset();
     setNotice(null);

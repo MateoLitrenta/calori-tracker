@@ -7,7 +7,7 @@ import type { CommercialStatusResource } from './commercialStatusStore.ts';
 export type CommercialFeature = 'coach' | 'mealEstimate' | 'workoutEstimate' | 'dictation' | 'goals' | 'analysisDays';
 type CommercialModality = 'text' | 'image' | 'audio';
 type Context = { feature: CommercialFeature; modality?: CommercialModality; analysisDays?: number };
-export type CommercialIssue = Context & { code: CommercialErrorCode; retryAt?: number };
+export type CommercialIssue = Context & { code: CommercialErrorCode; retryAt?: number; provisional?: boolean };
 
 export const CommercialExperience = createContext<{
   resource: CommercialStatusResource;
@@ -27,7 +27,7 @@ export function commercialFeatureIssue(status: ActiveCommercialStatus | undefine
   const supported = context.feature === 'analysisDays'
     ? status.entitlements.capabilities.analysisDays.includes(context.analysisDays ?? 7)
     : status.entitlements.capabilities[context.feature];
-  return supported ? null : { ...context, code: 'commercial_feature_unavailable' };
+  return supported ? null : { ...context, code: 'commercial_feature_unavailable', provisional: true };
 }
 
 function isUpgradeRelevant(issue: CommercialIssue, plan: CommercialPlanSummary, current: CommercialPlanSummary) {
@@ -54,6 +54,7 @@ export function nextCommercialPlan(issue: CommercialIssue, status: ActiveCommerc
 }
 
 export function commercialUsageReset(issue: CommercialIssue, status: ActiveCommercialStatus | undefined) {
+  if (issue.retryAt !== undefined && issue.retryAt <= Date.now()) return undefined;
   const snapshotReset = issue.code === 'commercial_monthly_limit' ? status?.usage.nextMonthlyReset
     : issue.code === 'commercial_daily_limit' || issue.code === 'commercial_modality_limit' ? status?.usage.nextDailyReset
       : undefined;

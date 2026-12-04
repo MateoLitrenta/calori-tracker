@@ -1,10 +1,18 @@
 # Estado actual de Calori
 
+## Etapa 7B · Experiencia comercial Liquid Glass en revisión
+
+El PR #120 continúa en Draft sobre la base aprobada `3843e2f15c0e140ed5cf747680f34465ac93fee9`. Perfil incorpora Mi suscripción, con plan, facturación, vigencia y consumo diario, mensual, de fotografías y dictados. La comparación muestra Free, Pro y Ultra en español e inglés. El importe anual, el equivalente mensual y el ahorro se calculan desde los precios del catálogo autenticado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Catálogo y transición](monetizacion-7a.md)
+
+Los avisos aparecen al intentar usar una capacidad que el plan no incluye o al recibir un límite confirmado por el servidor. Se conserva el registro manual y la consulta de conversaciones, historial y objetivos previos. La capa compartida descarta lecturas de otra cuenta, agrupa actualizaciones y conserva el estado desactivado separado de Free. El catálogo de revisión se sirve en un laboratorio sintético. [Recorrido, capturas y video](evidence/commercial-7b/README.md)
+
+Quedan pendientes la validación económica por plan y cohorte, la aprobación de la transición, la planificación avanzada estructurada de Ultra y la integración de pagos de 7C. La publicidad sigue en evaluación, sujeta a privacidad, rentabilidad y retención. [Modelo económico y roadmap](monetizacion-7a.md)
+
 ## Etapa 7A · Arquitectura comercial en revisión
 
 El PR #120 en Draft parte de `6b04684b4bb1332630113765d4c32b181aede2e8`, la integración bilingüe de #119. Los tres hitos incorporan catálogo y suscripciones, permisos y reservas de cuotas, y telemetría de Gemini con un modelo económico. La monetización se entrega desactivada. Las migraciones de 7A están en propuestas para PostgreSQL aislado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Especificación comercial y transición](monetizacion-7a.md) · [Propuestas SQL](../supabase/proposals/commercial-v7-a)
 
-Las pruebas focalizadas cubren el esquema vigente con datos preexistentes, planes Free, Pro y Ultra, concurrencia, UTC, reintentos, devolución de cupo, expiración, acceso directo y conservación de registros y objetivos. El modelo económico estima margen positivo bajo los supuestos centrales y pérdidas con uso intensivo a cupo máximo. Quedan pendientes la aprobación económica y comercial de la transición, las pantallas de 7B, las capacidades avanzadas con contratos propios y la integración con proveedores de pagos. [Validación de la rama](https://github.com/MateoLitrenta/calori-tracker/actions?query=branch%3Acodex%2Fcommercial-architecture-7a)
+Las pruebas focalizadas cubren el esquema vigente con datos preexistentes, planes Free, Pro y Ultra, concurrencia, UTC, reintentos, devolución de cupo, expiración, acceso directo y conservación de registros y objetivos. El modelo económico estima margen positivo bajo los supuestos centrales y pérdidas con uso intensivo a cupo máximo. [Validación de 7A](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47339381218)
 
 ## Internacionalización · Coach bilingüe 6B.3 publicado
 

@@ -2,7 +2,7 @@ import { ArrowUpRight, Sparkle, X } from '@phosphor-icons/react';
 import { commercialCopy } from '../i18n/commercial.ts';
 import { interpolate, languageTags, type Language } from '../i18n/language.ts';
 import { commercialContextCopy } from '../i18n/commercialContext.ts';
-import { commercialUsageReset, nextCommercialPlan, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
+import { commercialFeatureIssue, commercialUsageReset, nextCommercialPlan, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
 import './CommercialNotice.css';
 
 export default function CommercialNotice({ issue, language, dismiss }: {
@@ -12,6 +12,7 @@ export default function CommercialNotice({ issue, language, dismiss }: {
 }) {
   const experience = useCommercialExperience();
   const status = experience?.resource.status === 'ready' ? experience.resource.value : undefined;
+  if (experience?.resource.status === 'disabled' || (issue.provisional && status && !commercialFeatureIssue(status, issue))) return null;
   const copy = commercialContextCopy[language];
   const upgrade = nextCommercialPlan(issue, status);
   const reset = commercialUsageReset(issue, status);

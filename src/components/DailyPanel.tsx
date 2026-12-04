@@ -608,7 +608,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const handleEstimateWorkout = async () => {
     if (estimateBusyRef.current || estimationBlocked) return;
     const restricted = commercialFeatureIssue(commercialStatus, { feature: 'workoutEstimate', modality: 'text' });
-    if (restricted) { setCommercialIssue(restricted); return; }
+    if (restricted) { setCommercialIssue(restricted); commercial?.refresh(); return; }
     if (!workActivity.trim()) { setEstimateFailure({ key: 'missingActivity' }); return; }
     if (!workDuration || workDuration <= 0) { setEstimateFailure({ key: 'missingDuration' }); return; }
     setEstimateFailure(null);

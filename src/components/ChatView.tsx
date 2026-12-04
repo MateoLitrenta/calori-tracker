@@ -1030,7 +1030,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const restricted = current.goalDecision && !attachment
       ? decisionChoice?.choice === 'create' ? commercialFeatureIssue(commercialStatus, { feature: 'goals' }) : null
       : coachRestricted;
-    if (restricted) { setCommercialIssue(restricted); return; }
+    if (restricted) { setCommercialIssue(restricted); commercial?.refresh(); return; }
     setCommercialIssue(null);
     const token = conversation.begin('response');
     if (!token) return;
@@ -1273,7 +1273,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
   const startRecording = async () => {
     if (audioBusy.current || imageBusy.current || isCameraOpen || conversation.isBusy() || pending || hasPendingGoal || !activeProfile || isPastConversation) return;
     const restricted = commercialFeatureIssue(commercialStatus, { feature: 'dictation', modality: 'audio' });
-    if (restricted) { setCommercialIssue(restricted); return; }
+    if (restricted) { setCommercialIssue(restricted); commercial?.refresh(); return; }
     setCommercialIssue(null);
     const editor = textInputRef.current;
     const selection = editor && editor.selectionStart !== editor.value.length
