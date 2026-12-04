@@ -20,6 +20,8 @@ import { common } from '../i18n/common.ts';
 import { formatDate, formatDecimalInput, formatNumber, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
 import LanguageSelector from '../i18n/LanguageSelector';
 import { appearanceThemes, navigation } from '../i18n/navigation.ts';
+import { useCommercialExperience } from '../lib/commercialExperience.ts';
+import SubscriptionProfile from './SubscriptionProfile.tsx';
 import { profileMessages } from '../i18n/profile.ts';
 
 const goalValues = ['Déficit', 'Mantenimiento', 'Superávit'] as const;
@@ -37,6 +39,7 @@ declare const __CALORI_PREVIEW_COMMIT__: string;
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
   const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut } = useAppStore();
   const { theme, setTheme } = useTheme();
+  const commercial = useCommercialExperience();
   const { settings, shell, tabs } = navigation[language];
   const copy = profileMessages[language];
   const latestCopy = useRef(copy);
@@ -579,6 +582,8 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
       </section>
 
       <ProfileAchievements key={user.id} userId={user.id} language={language} />
+
+      {commercial && <SubscriptionProfile resource={commercial.resource} language={language} onOpenPlans={commercial.openPlans} />}
 
       <section className="profile-panel profile-settings" aria-label={settings.title}>
         <div className="profile-settings-grid">

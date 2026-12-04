@@ -24,6 +24,10 @@ globalThis.__entryHarness = { auth: {}, db: {}, toast: { success() {} } };
 // Effects and DOM focus are left to browser verification.
 globalThis.HTMLElement ??= class HTMLElement {};
 const imports = {
+  './lib/commercialExperience.ts': new URL('../src/lib/commercialExperience.ts', import.meta.url).href,
+  './lib/commercialStatusStore.ts': stub('export const useCommercialStatus = () => ({ status: "inactive", value: null, refresh() {} });'),
+  '../lib/commercialExperience.ts': stub('export const useCommercialExperience = () => null;'),
+  './SubscriptionProfile.tsx': stub('export default () => null;'),
   react: stub(`export { createContext, createElement, useContext } from ${JSON.stringify(import.meta.resolve('react'))};
     export const useState = (...args) => globalThis.__entryHarness.hooks.useState(...args);
     export const useRef = (...args) => globalThis.__entryHarness.hooks.useRef(...args);

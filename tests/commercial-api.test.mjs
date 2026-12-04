@@ -95,7 +95,9 @@ test('commercial status is authorized by verified owner and has an explicit lega
   assert.deepEqual(value.usage.daily, { limit: 2, used: 0, remaining: 2 });
   delete process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA;
   assert.deepEqual(await (await mock.status()).json(), { enabled: false });
-  assert.equal((await mock.request(meal)).status, 200);
+  const legacy = await mock.request(meal);
+  assert.equal(legacy.status, 200);
+  assert.equal(legacy.headers.get('X-Calori-Usage-Changed'), null);
   assert.equal(mock.reserves.length, 0);
   assert.equal(mock.technicalAttempts, 1);
 });
@@ -125,6 +127,7 @@ test('estimates charge once and policy errors stop before technical quota or Gem
   const mock = setup(t);
   let response = await mock.request({ ...meal, ...unauthorizedPlan });
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get('X-Calori-Usage-Changed'), '1');
   assert.equal(mock.reserves[0].p_operation, 'meal_estimate');
   assert.equal(mock.reserves[0].p_modality, 'text');
   assert.match(mock.reserves[0].p_fingerprint, /^[0-9a-f]{64}$/);

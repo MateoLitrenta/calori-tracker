@@ -1,0 +1,130 @@
+import { useId, useState } from 'react';
+import { ArrowRight, CaretDown, CreditCard } from '@phosphor-icons/react';
+import { commercialCopy } from '../i18n/commercial.ts';
+import { commercialProfileCopy } from '../i18n/commercialProfile.ts';
+import { formatDate, formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
+import type { CommercialStatusResource } from '../lib/commercialStatusStore.ts';
+import type { CommercialSubscription } from '../types/commercial.ts';
+import type { CommercialUsage, UsageBucket } from '../types/commercialUsage.ts';
+import './SubscriptionProfile.css';
+
+const bucketKeys = ['daily', 'monthly', 'photoDaily', 'audioDaily'] as const satisfies readonly (keyof CommercialUsage)[];
+type BucketKey = typeof bucketKeys[number];
+type ProfileCopy = typeof commercialProfileCopy[Language];
+const dateTime: Intl.DateTimeFormatOptions = {
+  timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+};
+
+function DateValue({ value, language }: { value: string; language: Language }) {
+  return <time dateTime={value}>{formatDate(language, new Date(value), dateTime)}</time>;
+}
+
+function periodLabel(subscription: CommercialSubscription, copy: ProfileCopy) {
+  if (subscription.status === 'expired') return copy.expiredAt;
+  if (subscription.status !== 'active') return copy.periodEnd;
+  return subscription.autoRenew && !subscription.cancelAtPeriodEnd ? copy.renewsAt : copy.accessUntil;
+}
+
+function UsageRow({ name, bucket, language, refreshing }: {
+  name: BucketKey; bucket: UsageBucket; language: Language; refreshing: boolean;
+}) {
+  const id = useId();
+  const copy = commercialProfileCopy[language];
+  const label = copy.buckets[name];
+  const used = interpolate(copy.used, { used: formatNumber(language, bucket.used), limit: formatNumber(language, bucket.limit) });
+  const available = translatePlural(language, bucket.remaining, copy.available);
+  const state = bucket.used > bucket.limit ? 'over' : bucket.limit === 0 ? 'excluded' : bucket.remaining === 0 ? 'exhausted' : 'available';
+  const detail = state === 'over' ? copy.aboveLimit : state === 'excluded' ? copy.excluded : state === 'exhausted' ? copy.exhausted : '';
+  return <div className="profile-subscription-meter" data-usage-bucket={name} data-usage-state={state}>
+    <dt id={id}>{label}</dt>
+    <dd>
+      <div className="profile-subscription-meter-values"><span>{used}</span><span>{available}</span></div>
+      {refreshing ? <span className="profile-subscription-track skeleton-block" aria-hidden="true" /> : bucket.limit > 0
+        ? <progress max={bucket.limit} value={Math.min(bucket.used, bucket.limit)} aria-labelledby={id}
+          aria-valuetext={[used, available, detail].filter(Boolean).join('. ')} /> : <span className="profile-subscription-track" aria-hidden="true" />}
+      {detail && <p className="profile-subscription-meter-detail">{detail}</p>}
+    </dd>
+  </div>;
+}
+
+interface SubscriptionProfileProps {
+  resource: CommercialStatusResource;
+  language: Language;
+  onOpenPlans: () => void;
+}
+
+export default function SubscriptionProfile({ resource, language, onOpenPlans }: SubscriptionProfileProps) {
+  const headingId = useId();
+  if (!resource.availableContext || resource.status === 'disabled' || resource.status === 'inactive') return null;
+  const copy = commercialProfileCopy[language];
+
+  return <section className="profile-panel profile-subscription" aria-labelledby={headingId} data-status={resource.status}
+    aria-busy={resource.status === 'loading' || undefined}>
+    <h2 className="profile-section-title" id={headingId}><CreditCard size={21} aria-hidden="true" /> {copy.title}</h2>
+    {resource.status === 'loading' && <>
+      <p className="sr-only" role="status">{copy.loading}</p>
+      <div className="profile-subscription-skeleton" aria-hidden="true">
+        <span className="skeleton-block profile-subscription-skeleton-plan" />
+        <div className="profile-subscription-usage-grid">{bucketKeys.map(key => <span className="skeleton-block" key={key} />)}</div>
+      </div>
+    </>}
+    {resource.status === 'error' && <div className="profile-subscription-feedback">
+      <p className="profile-muted" role="alert">{copy.loadError}</p>
+      <button type="button" onClick={resource.refresh} className="profile-button profile-button-neutral">{copy.retry}</button>
+    </div>}
+    {resource.status === 'ready' && <SubscriptionOverview resource={resource} language={language} onOpenPlans={onOpenPlans} />}
+  </section>;
+}
+
+type OverviewProps = Omit<SubscriptionProfileProps, 'resource'> & {
+  resource: Extract<CommercialStatusResource, { status: 'ready' }>;
+};
+
+function SubscriptionOverview({ resource, language, onOpenPlans }: OverviewProps) {
+  const managementId = useId();
+  const [showManagement, setShowManagement] = useState(false);
+  const copy = commercialProfileCopy[language];
+  const commercial = commercialCopy[language];
+  const { entitlements: { plan, subscription }, usage } = resource.value;
+  const previousSubscription = subscription && subscription.plan !== plan;
+  return <>
+    <dl className="profile-subscription-details">
+      <div><dt>{copy.currentPlan}</dt><dd><strong className="profile-subscription-plan" data-plan={plan}>{commercial.plans[plan]}</strong></dd></div>
+      <div><dt>{copy.status}</dt><dd>
+        {subscription ? commercial.subscription[subscription.status] : copy.freeStatus}
+        {previousSubscription && ` · ${commercial.plans[subscription.plan]}`}
+      </dd></div>
+      <div><dt>{previousSubscription ? copy.previousBilling : copy.billing}</dt>
+        <dd>{subscription ? commercial.periods[subscription.billingPeriod] : copy.noBilling}</dd></div>
+      {subscription && <div><dt>{periodLabel(subscription, copy)}</dt>
+        <dd><DateValue value={subscription.periodEndsAt} language={language} /></dd></div>}
+    </dl>
+    {subscription?.status === 'active' && subscription.cancelAtPeriodEnd && <p className="profile-muted">{commercial.notices.endsAtPeriodEnd}</p>}
+
+    <div className="profile-subscription-usage" aria-busy={resource.refreshing || undefined}>
+      <h3 className="profile-subheading">{copy.usage}</h3>
+      <dl className="profile-subscription-usage-grid">
+        {bucketKeys.map(name => <UsageRow key={name} name={name} bucket={usage[name]} language={language} refreshing={resource.refreshing} />)}
+      </dl>
+      <dl className="profile-subscription-resets">
+        <div><dt>{copy.resets.daily}</dt><dd><DateValue value={usage.nextDailyReset} language={language} /></dd></div>
+        <div><dt>{copy.resets.monthly}</dt><dd><DateValue value={usage.nextMonthlyReset} language={language} /></dd></div>
+      </dl>
+    </div>
+    {resource.refreshing && <p className="sr-only" role="status">{copy.refreshing}</p>}
+    {resource.refreshError && <div className="profile-subscription-feedback">
+      <p className="profile-muted" role="status">{copy.refreshError}</p>
+      <button type="button" onClick={resource.refresh} className="profile-button profile-button-neutral">{copy.retry}</button>
+    </div>}
+    <div className="profile-actions profile-subscription-actions">
+      <button type="button" className="profile-button profile-button-primary" onClick={onOpenPlans}>
+        {copy.compare} <ArrowRight size={17} aria-hidden="true" />
+      </button>
+      <button type="button" className="profile-button profile-button-neutral" aria-expanded={showManagement}
+        aria-controls={managementId} onClick={() => setShowManagement(value => !value)}>
+        {copy.manage} <CaretDown size={16} aria-hidden="true" />
+      </button>
+    </div>
+    <p id={managementId} className="profile-muted" hidden={!showManagement}>{copy.manageDescription}</p>
+  </>;
+}

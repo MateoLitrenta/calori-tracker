@@ -699,6 +699,7 @@ export default {
         response = aiErrorResponse(error);
         code = error instanceof AIError ? error.code : 'internal_error';
       }
+      response.headers.set('X-Calori-Usage-Changed', '1');
     }
     logAIRequest(state, response, code);
     return response;
