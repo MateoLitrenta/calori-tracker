@@ -23,7 +23,7 @@ import { CoachGoalCards } from './CoachGoalCard';
 import { useCoachGoals, type CoachGoalsResource } from '../hooks/useCoachGoals';
 import { goalProgressQuery, goalProposalRecallQuery } from '../utils/coachGoalPresentation';
 import type { CoachGoalDecisionInput } from '../utils/coachGoalDecision';
-import { CoachGoalsError, confirmCoachGoal } from '../services/coachGoals';
+import { confirmCoachGoal } from '../services/coachGoals';
 import { buildGoalHistory, goalEffectiveToday, type CoachGoalProposal } from '../utils/coachGoals';
 import { buildCoachCard, parseCoachCard } from '../utils/coachPresentation';
 import { buildCoachContext } from '../utils/coachContext';
@@ -773,7 +773,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
             ? interpolate(copy.replies.goalActivity, { activity: goalPresentation[language].activities[saved.activity] }) : '' }));
     } catch (error) {
       if (conversation.isCurrent(token)) {
-        const limited = error instanceof CoachGoalsError && error.code === 'commercial_active_goal_limit';
+        const limited = error instanceof Error && 'code' in error && error.code === 'commercial_active_goal_limit';
         appendReply(limited ? commercialCopy[language].errors.commercial_active_goal_limit
           : error instanceof Error && language === 'es' ? error.message : copy.error.goalSave);
       }
