@@ -1472,7 +1472,7 @@ test('App distinguishes public loading, authenticated skeleton, ready views, onb
     assert.match(markup(view.render()), /Cargando sesión/);
     store.user = { id: 'user-a' };
     const loading = view.render();
-    assert.match(loading.props.className, /app-shell/);
+    assert.ok(node(loading, element => element.props.className?.split(' ').includes('app-shell')));
     assert.equal(node(loading, element => element.type === 'main').props['aria-busy'], 'true');
     assert.ok(node(loading, element => element.props.view === 'home'));
     assert.equal(nodes(loading, element => !!element.props.onTabChange).length, 2);

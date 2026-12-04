@@ -54,9 +54,11 @@ export function nextCommercialPlan(issue: CommercialIssue, status: ActiveCommerc
 }
 
 export function commercialUsageReset(issue: CommercialIssue, status: ActiveCommercialStatus | undefined) {
-  if (issue.code === 'commercial_monthly_limit') return status?.usage.nextMonthlyReset ?? issue.retryAt;
-  if (issue.code === 'commercial_daily_limit' || issue.code === 'commercial_modality_limit') {
-    return status?.usage.nextDailyReset ?? issue.retryAt;
-  }
+  const snapshotReset = issue.code === 'commercial_monthly_limit' ? status?.usage.nextMonthlyReset
+    : issue.code === 'commercial_daily_limit' || issue.code === 'commercial_modality_limit' ? status?.usage.nextDailyReset
+      : undefined;
+  if (snapshotReset && Date.parse(snapshotReset) > Date.now()) return snapshotReset;
+  if (issue.code === 'commercial_monthly_limit' || issue.code === 'commercial_daily_limit'
+    || issue.code === 'commercial_modality_limit') return issue.retryAt;
   return undefined;
 }

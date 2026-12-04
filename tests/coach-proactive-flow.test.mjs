@@ -21,6 +21,7 @@ import { supabaseUrl } from '../src/lib/supabaseConfig.ts';
 const stub = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const blank = stub('export default () => null;');
 const imports = {
+  './CommercialNotice.tsx': blank,
   './UserAvatar': blank,
   './CoachInsightCard': blank,
   './CoachGoalConfirmation': blank,

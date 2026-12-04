@@ -6,7 +6,9 @@ import './CoachRecords.css';
 import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
 import { coach } from '../i18n/coach.ts';
-import { commercialCopy } from '../i18n/commercial.ts';
+import { commercialFeatureIssue, commercialIssueFrom, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
+import CommercialNotice from './CommercialNotice.tsx';
+import { resolveHabitPeriod } from '../utils/habitInsights.ts';
 import { goalEditor } from '../i18n/goalEditor.ts';
 import { goalPresentation } from '../i18n/goalPresentation.ts';
 import { formatDecimalInput, formatNumber, interpolate, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
@@ -295,6 +297,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const currentLanguage = useRef(language);
   useLayoutEffect(() => { currentLanguage.current = language; }, [language]);
   const storageKey = coachHistoryKey(userId, dateStr);
+  const commercial = useCommercialExperience()?.resource;
+  const commercialStatus = commercial?.status === 'ready' ? commercial.value : undefined;
+  const coachRestricted = commercialFeatureIssue(commercialStatus, { feature: 'coach' });
+  const coachAvailable = !coachRestricted;
+  const historicalComparison = !commercialStatus || commercialStatus.entitlements.capabilities.analysisDays.includes(14);
+  const [commercialIssue, setCommercialIssue] = useState<CommercialIssue | null>(null);
+  const visibleCommercialIssue = commercialIssue ?? coachRestricted;
   const conversation = useMemo(() => coachConversations.open(userId, dateStr,
     () => readDailyHistory(userId, dateStr, today)), [coachConversations, userId, dateStr, today]);
   const messagesScrollRef = useRef<HTMLElement | null>(null);
@@ -761,6 +770,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const confirmGoal = async (id: string) => {
     const proposal = conversation.getSnapshot().pendingGoals.find(goal => goal.id === id);
     if (!proposal || conversation.isBusy() || isPastConversation || dateStr !== formatDateStr(new Date())) return;
+    setCommercialIssue(null);
     const token = conversation.begin('goal');
     if (!token) return;
     try {
@@ -773,9 +783,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
             ? interpolate(copy.replies.goalActivity, { activity: goalPresentation[language].activities[saved.activity] }) : '' }));
     } catch (error) {
       if (conversation.isCurrent(token)) {
-        const limited = error instanceof Error && 'code' in error && error.code === 'commercial_active_goal_limit';
-        appendReply(limited ? commercialCopy[language].errors.commercial_active_goal_limit
-          : error instanceof Error && language === 'es' ? error.message : copy.error.goalSave);
+        const issue = commercialIssueFrom(error, { feature: 'goals' });
+        if (issue) setCommercialIssue(issue);
+        else appendReply(error instanceof Error && language === 'es' ? error.message : copy.error.goalSave);
       }
     } finally { conversation.finish(token); }
   };
@@ -928,9 +938,12 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const observationSource = goalStatus === 'loading' ? previousGoals : goals;
   const observationStatus = observationSource?.status;
   const observationGoals = observationSource?.ownerId === userId ? observationSource.goals : undefined;
-  const canonicalInsight = useMemo(() => observationStatus
-    ? buildProactiveInsight(currentContext, observationStatus === 'ready' ? observationGoals : undefined, goalHistory, goalToday)
-    : null, [currentContext, observationStatus, observationGoals, goalHistory, goalToday]);
+  const canonicalInsight = useMemo(() => {
+    if (!observationStatus || !coachAvailable) return null;
+    const evidence = currentContext && !historicalComparison ? { ...currentContext,
+      historyDays: currentContext.historyDays.filter(day => currentContext.recentDays.some(recent => recent.date === day.date)) } : currentContext;
+    return buildProactiveInsight(evidence, observationStatus === 'ready' ? observationGoals : undefined, goalHistory, goalToday);
+  }, [currentContext, observationStatus, observationGoals, goalHistory, goalToday, coachAvailable, historicalComparison]);
   const recentActivities = useMemo(() => proactiveWorkoutNames(currentContext), [currentContext]);
   const proactiveInsight = canonicalInsight && localizeProactiveInsight(canonicalInsight, language, recentActivities);
   const suggestions = canonicalInsight?.suggestions ?? [];
@@ -1014,6 +1027,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       return;
     }
     if (current.pendingGoals.length > 1) return;
+    const restricted = current.goalDecision && !attachment
+      ? decisionChoice?.choice === 'create' ? commercialFeatureIssue(commercialStatus, { feature: 'goals' }) : null
+      : coachRestricted;
+    if (restricted) { setCommercialIssue(restricted); return; }
+    setCommercialIssue(null);
     const token = conversation.begin('response');
     if (!token) return;
     const editor = textInputRef.current;
@@ -1139,6 +1157,12 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         if (mounted.current) restoreComposer(submittedDraft);
         else composerDraft?.save(submittedDraft, 'if-empty');
       }
+      const period = resolveHabitPeriod(newHistory);
+      const issue = commercialIssueFrom(error, {
+        feature: !attachment && period > 7 ? 'analysisDays' : 'coach',
+        analysisDays: period, modality: attachment?.kind ?? 'text',
+      });
+      if (issue && mounted.current) { setCommercialIssue(issue); return; }
       const errorMessage = error instanceof Error && error.message
         ? error.message
         : copy.error.response;
@@ -1235,7 +1259,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       focusAfterDictation('input', selection);
     } catch (error) {
       if (mounted.current) {
-        reportDictationError(error instanceof Error ? error.message : copy.error.transcribe);
+        const issue = commercialIssueFrom(error, { feature: 'dictation', modality: 'audio' });
+        if (issue) setCommercialIssue(issue);
+        else reportDictationError(error instanceof Error ? error.message : copy.error.transcribe);
         focusAfterDictation('microphone');
       }
     } finally {
@@ -1246,6 +1272,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
   const startRecording = async () => {
     if (audioBusy.current || imageBusy.current || isCameraOpen || conversation.isBusy() || pending || hasPendingGoal || !activeProfile || isPastConversation) return;
+    const restricted = commercialFeatureIssue(commercialStatus, { feature: 'dictation', modality: 'audio' });
+    if (restricted) { setCommercialIssue(restricted); return; }
+    setCommercialIssue(null);
     const editor = textInputRef.current;
     const selection = editor && editor.selectionStart !== editor.value.length
       ? [editor.selectionStart, editor.selectionEnd, editor.selectionDirection] as const : undefined;
@@ -1301,7 +1330,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
     }
   };
 
-  const observation = !isPastConversation && currentContext && (
+  const observation = !isPastConversation && !coachRestricted && currentContext && (
     <aside className="chat-proactive" aria-label={copy.observe.region} data-insight-kind={proactiveInsight?.kind}
       data-conversation={hasMessages ? 'active' : 'empty'}>
       {proactiveInsight ? <details open={proactiveExpanded} onToggle={event => setProactiveExpanded(event.currentTarget.open)}>
@@ -1348,8 +1377,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       </details> : <p role="status" className="chat-observation-loading">{copy.observe.queryingGoals}</p>}
     </aside>
   );
-  const welcome = !isPastConversation && !hasMessages && !!currentContext && !!proactiveInsight;
-  const desktopWelcome = !isPastConversation && !hasMessages && !isTyping && !hasPending;
+  const welcome = !isPastConversation && !coachRestricted && !hasMessages && !!currentContext && !!proactiveInsight;
+  const desktopWelcome = !isPastConversation && !coachRestricted && !hasMessages && !isTyping && !hasPending;
   const starters = welcome && canonicalInsight ? initialSuggestions(canonicalInsight) : [];
 
   return (
@@ -1560,7 +1589,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
           <div className="chat-empty">
             {observation}
             {isPastConversation ? <p>{copy.thread.empty}</p> : !currentContext ? <p className="chat-observation-loading" role="status">{copy.thread.loading}</p> : null}
-            {starters.length > 0 && <div className="chat-empty-suggestions" role="group" aria-label={copy.thread.suggestions}>
+            {!coachRestricted && starters.length > 0 && <div className="chat-empty-suggestions" role="group" aria-label={copy.thread.suggestions}>
               <p className="coach-starters-label" aria-hidden="true">{copy.thread.suggestions}</p>
               {starters.map(suggestion => (
                 <button key={suggestion} type="button" onClick={() => {
@@ -1656,8 +1685,10 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
       {/* Input Area */}
       {!isPastConversation && <footer ref={composerRef} className={`chat-composer ${isRecording ? 'chat-composer-recording' : ''}`}>
+        {visibleCommercialIssue && <CommercialNotice issue={visibleCommercialIssue} language={language}
+          dismiss={commercialIssue ? () => setCommercialIssue(null) : undefined} />}
         {/* Quick Suggestions */}
-        {hasMessages && currentContext && <details className="chat-composer-suggestions">
+        {hasMessages && !coachRestricted && currentContext && <details className="chat-composer-suggestions">
           <summary><Lightbulb size={16} aria-hidden="true" /> {copy.compose.suggestions} <CaretDown size={14} aria-hidden="true" /></summary>
           <div className="chat-suggestion-list">
             {!suggestions.length && <p className="chat-empty-label">{copy.compose.loadingSuggestions}</p>}

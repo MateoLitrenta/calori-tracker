@@ -5,10 +5,11 @@ import CoachGoalCard, { CoachGoalCards, CoachGoalPeriod } from './CoachGoalCard'
 import CoachGoalConfirmation from './CoachGoalConfirmation';
 import CoachGoalCreateForm from './CoachGoalCreateForm';
 import { CoachGoalsError, confirmCoachGoal } from '../services/coachGoals';
+import { commercialFeatureIssue, commercialIssueFrom, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
+import CommercialNotice from './CommercialNotice.tsx';
 import { goalDates, parseGoalProposal, type CoachGoal, type CoachGoalProposal } from '../utils/coachGoals';
 import { coachGoalDateLabel, goalLabel } from '../utils/coachGoalPresentation';
 import { coachGoals } from '../i18n/coachGoals.ts';
-import { commercialCopy } from '../i18n/commercial.ts';
 import { interpolate, type Language } from '../i18n/language.ts';
 import type { HabitDay } from '../utils/coachContextContract';
 import type { CoachGoalsResource } from '../hooks/useCoachGoals';
@@ -21,13 +22,16 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
   language?: Language;
 }) {
   const copy = coachGoals[language];
+  const commercial = useCommercialExperience()?.resource;
+  const commercialStatus = commercial?.status === 'ready' ? commercial.value : undefined;
   const [editing, setEditing] = useState<CoachGoal | null>(null);
   const [creating, setCreating] = useState(false);
   const [target, setTarget] = useState('');
   const [threshold, setThreshold] = useState('');
   const [proposal, setProposal] = useState<CoachGoalProposal | null>(null);
-  const [error, setError] = useState<{ kind: 'invalid' | 'same' | 'saveFailed' | 'conflict' | 'commercialLimit'; original?: string } | null>(null);
+  const [error, setError] = useState<{ kind: 'invalid' | 'same' | 'saveFailed' | 'conflict'; original?: string } | null>(null);
   const [notice, setNotice] = useState<'cancelled' | 'saved' | 'updated' | null>(null);
+  const [commercialIssue, setCommercialIssue] = useState<CommercialIssue | null>(null);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false), mounted = useRef(true);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -35,8 +39,12 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
   const returnGoalId = useRef<string>(null);
   const moveFocus = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const reset = () => { moveFocus.current = true; setEditing(null); setCreating(false); setProposal(null); setError(null); };
+  const reset = () => {
+    moveFocus.current = true; setEditing(null); setCreating(false); setProposal(null); setError(null); setCommercialIssue(null);
+  };
   const beginCreate = () => {
+    const restricted = commercialFeatureIssue(commercialStatus, { feature: 'goals' });
+    if (restricted) { setCommercialIssue(restricted); return; }
     returnGoalId.current = null;
     reset();
     setNotice(null);
@@ -64,7 +72,7 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
     goal.id === editing.id && goal.version === editing.version && goal.status === 'active' && goal.endDate >= today));
   const confirm = async () => {
     if (!proposal || stale || lock.current) return;
-    lock.current = true; setSaving(true); setError(null);
+    lock.current = true; setSaving(true); setError(null); setCommercialIssue(null);
     try {
       await confirmCoachGoal(proposal, today, userId);
       if (!mounted.current) return;
@@ -74,8 +82,8 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
       if (!mounted.current) return;
       const conflict = failure instanceof CoachGoalsError && failure.code === 'goal_conflict';
       const limited = failure instanceof CoachGoalsError && failure.code === 'commercial_active_goal_limit';
-      setError({ kind: limited ? 'commercialLimit' : conflict ? 'conflict' : 'saveFailed',
-        original: failure instanceof Error ? failure.message : undefined });
+      if (limited) setCommercialIssue(commercialIssueFrom(failure, { feature: 'goals' }));
+      else setError({ kind: conflict ? 'conflict' : 'saveFailed', original: failure instanceof Error ? failure.message : undefined });
       if (conflict) {
         moveFocus.current = true;
         setProposal(null); setEditing(null); setCreating(false);
@@ -102,8 +110,8 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
     <div className="entry-form coach-goals-panel" aria-busy={saving}>
       <div ref={contentRef} className="entry-form-content coach-goals-content">
         {notice && <p className="coach-goal-feedback" data-tone="success" role="status">{copy[notice]}</p>}
-        {error && <p className="coach-goal-feedback" data-tone="error" role="alert">{error.kind === 'commercialLimit'
-          ? commercialCopy[language].errors.commercial_active_goal_limit : (language === 'es' && error.original) || copy[error.kind]}</p>}
+        {commercialIssue && <CommercialNotice issue={commercialIssue} language={language} dismiss={() => setCommercialIssue(null)} />}
+        {error && <p className="coach-goal-feedback" data-tone="error" role="alert">{(language === 'es' && error.original) || copy[error.kind]}</p>}
         {stale ? <div className="coach-goal-feedback">
           <p role="status">{copy.stale}</p>
           <button type="button" className="coach-goal-control" onClick={reset}>{copy.backToGoals}</button>

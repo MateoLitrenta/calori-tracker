@@ -10,6 +10,8 @@ import type { DailyRecord, MealEntry, MealType, WorkoutEntry, DailyRecordsMap, U
 import { hasEnergyData, formatDateStr, getCaloriesIngested, generateUUID, aggregateEnergy, getWorkoutCalories, getStepCalories, calculateBMR, calculateDailyExpenditure, createWeightResolver } from '../utils/helpers';
 import { estimateMeal, estimateWorkout } from '../services/aiService';
 import { AIRequestError } from '../services/aiTransport';
+import { commercialFeatureIssue, commercialIssueFrom, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
+import CommercialNotice from './CommercialNotice.tsx';
 import { supabase } from '../lib/supabase';
 import { ensureMealPhotoUploaded, reviewEntryBase, snapshotEntryRecord, type MealPhotoUploadIntent } from '../lib/entrySubmission';
 import { MealPhotoPicker, MealThumbnail } from './MealPhoto';
@@ -210,6 +212,8 @@ const habitRecord = (props: DailyPanelProps, day: string) => snapshotEntryRecord
 
 const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const { language } = useLanguage();
+  const commercial = useCommercialExperience()?.resource;
+  const commercialStatus = commercial?.status === 'ready' ? commercial.value : undefined;
   const copy = home[language];
   const { energy: energyCopy, habits: habitCopy, records: recordCopy } = copy;
   const displayNumber = (value: number) => formatNumber(language, value);
@@ -395,6 +399,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [mealPhoto, setMealPhoto] = useState<Blob | null>(null);
   const [mealPhotoRemoved, setMealPhotoRemoved] = useState(false);
   const [estimateFailure, setEstimateFailure] = useState<ReturnType<typeof estimateRecovery> | null>(null);
+  const [commercialIssue, setCommercialIssue] = useState<CommercialIssue | null>(null);
   const [retryDeadlines, setRetryDeadlines] = useState<Record<string, number>>({});
   const estimateModality = profile.id + (mealPhoto && (activeTab === 'comida' || editingMealId) ? ':image' : ':text');
   const deadline = retryDeadlines[estimateModality] ?? 0;
@@ -409,7 +414,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   }, [deadline, estimateModality]);
   const estimationBlocked = !!deadline || estimateFailure?.status === 401
     || (estimateFailure?.status === 429 && !estimateFailure.retryAt);
-  const estimationFailed = (error: unknown) => {
+  const estimationFailed = (error: unknown, kind: 'mealEstimate' | 'workoutEstimate', modality: 'text' | 'image') => {
+    const issue = commercialIssueFrom(error, { feature: kind, modality });
+    if (issue) { setCommercialIssue(issue); return; }
     const failure = estimateRecovery(error);
     setEstimateFailure(failure);
     const until = failure.retryAt;
@@ -458,6 +465,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const clearEstimates = () => {
     estimateSessionRef.current += 1;
     setEstimateFailure(null);
+    setCommercialIssue(null);
     setWorkEstimate(null);
     setMealEstimate(null);
   };
@@ -568,6 +576,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     if (estimateBusyRef.current || estimationBlocked) return;
     if (!mealName.trim() && !mealPhoto) { setEstimateFailure({ key: 'missingMeal' }); return; }
     setEstimateFailure(null);
+    setCommercialIssue(null);
     estimateBusyRef.current = true;
     const session = estimateSessionRef.current;
     const inputVersion = mealInputVersion.current;
@@ -592,15 +601,18 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         if (!mealName.trim()) setMealName(result.description);
       }
     } catch (error) {
-      if (session === estimateSessionRef.current) estimationFailed(error);
+      if (session === estimateSessionRef.current) estimationFailed(error, 'mealEstimate', mealPhoto ? 'image' : 'text');
     } finally { estimateBusyRef.current = false; setEstimating(false); }
   };
 
   const handleEstimateWorkout = async () => {
     if (estimateBusyRef.current || estimationBlocked) return;
+    const restricted = commercialFeatureIssue(commercialStatus, { feature: 'workoutEstimate', modality: 'text' });
+    if (restricted) { setCommercialIssue(restricted); return; }
     if (!workActivity.trim()) { setEstimateFailure({ key: 'missingActivity' }); return; }
     if (!workDuration || workDuration <= 0) { setEstimateFailure({ key: 'missingDuration' }); return; }
     setEstimateFailure(null);
+    setCommercialIssue(null);
     estimateBusyRef.current = true;
     const session = estimateSessionRef.current;
     const inputVersion = workInputVersion.current;
@@ -617,7 +629,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       setWorkEstimate({ calories: result.calories, assumptions: result.assumptions, context, inputVersion, calorieVersion, contextKey: estimateContextKey });
       if (inputVersion === workInputVersion.current && calorieVersion === workCalorieVersion.current) setWorkCals(result.calories);
     } catch (error) {
-      if (session === estimateSessionRef.current) estimationFailed(error);
+      if (session === estimateSessionRef.current) estimationFailed(error, 'workoutEstimate', 'text');
     } finally { estimateBusyRef.current = false; setEstimating(false); }
   };
 
@@ -730,7 +742,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     path={mealPhotoPath}
     onChange={blob => { reviseEstimate('mealInput'); setMealPhoto(blob); setMealPhotoRemoved(false); }}
     onRemove={() => { reviseEstimate('mealInput'); setMealPhoto(null); setMealPhotoRemoved(true); }} onBusyChange={setPhotoProcessing} />;
-  const estimateNotice = (estimateFailure || !!deadline) && <p role="status" className="entry-estimate-notice text-sm">
+  const estimateNotice = commercialIssue ? <CommercialNotice issue={commercialIssue} language={language}
+    dismiss={() => setCommercialIssue(null)} /> : (estimateFailure || !!deadline) && <p role="status" className="entry-estimate-notice text-sm">
     {estimateFailure && estimateText[estimateFailure.key]} {!!deadline && interpolate(estimateText.retryAt, { time: new Date(deadline).toLocaleTimeString(languageTags[language]) })} {estimateText.manual}
   </p>;
   const renderTimeField = (id: string, value: string, setTime: (time: string) => void, required = false) => (
