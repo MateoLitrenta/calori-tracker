@@ -1,4 +1,4 @@
-import type { CommercialEntitlements } from './commercial.ts';
+import type { CommercialEntitlements, CommercialPlanSummary } from './commercial.ts';
 
 export interface UsageBucket {
   limit: number;
@@ -15,8 +15,10 @@ export interface CommercialUsage {
   nextMonthlyReset: string;
 }
 
-export type CommercialStatus = { enabled: false } | {
+export interface ActiveCommercialStatus {
   enabled: true;
-  entitlements: CommercialEntitlements & { enabled: true };
+  entitlements: CommercialEntitlements & { enabled: true; catalog: CommercialPlanSummary[] };
   usage: CommercialUsage;
-};
+}
+
+export type CommercialStatus = { enabled: false } | ActiveCommercialStatus;

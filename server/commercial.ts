@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { AIError, aiServiceHeaders, timedJSON, type AIModality, type AIRequestState } from './aiSecurity.ts';
 import { commercialCopy, type CommercialErrorCode } from '../src/i18n/commercial.ts';
 import type { Language } from '../src/i18n/language.ts';
-import { commercialPlanOrder, type CommercialEntitlements } from '../src/types/commercial.ts';
+import { commercialPlanOrder, type CommercialEntitlements, type CommercialPlanSummary } from '../src/types/commercial.ts';
 import type { CommercialStatus, CommercialUsage } from '../src/types/commercialUsage.ts';
 import { supabaseUrl } from '../src/lib/supabaseConfig.ts';
 
@@ -33,11 +33,19 @@ async function rpc(name: string, parameters: Record<string, unknown>, language: 
   } catch { throw unavailable(language); }
 }
 
-export async function readCommercialEntitlements(userId: string, language: Language): Promise<EnabledEntitlements | null> {
-  if (!commercialSchemaReady()) return null;
-  const value = await rpc('get_commercial_entitlements', { p_user_id: userId }, language);
+const limitKeys = ['daily','monthly','photoDaily','audioDaily','activeGoals'] as const;
+const capabilityKeys = ['coach','mealEstimate','workoutEstimate','dictation','goals'] as const;
+function validPlanShape(entry: Record<string, unknown>) {
+  const caps = object(entry.capabilities), limits = object(entry.limits);
+  return commercialPlanOrder.some(plan => plan === entry.plan) &&
+    limitKeys.every(key => natural(limits[key])) && capabilityKeys.every(key => typeof caps[key] === 'boolean') &&
+    ['none','basic','advanced'].some(planning => planning === caps.planning) &&
+    Array.isArray(caps.analysisDays) && caps.analysisDays.every(period => period === 7 || period === 14 || period === 30);
+}
+
+function parseEntitlements(value: Record<string, unknown>, language: Language): EnabledEntitlements | null {
   if (value.enabled === false) return null;
-  const caps = object(value.capabilities), limits = object(value.limits), subscription = object(value.subscription);
+  const subscription = object(value.subscription);
   const billingPeriod = (period: unknown) => period === 'month' || period === 'year';
   const validSubscription = value.subscription === null ||
     typeof subscription.id === 'string' && typeof subscription.priceId === 'string' &&
@@ -52,27 +60,39 @@ export async function readCommercialEntitlements(userId: string, language: Langu
       billingPeriod(price.billingPeriod) && typeof price.currency === 'string' && typeof price.market === 'string' &&
       natural(price.amountCents) && natural(price.version) && date(price.effectiveFrom);
   });
-  if (value.enabled !== true || !commercialPlanOrder.some(plan => plan === value.plan) || !validSubscription || !validPrices ||
-    !['daily','monthly','photoDaily','audioDaily','activeGoals'].every(key => natural(limits[key])) ||
-    !['coach','mealEstimate','workoutEstimate','dictation','goals'].every(key => typeof caps[key] === 'boolean') ||
-    !['none','basic','advanced'].some(planning => planning === caps.planning) ||
-    !Array.isArray(caps.analysisDays) || !caps.analysisDays.every(period => period === 7 || period === 14 || period === 30)) {
+  if (value.enabled !== true || !validPlanShape(value) || !validSubscription || !validPrices) {
     throw unavailable(language);
   }
   return value as unknown as EnabledEntitlements;
 }
 
+export async function readCommercialEntitlements(userId: string, language: Language): Promise<EnabledEntitlements | null> {
+  if (!commercialSchemaReady()) return null;
+  return parseEntitlements(await rpc('get_commercial_entitlements', { p_user_id: userId }, language), language);
+}
+
 export async function getCommercialStatus(userId: string, language: Language): Promise<CommercialStatus> {
-  const entitlements = await readCommercialEntitlements(userId, language);
-  if (!entitlements) return { enabled: false };
-  const usage = await rpc('get_commercial_ai_usage', { p_user_id: userId }, language);
+  if (!commercialSchemaReady()) return { enabled: false };
+  const status = await rpc('get_commercial_status', { p_user_id: userId }, language);
+  if (status.enabled === false) return { enabled: false };
+  const value = object(status.entitlements), usage = object(status.usage);
+  const entitlements = parseEntitlements(value, language);
+  const plans = Array.isArray(value.catalog) ? value.catalog.map(object) : [];
+  if (status.enabled !== true || !entitlements || plans.length !== commercialPlanOrder.length ||
+    plans.some((plan, index) => plan.plan !== commercialPlanOrder[index] || !validPlanShape(plan))) throw unavailable(language);
+  const catalog = plans as unknown as CommercialPlanSummary[];
+  const current = catalog.find(plan => plan.plan === entitlements.plan);
+  if (!current || limitKeys.some(key => current.limits[key] !== entitlements.limits[key]) ||
+    capabilityKeys.some(key => current.capabilities[key] !== entitlements.capabilities[key]) ||
+    current.capabilities.planning !== entitlements.capabilities.planning ||
+    current.capabilities.analysisDays.join(',') !== entitlements.capabilities.analysisDays.join(',')) throw unavailable(language);
   const bucketKeys = ['daily','monthly','photoDaily','audioDaily'] as const;
   if (!date(usage.nextDailyReset) || !date(usage.nextMonthlyReset) || !bucketKeys.every(key => {
     const bucket = object(usage[key]);
     return natural(bucket.limit) && natural(bucket.used) && natural(bucket.remaining) &&
       bucket.limit === entitlements.limits[key] && bucket.remaining === Math.max(0, Number(bucket.limit) - Number(bucket.used));
   })) throw unavailable(language);
-  return { enabled: true, entitlements, usage: usage as unknown as CommercialUsage };
+  return { enabled: true, entitlements: { ...entitlements, catalog }, usage: usage as unknown as CommercialUsage };
 }
 
 export interface CommercialCharge {

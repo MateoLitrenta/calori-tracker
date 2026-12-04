@@ -47,10 +47,13 @@ function setup(t) {
       assert.equal(new Headers(init.headers).get('apikey'), 'sb_secret_test_only');
       switch (url.pathname.split('/').at(-1)) {
         case 'get_commercial_entitlements': return mock.entitlements instanceof Response ? mock.entitlements : Response.json(mock.entitlements);
-        case 'get_commercial_ai_usage': {
+        case 'get_commercial_status': {
+          if (mock.entitlements.enabled === false) return Response.json({ enabled: false });
           const buckets = Object.fromEntries(['daily','monthly','photoDaily','audioDaily'].map(key =>
             [key, { limit: mock.entitlements.limits[key], used: 0, remaining: mock.entitlements.limits[key] }]));
-          return Response.json({ ...buckets, nextDailyReset: day + 'T00:00:00Z', nextMonthlyReset: day + 'T00:00:00Z' });
+          return Response.json({ enabled: true, entitlements: { ...mock.entitlements, catalog: mock.catalog }, usage: {
+            ...buckets, nextDailyReset: day + 'T00:00:00Z', nextMonthlyReset: day + 'T00:00:00Z',
+          } });
         }
         case 'reserve_commercial_ai': mock.reserves.push(params); return Response.json(mock.reserve(params));
         case 'settle_commercial_ai': {
@@ -76,20 +79,35 @@ function setup(t) {
 const pro = { ...free, plan: 'pro', capabilities: {
   ...free.capabilities, coach: true, workoutEstimate: true, dictation: true, analysisDays: [7], planning: 'basic', goals: true,
 } };
+const catalog = [free, pro, { ...pro, plan: 'ultra', limits: { ...pro.limits, daily: 30, monthly: 200 },
+  capabilities: { ...pro.capabilities, analysisDays: [7, 14, 30], planning: 'advanced' } }]
+  .map(({ plan, limits, capabilities }) => ({ plan, limits, capabilities }));
 
 test('commercial status is authorized by verified owner and has an explicit legacy mode', async t => {
   const mock = setup(t);
+  mock.catalog = catalog;
   assert.equal((await mock.status(false)).status, 401);
   const response = await mock.status();
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   const value = await response.json();
   assert.equal(value.entitlements.plan, 'free');
+  assert.deepEqual(value.entitlements.catalog, catalog);
   assert.deepEqual(value.usage.daily, { limit: 2, used: 0, remaining: 2 });
   delete process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA;
   assert.deepEqual(await (await mock.status()).json(), { enabled: false });
   assert.equal((await mock.request(meal)).status, 200);
   assert.equal(mock.reserves.length, 0);
   assert.equal(mock.technicalAttempts, 1);
+});
+
+test('status fails closed on incomplete or inconsistent plan comparisons', async t => {
+  const mock = setup(t);
+  mock.catalog = [catalog[0], catalog[1], catalog[1]];
+  assert.equal((await mock.status()).status, 503);
+  mock.catalog = [{ ...catalog[0], limits: { ...catalog[0].limits, daily: 99 } }, ...catalog.slice(1)];
+  assert.equal((await mock.status()).status, 503);
+  mock.entitlements = { enabled: false };
+  assert.deepEqual(await (await mock.status()).json(), { enabled: false });
 });
 
 test('enabled APIs deny Free Coach and fail safely when the catalog cannot be verified', async t => {

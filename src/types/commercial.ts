@@ -22,6 +22,12 @@ export interface CommercialCapabilities {
   goals: boolean;
 }
 
+export interface CommercialPlanSummary {
+  plan: PlanId;
+  limits: CommercialLimits;
+  capabilities: CommercialCapabilities;
+}
+
 export interface CommercialPrice {
   id: string;
   plan: PlanId;

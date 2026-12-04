@@ -775,7 +775,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     });
 
     const [free, pro, ultra] = await Promise.all(['free', 'pro', 'ultra'].map(plan => signup(base, 'commercial-' + plan)));
-    for (const migration of ['001_catalog.sql', '002_ai_quota.sql']) {
+    for (const migration of ['001_catalog.sql', '002_ai_quota.sql', '003_catalog_read.sql']) {
       sql(sqlFile(join('supabase/proposals/commercial-v7-a', migration)));
     }
     sql(`insert into commercial_private.subscriptions
@@ -788,7 +788,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     // the local service token before asking a browser role to exercise its ACL.
     let exposed = false;
     for (let attempt = 0; attempt < 40 && !exposed; attempt += 1) {
-      const result = await fetch(rpc('get_commercial_ai_usage'), {
+      const result = await fetch(rpc('get_commercial_status'), {
         ...post({ p_user_id: free.id }), signal: AbortSignal.timeout(3000),
         headers: { apikey: publishableKey, 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.SUPABASE_AI_SECRET_KEY },
       });
@@ -816,6 +816,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
       const effective = await lookup(account);
       assert.equal(effective.enabled, true);
       assert.equal(effective.entitlements.plan, plan);
+      assert.deepEqual(effective.entitlements.catalog.map(item => item.plan), ['free', 'pro', 'ultra']);
+      assert.equal(effective.entitlements.catalog.find(item => item.plan === plan).limits.daily, daily);
       assert.deepEqual(effective.entitlements.capabilities.analysisDays, periods);
       assert.deepEqual(effective.usage.daily, { limit: daily, used: 0, remaining: daily });
       assert.deepEqual(effective.usage.monthly, { limit: monthly, used: 0, remaining: monthly });
@@ -823,6 +825,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
 
     const deniedRead = await json(rpc('get_commercial_entitlements'), free, post({ p_user_id: ultra.id }), 403);
     assert.equal(deniedRead.code, '42501');
+    const deniedStatus = await json(rpc('get_commercial_status'), free, post({ p_user_id: ultra.id }), 403);
+    assert.equal(deniedStatus.code, '42501');
     const deniedReserve = await json(rpc('reserve_commercial_ai'), free, post({
       p_user_id: free.id, p_operation_id: randomUUID(), p_modality: 'text', p_operation: 'meal_estimate', p_fingerprint: 'b'.repeat(64),
     }), 403);
