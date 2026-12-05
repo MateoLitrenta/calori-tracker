@@ -1,8 +1,14 @@
 # Estado actual de Calori
 
-## Etapa 7C.1 · Pagos web en Paddle Sandbox
+## Etapa 7C.2 · Asociación de Paddle con RevenueCat en Sandbox
 
-El PR #120 continúa en Draft sobre el candidato 7B `5543a89acc8760f7b28c330eb6a95c71535f418e`. El checkout local recibe una única línea recurrente, verifica el precio del catálogo y vincula la transacción a la cuenta autenticada. Perfil abre el portal de Paddle para la cuenta vinculada. La comparación y el panel vacío de Coach Free explican los beneficios disponibles en español e inglés. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía del laboratorio](paddle-sandbox-7c1.md)
+La etapa parte de `main` después de integrar el PR #120 en `b2ea4544bfa0809e5055ff6ecb2eabf72cbfd491`. Una cola privada asocia las suscripciones Paddle Sandbox confirmadas con el mismo UUID comercial y el precio vinculado a la compra. El ejecutor local toma un trabajo por suscripción y reintenta sobre la misma identidad hasta registrar la confirmación de RevenueCat. Calori conserva el cálculo de acceso y cuotas en el servidor. Las ventas siguen desactivadas. [Configuración, comandos y evidencia](paddle-revenuecat-7c2.md)
+
+El 5 de diciembre RevenueCat Sandbox asoció la suscripción Pro mensual existente de G al UUID comercial correcto. La repetición produjo cero peticiones adicionales y conservó el intento original. En la copia local del respaldo 7C.1, G conservó su vigencia y consumo, F siguió excluida por reembolso y la cuenta de control E conservó Free. El PR #121 queda en Draft para la revisión del cierre. [Evidencia del ensayo real](paddle-revenuecat-7c2.md#evidencia-de-7c2) · [PR #121](https://github.com/MateoLitrenta/calori-tracker/pull/121)
+
+## Etapa 7C.1 · Pagos web en Paddle Sandbox cerrado
+
+El PR #120 quedó integrado en `main`. El checkout del laboratorio recibe una única línea recurrente, verifica el precio del catálogo y vincula la transacción a la cuenta autenticada. Perfil abre el portal de Paddle para la cuenta vinculada. La comparación y el panel vacío de Coach Free explican los beneficios disponibles en español e inglés. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía del laboratorio](paddle-sandbox-7c1.md)
 
 El ensayo en la Mac del 4 de diciembre confirmó las cuatro compras, un rechazo, el aislamiento y las cancelaciones inmediata y programada. Una renovación adelantada se cobró en Sandbox y quedó ignorada por Calori. Paddle también aprobó una devolución de USD 6,52 por toda la compra con un ajuste identificado como `partial`. [Evidencia del ensayo](evidence/commercial-7c1/README.md)
 
@@ -12,19 +18,19 @@ La CI del candidato corregido `e82606ced91accb0f2b7de3769edcca5d06659a4` pasó. 
 
 El ensayo concluyó con una renovación adelantada nueva aplicada por webhook y un ajuste `full` aprobado sobre otra compra sintética. Calori conservó una sola cobertura Pro y una unidad de cuota ya consumida, revocó únicamente el pago devuelto y verificó el aislamiento de la cuenta Free. Se revocó la clave temporal, se desactivó el destino y se cerró el túnel. El respaldo local conserva el ensayo. [Resultados del cierre](evidence/commercial-7c1/README.md#nuevas-entregas-de-paddle-sandbox)
 
-Preview y Production conservan las ventas desactivadas. Quedan pendientes la política de prorrateo, la validación económica y la sincronización futura con RevenueCat y las tiendas.
+Preview y Production conservan las ventas desactivadas. Quedan pendientes la política de prorrateo y la validación económica. Las compras de Apple y Google se reservan para entregas posteriores.
 
-## Etapa 7B · Experiencia comercial Liquid Glass en revisión
+## Etapa 7B · Experiencia comercial Liquid Glass integrada
 
-El PR #120 continúa en Draft sobre la base aprobada `3843e2f15c0e140ed5cf747680f34465ac93fee9`. Perfil incorpora Mi suscripción, con plan, facturación, vigencia y consumo diario, mensual, de fotografías y dictados. La comparación muestra Free, Pro y Ultra en español e inglés. El importe anual, el equivalente mensual y el ahorro se calculan desde los precios del catálogo autenticado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Catálogo y transición](monetizacion-7a.md)
+El PR #120 integró Mi suscripción en Perfil, con plan, facturación, vigencia y consumo diario, mensual, de fotografías y dictados. La comparación muestra Free, Pro y Ultra en español e inglés. El importe anual, el equivalente mensual y el ahorro se calculan desde los precios del catálogo autenticado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Catálogo y transición](monetizacion-7a.md)
 
 Los avisos aparecen al intentar usar una capacidad que el plan no incluye o al recibir un límite confirmado por el servidor. Se conserva el registro manual y la consulta de conversaciones, historial y objetivos previos. La capa compartida descarta lecturas de otra cuenta, agrupa actualizaciones y conserva el estado desactivado separado de Free. El catálogo de revisión se sirve en un laboratorio sintético. [Recorrido, capturas y video](evidence/commercial-7b/README.md)
 
-Quedan pendientes la validación económica por plan y cohorte, la aprobación de la transición, la planificación avanzada estructurada de Ultra y la integración de pagos de 7C. La publicidad sigue en evaluación, sujeta a privacidad, rentabilidad y retención. [Modelo económico y roadmap](monetizacion-7a.md)
+Quedan pendientes la validación económica por plan y cohorte, la aprobación de la transición y la planificación avanzada estructurada de Ultra. La publicidad sigue en evaluación, sujeta a privacidad, rentabilidad y retención. [Modelo económico y roadmap](monetizacion-7a.md)
 
-## Etapa 7A · Arquitectura comercial en revisión
+## Etapa 7A · Arquitectura comercial integrada
 
-El PR #120 en Draft parte de `6b04684b4bb1332630113765d4c32b181aede2e8`, la integración bilingüe de #119. Los tres hitos incorporan catálogo y suscripciones, permisos y reservas de cuotas, y telemetría de Gemini con un modelo económico. La monetización se entrega desactivada. Las migraciones de 7A están en propuestas para PostgreSQL aislado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Especificación comercial y transición](monetizacion-7a.md) · [Propuestas SQL](../supabase/proposals/commercial-v7-a)
+El PR #120 incorporó catálogo y suscripciones, permisos y reservas de cuotas, y telemetría de Gemini con un modelo económico. La monetización se entrega desactivada. Las migraciones de 7A están en propuestas para PostgreSQL aislado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Especificación comercial y transición](monetizacion-7a.md) · [Propuestas SQL](../supabase/proposals/commercial-v7-a)
 
 Las pruebas focalizadas cubren el esquema vigente con datos preexistentes, planes Free, Pro y Ultra, concurrencia, UTC, reintentos, devolución de cupo, expiración, acceso directo y conservación de registros y objetivos. El modelo económico estima margen positivo bajo los supuestos centrales y pérdidas con uso intensivo a cupo máximo. [Validación de 7A](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47339381218)
 

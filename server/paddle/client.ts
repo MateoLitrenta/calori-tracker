@@ -14,13 +14,15 @@ export interface PaddleSandboxConfig {
   salesEnabled: boolean;
 }
 
+export function isPaddleSandboxLaboratory() {
+  return !process.env.VERCEL && !process.env.VERCEL_ENV && isLocalDatabase(supabaseUrl) &&
+    process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA === 'true' &&
+    process.env.CALORI_PADDLE_ENVIRONMENT === 'sandbox' &&
+    process.env.CALORI_PADDLE_LAB_ACK === 'synthetic-only';
+}
+
 export function getPaddleSandboxConfig(): PaddleSandboxConfig | null {
-  // The only permitted database is the synthetic stack prepared by the laboratory.
-  if (process.env.VERCEL || process.env.VERCEL_ENV ||
-    !isLocalDatabase(supabaseUrl) ||
-    process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA !== 'true' ||
-    process.env.CALORI_PADDLE_ENVIRONMENT !== 'sandbox' ||
-    process.env.CALORI_PADDLE_LAB_ACK !== 'synthetic-only') return null;
+  if (!isPaddleSandboxLaboratory()) return null;
   const apiKey = process.env.CALORI_PADDLE_API_KEY;
   const clientToken = process.env.CALORI_PADDLE_CLIENT_TOKEN;
   const webhookSecret = process.env.CALORI_PADDLE_WEBHOOK_SECRET;

@@ -442,4 +442,92 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
     assert.equal((await status(checkoutWithRefund.uid)).entitlements.subscription.status, 'refunded');
     assert.equal((await status(checkoutWithRefund.uid)).entitlements.plan, 'free');
   });
+
+  await t.test('RevenueCat backfills a paid Sandbox owner and retries without changing coverage or quota', async () => {
+    await db.exec(read('supabase/proposals/commercial-v7-a/007_paddle_recovery.sql'));
+    const productionOwner = randomUUID();
+    await db.query("insert into auth.users(id,email) values($1,'calori-staging-prod@example.test')", [productionOwner]);
+    await db.query("insert into commercial_private.paddle_accounts (environment,user_id,customer_id) values('production',$1,$2)",
+      [productionOwner, first.customerId]);
+    await db.query(`insert into commercial_private.paddle_subscriptions (environment,subscription_id,user_id,customer_id,
+      internal_price_id,provider_status,provider_updated_at) values('production',$1,$2,$3,$4,'active',now())`,
+    [first.subscriptionId, productionOwner, first.customerId, first.internalId]);
+    const productionMembership = await one(`insert into commercial_private.subscriptions
+      (user_id,plan_id,price_id,billing_period,status,source,external_subscription_ref,period_starts_at,period_ends_at)
+      values($1,'pro',$2,'month','active','web',$3,now()-interval '1 day',now()+interval '1 day') returning id as value`,
+    [productionOwner, first.internalId, 'paddle:production:' + first.subscriptionId]);
+    await db.query(`insert into commercial_private.paddle_payments
+      (environment,transaction_id,subscription_id,user_id,customer_id,internal_price_id,membership_id)
+      values('production',$1,$2,$3,$4,$5,$6)`,
+    [first.transactionId, first.subscriptionId, productionOwner, first.customerId, first.internalId, productionMembership]);
+
+    await db.exec(read('supabase/proposals/commercial-v7-a/008_revenuecat_paddle.sql'));
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      await asRole(role, async () => {
+        await assert.rejects(db.query('select * from commercial_private.revenuecat_paddle_sync'), /permission denied/);
+        if (role === 'service_role') return;
+        await assert.rejects(db.query('select public.claim_revenuecat_paddle_sync()'), /permission denied/);
+        await assert.rejects(db.query('select public.settle_revenuecat_paddle_sync(null,null,null)'), /permission denied/);
+      });
+    }
+    assert.equal(await one(`select count(*)::int as value from commercial_private.revenuecat_paddle_sync
+      where subscription_id=$1 and environment='sandbox' and user_id=$2 and app_user_id=$3`,
+    [first.subscriptionId, first.uid, first.appUserId]), 1);
+    assert.equal(await one(`select count(*)::int as value from commercial_private.revenuecat_paddle_sync
+      where environment='production' or user_id=$1`, [productionOwner]), 0);
+    assert.equal(await one(`select count(*)::int as value from commercial_private.revenuecat_paddle_sync
+      where user_id in ($1,$2,$3)`, [second.uid, reverse.uid, ordinaryUser]), 0);
+
+    const originalStatus = await status(first.uid);
+    const controlStatus = await status(ordinaryUser);
+    assert.equal(originalStatus.usage.daily.used, 1);
+    const claim = () => rpc('claim_revenuecat_paddle_sync', first.subscriptionId);
+    const settle = (job, outcome) => rpc('settle_revenuecat_paddle_sync', job.subscriptionId, job.leaseToken, outcome);
+    const lost = await claim();
+    assert.deepEqual([lost.status, lost.environment, lost.subscriptionId, lost.appUserId, lost.priceId, lost.attempt],
+      ['claimed', 'sandbox', first.subscriptionId, first.appUserId, first.priceId, 1]);
+    assert.deepEqual(await claim(), { status: 'empty' });
+    await db.query(`update commercial_private.revenuecat_paddle_sync set lease_expires_at=now()-interval '1 second'
+      where subscription_id=$1`, [first.subscriptionId]);
+    assert.deepEqual(await settle(lost, 'synced'), { status: 'stale' });
+
+    const secondAttempt = await claim();
+    assert.notEqual(secondAttempt.leaseToken, lost.leaseToken);
+    assert.equal(secondAttempt.attempt, 2);
+    assert.deepEqual(await settle(secondAttempt, 'temporary_error'), { status: 'retry' });
+    assert.equal(await one(`select next_attempt_at > now() and last_error='temporary_error' as value
+      from commercial_private.revenuecat_paddle_sync where subscription_id=$1`, [first.subscriptionId]), true);
+    assert.deepEqual(await claim(), { status: 'empty' });
+    assert.deepEqual(await status(first.uid), originalStatus);
+    await db.query(`update commercial_private.revenuecat_paddle_sync set next_attempt_at=now()-interval '1 second'
+      where subscription_id=$1`, [first.subscriptionId]);
+    const recovered = await claim();
+    assert.equal(recovered.appUserId, lost.appUserId);
+    assert.equal(recovered.subscriptionId, lost.subscriptionId);
+    assert.deepEqual(await settle(recovered, 'synced'), { status: 'synced' });
+    assert.deepEqual(await settle(recovered, 'synced'), { status: 'stale' });
+    assert.deepEqual(await claim(), { status: 'empty' });
+    assert.deepEqual(await status(first.uid), originalStatus);
+    assert.deepEqual(await status(ordinaryUser), controlStatus);
+  });
+
+  await t.test('RevenueCat discovers subsequent captures and skips pending jobs after the payment is fully refunded', async () => {
+    const uid = randomUUID();
+    await db.query("insert into auth.users(id,email) values($1,'calori-staging-revenuecat@example.test')", [uid]);
+    const checkout = await openCheckout({ ...proMonth, uid });
+    const claim = () => rpc('claim_revenuecat_paddle_sync', checkout.subscriptionId);
+    assert.deepEqual(await claim(), { status: 'empty' });
+    const purchased = await snapshot(checkout);
+    assert.equal(await send(purchased), 'applied');
+    const job = await claim();
+    assert.equal(job.appUserId, checkout.appUserId);
+    assert.deepEqual(await rpc('settle_revenuecat_paddle_sync', job.subscriptionId, job.leaseToken, 'provider_rejected'), { status: 'retry' });
+    const refund = { ...purchased, source: 'adjustment', adjustmentId: madeId('adj', 111),
+      paymentState: 'revoked', providerUpdatedAt: clock(4) };
+    assert.equal(await send(refund), 'applied');
+    await db.query(`update commercial_private.revenuecat_paddle_sync set next_attempt_at=now()-interval '1 second'
+      where subscription_id=$1`, [checkout.subscriptionId]);
+    assert.deepEqual(await claim(), { status: 'empty' });
+    assert.equal((await status(uid)).entitlements.subscription.status, 'refunded');
+  });
 });

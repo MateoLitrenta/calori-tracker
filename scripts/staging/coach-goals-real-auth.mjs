@@ -784,23 +784,24 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
       ('${ultra.id}','ultra','ultra-month-usd-v1','month','active','manual',now()-interval '1 day',now()+interval '29 days');`);
     const post = (body, headers) => ({ method: 'POST', headers, body: JSON.stringify(body) });
     const rpc = name => base + '/rest/v1/rpc/' + name;
+    const service = { jwt: process.env.SUPABASE_AI_SECRET_KEY };
     // The migration sends NOTIFY asynchronously. Probe a new read-only RPC with
     // the local service token before asking a browser role to exercise its ACL.
-    let exposed = false;
-    for (let attempt = 0; attempt < 40 && !exposed; attempt += 1) {
-      const result = await fetch(rpc('get_commercial_status'), {
-        ...post({ p_user_id: free.id }), signal: AbortSignal.timeout(3000),
-        headers: { apikey: publishableKey, 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.SUPABASE_AI_SECRET_KEY },
-      });
-      const body = await result.json();
-      if (result.ok) exposed = true;
-      else {
+    async function waitForCommercialRpc(name, args) {
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        const result = await fetch(rpc(name), {
+          ...post(args), signal: AbortSignal.timeout(3000),
+          headers: { apikey: publishableKey, 'Content-Type': 'application/json', Authorization: 'Bearer ' + service.jwt },
+        });
+        const body = await result.json();
+        if (result.ok) return body;
         assert.equal(result.status, 404);
         assert.equal(body.code, 'PGRST202');
         await delay(100);
       }
+      assert.fail(`PostgREST did not reload the RPC schema for ${name}`);
     }
-    assert.ok(exposed, 'PostgREST should reload the commercial RPC schema');
+    await waitForCommercialRpc('get_commercial_status', { p_user_id: free.id });
 
     handlers.set(statusPath, (await vite.ssrLoadModule('/api/commercial/status.ts')).default);
     const status = base + statusPath;
@@ -850,7 +851,6 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     // Exercise the Paddle boundary with genuine local identities and service-role RPC calls.
     // The provider IDs are synthetic. This rehearsal does not contact Paddle.
     const sandbox = await signup(base, 'paddle', 'calori-staging-a@example.test');
-    const service = { jwt: process.env.SUPABASE_AI_SECRET_KEY };
     const priceId = 'pri_' + 'p'.repeat(26);
     const productId = 'pro_' + 'p'.repeat(26);
     const customerId = 'ctm_' + 'p'.repeat(26);
@@ -905,6 +905,25 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     const original = (await lookup(sandbox)).entitlements;
     assert.equal(original.plan, 'pro');
 
+    // Apply over a paid subscription. The HTTP transport to RevenueCat is tested separately with a mock.
+    sql(sqlFile(join('supabase/proposals/commercial-v7-a', '008_revenuecat_paddle.sql')));
+    const claimSync = 'claim_revenuecat_paddle_sync';
+    const settleSync = 'settle_revenuecat_paddle_sync';
+    const syncSelection = { p_subscription_id: subscriptionId };
+    assert.deepEqual(await waitForCommercialRpc(claimSync, { p_subscription_id: 'sub_' + 'z'.repeat(26) }), { status: 'empty' });
+    assert.equal((await call(free, claimSync, syncSelection, 403)).code, '42501');
+    assert.equal((await call(free, settleSync, {
+      ...syncSelection, p_lease_token: randomUUID(), p_outcome: 'synced',
+    }, 403)).code, '42501');
+    const claims = await Promise.all([call(service, claimSync, syncSelection), call(service, claimSync, syncSelection)]);
+    assert.deepEqual(claims.map(result => result.status).sort(), ['claimed', 'empty']);
+    const job = claims.find(result => result.status === 'claimed');
+    assert.deepEqual([job.environment, job.subscriptionId, job.appUserId, job.priceId],
+      ['sandbox', subscriptionId, purchase.appUserId, priceId]);
+    assert.deepEqual(await call(service, settleSync, {
+      ...syncSelection, p_lease_token: job.leaseToken, p_outcome: 'synced',
+    }), { status: 'synced' });
+
     async function applyNotice(id, type, entityId, notice) {
       assert.deepEqual(await call(service, 'record_paddle_event', {
         p_event_id: id, p_event_type: type, p_entity_id: entityId, p_occurred_at: notice.providerUpdatedAt,
@@ -940,5 +959,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
       where environment='sandbox' and transaction_id='${transactionId}'`), renewalId);
     assert.equal(new Date(sql(`select provider_period_ends_at::text from commercial_private.paddle_subscriptions
       where environment='sandbox' and subscription_id='${subscriptionId}'`)).toISOString(), new Date(nextBillingDate).toISOString());
+    assert.deepEqual(await call(service, claimSync, syncSelection), { status: 'empty' });
+    assert.deepEqual((await lookup(free)).usage.daily, { limit: 2, used: 1, remaining: 1 });
   });
 });
