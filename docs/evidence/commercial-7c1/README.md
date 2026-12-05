@@ -28,21 +28,19 @@ El laboratorio aceptó la firma real con un ajuste temporal al filtro de configu
 
 Las regresiones usan fixtures y PostgreSQL desechable. La ejecución del SHA `e82606ced91accb0f2b7de3769edcca5d06659a4` pasó con 1.053 pruebas de regresión, 14 comprobaciones focalizadas y 7 pruebas con Auth y PostgREST. También pasaron compilación, TypeScript y lint. [CI del candidato corregido](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47491425014) · [Checks del PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120/checks)
 
-Quedan por registrar la recuperación de los dos eventos con lecturas de Paddle en el laboratorio retenido y el ajuste `full` por API sobre una nueva compra de Sandbox.
-
 ## Retoma del respaldo en macOS
 
-Se restauró el laboratorio del ensayo anterior para el candidato `e82606ced91accb0f2b7de3769edcca5d06659a4`. La base conservó 7 usuarios sintéticos, 4 pagos capturados y 26 eventos. Las propuestas `006` y `007` ya estaban aplicadas. Se verificó la versión de la función de conciliación antes de preparar la recuperación.
+El 5 de diciembre se retomó el laboratorio del ensayo anterior para el candidato `e82606ced91accb0f2b7de3769edcca5d06659a4`. La base partió de 7 usuarios sintéticos, 4 pagos capturados y 26 eventos. Las propuestas `006` y `007` ya estaban aplicadas. Se verificó la versión de la función de conciliación antes de ejecutar la recuperación.
 
-| Comprobación antes de recuperar | Resultado en la base retenida |
-| --- | --- |
-| Renovación de la cuenta A | Pro activo del 4 dic 2026 a las 20:40:50 hasta el 4 ene 2027 a las 20:40:50, hora de Buenos Aires. El evento original sigue `ignored` y su auditoría de recuperación está vacía |
-| Ajuste de la cuenta C | Ultra mensual activo. El evento original de USD 6,52 sigue `ignored` y su auditoría de recuperación está vacía |
-| Cuenta de control E | Free y cuotas en cero. Con su sesión autenticada se comprobó que sólo puede leer su propio perfil y que el endpoint del portal y el RPC de otra cuenta rechazan el acceso |
+| Caso | Paddle Sandbox consultado el 5 de diciembre | Calori antes | Calori después |
+| --- | --- | --- | --- |
+| Renovación adelantada original de A | Transacción recurrente `completed`, cobro `captured`, suscripción `active`. Período del 4 dic 2026 a las 21:20:00 hasta el 4 ene 2027 a las 21:20:00. Próximo cobro el 4 ene a las 21:20:00. | Pro activo del 4 dic 2026 a las 20:40:50 hasta el 4 ene 2027 a las 20:40:50. | `applied`. Una sola cobertura Pro efectiva con las fechas confirmadas por Paddle. El pago previo conservó sus fechas registradas y quedó sustituido desde el 4 dic a las 21:20:00. El vínculo de propietario, cliente, suscripción y precio coincidió en ambas filas. |
+| Devolución original de C | Transacción `completed` y capturada. Un ajuste `approved` de tipo `partial` por USD 6,52, compuesto por USD 5,99 de subtotal y USD 0,53 de impuesto. El ajuste cubrió la única línea pagada. | Ultra mensual activo del 4 dic 2026 a las 20:43:33 hasta el 4 ene 2027 a las 20:43:33. | `applied`. La cobertura de ese pago quedó `refunded` y perdió vigencia. Las demás coberturas conservaron su estado. |
+| Cuenta de control E | Cuenta sintética Free. | Free, sin portal y con cuotas consumidas en cero. | La sesión autenticada conservó Free, el mismo consumo y acceso únicamente a su propio perfil. El portal y el RPC consultado para otra cuenta siguieron denegados. |
 
-El gateway local devolvió `404` para el frontend, Auth, PostgREST y el portal, `405` para `GET` del webhook y `401` para `POST` sin firma. Cloudflare registró conexiones que no llegaron a pasar la comprobación HTTPS del gateway. Se cerraron esos túneles. El destino anterior está inactivo. La creación de un destino nuevo y de una clave temporal de ajustes sigue pendiente.
+Las fechas están expresadas en hora de Buenos Aires. Las dos recuperaciones devolvieron `applied` en ese orden y `duplicate` al repetirlas. La base pasó de 4 a 5 pagos al recuperar la renovación y mantuvo los 5 después del ajuste y la repetición. Las filas originales `transaction.completed` y `adjustment.updated` conservaron `ignored` y su fecha de procesamiento. Cada evento pasó de 0 a 1 filas de auditoría `applied` y mantuvo esa única fila después de repetir. El conteo de cuotas consumidas y de operaciones siguió en cero. La segunda instantánea de estado coincidió con la tomada antes de repetir las recuperaciones.
 
-La lectura de Paddle quedó pendiente de que la Terminal segura guarde la API key habitual. Ambas filas originales permanecen `ignored`. Las comprobaciones de `duplicate` de este cierre sólo se ejecutaron con datos sintéticos automatizados. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía y scripts reproducibles](../../paddle-sandbox-7c1.md#3-ensayo-y-recuperación)
+El gateway de `127.0.0.1:4231` se verificó localmente y mediante HTTPS público. El frontend, Auth, PostgREST y el portal devolvieron `404`. `GET` del webhook devolvió `405`, y `POST` sin firma o con firma ficticia devolvió `401`. El destino anterior está inactivo. Quedan pendientes la entrega al destino nuevo, una renovación adelantada ordinaria por webhook y un ajuste `full` aprobado sobre una compra nueva. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía y scripts reproducibles](../../paddle-sandbox-7c1.md#3-ensayo-y-recuperación)
 
 ## Revisión visual automatizada
 
