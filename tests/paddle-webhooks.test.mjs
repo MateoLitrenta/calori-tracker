@@ -341,15 +341,15 @@ test('Paddle reconciles approved full adjustments and chargebacks tied to the pa
 
 test('completed reconciliation can revoke a captured payment after cancellation clears the calendar', async () => {
   const fixture = lab();
-  fixture.provider.transaction.billing_period = { starts_at: starts, ends_at: monthEnd };
+  fixture.provider.transaction.billing_period = null;
   fixture.provider.transaction.adjustments = [refund(399, 40, { type: 'full' })];
   for (const status of ['canceled', 'paused']) {
     fixture.provider.subscription.status = status;
     fixture.provider.subscription.current_billing_period = null;
     assert.equal((await fixture.post()).status, 200);
-    assert.equal(fixture.snapshot().paymentState, 'paid');
-    assert.equal(fixture.snapshot().paymentRevoked, true);
-    assert.equal(fixture.snapshot().periodEndsAt, monthEnd);
+    assert.equal(fixture.snapshot().paymentState, 'revoked');
+    assert.equal(fixture.snapshot().transactionId, transactionId);
+    assert.equal(fixture.snapshot().periodEndsAt, undefined);
     assert.equal(fixture.snapshot().subscriptionPeriodEndsAt, undefined);
   }
 });
@@ -521,6 +521,11 @@ test('Paddle signed delivery and audited recovery update only the bound owner an
   const renewalRefund = refund(399, 40, { id: id('adj', 'n'), transaction_id: renewal.id });
   renewalRefund.items[0].item_id = renewalLine;
   renewal.adjustments = [renewalRefund];
+  fixture.provider.subscription.status = 'canceled';
+  fixture.provider.subscription.current_billing_period = null;
+  renewal.billing_period = null;
+  assert.equal((await send({ ...renewalEvent, event_id: id('evt', 'j') })).status, 200);
+  assert.equal(await plan(owner), 'free');
   assert.equal((await send({ ...oldRefundEvent, event_id: id('evt', 'f'),
     data: { id: renewalRefund.id, transaction_id: renewal.id } })).status, 200);
   assert.equal(await plan(owner), 'free');

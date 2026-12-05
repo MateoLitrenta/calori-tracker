@@ -309,8 +309,8 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
   if (sub.subscriptionStatus !== 'active' && sub.subscriptionStatus !== 'past_due') {
     // Paddle can clear the calendar on cancellation or pause. A verified
     // reversal can still revoke the exact recorded payment without granting access.
-    if (paymentRevoked && transactionPeriod && (sub.subscriptionStatus === 'canceled' || sub.subscriptionStatus === 'paused')) {
-      return { ...sub, ...snapshot, ...transactionPeriod, paymentState: 'paid', paymentRevoked };
+    if (paymentRevoked && (sub.subscriptionStatus === 'canceled' || sub.subscriptionStatus === 'paused')) {
+      return { ...sub, ...snapshot, paymentState: 'revoked' };
     }
     return noop('transaction');
   }

@@ -104,12 +104,25 @@ begin
     return commercial_private.finish_paddle_event(p_event_id, 'ignored');
   end if;
 
-  if event_source = 'adjustment' then
-    if payment_state <> 'revoked' then return commercial_private.finish_paddle_event(p_event_id, 'ignored'); end if;
+  if event_source = 'adjustment' or payment_state = 'revoked' then
+    if payment_state <> 'revoked' or not coalesce(isfinite(updated_at), false)
+      or (event_source <> 'adjustment' and event.event_type <> 'transaction.completed') then
+      return commercial_private.finish_paddle_event(p_event_id, 'ignored');
+    end if;
     select * into payment from commercial_private.paddle_payments
       where environment = 'sandbox' and transaction_id = transaction_ref;
     if not found then return commercial_private.finish_paddle_event(p_event_id, 'retry'); end if;
     if (payment.user_id, payment.customer_id, payment.subscription_id) is distinct from (subject, customer_ref, subscription_ref) then
+      return commercial_private.finish_paddle_event(p_event_id, 'ignored');
+    end if;
+    if event_source = 'transaction' and not exists (
+      select from commercial_private.paddle_prices mapped
+      join commercial_private.prices price on price.id = mapped.internal_price_id
+      where (mapped.environment, mapped.internal_price_id) = ('sandbox', payment.internal_price_id)
+        and (mapped.product_id, mapped.price_id, price.currency, price.billing_period, price.amount_cents::text)
+          = (p_snapshot->>'productId', p_snapshot->>'priceId', p_snapshot->>'currency',
+            p_snapshot->>'interval', p_snapshot->>'unitAmountCents')
+    ) then
       return commercial_private.finish_paddle_event(p_event_id, 'ignored');
     end if;
     update commercial_private.subscriptions set status = 'refunded', auto_renew = false, cancel_at_period_end = false
