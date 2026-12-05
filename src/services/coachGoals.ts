@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase.ts';
 import { commercialCopy } from '../i18n/commercial.ts';
 import { parseCoachGoal, parseGoalProposal, type CoachGoalProposal } from '../utils/coachGoals.ts';
+import { requestCaloriApi } from '../lib/caloriApi.ts';
 
 export class CoachGoalsError extends Error {
   code: string;
@@ -20,7 +21,7 @@ async function fetchGoalsPage(expectedUserId: string, path: string) {
   const token = await session();
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const response = await fetch(path, { signal: controller.signal, cache: 'no-store',
+    const response = await requestCaloriApi(path, { signal: controller.signal, cache: 'no-store', timeoutMs: 10_000,
       headers: { Authorization: `Bearer ${token}` } });
     const payload = await response.json().catch(() => undefined);
     await session(); // Do not publish a response received after an account change.
@@ -65,7 +66,7 @@ export async function confirmCoachGoal(proposal: CoachGoalProposal, today: strin
   } catch { throw new Error('Tu sesión cambió o no pudo verificarse. Volvé a consultar el objetivo antes de confirmar.'); }
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30000);
   try {
-    const response = await fetch('/api/coach/goals', { method: 'POST', signal: controller.signal,
+    const response = await requestCaloriApi('/api/coach/goals', { method: 'POST', signal: controller.signal, timeoutMs: 30_000,
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ today, proposal: safe }) });
     const payload = await response.json().catch(() => undefined);

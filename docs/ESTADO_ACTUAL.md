@@ -1,10 +1,14 @@
 # Estado actual de Calori
 
+## Etapa 8A · Base móvil de laboratorio en preparación
+
+La rama móvil parte de `main` en `90d20b94043f04095c177d165812fee7d1071fb9`. Incorpora proyectos Capacitor de Android e iOS con el paquete local de Calori, acceso directo, retorno PKCE, ciclo de sesión y transporte hacia un laboratorio local. El gateway usa los handlers de Calori con Supabase local y respuestas de IA simuladas. Las ventas permanecen desactivadas. La compilación automatizada y la validación de sesión/dispositivo se registran por separado; el recorrido con cuentas sintéticas en la Mac sigue pendiente. [Configuración y verificación de 8A](mobile-foundation-8a.md)
+
 ## Etapa 7C.2 · Asociación de Paddle con RevenueCat en Sandbox
 
 La etapa parte de `main` después de integrar el PR #120 en `b2ea4544bfa0809e5055ff6ecb2eabf72cbfd491`. Una cola privada asocia las suscripciones Paddle Sandbox confirmadas con el mismo UUID comercial y el precio vinculado a la compra. El ejecutor local toma un trabajo por suscripción y reintenta sobre la misma identidad hasta registrar la confirmación de RevenueCat. Calori conserva el cálculo de acceso y cuotas en el servidor. Las ventas siguen desactivadas. [Configuración, comandos y evidencia](paddle-revenuecat-7c2.md)
 
-El 5 de diciembre RevenueCat Sandbox asoció la suscripción Pro mensual existente de G al UUID comercial correcto. La repetición produjo cero peticiones adicionales y conservó el intento original. En la copia local del respaldo 7C.1, G conservó su vigencia y consumo, F siguió excluida por reembolso y la cuenta de control E conservó Free. El PR #121 queda en Draft para la revisión del cierre. [Evidencia del ensayo real](paddle-revenuecat-7c2.md#evidencia-de-7c2) · [PR #121](https://github.com/MateoLitrenta/calori-tracker/pull/121)
+El 5 de diciembre RevenueCat Sandbox asoció la suscripción Pro mensual existente de G al UUID comercial correcto. La repetición produjo cero peticiones adicionales y conservó el intento original. En la copia local del respaldo 7C.1, G conservó su vigencia y consumo, F siguió excluida por reembolso y la cuenta de control E conservó Free. El PR #121 se integró en `main` como `90d20b94043f04095c177d165812fee7d1071fb9` y 7C.2 quedó cerrado. RevenueCat y la propuesta SQL `008` permanecen limitados al laboratorio; no se aplicó SQL al Supabase remoto. [Evidencia del ensayo real](paddle-revenuecat-7c2.md#evidencia-de-7c2) · [PR #121](https://github.com/MateoLitrenta/calori-tracker/pull/121)
 
 ## Etapa 7C.1 · Pagos web en Paddle Sandbox cerrado
 

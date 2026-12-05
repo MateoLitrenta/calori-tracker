@@ -39,6 +39,10 @@ const imports = {
     export const lazy = () => () => null;
     export const Suspense = () => null;`),
   '../lib/supabase': stub('export const supabase = { auth: globalThis.__entryHarness.auth };'),
+  '../lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null;'),
+  './lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null;'),
+  '../lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
+  './lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
   '../lib/db': stub('export const completeOnboarding = (...args) => globalThis.__entryHarness.db.completeOnboarding(...args);'),
   'react-hot-toast': stub('export default globalThis.__entryHarness.toast; export const Toaster = () => null;'),
   './ThemeToggle': stub('export default function ThemeToggle() { return null; }'),
@@ -590,6 +594,29 @@ function fillCredentials(view) {
   }
   return view.render();
 }
+
+test('mobile signup and recovery use their registered callbacks without changing password login', async t => {
+  const mobile = { authCallback: 'calorilab://auth/callback', recoveryCallback: 'calorilab://auth/recovery' };
+  globalThis.__entryHarness.mobile = mobile;
+  t.after(() => { delete globalThis.__entryHarness.mobile; });
+  const calls = [];
+  globalThis.__entryHarness.auth.signUp = async value => { calls.push(['signup', value]); return { data: { session: null }, error: null }; };
+  globalThis.__entryHarness.auth.signInWithPassword = async value => { calls.push(['login', value]); return { error: null }; };
+  globalThis.__entryHarness.auth.resetPasswordForEmail = async (...args) => { calls.push(['recovery', ...args]); return { error: null }; };
+  const signup = mount(AuthModal, { onClose() {}, initialMode: 'register', presentation: 'page' });
+  fillCredentials(signup);
+  await submit(signup.render());
+  assert.deepEqual(calls.shift(), ['signup', { email: 'ana@example.com', password: 'secret123', options: { emailRedirectTo: mobile.authCallback } }]);
+  const login = mount(AuthModal, { onClose() {}, presentation: 'page' });
+  fillCredentials(login);
+  await submit(login.render());
+  assert.deepEqual(calls.shift(), ['login', { email: 'ana@example.com', password: 'secret123' }]);
+  const reset = mount(AuthModal, { onClose() {}, presentation: 'page' });
+  fillCredentials(reset);
+  node(reset.render(), element => element.props.className === 'auth-recovery-link').props.onClick();
+  await submit(reset.render());
+  assert.deepEqual(calls.shift(), ['recovery', 'ana@example.com', { redirectTo: mobile.recoveryCallback }]);
+});
 
 test('reset link requires a confirmed recovery event and tracks the account through sign-out', async () => {
   const changes = [];

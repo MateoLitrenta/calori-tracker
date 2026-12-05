@@ -1,0 +1,95 @@
+name: Calori mobile laboratory builds
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/mobile-*.yml'
+      - 'android/**'
+      - 'ios/**'
+      - 'scripts/mobile/**'
+      - 'src/**'
+      - 'public/**'
+      - 'build/**'
+      - 'index.html'
+      - 'package*.json'
+      - '*config*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-lab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# Compilation inputs only. This fictitious public key cannot sign in or access data.
+# No production service, Paddle credential, signing certificate or CI secret is used.
+env:
+  VITE_CALORI_MOBILE: 'true'
+  VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only'
+  VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_calori_compile_only_no_backend'
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VITE_CALORI_API_ORIGIN: 'http://10.0.2.2:8787'
+      VITE_CALORI_SUPABASE_URL: 'http://10.0.2.2:54321'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Use the installed Java 21 toolchain
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK 36 components
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - run: npm ci
+      - name: Build local bundle and Android debug APK
+        run: npm run mobile:android
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: calori-lab-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  ios-simulator:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      VITE_CALORI_API_ORIGIN: 'http://127.0.0.1:8787'
+      VITE_CALORI_SUPABASE_URL: 'http://127.0.0.1:54321'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Show the selected Xcode toolchain
+        run: xcodebuild -version
+      - run: npm ci
+      - name: Build the iOS simulator app without signing
+        run: npm run mobile:ios
+      - name: Install and launch the synthetic simulator app
+        run: node scripts/mobile/smoke-ios.mjs
+      - name: Archive the simulator app preserving bundle metadata
+        run: ditto -c -k --sequesterRsrc --keepParent ios/build/simulator/Build/Products/Debug-iphonesimulator/App.app mobile-artifacts/Calori-Lab-Simulator.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: calori-lab-ios-simulator
+          path: mobile-artifacts/
+          retention-days: 7
+          if-no-files-found: error

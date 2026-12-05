@@ -1,11 +1,15 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { recovery } from '../i18n/recovery';
 import { useDocumentLanguage } from '../i18n/useDocumentLanguage';
 import type { RecoveryAccess } from '../lib/passwordRecovery';
 import { supabase } from '../lib/supabase';
+import { NATIVE_BACK_EVENT } from '../lib/nativeNavigation.ts';
 import ThemeToggle from './ThemeToggle';
 
-export default function PasswordRecoveryPage({ access }: { access: RecoveryAccess }) {
+export default function PasswordRecoveryPage({ access, onNavigate }: {
+  access: RecoveryAccess;
+  onNavigate?: (path: '/login' | '/app') => void;
+}) {
   const language = useDocumentLanguage();
   const copy = recovery[language];
   const [password, setPassword] = useState('');
@@ -13,6 +17,22 @@ export default function PasswordRecoveryPage({ access }: { access: RecoveryAcces
   const [error, setError] = useState<'short' | 'mismatch' | 'weak' | 'same' | 'failure'>();
   const [status, setStatus] = useState<'editing' | 'saving' | 'done' | 'expired'>('editing');
   const inFlight = useRef(false);
+  const follow = (event: MouseEvent<HTMLAnchorElement>, path: '/login' | '/app') => {
+    if (!onNavigate || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (!inFlight.current && access.status !== 'checking') onNavigate(path);
+  };
+
+  useEffect(() => {
+    if (!onNavigate) return;
+    const onBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (!inFlight.current && access.status !== 'checking') onNavigate('/login');
+    };
+    window.addEventListener(NATIVE_BACK_EVENT, onBack);
+    return () => window.removeEventListener(NATIVE_BACK_EVENT, onBack);
+  }, [onNavigate, access.status]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -42,7 +62,7 @@ export default function PasswordRecoveryPage({ access }: { access: RecoveryAcces
   const expired = access.status === 'expired' || status === 'expired';
   return <div className="auth-entry auth-page">
     <header className="auth-page-header">
-      <a className="auth-back" href="/login">{copy.back}</a>
+      <a className="auth-back" href="/login" onClick={event => follow(event, '/login')}>{copy.back}</a>
       <ThemeToggle language={language} />
     </header>
     <main className="auth-page-content">
@@ -54,7 +74,7 @@ export default function PasswordRecoveryPage({ access }: { access: RecoveryAcces
             expired ? <p className="auth-secondary">{copy.expiredHint}</p> :
             status !== 'done' && <p className="auth-secondary">{copy.hint}</p>}
         </div>
-        {status === 'done' && !expired && <div className="p-5"><a className="auth-primary block text-center p-3" href="/app">{copy.continue}</a></div>}
+        {status === 'done' && !expired && <div className="p-5"><a className="auth-primary block text-center p-3" href="/app" onClick={event => follow(event, '/app')}>{copy.continue}</a></div>}
         {access.status === 'ready' && !expired && status !== 'done' &&
           <form className="auth-form-scroll flex flex-col gap-5 p-5 sm:p-6" noValidate onSubmit={save} aria-busy={status === 'saving'}>
             <div className="flex flex-col gap-1"><label htmlFor="reset-password">{copy.password}</label>

@@ -16,6 +16,8 @@ import { followCoachViewport } from './lib/coachViewport';
 import { CommercialExperience } from './lib/commercialExperience.ts';
 import { useCommercialStatus } from './lib/commercialStatusStore.ts';
 import { resolveEntryRoute } from './utils/entryRoute';
+import { getMobileEnvironment } from './lib/mobileEnvironment.ts';
+import { NATIVE_BACK_EVENT } from './lib/nativeNavigation.ts';
 import type { EntryRoute } from './utils/entryRoute';
 import type { HomeViewState } from './components/HomeView';
 import type { ChartSelection, ChartSelectionAccess } from './components/ChartsView';
@@ -45,6 +47,7 @@ function RestoreTabScroll({ children, onReady }: {
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 function App() {
+  const mobile = getMobileEnvironment() !== null;
   const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, signOut, coachConversations } = useAppStore();
   const [activeTab, setActiveTab] = useState<Tab>('home');
   // Presentation context only: no records, drafts or credentials are persisted.
@@ -82,7 +85,7 @@ function App() {
     },
   }), [userId]);
   const profileReady = !!user && activeProfile?.user_id === user.id;
-  const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed);
+  const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed, mobile);
   const commercialOwner = !loading && profileReady && route === '/app' ? userId : null;
   const commercialResource = useCommercialStatus(commercialOwner);
   const openPlans = useCallback(() => setPlansOwner(commercialOwner), [commercialOwner]);
@@ -95,11 +98,11 @@ function App() {
     setHomeEntry(current => current.ownerId === userId && current.active === active ? current : { ownerId: userId, active });
   }, [userId]);
 
-  const navigate = (next: EntryRoute) => {
+  const navigate = useCallback((next: EntryRoute) => {
     if (window.location.pathname !== next) window.history.pushState(null, '', next);
     setPath(next);
     window.scrollTo({ top: 0, behavior: 'instant' });
-  };
+  }, []);
 
   useEffect(() => {
     if (userId !== previousUserIdRef.current) {
@@ -118,7 +121,7 @@ function App() {
     previousUserIdRef.current = userId;
   }, [userId]);
 
-  const changeTab = (next: Tab) => {
+  const changeTab = useCallback((next: Tab) => {
     if (next === activeTab) return;
     if (activeTab === 'home' && homeEntry.ownerId === userId && homeEntry.active) {
       toast.error(copy.shell.blockedDraft, { id: 'entry-navigation-blocked' });
@@ -130,7 +133,29 @@ function App() {
     };
     if (activeTab === 'profile' && profileBeforeLeave.current) profileBeforeLeave.current(leave);
     else leave();
-  };
+  }, [activeTab, homeEntry, userId, copy.shell.blockedDraft]);
+
+  useEffect(() => {
+    if (!mobile) return;
+    const onBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+      if (!user && route === '/register') {
+        event.preventDefault();
+        navigate('/login');
+      } else if (user && route === '/onboarding') {
+        // Keep the onboarding form and its entered values in place.
+        event.preventDefault();
+      } else if (user && activeTab !== 'home') {
+        event.preventDefault();
+        changeTab('home');
+      } else if (homeEntry.ownerId === userId && homeEntry.active) {
+        event.preventDefault();
+        toast.error(copy.shell.blockedDraft, { id: 'entry-navigation-blocked' });
+      }
+    };
+    window.addEventListener(NATIVE_BACK_EVENT, onBack);
+    return () => window.removeEventListener(NATIVE_BACK_EVENT, onBack);
+  }, [mobile, user, route, activeTab, homeEntry, userId, copy, navigate, changeTab]);
 
   const restoreTabScroll = useCallback(() => {
     if (activeTab === 'chat' || !mainRef.current) return;
@@ -188,7 +213,7 @@ function App() {
     return <><Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} />
       {route === '/login' || route === '/register'
         ? <AuthModal key={route} presentation="page" initialMode={route === '/login' ? 'login' : 'register'}
-          onClose={() => navigate('/')} onModeChange={mode => navigate(mode === 'login' ? '/login' : '/register')} />
+          onClose={() => navigate(mobile ? '/login' : '/')} onModeChange={mode => navigate(mode === 'login' ? '/login' : '/register')} />
         : <LandingPage onNavigate={navigate} />}
     </>;
   }
