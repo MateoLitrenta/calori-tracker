@@ -13,7 +13,9 @@ let started = false
 function startApplication() {
   if (started) return
   started = true
-  if (location.pathname.replace(/\/$/, '') === '/reset-password' ||
+  if (import.meta.env.VITE_CALORI_MOBILE === 'true') {
+    void import('./MobileEntry')
+  } else if (location.pathname.replace(/\/$/, '') === '/reset-password' ||
       new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery') {
     void import('./RecoveryEntry')
   } else {
@@ -21,7 +23,7 @@ function startApplication() {
   }
 }
 
-if (publicHero) {
+if (publicHero && import.meta.env.VITE_CALORI_MOBILE !== 'true') {
   // Let the public hero paint before loading the application runtime.
   // A slow or broken image must not hold up the handoff indefinitely.
   const timeout = window.setTimeout(startApplication, 1200)

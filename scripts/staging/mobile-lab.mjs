@@ -1,0 +1,189 @@
+import { createServer } from 'node:http';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import { validateMobileEnvironment } from '../../src/lib/mobileEnvironment.ts';
+
+const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
+const maximumBodyBytes = 8 * 1024 * 1024;
+const browserOrigins = new Set([
+  'capacitor://localhost', 'https://localhost', 'http://localhost',
+  'http://127.0.0.1:4173', 'http://localhost:4173',
+]);
+const routeModules = new Map([
+  ['/api/ai/chat', '/api/ai/chat.ts'],
+  ['/api/coach/goals', '/api/coach/goals.ts'],
+  ['/api/commercial/status', '/api/commercial/status.ts'],
+]);
+
+export function readMobileLabConfiguration(environment = process.env) {
+  if (environment.CALORI_MOBILE_LAB_ACK !== 'synthetic-only' || environment.VERCEL || environment.VERCEL_ENV) {
+    throw new Error('The mobile gateway requires an explicitly acknowledged local laboratory');
+  }
+  const url = URL.parse(environment.CALORI_MOBILE_LAB_SUPABASE_URL ?? '');
+  if (!url || !['http:', 'https:'].includes(url.protocol) ||
+      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('The mobile gateway requires a loopback Supabase URL');
+  }
+  const key = environment.CALORI_MOBILE_LAB_PUBLISHABLE_KEY;
+  if (typeof key !== 'string' || !key.trim() || key.trim() !== key || key.startsWith('sb_secret_')) {
+    throw new Error('The mobile gateway requires the local public Supabase key');
+  }
+  const port = Number(environment.CALORI_MOBILE_LAB_PORT ?? '8787');
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid mobile gateway port');
+  validateMobileEnvironment({
+    VITE_CALORI_MOBILE: 'true', VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only',
+    VITE_CALORI_API_ORIGIN: 'http://127.0.0.1:' + port,
+    VITE_CALORI_SUPABASE_URL: url.origin, VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: key,
+  });
+  return { supabaseUrl: url.origin, publishableKey: key, port };
+}
+
+function syntheticGeminiResponse() {
+  return Response.json({
+    candidates: [{ content: { parts: [{ text: JSON.stringify({
+      reply: 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.',
+      actions: [], presentation: 'none',
+    }) }] } }],
+    usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+  });
+}
+
+/** The gateway owns this Node process; it never modifies the remote project or its schema. */
+export async function startMobileLab(configuration, options = {}) {
+  // Validate callers as well as the CLI; an exported helper must not bypass the local boundary.
+  const config = readMobileLabConfiguration({
+    ...process.env,
+    CALORI_MOBILE_LAB_SUPABASE_URL: configuration.supabaseUrl,
+    CALORI_MOBILE_LAB_PUBLISHABLE_KEY: configuration.publishableKey,
+    CALORI_MOBILE_LAB_PORT: String(configuration.port),
+  });
+  const originalFetch = globalThis.fetch;
+  const overrides = {
+    CALORI_PADDLE_SANDBOX_SALES: 'false',
+    CALORI_COMMERCIAL_REQUIRE_SCHEMA: 'false',
+    GEMINI_API_KEY: 'synthetic-mobile-laboratory',
+    AI_TEXT_DAILY_LIMIT: '30', AI_IMAGE_DAILY_LIMIT: '10', AI_AUDIO_DAILY_LIMIT: '10',
+  };
+  const previous = Object.fromEntries(Object.keys(overrides).map(name => [name, process.env[name]]));
+  Object.assign(process.env, overrides);
+  let vite, server;
+  const restore = () => {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  };
+  try {
+    vite = await createViteServer({
+      root: repositoryRoot, configFile: false, envFile: false, logLevel: 'error',
+      server: { middlewareMode: true, hmr: false },
+      plugins: [{
+        name: 'calori-mobile-local-supabase', enforce: 'pre',
+        transform(_source, id) {
+          if (!id.replaceAll('\\', '/').endsWith('/src/lib/supabaseConfig.ts')) return;
+          return 'export const supabaseUrl = ' + JSON.stringify(config.supabaseUrl) + ';\n'
+            + 'export const supabasePublishableKey = ' + JSON.stringify(config.publishableKey) + ';\n';
+        },
+      }],
+    });
+    const handlers = new Map();
+    for (const [route, module] of routeModules) handlers.set(route, (await vite.ssrLoadModule(module)).default);
+    // Permit only the configured local Auth/PostgREST and an in-memory Gemini reply.
+    // Redirects are rejected so the local destination cannot forward credentials elsewhere.
+    globalThis.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.origin === 'https://generativelanguage.googleapis.com') return Promise.resolve(syntheticGeminiResponse());
+      if (url.origin !== config.supabaseUrl) return Promise.reject(new Error('Network destination outside the mobile laboratory'));
+      return originalFetch(input, { ...init, redirect: 'error' });
+    };
+    server = createServer(async (incoming, outgoing) => {
+      try {
+        const origin = incoming.headers.origin;
+        if (origin && !browserOrigins.has(origin)) {
+          outgoing.writeHead(403, { 'Cache-Control': 'no-store' }).end();
+          return;
+        }
+        if (origin) {
+          outgoing.setHeader('Access-Control-Allow-Origin', origin);
+          outgoing.setHeader('Vary', 'Origin');
+          outgoing.setHeader('Access-Control-Expose-Headers', 'Retry-After, X-Calori-Usage-Changed');
+        }
+        const url = new URL(incoming.url ?? '/', 'http://127.0.0.1:' + config.port);
+        const handler = handlers.get(url.pathname);
+        if (incoming.method === 'GET' && url.pathname === '/healthz') {
+          outgoing.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          outgoing.end(JSON.stringify({ laboratory: 'mobile', provider: 'synthetic', salesEnabled: false }));
+          return;
+        }
+        if (!handler) { outgoing.writeHead(404).end(); return; }
+        if (incoming.method === 'OPTIONS') {
+          outgoing.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+          outgoing.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
+          outgoing.writeHead(204).end();
+          return;
+        }
+        let length = 0;
+        const chunks = [];
+        for await (const chunk of incoming) {
+          length += chunk.length;
+          if (length > maximumBodyBytes) { outgoing.writeHead(413).end(); return; }
+          chunks.push(chunk);
+        }
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(incoming.headers)) {
+          if (typeof value === 'string' && !['host', 'connection', 'content-length'].includes(name)) headers.set(name, value);
+        }
+        const response = await handler.fetch(new Request(url, {
+          method: incoming.method, headers,
+          ...(!['GET', 'HEAD'].includes(incoming.method) && { body: Buffer.concat(chunks) }),
+        }));
+        for (const [name, value] of response.headers) {
+          if (!['content-length', 'transfer-encoding', 'content-encoding'].includes(name)) outgoing.setHeader(name, value);
+        }
+        outgoing.writeHead(response.status);
+        outgoing.end(Buffer.from(await response.arrayBuffer()));
+      } catch {
+        if (!outgoing.headersSent) outgoing.writeHead(502, { 'Content-Type': 'application/json' });
+        outgoing.end(JSON.stringify({ error: 'Mobile laboratory request failed' }));
+      }
+    });
+    await new Promise((done, reject) => {
+      server.once('error', reject);
+      server.listen(options.ephemeralPort ? 0 : config.port, '127.0.0.1', done);
+    });
+    const address = server.address();
+    let closed = false;
+    return {
+      url: 'http://127.0.0.1:' + address.port,
+      async close() {
+        if (closed) return;
+        closed = true;
+        try {
+          server.closeAllConnections();
+          await new Promise(done => server.close(done));
+          await vite.close();
+        } finally { restore(); }
+      },
+    };
+  } catch (error) {
+    if (server?.listening) { server.closeAllConnections(); await new Promise(done => server.close(done)); }
+    await vite?.close();
+    restore();
+    throw error;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    const lab = await startMobileLab(readMobileLabConfiguration());
+    console.log('Calori mobile laboratory: ' + lab.url);
+    console.log('Local Supabase only. Gemini simulated. Sales disabled. Press Ctrl+C to stop.');
+    const stop = () => { void lab.close().then(() => process.exit(0)); };
+    process.once('SIGINT', stop); process.once('SIGTERM', stop);
+  } catch {
+    console.error('Could not start the mobile laboratory. Check the private local environment and port.');
+    process.exitCode = 1;
+  }
+}

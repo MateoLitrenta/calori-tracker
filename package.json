@@ -8,9 +8,22 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint src api server tests *.ts *.js",
     "test": "node --test tests/*.test.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mobile:lab": "node --env-file-if-exists=.env.mobile.server.local scripts/staging/mobile-lab.mjs",
+    "mobile:build": "node scripts/mobile/build.mjs",
+    "mobile:sync": "node scripts/mobile/sync.mjs",
+    "mobile:android": "node scripts/mobile/build-android.mjs",
+    "mobile:ios": "node scripts/mobile/build-ios.mjs",
+    "mobile:open:android": "cap open android",
+    "mobile:open:ios": "cap open ios",
+    "capacitor:sync:before": "node scripts/mobile/prepare-native.mjs",
+    "capacitor:sync:after": "node scripts/mobile/prepare-native.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3",
     "@google/generative-ai": "^0.24.1",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.112.4",
@@ -24,6 +37,7 @@
     "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.3",
     "@electric-sql/pglite": "0.5.8",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",

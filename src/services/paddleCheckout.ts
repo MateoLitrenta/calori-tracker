@@ -2,6 +2,7 @@ import { notifyCommercialStatusChanged } from '../lib/commercialStatusStore.ts';
 import { supabase } from '../lib/supabase.ts';
 import type { Language } from '../i18n/language.ts';
 import type { BillingPeriod, PlanId } from '../types/commercial.ts';
+import { getMobileEnvironment, isNativePlatform } from '../lib/mobileEnvironment.ts';
 
 export type PaidPlan = Exclude<PlanId, 'free'>;
 export type PaddleActionErrorCode = 'unavailable' | 'session' | 'pending' | 'subscription' | 'portal';
@@ -29,6 +30,8 @@ async function currentAccessToken(ownerId: string, signal: AbortSignal) {
 }
 
 async function paddleAction(ownerId: string, action: 'checkout' | 'portal', body: object, signal: AbortSignal) {
+  // Native purchases belong to a later delivery; this laboratory build cannot open Paddle sales.
+  if (getMobileEnvironment() || isNativePlatform()) throw new PaddleActionError('unavailable');
   const token = await currentAccessToken(ownerId, signal);
   const response = await fetch(`/api/commercial/${action}`, {
     method: 'POST', cache: 'no-store', signal,
