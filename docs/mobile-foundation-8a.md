@@ -17,7 +17,7 @@ El alcance es preparar y verificar la base de Android e iOS: empaquetado, acceso
 | Supabase nativo | Auth y PostgREST usan un transporte explícito hacia el origen local validado; no se habilita contenido mixto general ni se parchea el `fetch` global de la app. |
 | Ventas | Checkout y portal Paddle se rechazan en el cliente móvil antes de consultar sesión, hacer solicitudes o cargar Paddle.js. El gateway local también entrega las ventas desactivadas. |
 
-Los plazos de IA y objetivos conservan el contrato existente. Cancelar una operación descarta su resultado tardío; el puente HTTP nativo no garantiza cancelar una solicitud que ya llegó al servidor. Por eso las escrituras conservan su `Idempotency-Key`.
+Los plazos de IA y objetivos conservan el contrato existente. Cancelar una operación descarta su resultado tardío; el puente HTTP nativo no garantiza cancelar una solicitud que ya llegó al servidor. El adaptador conserva los controles que aporta cada operación: IA envía `Idempotency-Key`, los registros usan `p_operation_id` en sus RPC y los objetivos mantienen sus controles de revisión y confirmación. El transporte no convierte por sí solo cualquier escritura en una operación idempotente.
 
 ## Herramientas
 
@@ -61,10 +61,11 @@ CALORI_MOBILE_LAB_ACK=synthetic-only
 CALORI_MOBILE_LAB_SUPABASE_URL=http://127.0.0.1:54321
 CALORI_MOBILE_LAB_PUBLISHABLE_KEY=<clave-publica-o-anon-del-stack-local>
 SUPABASE_AI_SECRET_KEY=<clave-privada-del-stack-local>
+AI_COACH_GOALS_ENABLED=true
 CALORI_MOBILE_LAB_PORT=8787
 ```
 
-La clave privada permanece en el proceso servidor y nunca lleva prefijo `VITE_`. No se necesita una clave de Gemini, Paddle ni RevenueCat. La clave privada local es necesaria para los RPC de cuota de IA: sin ella, el handler de IA responde un error de configuración aunque el estado comercial y la salud del gateway funcionen.
+La clave privada permanece en el proceso servidor y nunca lleva prefijo `VITE_`. No se necesita una clave de Gemini, Paddle ni RevenueCat. La clave privada local es necesaria para los RPC de cuota de IA: sin ella, el handler de IA responde un error de configuración aunque el estado comercial y la salud del gateway funcionen. `AI_COACH_GOALS_ENABLED=true` habilita el recorrido de objetivos únicamente en este proceso local, con el esquema del respaldo ya preparado; sin esa bandera, ese endpoint devuelve `503 goals_disabled`.
 
 Iniciar el gateway en una terminal separada:
 
@@ -104,14 +105,14 @@ Los scripts reconstruyen el paquete antes de sincronizar; así no copian un `dis
 | `npm run mobile:sync -- android` | Reconstruye y sincroniza Android. |
 | `npm run mobile:android` | Produce `android/app/build/outputs/apk/debug/app-debug.apk`. |
 | `npm run mobile:ios` | En macOS produce `ios/build/simulator/Build/Products/Debug-iphonesimulator/App.app`. |
-| `npm run mobile:open:android` | Abre el proyecto en Android Studio después de sincronizar. |
-| `npm run mobile:open:ios` | Abre el proyecto en Xcode después de sincronizar. |
+| `npm run mobile:open:android` | Abre el proyecto en Android Studio; ejecutar antes `npm run mobile:sync -- android`. |
+| `npm run mobile:open:ios` | Abre el proyecto en Xcode; ejecutar antes `npm run mobile:sync -- ios`. |
 
 Seleccionar el emulador/simulador correspondiente y ejecutar **Calori Lab**. Al cambiar entre iOS y Android, ajustar los dos orígenes públicos y ejecutar el script de esa plataforma nuevamente. Los scripts no solicitan ni generan certificados de publicación.
 
 ## Verificación de esta entrega
 
-El 5 de diciembre de 2026 pasaron **32 pruebas focalizadas** de los cuatro archivos nuevos (`mobile-api`, `mobile-auth`, `native-supabase-fetch` y `mobile-lab-gateway`), sin omisiones. Durante la implementación también pasaron 60 regresiones de acceso público, 63 de store/navegación y 18 de los clientes de IA, objetivos y Paddle. El build web de TypeScript/Vite terminó correctamente. El lint completo terminó sin errores y conservó sus avisos preexistentes.
+El 5 de diciembre de 2026 pasaron **32 pruebas focalizadas** de los cuatro archivos nuevos (`mobile-api`, `mobile-auth`, `native-supabase-fetch` y `mobile-lab-gateway`), sin omisiones. Durante la implementación también pasaron 60 regresiones de acceso público, 64 de store/navegación y 18 de los clientes de IA, objetivos y Paddle. La corrección de selección tras el dictado aprobó además 18 casos relacionados de `chat-view`. El build web de TypeScript/Vite terminó correctamente. El lint completo terminó sin errores y conservó sus avisos preexistentes.
 
 Android completó `assembleDebug` con JDK 21 y SDK 36 en el host Linux. La inspección del paquete confirmó el identificador de laboratorio, los destinos locales y el bundle incluido. El manifiesto Release generado no incluyó las excepciones de red de Debug. iOS compiló, se instaló y abrió en el simulador de CI; la captura revisada muestra la pantalla de acceso. [Captura original y alcance de la comprobación](evidence/mobile-8a/README.md)
 

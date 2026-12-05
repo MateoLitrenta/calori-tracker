@@ -1174,7 +1174,8 @@ test('a dictation transcript received after an account change cannot edit or foc
   assert.equal(state.logWrites, 0);
 });
 
-test('dictation appends to the draft without losing its existing text selection', async t => {
+for (const earlyFrame of [false, true]) test('dictation appends to the draft without losing its existing text selection' +
+  (earlyFrame ? ' when a frame runs before React commits' : ''), async t => {
   const state = await mountApp(t, []);
   const { recorders } = installDictationDevice(t);
   state.transcribeAudio = async () => 'Segunda parte';
@@ -1188,13 +1189,19 @@ test('dictation appends to the draft without losing its existing text selection'
   editor.setSelectionRange(1, 5, 'backward');
   await click(state, 'Iniciar dictado por voz');
   recorders[0].chunk();
-  await act(async () => { state.document.querySelector('.chat-finish-dictation').click(); await turn(); });
-  await new Promise(requestAnimationFrame);
-  assert.equal(state.document.querySelector('textarea'), editor);
-  assert.equal(editor.value, 'Texto elegido Segunda parte');
-  assert.deepEqual([editor.selectionStart, editor.selectionEnd, editor.selectionDirection], [1, 5, 'backward']);
-  assert.equal(state.aiCalls, 0);
-  assert.equal(state.logWrites, 0);
+  const originalFrame = globalThis.requestAnimationFrame;
+  try {
+    // Reproduce a paint opportunity before the batched transcript update commits.
+    // Selection must survive that ordering, without waiting for an arbitrary delay.
+    if (earlyFrame) globalThis.requestAnimationFrame = callback => { callback(performance.now()); return 0; };
+    await act(async () => { state.document.querySelector('.chat-finish-dictation').click(); await turn(); });
+    await new Promise(requestAnimationFrame);
+    assert.equal(state.document.querySelector('textarea'), editor);
+    assert.equal(editor.value, 'Texto elegido Segunda parte');
+    assert.deepEqual([editor.selectionStart, editor.selectionEnd, editor.selectionDirection], [1, 5, 'backward']);
+    assert.equal(state.aiCalls, 0);
+    assert.equal(state.logWrites, 0);
+  } finally { globalThis.requestAnimationFrame = originalFrame; }
 });
 
 const goalProposal = { operation: 'accept', id: '00000000-0000-0000-0000-000000000055', type: 'workout_sessions',

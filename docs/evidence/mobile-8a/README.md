@@ -21,3 +21,15 @@ La preparación inicial del simulador consumió aproximadamente cinco minutos en
 El primer job Android de CI encontró `sdkmanager` fuera del `PATH`. El workflow usa ahora su ruta explícita dentro de `ANDROID_HOME`. La compilación Android local ya había producido el APK y comprobado que Release no hereda las excepciones de red de Debug.
 
 La primera suite completa agotó el heap de V8 en el cargador de `coach-store-sync`: repetía el grafo de módulos como URLs `data:`. El cargador usa ahora archivos temporales `file:` y conserva todos los casos. La comprobación focalizada con heap limitado a 4096 MB aprobó **63/63** casos y observó unos **584 MiB** de memoria residente máxima. El resultado final de las suites y de Android se registra en el [PR #122](https://github.com/MateoLitrenta/calori-tracker/pull/122).
+
+## Compilaciones y corrección de la selección
+
+El [workflow móvil 47572864102](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47572864102), sobre `1da00d3aa44e5fba91e8e24b9d8664c9b584dac2`, aprobó Android e iOS Simulator. Conservó los artefactos [Android 15953954796](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47572864102/artifacts/15953954796) e [iOS 15954724662](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47572864102/artifacts/15954724662). Ese commit sólo cambió el ejecutor de pruebas, CI y documentación; el código de la app coincide con el de la captura anterior.
+
+La suite completa de ese commit llegó a **1096/1097** casos aprobados. El único fallo mostró que, al agregar un dictado, un frame podía restaurar la selección antes de que React aplicara el texto nuevo; ese commit posterior desplazaba el cursor al final. Se reprodujo el orden de forma determinista y se trasladó la restauración a un `useLayoutEffect`, después de actualizar el textarea y habilitar los controles. Se mantienen las restricciones de cuenta, montaje, visibilidad y foco.
+
+La comprobación focalizada del arreglo aprobó **64/64** casos de `coach-store-sync` —incluido el frame adelantado— y **18/18** casos relacionados con dictado de `chat-view`. La CI del commit que incorpora este arreglo y el resultado completo se registran en la descripción del PR, para vincular cada conclusión a su SHA.
+
+## Revisión del hallazgo de GitGuardian
+
+GitGuardian señaló como `Generic Password` el acceso a la propiedad `url.password` en `src/lib/mobileAuth.ts`, dentro de la validación que rechaza callbacks con credenciales embebidas. La línea no contiene una contraseña ni una credencial de prueba. El [check 145839451310](https://github.com/MateoLitrenta/calori-tracker/runs/145839451310) se clasificó mediante **Skip: false positive** y confirmó ese resultado. No se cambió la lógica de validación ni la configuración general del escáner.

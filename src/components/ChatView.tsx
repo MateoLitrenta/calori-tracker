@@ -411,6 +411,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const releaseMicrophoneRequest = useRef<(() => void) | null>(null);
   const removeAudioNotice = useRef<(() => void) | null>(null);
   const audioBusy = useRef(false);
+  const [dictationFocus, setDictationFocus] = useState<{ target: 'input' | 'microphone'; selection?: DraftSelection } | null>(null);
+  const handledDictationFocus = useRef<typeof dictationFocus>(null);
   const composerRef = useRef<HTMLElement | null>(null);
   const didScroll = useRef(false);
   const followsLatest = useRef(true);
@@ -861,6 +863,20 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   }, [inputValue, pendingImage, isRecording, isProcessingAudio, isRequestingAudio]);
 
   useLayoutEffect(() => {
+    if (!dictationFocus || handledDictationFocus.current === dictationFocus || isRecording || isRequestingAudio || isProcessingAudio) return;
+    handledDictationFocus.current = dictationFocus;
+    const composer = composerRef.current;
+    if (!mounted.current || !composer || document.hidden) return;
+    // A frame can run before React commits the controlled textarea value. Restore
+    // selection only after that value and the enabled controls reach the DOM.
+    if (dictationFocus.selection) textInputRef.current?.setSelectionRange(...dictationFocus.selection);
+    if (!document.hasFocus()) return;
+    if (document.activeElement !== document.body && !composer.contains(document.activeElement)) return;
+    const control = dictationFocus.target === 'input' ? textInputRef.current : composer.querySelector<HTMLButtonElement>('.chat-audio-button');
+    control?.focus({ preventScroll: true });
+  }, [dictationFocus, inputValue, isRecording, isRequestingAudio, isProcessingAudio]);
+
+  useLayoutEffect(() => {
     const field = textInputRef.current;
     if (!field?.form || typeof ResizeObserver === 'undefined') return;
     const view = field.ownerDocument.defaultView;
@@ -1213,15 +1229,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
   };
 
   const focusAfterDictation = (target: 'input' | 'microphone', selection?: DraftSelection) => {
-    requestAnimationFrame(() => {
-      const composer = composerRef.current;
-      if (!mounted.current || !composer || document.hidden) return;
-      if (selection) textInputRef.current?.setSelectionRange(...selection);
-      if (!document.hasFocus()) return;
-      if (document.activeElement !== document.body && !composer.contains(document.activeElement)) return;
-      const control = target === 'input' ? textInputRef.current : composer.querySelector<HTMLButtonElement>('.chat-audio-button');
-      control?.focus({ preventScroll: true });
-    });
+    if (mounted.current) setDictationFocus({ target, selection });
   };
 
   const stopRecording = () => dictation.current?.finish();
