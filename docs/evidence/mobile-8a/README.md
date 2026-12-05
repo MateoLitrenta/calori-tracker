@@ -1,5 +1,7 @@
 # Evidencia de arranque · Calori Lab 8A
 
+El ensayo autenticado del 5 de diciembre de 2026 quedó registrado por plataforma. [Validación local en macOS](local-macos.md)
+
 ## iOS Simulator
 
 - Código de la app: `e59f9367e7742b9e83c684b3e8a568d3c496b2d1`.

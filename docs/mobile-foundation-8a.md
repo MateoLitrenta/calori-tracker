@@ -127,7 +127,9 @@ La comprobación automatizada distingue el código real del proveedor simulado:
 
 La ejecución y sus resultados se registran en el [PR #122](https://github.com/MateoLitrenta/calori-tracker/pull/122). Una compilación no se presenta como validación de login, correo o hardware. El host de implementación es Linux; la ejecución de Xcode corresponde a la CI macOS y a la Mac del proyecto.
 
-### Recorrido pendiente en la Mac
+### Recorrido en la Mac
+
+El ensayo con backend local, sus recorridos verificados y las capturas por plataforma están en el registro de evidencia. [Validación local en macOS](evidence/mobile-8a/local-macos.md)
 
 1. Instalar el paquete reconstruido con las claves públicas locales y comprobar acceso sin landing.
 2. Registrar una cuenta sintética, abrir su confirmación local, completar onboarding y llegar a Inicio. Cerrar y reabrir la app para comprobar persistencia; salir e ingresar con otra cuenta para comprobar aislamiento.
