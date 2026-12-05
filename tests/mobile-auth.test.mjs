@@ -18,8 +18,10 @@ test('the shared client preserves web defaults and injects the local bridge only
   globalThis.__mobileClientCreations = 0;
   t.after(() => { delete globalThis.__mobileClientCreations; });
   const mobile = { apiOrigin: 'http://10.0.2.2:8787', supabaseUrl: 'http://10.0.2.2:54321', supabasePublishableKey: 'synthetic-public-key' };
-  const loadClient = (environment, native) => {
+  const loadClient = (environment, native, platform = 'ios') => {
     const imports = {
+      '@capacitor/core': dataModule(`export const Capacitor = { getPlatform: () => ${JSON.stringify(platform)} };`),
+      './androidAuthStorage.ts': dataModule('export function createAndroidAuthStorage(url) { return { storageKey: url, storage: {} }; }'),
       '@supabase/supabase-js': dataModule('export function createClient(...args) { globalThis.__mobileClientCreations++; return { args }; }'),
       './supabaseConfig.ts': dataModule('export const supabaseUrl = "https://web.example.test"; export const supabasePublishableKey = "web-public-key";'),
       './mobileEnvironment.ts': dataModule(`export const getMobileEnvironment = () => (${JSON.stringify(environment)}); export const isNativePlatform = () => ${native};`),
@@ -37,6 +39,11 @@ test('the shared client preserves web defaults and injects the local bridge only
   assert.equal(native[0], mobile.supabaseUrl);
   assert.equal(native[1], mobile.supabasePublishableKey);
   assert.equal(native[2].global.fetch.name, 'nativeLabFetch');
+  assert.equal(native[2].auth.storage, undefined);
+  const android = (await loadClient(mobile, true, 'android')).supabase.args;
+  assert.deepEqual(android[2].auth.storage, {});
+  assert.equal(android[2].auth.storageKey, mobile.supabaseUrl);
+  assert.equal(android[2].global.fetch.name, 'nativeLabFetch');
   const before = globalThis.__mobileClientCreations;
   await assert.rejects(loadClient(null, true), /Missing Calori mobile laboratory configuration/);
   assert.equal(globalThis.__mobileClientCreations, before, 'a wrong native bundle never instantiates the remote client');
