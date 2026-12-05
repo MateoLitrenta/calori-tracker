@@ -40,7 +40,28 @@ El 5 de diciembre se retomó el laboratorio del ensayo anterior para el candidat
 
 Las fechas están expresadas en hora de Buenos Aires. Las dos recuperaciones devolvieron `applied` en ese orden y `duplicate` al repetirlas. La base pasó de 4 a 5 pagos al recuperar la renovación y mantuvo los 5 después del ajuste y la repetición. Las filas originales `transaction.completed` y `adjustment.updated` conservaron `ignored` y su fecha de procesamiento. Cada evento pasó de 0 a 1 filas de auditoría `applied` y mantuvo esa única fila después de repetir. El conteo de cuotas consumidas y de operaciones siguió en cero. La segunda instantánea de estado coincidió con la tomada antes de repetir las recuperaciones.
 
-El gateway de `127.0.0.1:4231` se verificó localmente y mediante HTTPS público. El frontend, Auth, PostgREST y el portal devolvieron `404`. `GET` del webhook devolvió `405`, y `POST` sin firma o con firma ficticia devolvió `401`. Con el secreto nuevo cargado, una petición firmada con un cuerpo de prueba incompleto devolvió `400` en la validación del evento. Al cambiar un byte sin actualizar la firma, devolvió `401`. El destino anterior está inactivo. Quedan pendientes las entregas de Paddle al destino nuevo, una renovación adelantada ordinaria por webhook y un ajuste `full` aprobado sobre una compra nueva. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía y scripts reproducibles](../../paddle-sandbox-7c1.md#3-ensayo-y-recuperación)
+El gateway de `127.0.0.1:4231` se verificó localmente y mediante HTTPS público. El frontend, Auth, PostgREST y el portal devolvieron `404`. `GET` del webhook devolvió `405`, y `POST` sin firma o con firma ficticia devolvió `401`. Con el secreto nuevo cargado, una petición firmada con un cuerpo de prueba incompleto devolvió `400` en la validación del evento. Al cambiar un byte sin actualizar la firma, devolvió `401`. El destino anterior permaneció inactivo durante el ensayo. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía y scripts reproducibles](../../paddle-sandbox-7c1.md#3-ensayo-y-recuperación)
+
+## Nuevas entregas de Paddle Sandbox
+
+El destino nuevo recibió `transaction.completed` para las compras sintéticas de G (Pro mensual, USD 4,34 con impuestos) y F (Ultra mensual, USD 6,52 con impuestos). Ambos eventos quedaron `applied` por webhook y tienen cero filas de recuperación. La aserción del mensaje final de checkout en Playwright agotó su espera en ambas compras. La captura y la activación se verificaron por la API de Paddle y por el webhook, sin repetir el pago.
+
+| Momento del 5 dic 2026, hora de Buenos Aires | Paddle Sandbox | Calori local |
+| --- | --- | --- |
+| G · Compra inicial a las 15:08:12 | Cobro inicial capturado. Período hasta el 5 ene 2027 a las 15:08:12. | Pro activo con un pago registrado. Se consumió una unidad sintética de texto para comprobar que se conserva. |
+| G · Cambio de fecha a las 15:12:07 | Próximo cobro el 5 dic a las 15:47, sin crédito ni cargo de prorrateo. | `subscription.updated` aplicado. La fecha del proveedor cambió y la cobertura ya pagada conservó su vencimiento original. Seguía habiendo un pago, una cobertura efectiva y una unidad consumida. |
+| F · Compra inicial a las 15:09:38 | Pago `completed` y capturado por USD 6,52, sin ajustes previos. | Ultra mensual activo con una cobertura efectiva. |
+| F · Ajuste por API a las 15:13:40 | Ajuste `full` por USD 6,52, `pending_approval`. USD 5,99 de base más USD 0,53 de impuesto en la línea pagada. | `adjustment.created` quedó `ignored` mientras el ajuste estaba pendiente. F conservó Ultra. |
+| F · Aprobación a las 15:20:02 | El mismo ajuste pasó a `approved` por el total de USD 6,52. La API confirmó que cubrió la línea pagada y sus impuestos. | `adjustment.updated` recibido a las 15:20:03 y aplicado con cero recuperaciones. La cobertura del pago quedó `refunded`, F volvió a Free y G conservó su cobertura y su unidad consumida. |
+| G · Captura a las 15:47 | Cobro recurrente `completed` y capturado por USD 4,34, compuesto por USD 3,99 de base y USD 0,35 de impuesto. Período del 5 dic 2026 a las 15:47 hasta el 5 ene 2027 a las 15:47. | `transaction.completed` recibido a las 15:47:11 y aplicado con cero recuperaciones. Dos pagos históricos con el mismo propietario, cliente, suscripción y precio. Sólo el nuevo período dio cobertura Pro. El anterior conservó sus fechas originales y quedó sustituido desde las 15:47. Se conservó una unidad consumida en ambos contadores, diario y mensual. |
+
+La API de Sandbox confirmó que la clave temporal correspondía a la misma cuenta que la habitual y sólo tenía escritura de ajustes y la lectura que Paddle agrega con ese permiso. La clave habitual conservó lectura de ajustes. [Permisos de Paddle](https://developer.paddle.com/api-reference/about/permissions/)
+
+La cuenta E siguió en Free, con cuotas consumidas en cero y acceso únicamente a su propio perfil. La verificación final autenticada comprobó la denegación del portal y de la consulta de otra cuenta. Los dos eventos originales conservaron `ignored` y una recuperación `applied` por evento.
+
+Paddle mostraba ambos destinos inactivos y la clave temporal revocada al cerrar el ensayo. La API rechazó la clave temporal con HTTP `403` y siguió aceptando la habitual. Se cerraron el túnel y el gateway. La URL temporal dejó de llegar al gateway y devolvió HTTP `530`. Se verificó el respaldo privado de Supabase local y se conservó su volumen al detener el proyecto.
+
+Las 45 regresiones focalizadas del candidato volvieron a pasar durante esta sesión. [Comandos reproducibles](../../paddle-sandbox-7c1.md#comandos-de-ensayo-reproducibles)
 
 ## Revisión visual automatizada
 
