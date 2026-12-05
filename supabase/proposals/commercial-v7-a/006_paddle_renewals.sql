@@ -50,7 +50,7 @@ declare
   ends_at timestamptz := (p_snapshot->>'periodEndsAt')::timestamptz;
   provider_starts_at timestamptz := (p_snapshot->>'subscriptionPeriodStartsAt')::timestamptz;
   provider_ends_at timestamptz := (p_snapshot->>'subscriptionPeriodEndsAt')::timestamptz;
-  historical boolean;
+  historical boolean := false;
   predecessor_membership uuid;
   predecessor_transaction text;
   successor_start timestamptz;
@@ -163,7 +163,7 @@ begin
         when provider_state = 'canceled' then 'cancelled'
         else status end,
       auto_renew = provider_state = 'active' and scheduled_cancel is null and period_ends_at > checked_at,
-      cancel_at_period_end = coalesce(provider_state = 'active' and scheduled_cancel = period_ends_at
+      cancel_at_period_end = coalesce(provider_state = 'active' and scheduled_cancel = coalesce(provider_ends_at, period_ends_at)
         and period_ends_at > checked_at, false)
       where source = 'web' and external_subscription_ref = 'paddle:sandbox:' || subscription_ref
         and user_id = subject and status in ('active', 'past_due');
@@ -211,7 +211,8 @@ begin
     return commercial_private.finish_paddle_event(p_event_id, 'ignored');
   end if;
 
-  -- The bound Paddle calendar and the transaction's immutable paid interval have different roles.
+  -- The provider's cycle start identifies the current capture. A later edit to the next billing
+  -- date can move its calendar end without changing the validated interval on the paid transaction.
   -- If a newer subscription update arrived first, use the schedule it already recorded.
   if agreement.provider_updated_at > subscription_updated_at and agreement.provider_period_starts_at is not null then
     provider_starts_at := agreement.provider_period_starts_at;
@@ -220,21 +221,35 @@ begin
   if provider_starts_at is null or starts_at > provider_starts_at then
     return commercial_private.finish_paddle_event(p_event_id, 'retry');
   end if;
-  historical := starts_at < provider_starts_at;
-  if not historical and p_snapshot->>'transactionOrigin' = 'subscription_recurring' and ends_at <> provider_ends_at then
-    return commercial_private.finish_paddle_event(p_event_id, 'ignored');
+  if starts_at < provider_starts_at then
+    -- Paddle can advance its live calendar before collecting the next charge. Only another
+    -- captured payment can supersede coverage that is still valid on the present payment.
+    select coverage.period_starts_at, later.transaction_id into successor_start, successor_transaction
+      from commercial_private.paddle_payments later
+      join commercial_private.subscriptions coverage on coverage.id = later.membership_id
+      where (later.environment, later.subscription_id, later.user_id, later.customer_id, later.internal_price_id)
+        = ('sandbox', subscription_ref, subject, customer_ref, catalog_price.id)
+        and coverage.period_starts_at > starts_at
+      order by coverage.period_starts_at limit 1;
+    historical := successor_start is not null or ends_at <= checked_at;
+    if successor_start >= ends_at then
+      successor_start := null;
+      successor_transaction := null;
+    end if;
   end if;
 
-  -- Only a settled, currently verified renewal of this exact agreement can replace overlapping
-  -- coverage. Its predecessor remains linked to the original captured transaction and dates.
-  if not historical and agreement.subscription_id is not null then
+  -- A verified capture may replace overlapping coverage of this agreement or correct a historical
+  -- cutoff when it arrives late. The predecessor keeps its original captured transaction and dates.
+  if agreement.subscription_id is not null then
     select prior.membership_id, prior.transaction_id into predecessor_membership, predecessor_transaction
       from commercial_private.paddle_payments prior
       join commercial_private.subscriptions coverage on coverage.id = prior.membership_id
       where (prior.environment, prior.subscription_id, prior.user_id, prior.customer_id, prior.internal_price_id)
         = ('sandbox', subscription_ref, subject, customer_ref, catalog_price.id)
-        and prior.superseded_at is null and coverage.period_starts_at < starts_at and coverage.period_ends_at > starts_at
-        and coverage.status in ('active', 'past_due', 'expired')
+        and coverage.period_starts_at < starts_at and coverage.period_ends_at > starts_at
+        and ((not historical and prior.superseded_at is null and coverage.status in ('active', 'past_due', 'expired'))
+          or (historical and coalesce(prior.superseded_at, coverage.period_ends_at) > starts_at
+            and coverage.status in ('expired', 'refunded', 'cancelled')))
       order by (coverage.status in ('active', 'past_due')) desc, coverage.period_starts_at desc limit 1;
   end if;
 
@@ -267,7 +282,7 @@ begin
     when historical or ends_at <= checked_at then 'expired'
     when agreement.provider_status = 'canceled' then 'cancelled'
     else 'active' end;
-  if predecessor_membership is not null then
+  if predecessor_membership is not null and not historical then
     update commercial_private.subscriptions set status = 'expired', auto_renew = false, cancel_at_period_end = false
       where id = predecessor_membership and status in ('active', 'past_due');
   end if;
@@ -281,17 +296,9 @@ begin
     values (subject, catalog_price.plan_id, catalog_price.id, catalog_price.billing_period, period_status, 'web',
       'paddle:sandbox:' || subscription_ref, starts_at, ends_at,
       period_status = 'active' and agreement.provider_status = 'active' and agreement.cancel_at is null,
-      coalesce(period_status = 'active' and agreement.provider_status = 'active' and agreement.cancel_at = ends_at, false))
+      coalesce(period_status = 'active' and agreement.provider_status = 'active'
+        and agreement.cancel_at = coalesce(agreement.provider_period_ends_at, ends_at), false))
     returning id into membership;
-  if historical then
-    select coverage.period_starts_at, later.transaction_id into successor_start, successor_transaction
-      from commercial_private.paddle_payments later
-      join commercial_private.subscriptions coverage on coverage.id = later.membership_id
-      where (later.environment, later.subscription_id, later.user_id, later.customer_id, later.internal_price_id)
-        = ('sandbox', subscription_ref, subject, customer_ref, catalog_price.id)
-        and coverage.period_starts_at > starts_at and coverage.period_starts_at < ends_at
-      order by coverage.period_starts_at limit 1;
-  end if;
   insert into commercial_private.paddle_payments
     (environment, transaction_id, subscription_id, user_id, customer_id, internal_price_id, membership_id,
       superseded_at, superseded_by_transaction_id)

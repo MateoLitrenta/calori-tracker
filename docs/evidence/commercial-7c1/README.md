@@ -9,7 +9,7 @@ El candidato `5fd44233ee31c580ff7d1ad8f332f163f9d9f02e` se ensayó con cinco cue
 | Pago original de Pro mensual, 4 dic 2026 20:40:50 | Inicio 4 dic 20:40:50, vencimiento 4 ene 2027 20:40:50 | Mismo período, Pro activo |
 | Cambio de fecha | Vencimiento adelantado al 4 dic 2026 21:20:00 | Conservó el período pagado con vencimiento el 4 ene 2027 20:40:50 |
 | Captura de la renovación | Nuevo período desde 4 dic 2026 21:20:00 hasta 4 ene 2027 21:20:00 | `transaction.paid` y `transaction.completed` quedaron `ignored`, sin fila del nuevo pago |
-| Devolución de Ultra mensual | Ajuste aprobado de USD 6,52 por toda la compra, reportado como `partial` | `adjustment.updated` quedó `ignored` y conservó Ultra |
+| Devolución de Ultra mensual | La API confirmó un ajuste `approved` de USD 6,52 por toda la compra, reportado como `partial` | `adjustment.updated` quedó `ignored` y conservó Ultra |
 
 El laboratorio aceptó la firma real con un ajuste temporal al filtro de configuración. El nuevo filtro preserva los caracteres del secreto y el ensayo de regresión verifica el HMAC con una clave inventada. Un fallo previo del ejecutor imprimió un enlace de sesión de prueba. La regresión del ejecutor usa una URL ficticia y comprueba que la salida sólo contiene el mensaje fijo.
 
@@ -18,15 +18,17 @@ El laboratorio aceptó la firma real con un ajuste temporal al filtro de configu
 | Caso | Resultado esperado cubierto |
 | --- | --- |
 | Renovación normal y adelantada | Reconoce la captura, conserva los pagos históricos y mantiene una sola cobertura vigente |
-| Cambio de fecha sin captura, cobro fallido y eventos atrasados | Guarda el calendario. Conserva las cuotas y los derechos vigentes hasta que exista evidencia de captura |
+| Cambio de fecha sin captura, cobro fallido y eventos atrasados | Guarda el calendario y conserva las cuotas. Una captura tardía todavía vigente activa su cobertura si el ciclo siguiente está impago |
 | Ajuste aprobado `full` o ajuste `partial` por toda la compra | Revoca la cobertura del pago correspondiente en ambas rutas de reconciliación |
 | Varios ajustes parciales que suman el total | Suma una vez cada ajuste y revoca el pago al llegar al total de la línea, incluidos los impuestos |
 | Ajuste parcial real, pendiente o rechazado | Conserva el acceso |
-| Ajustes y eventos repetidos o fuera de orden | Converge a la misma decisión a partir de la API y deduplica |
+| Ajustes y eventos repetidos o fuera de orden | Converge a la misma decisión a partir de la API y deduplica. El evento de pago completado puede conciliar una devolución aun cuando Paddle ya cerró el calendario |
 | Devolución de un período anterior a otro pagado | Marca la cobertura anterior como devuelta y conserva la posterior |
 | Recuperación de dos eventos ignorados | El reenvío ordinario permanece deduplicado. La recuperación relee el proveedor y guarda una fila de auditoría por evento recuperado. Al repetir, devuelve `duplicate` y conserva los pagos y la cobertura resultantes |
 
-Las regresiones usan fixtures y PostgreSQL desechable. Las verificaciones con Paddle del candidato corregido incluyen la lectura canónica y recuperación en el laboratorio retenido y un ensayo nuevo con un ajuste `full` por API.
+Las regresiones usan fixtures y PostgreSQL desechable. El [primer ensayo de CI de la corrección](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47485063767) pasó con Auth, PostgREST y PostgreSQL desechable. El [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120/checks) reúne los checks del candidato más reciente.
+
+Quedan por registrar la recuperación de los dos eventos con lecturas de Paddle en el laboratorio retenido y el ajuste `full` por API sobre una nueva compra de Sandbox.
 
 ## Revisión visual automatizada
 

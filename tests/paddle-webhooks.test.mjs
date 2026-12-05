@@ -292,6 +292,15 @@ test('Paddle sends an advanced calendar separately and requires the matching cap
   assert.equal(fixture.snapshot().periodEndsAt, next);
   assert.equal(fixture.snapshot().subscriptionPeriodStartsAt, advanced);
   assert.equal(fixture.snapshot().subscriptionPeriodEndsAt, next);
+
+  // Paddle advanced the next date again before delivery. The captured period
+  // continues to end on the transaction's original date.
+  const shortened = '2026-12-14T14:52:00.000000Z';
+  fixture.provider.subscription.current_billing_period = { starts_at: advanced, ends_at: shortened };
+  assert.equal((await fixture.post()).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'paid');
+  assert.equal(fixture.snapshot().periodEndsAt, next);
+  assert.equal(fixture.snapshot().subscriptionPeriodEndsAt, shortened);
 });
 
 test('Paddle subscription lifecycle follows the canonical status and never creates paid evidence', async () => {
@@ -328,6 +337,21 @@ test('Paddle reconciles approved full adjustments and chargebacks tied to the pa
   assert.equal(fixture.snapshot().paymentState, 'revoked');
   adjustment.customer_id = id('ctm', 'x');
   assert.equal((await fixture.post(event('adjustment.updated'))).status, 503);
+});
+
+test('completed reconciliation can revoke a captured payment after cancellation clears the calendar', async () => {
+  const fixture = lab();
+  fixture.provider.transaction.billing_period = { starts_at: starts, ends_at: monthEnd };
+  fixture.provider.transaction.adjustments = [refund(399, 40, { type: 'full' })];
+  for (const status of ['canceled', 'paused']) {
+    fixture.provider.subscription.status = status;
+    fixture.provider.subscription.current_billing_period = null;
+    assert.equal((await fixture.post()).status, 200);
+    assert.equal(fixture.snapshot().paymentState, 'paid');
+    assert.equal(fixture.snapshot().paymentRevoked, true);
+    assert.equal(fixture.snapshot().periodEndsAt, monthEnd);
+    assert.equal(fixture.snapshot().subscriptionPeriodEndsAt, undefined);
+  }
 });
 
 test('Paddle recognizes a USD 6.52 refund entered as partial when it covers the entire taxed Ultra charge', async () => {

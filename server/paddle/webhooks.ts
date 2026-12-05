@@ -305,7 +305,15 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
   const sub = subscriptionMetadata(subscription, subscriptionId);
   if (!sub || sub.customerId !== customerId || sub.priceId !== item.priceId || sub.productId !== item.productId ||
     sub.unitAmountCents !== item.unitAmountCents || sub.interval !== item.interval) return noop('transaction');
-  if (sub.subscriptionStatus !== 'active' && sub.subscriptionStatus !== 'past_due') return noop('transaction');
+  const paymentRevoked = paymentReversed(transaction, item, adjustments);
+  if (sub.subscriptionStatus !== 'active' && sub.subscriptionStatus !== 'past_due') {
+    // Paddle can clear the calendar on cancellation or pause. A verified
+    // reversal can still revoke the exact recorded payment without granting access.
+    if (paymentRevoked && transactionPeriod && (sub.subscriptionStatus === 'canceled' || sub.subscriptionStatus === 'paused')) {
+      return { ...sub, ...snapshot, ...transactionPeriod, paymentState: 'paid', paymentRevoked };
+    }
+    return noop('transaction');
+  }
   const canonicalPeriod = billingPeriod(subscription.current_billing_period);
   if (!canonicalPeriod) throw new ReconciliationPending();
   if (origin === 'subscription_recurring' && !transactionPeriod) throw new ReconciliationPending();
@@ -313,18 +321,15 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
     if (!timestamp(subscription.first_billed_at)) throw new ReconciliationPending();
     if (Date.parse(canonicalPeriod.periodStartsAt) !== Date.parse(subscription.first_billed_at)) return noop('transaction');
   }
-  // A later canonical cycle can confirm an older capture as history. Only the exact
-  // current recurring cycle can activate coverage or replace its paid predecessor.
+  // Paddle can move the next billing date again after a capture. The current
+  // cycle's start identifies the payment that can replace preceding coverage.
   const paidPeriod = transactionPeriod ?? canonicalPeriod;
   const cycleStart = Date.parse(canonicalPeriod.periodStartsAt);
   const paidStart = Date.parse(paidPeriod.periodStartsAt);
   if (paidStart > cycleStart) throw new ReconciliationPending();
-  if (paidStart === cycleStart && Date.parse(paidPeriod.periodEndsAt) !== Date.parse(canonicalPeriod.periodEndsAt)) {
-    if (origin === 'subscription_recurring') throw new ReconciliationPending();
-    if (!timestamp(subscription.first_billed_at) || Date.parse(subscription.first_billed_at) !== paidStart) return noop('transaction');
-  }
-  return { ...sub, ...snapshot, ...paidPeriod, paymentState: 'paid',
-    paymentRevoked: paymentReversed(transaction, item, adjustments) };
+  if (origin === 'api' && paidStart === cycleStart && Date.parse(paidPeriod.periodEndsAt) !== Date.parse(canonicalPeriod.periodEndsAt) &&
+    (!timestamp(subscription.first_billed_at) || Date.parse(subscription.first_billed_at) !== paidStart)) return noop('transaction');
+  return { ...sub, ...snapshot, ...paidPeriod, paymentState: 'paid', paymentRevoked };
 }
 
 interface WebhookDependencies {
