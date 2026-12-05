@@ -20,6 +20,7 @@ const { getRevenueCatPaddleKey, syncRevenueCatPaddleSubscription } = await impor
 fixture.deregister();
 
 const sdkKey = 'pdl_invented.public-key_test';
+const webhookSecret = 'pdl_ntfset_fictitious_webhook_signing_key';
 const appUserId = 'bac0849b-2d56-48cb-b083-ae6f452ea07d';
 const otherUserId = 'efac8718-ad71-4e27-9599-06e55bf9474a';
 const subscriptionId = 'sub_' + 's'.repeat(26);
@@ -91,7 +92,7 @@ test('RevenueCat requires the local Sandbox opt-ins and accepts only its Paddle 
     { VERCEL: '1' }, { VERCEL_ENV: 'preview' },
     { CALORI_COMMERCIAL_REQUIRE_SCHEMA: undefined }, { CALORI_PADDLE_ENVIRONMENT: 'production' },
     { CALORI_PADDLE_LAB_ACK: undefined }, { CALORI_REVENUECAT_PADDLE_SANDBOX_ACK: undefined },
-    ...['pdl_sdbx_apikey_invented', 'pdl_live_apikey_invented', 'sk_invented', 'test_invented', 'pdl_'].map(
+    ...['pdl_sdbx_apikey_invented', 'pdl_live_apikey_invented', webhookSecret, 'sk_invented', 'test_invented', 'pdl_'].map(
       key => ({ CALORI_REVENUECAT_PADDLE_SDK_KEY: key }),
     ),
   ]) {
@@ -123,7 +124,7 @@ test('posts the exact bound identity and subscription to RevenueCat and settles 
 
 test('invalid keys and invalid requested IDs fail before claiming a job', async () => {
   for (const [key, target] of [
-    ['pdl_sdbx_apikey_invented', subscriptionId], ['pdl_live_apikey_invented', subscriptionId],
+    ['pdl_sdbx_apikey_invented', subscriptionId], ['pdl_live_apikey_invented', subscriptionId], [webhookSecret, subscriptionId],
     ['sk_invented', subscriptionId], [sdkKey, 'txn_' + 't'.repeat(26)], [sdkKey, 'sub_invalid'],
   ]) {
     const driver = worker();

@@ -4,7 +4,14 @@ Calori asocia una suscripción Paddle Sandbox con RevenueCat mediante el UUID co
 
 ## Configuración de RevenueCat
 
-1. En un proyecto RevenueCat dedicado al ensayo, agregá **Web → Paddle** y conectalo a la misma cuenta **Paddle Sandbox** que emitió la suscripción. Usá una clave Paddle dedicada a esa conexión y los permisos de configuración recurrente de la guía oficial. Conservá la clave habitual de Calori en su entorno privado. [Conexión y permisos de Paddle](https://www.revenuecat.com/docs/web/integrations/paddle#add-a-new-api-key-and-define-permissions)
+1. En un proyecto RevenueCat dedicado al ensayo, agregá **Web → Paddle**. En la misma cuenta **Paddle Sandbox** que emitió la suscripción, creá una clave dedicada a RevenueCat en **My account → Settings → Authentication**. En RevenueCat, pegala en **Set secret** y elegí **Connect to Paddle**. RevenueCat documenta configurar esta clave sin vencimiento. Conservá la clave habitual de Calori en su entorno privado. [Conexión y permisos de Paddle](https://www.revenuecat.com/docs/web/integrations/paddle#add-a-new-api-key-and-define-permissions)
+
+   | Acceso de la clave dedicada | Permisos |
+   | --- | --- |
+   | Lectura | Addresses, Adjustments, Businesses, Customers, Discounts, Notifications, Payment methods, Prices, Products y Subscriptions |
+   | Lectura y escritura | Client-side tokens, Notification settings y Transactions |
+   | Escritura | Customer portal sessions |
+
 2. Dejá desactivado **Track new purchases from server-to-server notifications** para que el registro inicial use la identidad que envía Calori. Configurá la política de restauración Sandbox **Keep with original App User ID** en el proyecto de ensayo. Los cambios posteriores que RevenueCat reciba de Paddle sólo actualizan sus propios registros. [Notificaciones de Paddle](https://www.revenuecat.com/docs/platform-resources/server-notifications/paddle-server-notifications) · [Política de restauración](https://www.revenuecat.com/docs/projects/restore-behavior)
 3. Importá los cuatro precios Sandbox vinculados en `commercial_private.paddle_prices`. RevenueCat importa cada `pri_…` como un producto. Calori sigue usando sus identificadores internos y sus propias cuotas.
 
@@ -17,7 +24,7 @@ Calori asocia una suscripción Paddle Sandbox con RevenueCat mediante el UUID co
 
    [Importación de precios Paddle](https://www.revenuecat.com/docs/web/integrations/paddle#import-paddle-products-to-revenuecat)
 
-4. Usá la clave pública SDK de ese proveedor Paddle **de RevenueCat** en el ejecutor local. Guardala en un archivo privado o ingresala en la Terminal sin eco. La clave SDK identifica el proveedor de prueba por su configuración en RevenueCat. El prefijo `pdl_` por sí solo no distingue el ambiente. [API de asociación manual](https://www.revenuecat.com/docs/web/integrations/paddle#manual-purchase-tracking-optional-advanced)
+4. En **Project Settings → API keys → App-specific keys**, copiá la clave pública SDK de la app Paddle **de RevenueCat**. Guardala en un archivo privado o ingresala en la Terminal sin eco. La clave SDK identifica el proveedor de prueba por su configuración en RevenueCat. El prefijo `pdl_` por sí solo no distingue el ambiente. El ejecutor rechaza las claves privadas de Paddle y las firmas de webhook `pdl_ntfset_` antes de reclamar un trabajo. [Ubicación de la clave SDK](https://www.revenuecat.com/docs/projects/authentication#finding-api-keys) · [API de asociación manual](https://www.revenuecat.com/docs/web/integrations/paddle#manual-purchase-tracking-optional-advanced)
 
 ## Ejecutar en la copia local del laboratorio
 
@@ -64,4 +71,5 @@ where provider = 'paddle' and environment = 'sandbox' and subscription_id = '<su
 | Paddle Sandbox real, lectura del 5 de diciembre de 2026 | G sigue activa hasta el 5 de enero de 2027 a las 15:47, hora de Buenos Aires. Su compra original está `completed` y el pago está capturado. Se reutilizó esa suscripción. |
 | PostgreSQL local, copia de las filas comerciales del respaldo + HTTP simulado | La cola recuperó el UUID comercial y el `pri_…` de G con sus dos pagos históricos. El primer intento devolvió un fallo temporal, el segundo registró la asociación simulada y la repetición quedó vacía. F, cuyo pago se había reembolsado, no obtuvo trabajo. La cobertura y la cuota de G se conservaron. |
 | Pruebas automatizadas con datos sintéticos | Cubren otra cuenta, producción frente a Sandbox, acceso exclusivo del servicio, leases vencidos, backfill, cuotas y cobertura, respuestas de proveedor inválidas y reintentos del mismo vínculo. |
+| Rechazo de secretos de webhook | Con un valor `pdl_ntfset_` ficticio, el validador rechazó la configuración y el ejecutor registró cero llamadas RPC y cero peticiones HTTP inyectadas. |
 | RevenueCat Sandbox real | Pendiente de conectar el proveedor de Paddle Sandbox y cargar la clave SDK del proyecto de prueba. Los fixtures de 7C.1 usan un alias `@example.com`. RevenueCat exige dominios no reservados para sus checkouts Sandbox. La aceptación del alias existente mediante importación manual queda por comprobar. [Requisitos de Sandbox](https://www.revenuecat.com/docs/web/integrations/paddle#testing-in-sandbox) |

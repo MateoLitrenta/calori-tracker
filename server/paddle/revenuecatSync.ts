@@ -11,7 +11,7 @@ interface PaddleReceipt {
 }
 
 function isRevenueCatPaddleKey(value: unknown): value is string {
-  return typeof value === 'string' && /^pdl_[A-Za-z0-9_.-]+$/.test(value) && !/^pdl_(sdbx|live)_/i.test(value);
+  return typeof value === 'string' && /^pdl_[A-Za-z0-9_.-]+$/.test(value) && !/^pdl_(sdbx|live|ntfset)_/i.test(value);
 }
 
 export function getRevenueCatPaddleKey() {
