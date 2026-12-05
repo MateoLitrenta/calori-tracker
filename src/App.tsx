@@ -13,6 +13,8 @@ import { access } from './i18n/access';
 import Onboarding from './components/Onboarding';
 import SignOutButton from './components/SignOutButton';
 import { followCoachViewport } from './lib/coachViewport';
+import { CommercialExperience } from './lib/commercialExperience.ts';
+import { useCommercialStatus } from './lib/commercialStatusStore.ts';
 import { resolveEntryRoute } from './utils/entryRoute';
 import type { EntryRoute } from './utils/entryRoute';
 import type { HomeViewState } from './components/HomeView';
@@ -29,6 +31,7 @@ const loadProfileView = () => import('./components/ProfileView');
 const ChatView = lazy(loadChatView);
 const ChartsView = lazy(loadChartsView);
 const ProfileView = lazy(loadProfileView);
+const CommercialPlans = lazy(() => import('./components/CommercialPlans').then(module => ({ default: module.CommercialPlans })));
 
 // Inside Suspense: restore only when the actual view commits, before it paints.
 function RestoreTabScroll({ children, onReady }: {
@@ -48,6 +51,7 @@ function App() {
   const [homeContext, setHomeContext] = useState<{ ownerId: string; value: HomeViewState } | null>(null);
   const [homeEntry, setHomeEntry] = useState<{ ownerId: string | null; active: boolean }>({ ownerId: null, active: false });
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [plansOwner, setPlansOwner] = useState<string | null>(null);
   const [path, setPath] = useState(() => window.location.pathname.replace(/\/$/, '') || '/');
   const mainRef = useRef<HTMLElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
@@ -79,6 +83,11 @@ function App() {
   }), [userId]);
   const profileReady = !!user && activeProfile?.user_id === user.id;
   const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed);
+  const commercialOwner = !loading && profileReady && route === '/app' ? userId : null;
+  const commercialResource = useCommercialStatus(commercialOwner);
+  const openPlans = useCallback(() => setPlansOwner(commercialOwner), [commercialOwner]);
+  const closePlans = useCallback(() => setPlansOwner(null), []);
+  const commercialExperience = useMemo(() => ({ resource: commercialResource, openPlans }), [commercialResource, openPlans]);
   const language = useDocumentLanguage();
   const copy = navigation[language];
   const isCoachLayout = activeTab === 'chat' && route === '/app' && (profileReady || (loading && !!user));
@@ -97,6 +106,7 @@ function App() {
       chartSelectionRef.current = null;
       coachReadingPositions.current.clear();
       coachComposerDraft.current = null;
+      setPlansOwner(null);
       if (typeof __CALORI_PREVIEW_COMMIT__ !== 'undefined' && __CALORI_PREVIEW_COMMIT__) {
         window.dispatchEvent(new Event('calori-reset-geometry'));
       }
@@ -201,6 +211,7 @@ function App() {
     coachHistory={isCoachLayout && user ? { ownerId: user.id, conversations: coachConversations } : undefined} />;
 
   return (
+    <CommercialExperience.Provider value={commercialExperience}>
     <div ref={appShellRef} className={`app-shell ${isCoachLayout ? 'app-shell-coach' : activeTab === 'home' ? 'app-shell-fitness' : ''} h-screen flex flex-col md:flex-row overflow-hidden`}>
       <Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { background: 'var(--fit-surface)', color: 'var(--fit-ink)', border: '1px solid var(--fit-rule)', maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} />
       
@@ -254,7 +265,13 @@ function App() {
       {isAuthOpen && (
         <AuthModal onClose={() => setIsAuthOpen(false)} />
       )}
+      {commercialOwner && plansOwner === commercialOwner && commercialResource.status === 'ready' && (
+        <Suspense fallback={null}>
+          <CommercialPlans key={commercialOwner} userId={commercialOwner} status={commercialResource.value} language={language} onClose={closePlans} />
+        </Suspense>
+      )}
     </div>
+    </CommercialExperience.Provider>
   );
 }
 

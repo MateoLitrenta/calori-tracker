@@ -1,0 +1,100 @@
+.profile-subscription {
+  display: grid;
+  min-inline-size: 0;
+  gap: clamp(.75rem, 2cqi, 1.125rem);
+  background: radial-gradient(ellipse 72% 1.2rem at 18% 0, var(--glass-nav-glint), transparent), var(--fit-surface);
+}
+
+.profile-subscription > .profile-section-title { font-size: 1.5625rem; }
+
+.profile-subscription-details,
+.profile-subscription-resets,
+.profile-subscription-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .5rem 1rem;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.profile-subscription-details > div,
+.profile-subscription-resets > div { min-inline-size: 0; }
+
+.profile-subscription-details dt,
+.profile-subscription-resets dt {
+  color: var(--fit-quiet);
+  font-size: .8125rem;
+}
+
+.profile-subscription-details dd,
+.profile-subscription-resets dd { margin: 0; font-weight: 620; }
+
+.profile-subscription-plan {
+  display: inline-block;
+  color: var(--fit-ink);
+  font: 700 1.2em/1.1 var(--fit-face);
+}
+
+.profile-subscription-plan[data-plan="ultra"],
+.profile-subscription-plan[data-plan="pro"] { color: var(--fit-accent); }
+
+.profile-subscription-usage {
+  display: grid;
+  gap: .625rem;
+  border-block: 1px solid var(--fit-rule);
+  padding-block: .75rem;
+}
+
+.profile-subscription-usage-grid { gap: .375rem .75rem; }
+
+.profile-subscription-meter {
+  min-inline-size: 0;
+  border-radius: var(--shape-card);
+  padding: .5rem 0;
+}
+
+.profile-subscription-meter dt { font-weight: 650; }
+.profile-subscription-meter dd { display: grid; gap: .3rem; margin: 0; }
+
+.profile-subscription-meter-values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .1rem .75rem;
+  color: var(--fit-quiet);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-subscription-meter :is(progress, .profile-subscription-track) {
+  display: block;
+  inline-size: 100%;
+  block-size: .375rem;
+  appearance: none;
+  accent-color: var(--fit-accent);
+  border: 0;
+  border-radius: var(--shape-capsule);
+  background: color-mix(in srgb, var(--fit-quiet) 29%, var(--fit-soft));
+}
+
+.profile-subscription-meter progress::-webkit-progress-bar { background: transparent; border-radius: inherit; }
+.profile-subscription-meter progress::-webkit-progress-value { background: var(--fit-accent); border-radius: inherit; }
+.profile-subscription-meter progress::-moz-progress-bar { background: var(--fit-accent); border-radius: var(--shape-capsule); }
+
+.profile-subscription-meter-detail { color: var(--fit-ink); font-size: .8125rem; font-weight: 610; }
+.profile-subscription-meter[data-usage-state="excluded"] .profile-subscription-meter-detail { color: var(--fit-quiet); }
+.profile-subscription-resets dd { font-size: .875rem; }
+
+.profile-subscription-feedback,
+.profile-subscription-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.profile-subscription-feedback > p { flex: 1 1 14rem; }
+.profile-subscription-actions > button { min-height: max(44px, var(--fit-target)); }
+.profile-subscription-actions button[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.profile-subscription-skeleton { --skeleton-fill: var(--fit-soft); display: grid; gap: 1rem; }
+.profile-subscription-skeleton .skeleton-block { block-size: 1.75rem; }
+.profile-subscription-skeleton .profile-subscription-skeleton-plan { inline-size: min(100%, 9rem); min-block-size: 2.25rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-subscription .skeleton-block { animation: none; }
+}

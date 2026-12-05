@@ -1,5 +1,6 @@
 import { supabaseUrl, supabasePublishableKey } from '../src/lib/supabaseConfig.ts';
 import type { GeminiModel } from './geminiConfig.ts';
+import { measureGeminiUsage, type GeminiUsageMeasurement } from './aiCost.ts';
 
 export type AIModality = 'text' | 'image' | 'audio';
 export interface AIRequestState {
@@ -13,6 +14,8 @@ export interface AIRequestState {
   totalTokens: number | null;
   thoughtsTokens?: number;
   usageReportedCalls: number;
+  commercial?: 'reserved' | 'consumed' | 'released' | 'uncertain';
+  providerAttempts?: (GeminiUsageMeasurement & { latencyMs: number; status: number | null; outcome: string })[];
 }
 
 export class AIError extends Error {
@@ -37,7 +40,7 @@ export function aiErrorResponse(error: unknown): Response {
   });
 }
 
-async function timedJSON(url: string, options: RequestInit, timeoutMs: number, code: string) {
+export async function timedJSON(url: string, options: RequestInit, timeoutMs: number, code: string) {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
@@ -82,18 +85,25 @@ export async function authenticateAIRequest(request: Request): Promise<string> {
 }
 
 const quotaVariables = { text: 'AI_TEXT_DAILY_LIMIT', image: 'AI_IMAGE_DAILY_LIMIT', audio: 'AI_AUDIO_DAILY_LIMIT' };
+export function aiServiceHeaders() {
+  const key = process.env.SUPABASE_AI_SECRET_KEY;
+  if (!key || (!key.startsWith('sb_secret_') && key.split('.').length !== 3)) {
+    throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: key };
+  if (!key.startsWith('sb_secret_')) headers.Authorization = `Bearer ${key}`;
+  return headers;
+}
+
 export async function reserveAIQuota(userId: string, modality: AIModality): Promise<void> {
   const value = process.env[quotaVariables[modality]];
   const limit = value && /^\d+$/.test(value) ? Number(value) : NaN;
-  const key = process.env.SUPABASE_AI_SECRET_KEY;
-  if (!key || (!key.startsWith('sb_secret_') && key.split('.').length !== 3)
-    || !Number.isSafeInteger(limit) || limit < 0 || limit > 2147483647) {
+  if (!Number.isSafeInteger(limit) || limit < 0 || limit > 2147483647) {
     throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
   }
   // Only the server's private role may call this RPC or choose limits/identity.
   // Never send the browser's bearer token to the quota RPC.
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: key };
-  if (!key.startsWith('sb_secret_')) headers.Authorization = `Bearer ${key}`;
+  const headers = aiServiceHeaders();
   const { response, data } = await timedJSON(`${supabaseUrl}/rest/v1/rpc/reserve_ai_quota`, {
     method: 'POST', headers, body: JSON.stringify({ p_user_id: userId, p_category: modality, p_limit: limit }),
   }, 5000, 'quota');
@@ -112,15 +122,32 @@ export async function fetchGemini(userId: string, modality: AIModality, state: A
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
     throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
   }
-  const remaining = 55000 - (Date.now() - state.startedAt);
+  const deadline = state.commercial === 'reserved' ? 50000 : 55000;
+  const remaining = deadline - (Date.now() - state.startedAt);
   if (remaining < 5000) throw new AIError('provider_timeout', 503,
     'El asistente tardó demasiado. Intentá nuevamente.', 30);
   await reserveAIQuota(userId, modality);
-  if (Date.now() - state.startedAt >= 55000) throw new AIError('provider_timeout', 503,
+  if (Date.now() - state.startedAt >= deadline) throw new AIError('provider_timeout', 503,
     'El asistente tardó demasiado. Intentá nuevamente.', 30);
   state.providerCalls++;
-  const { response, data } = await timedJSON(url, options,
-    Math.max(1, Math.min(timeoutMs, 55000 - (Date.now() - state.startedAt))), 'provider');
+  const started = Date.now();
+  let attemptStatus: number | null = null, usage: unknown, technicalOutcome = 'unavailable';
+  const { response, data } = await (async () => {
+    try {
+      const result = await timedJSON(url, options,
+        Math.max(1, Math.min(timeoutMs, deadline - (Date.now() - state.startedAt))), 'provider');
+      attemptStatus = result.response.status;
+      technicalOutcome = result.response.ok ? 'response' : 'http_error';
+      usage = result.data?.usageMetadata;
+      return result;
+    } catch (error) {
+      if (error instanceof AIError) technicalOutcome = error.code;
+      throw error;
+    } finally {
+      (state.providerAttempts ??= []).push({ latencyMs: Math.max(0, Date.now() - started), status: attemptStatus,
+        outcome: technicalOutcome, ...measureGeminiUsage(state.model ?? '', usage) });
+    }
+  })();
   if (!response.ok) {
     const retry = Number(response.headers.get('Retry-After'));
     const seconds = Number.isInteger(retry) && retry > 0 ? Math.min(retry, 3600) : 30;
@@ -178,5 +205,7 @@ export function logAIRequest(state: AIRequestState, response: Response, code?: s
     result: response.ok ? 'ok' : 'error', category: code || (response.ok ? 'success' : 'invalid_response'),
     providerCalls: state.providerCalls, tokens: { prompt: state.promptTokens, output: state.outputTokens, total: state.totalTokens,
       ...(state.thoughtsTokens === undefined ? {} : { thoughts: state.thoughtsTokens }) },
+    commercialRequests: state.commercial ? 1 : 0, commercialConsumption: state.commercial ?? 'legacy_or_local',
+    providerAttempts: state.providerAttempts ?? [],
     tokenCoverage: state.usageReportedCalls === 0 ? 'unavailable' : state.usageReportedCalls === state.providerCalls ? 'complete' : 'partial' }));
 }

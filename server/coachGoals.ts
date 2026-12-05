@@ -30,6 +30,12 @@ async function goalData(request: Request, resource: string, query: string, optio
       headers: { apikey: supabasePublishableKey, Authorization: request.headers.get('Authorization')!,
         'Content-Type': 'application/json', Prefer: count ? 'count=exact' : 'return=representation', ...options.headers } });
     if (response.status === 409) throw conflict();
+    if (response.status === 403 && resource === 'coach_goals' && ['POST', 'PATCH'].includes(options.method ?? '')) {
+      const reason = await response.json().catch(() => null);
+      if (reason?.code === 'PT403' && reason.message === 'commercial_active_goal_limit') {
+        throw new AIError('commercial_active_goal_limit', 403, 'Tu plan no admite más objetivos activos.');
+      }
+    }
     if (response.status === 400 && resource === 'coach_goals' && ['POST', 'PATCH'].includes(options.method ?? '')) {
       const reason = await response.json().catch(() => null);
       if (reason?.code === '23514' && /Too many active goals|Immutable goal fields|An ended goal cannot be modified/.test(reason.message ?? '')) throw conflict();

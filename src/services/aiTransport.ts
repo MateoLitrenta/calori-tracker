@@ -1,6 +1,8 @@
 import type { Language } from '../i18n/language.ts';
 import { aiMessages } from '../i18n/aiMessages.ts';
+import { commercialCopy, isCommercialError } from '../i18n/commercial.ts';
 import { supabase } from '../lib/supabase.ts';
+import { notifyCommercialStatusChanged } from '../lib/commercialStatusStore.ts';
 
 export class AIRequestError extends Error {
   status: number;
@@ -24,13 +26,15 @@ const failure = (language: Language, status: number, retryAfterSeconds?: number)
     : status === 429 ? 'quota_exceeded' : 'service_unavailable', retryAfterSeconds);
 };
 
-export async function requestAI(body: Record<string, unknown>): Promise<any> {
+export async function requestAI(body: Record<string, unknown>, operationId = crypto.randomUUID()): Promise<any> {
   const language = body.language === 'en' ? 'en' : 'es';
   let token: string | undefined;
+  let ownerId: string | undefined;
   try {
     const { data, error } = await supabase.auth.getSession();
     if (error) throw failure(language, error.status === 400 || error.status === 401 || error.status === 403 ? 401 : 503);
     token = data.session?.access_token;
+    ownerId = data.session?.user?.id;
   } catch (error) {
     if (error instanceof AIRequestError) throw error;
     throw failure(language, 503);
@@ -40,11 +44,19 @@ export async function requestAI(body: Record<string, unknown>): Promise<any> {
   const timer = setTimeout(() => controller.abort(), 60000);
   try {
     const response = await fetch('/api/ai/chat', { method: 'POST', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': operationId, Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    const usageChanged = response.headers.get('X-Calori-Usage-Changed') === '1';
+    if (ownerId && usageChanged) notifyCommercialStatusChanged(ownerId);
     const payload = await response.json().catch(() => undefined);
     if (!response.ok) {
       const seconds = Number(response.headers.get('Retry-After'));
-      throw failure(language, response.status, Number.isInteger(seconds) && seconds > 0 ? seconds : undefined);
+      const retryAfter = Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
+      const code: unknown = payload?.code;
+      if (isCommercialError(code)) {
+        if (ownerId && !usageChanged) notifyCommercialStatusChanged(ownerId);
+        throw new AIRequestError(commercialCopy[language].errors[code], response.status, code, retryAfter);
+      }
+      throw failure(language, response.status, retryAfter);
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw failure(language, 502);
     return payload;

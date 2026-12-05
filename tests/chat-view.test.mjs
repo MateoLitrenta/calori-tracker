@@ -28,6 +28,10 @@ async function presentationComponent(component) {
   return 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
 }
 const imports = {
+  './CommercialNotice.tsx': stub('export default () => null;'),
+  '../lib/commercialExperience.ts': stub('export * from ' +
+    JSON.stringify(new URL('../src/lib/commercialExperience.ts', import.meta.url).href) +
+    '; export const useCommercialExperience = () => null;'),
   './CoachInsightCard': await presentationComponent('CoachInsightCard'),
   './CoachRecordContent': await presentationComponent('CoachRecordContent'),
   './CoachGoalConfirmation': stub('export default () => null;'),

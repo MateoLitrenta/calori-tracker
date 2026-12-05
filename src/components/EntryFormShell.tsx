@@ -83,7 +83,9 @@ export default function EntryFormShell({ title, onClose, children, dailyEditor =
     const focusable = () => Array.from(focusScope().querySelectorAll<HTMLElement>(
       'button:not(:disabled), input:not(:disabled):not([type="hidden"]):not([type="file"]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]'
     )).filter(element => element.getClientRects().length > 0);
-    const hasConfirmation = () => !!document.querySelector('dialog[open]:is([data-discard-draft], [data-record-delete])');
+    const hasConfirmation = () => !!document.querySelector(
+      'dialog[open]:is([data-discard-draft], [data-record-delete], .commercial-plans), .commercial-plans[data-paddle-active]',
+    );
     const keyboard = (event: KeyboardEvent) => {
       if (hasConfirmation()) return;
       if (event.key === 'Escape') {

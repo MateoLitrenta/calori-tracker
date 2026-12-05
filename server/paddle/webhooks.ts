@@ -1,0 +1,372 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  getPaddleSandboxConfig, paddleEntityId as isId, paddleObject as asObject,
+  paddleRequest, paddleRpc, type PaddleSandboxConfig,
+} from './client.ts';
+
+const maxBodyBytes = 128 * 1024;
+const supported = new Set([
+  'transaction.completed', 'transaction.paid', 'transaction.payment_failed', 'transaction.past_due', 'transaction.canceled',
+  'subscription.created', 'subscription.activated', 'subscription.updated', 'subscription.past_due', 'subscription.paused',
+  'subscription.resumed', 'subscription.canceled', 'adjustment.created', 'adjustment.updated',
+]);
+
+type Entity = Record<string, unknown>;
+type Source = 'transaction' | 'subscription' | 'adjustment';
+type PaymentState = 'pending' | 'paid' | 'failed' | 'canceled' | 'revoked' | 'noop';
+interface BillingPeriod {
+  periodStartsAt: string;
+  periodEndsAt: string;
+}
+interface Item {
+  priceId: string;
+  productId: string;
+  currency: 'USD';
+  interval: 'month' | 'year';
+  frequency: 1;
+  quantity: 1;
+  unitAmountCents: number;
+}
+interface Snapshot extends Partial<Item>, Partial<BillingPeriod> {
+  source: Source;
+  paymentState: PaymentState;
+  providerUpdatedAt?: string;
+  subscriptionUpdatedAt?: string;
+  subscriptionPeriodStartsAt?: string;
+  subscriptionPeriodEndsAt?: string;
+  transactionId?: string;
+  transactionOrigin?: 'api' | 'subscription_recurring';
+  subscriptionId?: string;
+  customerId?: string;
+  checkoutId?: string;
+  adjustmentId?: string;
+  subscriptionStatus?: string;
+  scheduledCancelAt?: string | null;
+  paymentRevoked?: boolean;
+}
+interface Notification {
+  id: string;
+  type: string;
+  entityId: string;
+  occurredAt: string;
+  entityUpdatedAt?: string;
+  source: Source;
+  reconcile: boolean;
+  transactionId?: string;
+}
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const timestamp = (value: unknown): value is string => typeof value === 'string' &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value));
+
+class InvalidNotification extends Error {}
+class OversizedNotification extends Error {}
+class ReconciliationPending extends Error {}
+
+async function readBody(request: Request) {
+  if (Number(request.headers.get('Content-Length')) > maxBodyBytes) throw new OversizedNotification();
+  if (!request.body) throw new InvalidNotification();
+  const reader = request.body.getReader();
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > maxBodyBytes) {
+        // The stream may already be closed by the function runtime.
+        void reader.cancel().catch(() => undefined);
+        throw new OversizedNotification();
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally { reader.releaseLock(); }
+  return Buffer.concat(chunks, size);
+}
+
+export function validPaddleSignature(header: string, raw: Uint8Array, secret: string, nowMs: number) {
+  if (header.length > 1024) return false;
+  const parts = header.split(';').map(part => part.trim());
+  const clocks = parts.filter(part => part.startsWith('ts='));
+  const ts = clocks.length === 1 ? clocks[0].slice(3) : '';
+  if (!/^\d{1,12}$/.test(ts) || Math.abs(nowMs / 1000 - Number(ts)) > 5) return false;
+  const expected = createHmac('sha256', secret).update(`${ts}:`).update(raw).digest();
+  // A destination may supply multiple h1 values during secret rotation.
+  return parts.filter(part => /^h1=[0-9a-f]{64}$/i.test(part)).some(part =>
+    timingSafeEqual(expected, Buffer.from(part.slice(3), 'hex')));
+}
+
+function notification(raw: Uint8Array): Notification {
+  let value: Entity;
+  try { value = asObject(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw))); }
+  catch { throw new InvalidNotification(); }
+  const { event_id: id, event_type: type, occurred_at: occurredAt } = value;
+  const data = asObject(value.data);
+  if (!isId(id, 'evt') || typeof type !== 'string' || !/^(transaction|subscription|adjustment)\.[a-z_]{1,40}$/.test(type) ||
+    !timestamp(occurredAt)) {
+    throw new InvalidNotification();
+  }
+  const source = type.split('.')[0] as Source;
+  if (!isId(data.id, { transaction: 'txn', subscription: 'sub', adjustment: 'adj' }[source])) throw new InvalidNotification();
+  const reconcile = supported.has(type);
+  if (!reconcile) return { id, type, entityId: data.id, occurredAt, source, reconcile };
+  const transactionId = source === 'adjustment' ? data.transaction_id : undefined;
+  if (source === 'adjustment' && !isId(transactionId, 'txn')) throw new InvalidNotification();
+  const entityUpdatedAt = timestamp(data.updated_at) ? data.updated_at : undefined;
+  return { id, type, entityId: data.id, occurredAt, entityUpdatedAt, source, reconcile, transactionId: transactionId as string | undefined };
+}
+
+function amount(value: unknown) {
+  if (typeof value !== 'string' || !/^\d{1,12}$/.test(value)) return undefined;
+  return Number(value);
+}
+
+function singleItem(value: unknown): Item | undefined {
+  if (!Array.isArray(value) || value.length !== 1) return undefined;
+  const item = asObject(value[0]), price = asObject(item.price);
+  const money = asObject(price.unit_price), cycle = asObject(price.billing_cycle);
+  const unitAmountCents = amount(money.amount);
+  if (item.quantity !== 1 || !isId(price.id, 'pri') || !isId(price.product_id, 'pro') ||
+    money.currency_code !== 'USD' || !unitAmountCents || cycle.frequency !== 1 || price.type !== 'standard' ||
+    (cycle.interval !== 'month' && cycle.interval !== 'year') || price.trial_period !== null ||
+    !Array.isArray(price.unit_price_overrides) || price.unit_price_overrides.length > 0) return undefined;
+  return { priceId: price.id, productId: price.product_id, currency: 'USD', interval: cycle.interval, frequency: 1, quantity: 1, unitAmountCents };
+}
+
+function billingPeriod(value: unknown): BillingPeriod | undefined {
+  const { starts_at: periodStartsAt, ends_at: periodEndsAt } = asObject(value);
+  if (!timestamp(periodStartsAt) || !timestamp(periodEndsAt) || Date.parse(periodEndsAt) <= Date.parse(periodStartsAt)) return undefined;
+  return { periodStartsAt, periodEndsAt };
+}
+
+function checkoutRef(value: Entity): string | undefined {
+  const ref = asObject(value.custom_data).calori_checkout_id;
+  return typeof ref === 'string' && uuid.test(ref) ? ref : undefined;
+}
+
+function verifiedCapture(value: Entity, unitAmountCents: number): boolean {
+  const totals = asObject(asObject(value.details).totals);
+  const total = amount(totals.grand_total);
+  if (total === undefined || total < unitAmountCents || totals.balance !== '0' || totals.discount !== '0' ||
+    totals.credit !== '0' || totals.currency_code !== value.currency_code ||
+    !Array.isArray(value.payments)) return false;
+  const captured = value.payments.map(asObject).filter(entry => entry.status === 'captured');
+  return captured.reduce((sum, payment) => sum + (amount(payment.amount) ?? 0), 0) === total;
+}
+
+function matchesTransaction(adjustment: Entity, transaction: Entity, adjustmentId?: string): adjustment is Entity & { id: string } {
+  return isId(adjustment.id, 'adj') && (!adjustmentId || adjustment.id === adjustmentId) &&
+    adjustment.transaction_id === transaction.id && adjustment.subscription_id === transaction.subscription_id &&
+    adjustment.customer_id === transaction.customer_id && adjustment.currency_code === transaction.currency_code;
+}
+
+function taxInclusiveTotals(value: unknown) {
+  const fields = asObject(value);
+  const subtotal = amount(fields.subtotal), tax = amount(fields.tax), total = amount(fields.total);
+  if (subtotal === undefined || tax === undefined || total === undefined || subtotal + tax !== total) {
+    throw new ReconciliationPending();
+  }
+  return { subtotal, tax, total };
+}
+
+function sameTotals(left: ReturnType<typeof taxInclusiveTotals>, right: ReturnType<typeof taxInclusiveTotals>) {
+  return left.subtotal === right.subtotal && left.tax === right.tax;
+}
+
+function paymentReversed(transaction: Entity, item: Item, adjustments: Entity[]) {
+  const approved = adjustments.filter(adjustment => matchesTransaction(adjustment, transaction))
+    .filter(adjustment => adjustment.status === 'approved');
+  if (approved.some(adjustment => adjustment.action === 'chargeback')) return true;
+  const refunds = approved.filter(adjustment => adjustment.action === 'refund');
+  if (!refunds.length) return false;
+
+  // Calori sells one recurring item per transaction. Paddle's priced line is the
+  // source of truth for the original amount and tax, including inclusive prices.
+  const details = asObject(transaction.details), paidTotals = asObject(details.totals);
+  const lines = details.line_items;
+  const line = asObject(Array.isArray(lines) && lines.length === 1 ? lines[0] : undefined);
+  const paid = taxInclusiveTotals(line.totals);
+  if (!isId(line.id, 'txnitm') || line.price_id !== item.priceId || line.quantity !== item.quantity ||
+    paid.total !== amount(paidTotals.grand_total) || paid.tax !== amount(paidTotals.grand_total_tax) ||
+    !verifiedCapture(transaction, item.unitAmountCents)) throw new ReconciliationPending();
+
+  const amounts = new Map<string, ReturnType<typeof taxInclusiveTotals>>();
+  let subtotal = 0, tax = 0;
+  for (const refund of refunds) {
+    const refunded = taxInclusiveTotals(refund.totals);
+    if (asObject(refund.totals).currency_code !== item.currency) throw new ReconciliationPending();
+    const entries = refund.items;
+    if (Array.isArray(entries) && entries.length === 1) {
+      const entry = asObject(entries[0]);
+      if (entry.item_id !== line.id || !sameTotals(refunded, taxInclusiveTotals(entry.totals))) {
+        throw new ReconciliationPending();
+      }
+    } else if (refund.type !== 'full' || !sameTotals(refunded, paid) ||
+      (entries != null && (!Array.isArray(entries) || entries.length !== 0))) {
+      // A documented full adjustment may omit items. Its amounts can only be
+      // attributed to the paid line when they match the entire transaction.
+      throw new ReconciliationPending();
+    }
+    const previous = amounts.get(refund.id);
+    if (previous) {
+      if (!sameTotals(refunded, previous)) throw new ReconciliationPending();
+      continue;
+    }
+    amounts.set(refund.id, refunded);
+    subtotal += refunded.subtotal;
+    tax += refunded.tax;
+    if (subtotal > paid.subtotal || tax > paid.tax) throw new ReconciliationPending();
+  }
+  return subtotal === paid.subtotal && tax === paid.tax;
+}
+
+function subscriptionMetadata(value: Entity, subscriptionId: string): Partial<Snapshot> | undefined {
+  const customerId = value.customer_id, subscriptionUpdatedAt = value.updated_at, subscriptionStatus = value.status;
+  if (value.id !== subscriptionId || !isId(customerId, 'ctm') || !timestamp(subscriptionUpdatedAt) ||
+    typeof subscriptionStatus !== 'string' || !['active', 'past_due', 'canceled', 'paused', 'trialing'].includes(subscriptionStatus)) {
+    throw new ReconciliationPending();
+  }
+  const item = singleItem(value.items), cycle = asObject(value.billing_cycle);
+  if (!item || value.currency_code !== item.currency || cycle.interval !== item.interval || cycle.frequency !== item.frequency ||
+    value.collection_mode !== 'automatic' || value.discount != null) return undefined;
+  const pending = asObject(value.scheduled_change);
+  const scheduledCancelAt = pending.action === 'cancel' ? pending.effective_at : null;
+  if (scheduledCancelAt !== null && !timestamp(scheduledCancelAt)) throw new ReconciliationPending();
+  const period = billingPeriod(value.current_billing_period);
+  const calendar = period && {
+    subscriptionPeriodStartsAt: period.periodStartsAt,
+    subscriptionPeriodEndsAt: period.periodEndsAt,
+  };
+  return { ...item, ...calendar, customerId, subscriptionId, subscriptionStatus,
+    subscriptionUpdatedAt, scheduledCancelAt, checkoutId: checkoutRef(value) };
+}
+
+function noop(source: Source): Snapshot { return { source, paymentState: 'noop' }; }
+
+type ProviderRead = (path: string) => Promise<Entity>;
+
+function requireCurrentVersion(entity: Entity, floor?: string) {
+  if (!timestamp(entity.updated_at) || (floor && Date.parse(entity.updated_at) < Date.parse(floor))) {
+    throw new ReconciliationPending();
+  }
+  return entity.updated_at;
+}
+
+export async function reconcilePaddleEvent(event: Notification, read: ProviderRead): Promise<Snapshot> {
+  if (!event.reconcile) return noop(event.source);
+  if (event.source === 'subscription') {
+    const data = await read(`/subscriptions/${event.entityId}`);
+    const providerUpdatedAt = requireCurrentVersion(data, event.entityUpdatedAt);
+    const sub = subscriptionMetadata(data, event.entityId);
+    if (!sub) return noop('subscription');
+    const paymentState = data.status === 'canceled' || data.status === 'paused' ? 'canceled' : data.status === 'past_due' ? 'failed' : 'pending';
+    return { ...sub, source: 'subscription', paymentState, providerUpdatedAt };
+  }
+
+  const transactionId = event.transactionId ?? event.entityId;
+  const transaction = await read(`/transactions/${transactionId}?include=adjustments`);
+  if (transaction.id !== transactionId) throw new ReconciliationPending();
+  const providerUpdatedAt = requireCurrentVersion(transaction, event.source === 'transaction' ? event.entityUpdatedAt : undefined);
+  const item = singleItem(transaction.items), origin = transaction.origin;
+  if (!item || (origin !== 'api' && origin !== 'subscription_recurring') || transaction.currency_code !== item.currency ||
+    transaction.collection_mode !== 'automatic' || transaction.discount_id != null) return noop(event.source);
+  const customerId = isId(transaction.customer_id, 'ctm') ? transaction.customer_id : undefined;
+  const subscriptionId = isId(transaction.subscription_id, 'sub') ? transaction.subscription_id : undefined;
+  const transactionPeriod = billingPeriod(transaction.billing_period);
+  const snapshot = { ...item, ...transactionPeriod, source: event.source, transactionId, transactionOrigin: origin,
+    customerId, subscriptionId, providerUpdatedAt, checkoutId: checkoutRef(transaction) } as const;
+  const adjustments = Array.isArray(transaction.adjustments) ? transaction.adjustments.map(asObject) : [];
+  if (event.source === 'adjustment') {
+    const adjustment = adjustments.find(entry => matchesTransaction(entry, transaction, event.entityId));
+    if (!adjustment) throw new ReconciliationPending();
+    const adjustedAt = requireCurrentVersion(adjustment, event.entityUpdatedAt);
+    if (adjustment.status !== 'approved' || (adjustment.action !== 'refund' && adjustment.action !== 'chargeback')) {
+      return noop('adjustment');
+    }
+    if (!customerId || !subscriptionId || transaction.status !== 'completed') throw new ReconciliationPending();
+    if (!paymentReversed(transaction, item, adjustments)) return noop('adjustment');
+    return { ...snapshot, source: 'adjustment', paymentState: 'revoked', adjustmentId: event.entityId,
+      providerUpdatedAt: adjustedAt };
+  }
+
+  if (transaction.status === 'canceled') return { ...snapshot, paymentState: 'canceled' };
+  if (transaction.status !== 'completed') {
+    if (event.type === 'transaction.completed') throw new ReconciliationPending();
+    const latest = Array.isArray(transaction.payments) ? asObject(transaction.payments[0]) : {};
+    const failed = transaction.status === 'past_due' || (event.type === 'transaction.payment_failed' &&
+      ['error', 'canceled', 'dropped'].some(status => status === latest.status));
+    return { ...snapshot, paymentState: failed ? 'failed' : 'pending' };
+  }
+  if (event.type !== 'transaction.completed') return { ...snapshot, paymentState: 'pending' };
+
+  if (!customerId || !subscriptionId || !verifiedCapture(transaction, item.unitAmountCents)) throw new ReconciliationPending();
+  const subscription = await read(`/subscriptions/${subscriptionId}`);
+  const sub = subscriptionMetadata(subscription, subscriptionId);
+  if (!sub || sub.customerId !== customerId || sub.priceId !== item.priceId || sub.productId !== item.productId ||
+    sub.unitAmountCents !== item.unitAmountCents || sub.interval !== item.interval) return noop('transaction');
+  const paymentRevoked = paymentReversed(transaction, item, adjustments);
+  if (sub.subscriptionStatus !== 'active' && sub.subscriptionStatus !== 'past_due') {
+    // Paddle can clear the calendar on cancellation or pause. A verified
+    // reversal can still revoke the exact recorded payment without granting access.
+    if (paymentRevoked && (sub.subscriptionStatus === 'canceled' || sub.subscriptionStatus === 'paused')) {
+      return { ...sub, ...snapshot, paymentState: 'revoked' };
+    }
+    return noop('transaction');
+  }
+  const canonicalPeriod = billingPeriod(subscription.current_billing_period);
+  if (!canonicalPeriod) throw new ReconciliationPending();
+  if (origin === 'subscription_recurring' && !transactionPeriod) throw new ReconciliationPending();
+  if (!transactionPeriod) {
+    if (!timestamp(subscription.first_billed_at)) throw new ReconciliationPending();
+    if (Date.parse(canonicalPeriod.periodStartsAt) !== Date.parse(subscription.first_billed_at)) return noop('transaction');
+  }
+  // Paddle can move the next billing date again after a capture. The current
+  // cycle's start identifies the payment that can replace preceding coverage.
+  const paidPeriod = transactionPeriod ?? canonicalPeriod;
+  const cycleStart = Date.parse(canonicalPeriod.periodStartsAt);
+  const paidStart = Date.parse(paidPeriod.periodStartsAt);
+  if (paidStart > cycleStart) throw new ReconciliationPending();
+  if (origin === 'api' && paidStart === cycleStart && Date.parse(paidPeriod.periodEndsAt) !== Date.parse(canonicalPeriod.periodEndsAt) &&
+    (!timestamp(subscription.first_billed_at) || Date.parse(subscription.first_billed_at) !== paidStart)) return noop('transaction');
+  return { ...sub, ...snapshot, ...paidPeriod, paymentState: 'paid', paymentRevoked };
+}
+
+interface WebhookDependencies {
+  getConfig: () => PaddleSandboxConfig | null;
+  read: (config: PaddleSandboxConfig, path: string) => Promise<Entity>;
+  rpc: (name: string, parameters: Entity) => Promise<unknown>;
+  now: () => number;
+}
+const defaults: WebhookDependencies = { getConfig: getPaddleSandboxConfig, read: paddleRequest, rpc: paddleRpc, now: Date.now };
+const respond = (status: number, code: string) => Response.json({ code }, {
+  status, headers: { 'Cache-Control': 'no-store', ...(status === 503 ? { 'Retry-After': '30' } : {}) },
+});
+
+export async function handlePaddleWebhook(request: Request, dependencies = defaults): Promise<Response> {
+  if (request.method !== 'POST') return respond(405, 'method_not_allowed');
+  const config = dependencies.getConfig();
+  if (!config) return respond(404, 'not_available');
+  const signature = request.headers.get('Paddle-Signature');
+  if (!signature) return respond(401, 'invalid_signature');
+  try {
+    const receivedAt = dependencies.now();
+    const raw = await readBody(request);
+    if (!validPaddleSignature(signature, raw, config.webhookSecret, receivedAt)) return respond(401, 'invalid_signature');
+    const event = notification(raw);
+    const recorded = asObject(await dependencies.rpc('record_paddle_event', {
+      p_event_id: event.id, p_event_type: event.type, p_occurred_at: event.occurredAt, p_entity_id: event.entityId,
+    }));
+    if (recorded.status === 'duplicate') return respond(200, 'accepted');
+    if (recorded.status !== 'pending') return respond(503, 'try_again');
+    const snapshot = await reconcilePaddleEvent(event, path => dependencies.read(config, path));
+    const applied = asObject(await dependencies.rpc('apply_paddle_event', { p_event_id: event.id, p_snapshot: snapshot }));
+    return applied.status === 'applied' || applied.status === 'duplicate' || applied.status === 'ignored'
+      ? respond(200, 'accepted') : respond(503, 'try_again');
+  } catch (error) {
+    if (error instanceof InvalidNotification) return respond(400, 'invalid_notification');
+    if (error instanceof OversizedNotification) return respond(413, 'notification_too_large');
+    // Leave the durable event pending on canonical read / DB failures for Paddle redelivery.
+    return respond(503, 'try_again');
+  }
+}

@@ -39,6 +39,9 @@ const estimateResultCode = ts.transpileModule(withoutIcons(estimateResultSource)
 const estimateResultUrl = `data:text/javascript;base64,${Buffer.from(estimateResultCode).toString('base64')}`;
 globalThis.__entryServices = { estimateMeal: async () => ({}), estimateWorkout: async () => ({}), toast: { error() {} } };
 const imports = {
+  './CommercialNotice.tsx': stub('export default () => null;'),
+  '../lib/commercialExperience.ts': stub('export * from ' + JSON.stringify(new URL('../src/lib/commercialExperience.ts', import.meta.url).href) +
+    '; export const useCommercialExperience = () => null;'),
   '@phosphor-icons/react': stub('export const ForkKnife=()=>null, Flame=()=>null, Barbell=()=>null, Drop=()=>null, Trash=()=>null, Check=()=>null, PencilSimple=()=>null, Scales=()=>null, Sneaker=()=>null, X=()=>null, CaretRight=()=>null, Clock=()=>null, Sparkle=()=>null;'),
   '../utils/helpers': new URL('../src/utils/helpers.ts', import.meta.url).href,
   '../utils/workoutCategories': new URL('../src/utils/workoutCategories.ts', import.meta.url).href,

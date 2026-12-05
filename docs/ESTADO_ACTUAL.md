@@ -1,8 +1,36 @@
 # Estado actual de Calori
 
-## Internacionalización · Coach bilingüe 6B.3 en revisión
+## Etapa 7C.1 · Pagos web en Paddle Sandbox
 
-El Coach usa español e inglés en conversaciones nuevas, observaciones, tarjetas, dictado, propuestas de registro y gestión de objetivos. Cambiar el idioma desde Perfil conserva el hilo, la posición de lectura, los borradores y las confirmaciones pendientes de esa cuenta. Los mensajes anteriores conservan su texto. Los objetivos múltiples se revisan y confirman por separado. Las consultas de progreso usan la misma evidencia de actividad y fechas en ambos idiomas. [PR #119 en Draft](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Contratos y pruebas](../tests/coach-language.test.mjs) · [Casos de objetivos](../tests/coach-goal-language.test.mjs)
+El PR #120 continúa en Draft sobre el candidato 7B `5543a89acc8760f7b28c330eb6a95c71535f418e`. El checkout local recibe una única línea recurrente, verifica el precio del catálogo y vincula la transacción a la cuenta autenticada. Perfil abre el portal de Paddle para la cuenta vinculada. La comparación y el panel vacío de Coach Free explican los beneficios disponibles en español e inglés. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía del laboratorio](paddle-sandbox-7c1.md)
+
+El ensayo en la Mac del 4 de diciembre confirmó las cuatro compras, un rechazo, el aislamiento y las cancelaciones inmediata y programada. Una renovación adelantada se cobró en Sandbox y quedó ignorada por Calori. Paddle también aprobó una devolución de USD 6,52 por toda la compra con un ajuste identificado como `partial`. [Evidencia del ensayo](evidence/commercial-7c1/README.md)
+
+El candidato separa el calendario de Paddle de los períodos pagados. Una renovación capturada puede sustituir la cobertura efectiva anterior del mismo vínculo y conservar sus fechas de pago y el consumo existente. Para reconocer una devolución completa, concilia los importes aprobados por línea, moneda e impuestos y revoca únicamente la cobertura del pago devuelto. Las propuestas `006` y `007` se aplican sobre el laboratorio desechable y permiten recuperar por ID un evento ignorado tras releer la API oficial, con auditoría separada del evento original. [Propuestas comerciales](../supabase/proposals/commercial-v7-a) · [Guía y comprobaciones pendientes](paddle-sandbox-7c1.md)
+
+La CI del candidato corregido `e82606ced91accb0f2b7de3769edcca5d06659a4` pasó. El 5 de diciembre el laboratorio retenido releyó Paddle Sandbox y aplicó primero la renovación original y luego la devolución de USD 6,52. Ambas recuperaciones devolvieron `duplicate` al repetirlas. Se conservaron los eventos originales, una auditoría por evento y las cuotas. [CI del candidato](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47491425014) · [Evidencia de la retoma](evidence/commercial-7c1/README.md#retoma-del-respaldo-en-macos)
+
+El ensayo concluyó con una renovación adelantada nueva aplicada por webhook y un ajuste `full` aprobado sobre otra compra sintética. Calori conservó una sola cobertura Pro y una unidad de cuota ya consumida, revocó únicamente el pago devuelto y verificó el aislamiento de la cuenta Free. Se revocó la clave temporal, se desactivó el destino y se cerró el túnel. El respaldo local conserva el ensayo. [Resultados del cierre](evidence/commercial-7c1/README.md#nuevas-entregas-de-paddle-sandbox)
+
+Preview y Production conservan las ventas desactivadas. Quedan pendientes la política de prorrateo, la validación económica y la sincronización futura con RevenueCat y las tiendas.
+
+## Etapa 7B · Experiencia comercial Liquid Glass en revisión
+
+El PR #120 continúa en Draft sobre la base aprobada `3843e2f15c0e140ed5cf747680f34465ac93fee9`. Perfil incorpora Mi suscripción, con plan, facturación, vigencia y consumo diario, mensual, de fotografías y dictados. La comparación muestra Free, Pro y Ultra en español e inglés. El importe anual, el equivalente mensual y el ahorro se calculan desde los precios del catálogo autenticado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Catálogo y transición](monetizacion-7a.md)
+
+Los avisos aparecen al intentar usar una capacidad que el plan no incluye o al recibir un límite confirmado por el servidor. Se conserva el registro manual y la consulta de conversaciones, historial y objetivos previos. La capa compartida descarta lecturas de otra cuenta, agrupa actualizaciones y conserva el estado desactivado separado de Free. El catálogo de revisión se sirve en un laboratorio sintético. [Recorrido, capturas y video](evidence/commercial-7b/README.md)
+
+Quedan pendientes la validación económica por plan y cohorte, la aprobación de la transición, la planificación avanzada estructurada de Ultra y la integración de pagos de 7C. La publicidad sigue en evaluación, sujeta a privacidad, rentabilidad y retención. [Modelo económico y roadmap](monetizacion-7a.md)
+
+## Etapa 7A · Arquitectura comercial en revisión
+
+El PR #120 en Draft parte de `6b04684b4bb1332630113765d4c32b181aede2e8`, la integración bilingüe de #119. Los tres hitos incorporan catálogo y suscripciones, permisos y reservas de cuotas, y telemetría de Gemini con un modelo económico. La monetización se entrega desactivada. Las migraciones de 7A están en propuestas para PostgreSQL aislado. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Especificación comercial y transición](monetizacion-7a.md) · [Propuestas SQL](../supabase/proposals/commercial-v7-a)
+
+Las pruebas focalizadas cubren el esquema vigente con datos preexistentes, planes Free, Pro y Ultra, concurrencia, UTC, reintentos, devolución de cupo, expiración, acceso directo y conservación de registros y objetivos. El modelo económico estima margen positivo bajo los supuestos centrales y pérdidas con uso intensivo a cupo máximo. [Validación de 7A](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47339381218)
+
+## Internacionalización · Coach bilingüe 6B.3 publicado
+
+El Coach usa español e inglés en conversaciones nuevas, observaciones, tarjetas, dictado, propuestas de registro y gestión de objetivos. Cambiar el idioma desde Perfil conserva el hilo, la posición de lectura, los borradores y las confirmaciones pendientes de esa cuenta. Los mensajes anteriores conservan su texto. Los objetivos múltiples se revisan y confirman por separado. Las consultas de progreso usan la misma evidencia de actividad y fechas en ambos idiomas. El candidato de #119 aprobó el ensayo aislado con diez solicitudes reales a Gemini antes de su integración. [PR #119](https://github.com/MateoLitrenta/calori-tracker/pull/119) · [Contratos y pruebas](../tests/coach-language.test.mjs) · [Casos de objetivos](../tests/coach-goal-language.test.mjs)
 
 La API admite `es` y `en` y conserva español al omitirse el campo. Las explicaciones de estimaciones de comidas, fotos y entrenamientos usan el idioma elegido al iniciar la solicitud. El dictado pide conservar las palabras y el idioma que se oyen. Las pruebas simularon Gemini para el balance, las propuestas, las estimaciones y la transcripción. Los recorridos de foto y dictado en Chrome y WebKit utilizaron una imagen sintética, un micrófono simulado y una transcripción suministrada en el otro idioma. [Casos del cliente](../tests/ai-transport.test.mjs) · [Ensayo con autenticación local](../scripts/staging/coach-goals-real-auth.mjs)
 
