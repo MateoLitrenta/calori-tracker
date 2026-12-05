@@ -1,8 +1,12 @@
 # Estado actual de Calori
 
-## Etapa 8A · Base móvil de laboratorio en revisión
+## Etapa 8A · Base móvil de laboratorio aprobada y cerrada
 
-El [PR #122](https://github.com/MateoLitrenta/calori-tracker/pull/122), en Draft, parte de `main` en `90d20b94043f04095c177d165812fee7d1071fb9`. Incorpora proyectos Capacitor de Android e iOS con el paquete local de Calori, acceso directo, retorno PKCE, ciclo de sesión y transporte hacia un laboratorio local. El gateway usa los handlers de Calori con Supabase local y respuestas de IA simuladas. Las ventas permanecen desactivadas. Android compiló y el simulador de iOS mostró la pantalla de acceso. La validación de sesión/dispositivo se registra por separado; el recorrido con cuentas sintéticas en la Mac sigue pendiente. [Configuración y verificación de 8A](mobile-foundation-8a.md) · [Evidencia de arranque](evidence/mobile-8a/README.md)
+El PR #122 incorpora Calori Lab para Android e iOS con Capacitor, acceso directo, retornos PKCE y transporte hacia el laboratorio local. El gateway usa los handlers de Calori con Supabase local y respuestas de IA simuladas. El código aprobado es `9aed2d291e12aabadabe3ee2a089d65774170d52`. Las ventas permanecen desactivadas. [PR #122](https://github.com/MateoLitrenta/calori-tracker/pull/122) · [Guía del laboratorio](mobile-foundation-8a.md)
+
+En el Pixel 8 y el iPhone 17 Pro se verificaron el acceso y el aislamiento entre cuentas sintéticas, los enlaces originales de confirmación y recuperación desde Mailpit con la app cerrada, y las correcciones de teclado, área segura y barra inferior. Android conservó la sesión en tres reaperturas tras el cierre inmediato y permaneció desconectado al reabrir después de cerrar sesión. Aprobaron la CI móvil y la de esquema del candidato revisado. [Informe final y capturas](evidence/mobile-8a/closeout-macos.md)
+
+Los retoques estéticos quedan para una entrega separada. También quedan pendientes los dispositivos físicos, la entrega externa de correo, la integración nativa de fotos, avatares, cámara, galería y micrófono, y las compras de Apple y Google. La configuración móvil y las propuestas SQL conservan su alcance de laboratorio local. La publicación en tiendas corresponde a una entrega posterior.
 
 ## Etapa 7C.2 · Asociación de Paddle con RevenueCat en Sandbox
 
