@@ -1,8 +1,8 @@
 # Estado actual de Calori
 
-## Etapa 8A · Base móvil de laboratorio en preparación
+## Etapa 8A · Base móvil de laboratorio en revisión
 
-La rama móvil parte de `main` en `90d20b94043f04095c177d165812fee7d1071fb9`. Incorpora proyectos Capacitor de Android e iOS con el paquete local de Calori, acceso directo, retorno PKCE, ciclo de sesión y transporte hacia un laboratorio local. El gateway usa los handlers de Calori con Supabase local y respuestas de IA simuladas. Las ventas permanecen desactivadas. La compilación automatizada y la validación de sesión/dispositivo se registran por separado; el recorrido con cuentas sintéticas en la Mac sigue pendiente. [Configuración y verificación de 8A](mobile-foundation-8a.md)
+El [PR #122](https://github.com/MateoLitrenta/calori-tracker/pull/122), en Draft, parte de `main` en `90d20b94043f04095c177d165812fee7d1071fb9`. Incorpora proyectos Capacitor de Android e iOS con el paquete local de Calori, acceso directo, retorno PKCE, ciclo de sesión y transporte hacia un laboratorio local. El gateway usa los handlers de Calori con Supabase local y respuestas de IA simuladas. Las ventas permanecen desactivadas. Android compiló y el simulador de iOS mostró la pantalla de acceso. La validación de sesión/dispositivo se registra por separado; el recorrido con cuentas sintéticas en la Mac sigue pendiente. [Configuración y verificación de 8A](mobile-foundation-8a.md) · [Evidencia de arranque](evidence/mobile-8a/README.md)
 
 ## Etapa 7C.2 · Asociación de Paddle con RevenueCat en Sandbox
 

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { after, test } from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
@@ -16,7 +18,21 @@ import { installDictationDevice } from './fixtures/coach-dictation.mjs';
 // Real React, root entry point, store, navigation and screen event handlers.
 // Only persistence/Auth/AI and unrelated visual dependencies are simulated.
 const rootDir = fileURLToPath(new URL('../src/', import.meta.url));
-const url = code => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
+const compiledDir = await mkdtemp(path.join(tmpdir(), 'calori-coach-store-modules-'));
+after(() => rm(compiledDir, { recursive: true, force: true }));
+const compiledURLs = new Map();
+// Embedding the whole dependency graph in data: URLs makes each fresh entry
+// mount retain another enormous module identifier. Stable file URLs preserve
+// the same module cache and mocks without multiplying dependency source text.
+async function url(code) {
+  const key = createHash('sha256').update(code).digest('hex');
+  if (compiledURLs.has(key)) return compiledURLs.get(key);
+  const file = path.join(compiledDir, key + '.mjs');
+  await writeFile(file, code);
+  const result = pathToFileURL(file).href;
+  compiledURLs.set(key, result);
+  return result;
+}
 const cache = new Map();
 const blank = 'export default () => null;';
 const boundaries = {
@@ -46,7 +62,7 @@ const boundaries = {
 async function compile(file) {
   if (cache.has(file)) return cache.get(file);
   const relative = path.relative(rootDir, file).replaceAll('\\', '/');
-  if (boundaries[relative]) { const result = url(boundaries[relative]); cache.set(file, result); return result; }
+  if (boundaries[relative]) { const result = await url(boundaries[relative]); cache.set(file, result); return result; }
   let source = (await readFile(file, 'utf8')).replace(/import ['"][^'"]+\.css['"];?/g, '')
     .replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
       names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'));
@@ -55,8 +71,8 @@ async function compile(file) {
   const specifiers = new Set([...code.matchAll(/(?:from\s+|import\()['"]([^'"]+)['"]/g)].map(match => match[1]));
   for (const specifier of specifiers) {
     let target;
-    if (specifier === 'react-hot-toast') target = url('export default { error(message) { globalThis.__syncHarness.onToastError?.(message); }, success() {} }; export const Toaster = () => null;');
-    else if (specifier === 'react-dom/client') target = url(`import {createRoot as realRoot} from ${JSON.stringify(import.meta.resolve(specifier))};
+    if (specifier === 'react-hot-toast') target = await url('export default { error(message) { globalThis.__syncHarness.onToastError?.(message); }, success() {} }; export const Toaster = () => null;');
+    else if (specifier === 'react-dom/client') target = await url(`import {createRoot as realRoot} from ${JSON.stringify(import.meta.resolve(specifier))};
       export const createRoot = (...args) => { const root = realRoot(...args); globalThis.__syncHarness.root = root; return root; };`);
     else if (specifier.startsWith('.')) {
       let dependency = path.resolve(path.dirname(file), specifier);
@@ -64,13 +80,13 @@ async function compile(file) {
         try { await readFile(dependency + '.ts'); dependency += '.ts'; } catch { dependency += '.tsx'; }
       }
       target = await compile(dependency);
-      if (dependency === path.join(rootDir, 'services/aiService.ts')) target = url(`export * from ${JSON.stringify(target)};
+      if (dependency === path.join(rootDir, 'services/aiService.ts')) target = await url(`export * from ${JSON.stringify(target)};
         export const generateAIResponse = (...args) => globalThis.__syncHarness.ai(...args);
         export const transcribeAudio = (...args) => globalThis.__syncHarness.transcribeAudio(...args);`);
     } else target = import.meta.resolve(specifier);
     code = code.replaceAll(`'${specifier}'`, JSON.stringify(target)).replaceAll(`"${specifier}"`, JSON.stringify(target));
   }
-  const result = url(code); cache.set(file, result); return result;
+  const result = await url(code); cache.set(file, result); return result;
 }
 let instance = 0;
 const today = formatDateStr(new Date());

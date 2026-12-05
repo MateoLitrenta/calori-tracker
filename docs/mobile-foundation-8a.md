@@ -113,7 +113,7 @@ Seleccionar el emulador/simulador correspondiente y ejecutar **Calori Lab**. Al 
 
 El 5 de diciembre de 2026 pasaron **32 pruebas focalizadas** de los cuatro archivos nuevos (`mobile-api`, `mobile-auth`, `native-supabase-fetch` y `mobile-lab-gateway`), sin omisiones. Durante la implementación también pasaron 60 regresiones de acceso público, 63 de store/navegación y 18 de los clientes de IA, objetivos y Paddle. El build web de TypeScript/Vite terminó correctamente. El lint completo terminó sin errores y conservó sus avisos preexistentes.
 
-Android completó `assembleDebug` con JDK 21 y SDK 36 en el host Linux. La inspección del paquete confirmó el identificador de laboratorio, los destinos locales y el bundle incluido. El manifiesto Release generado no incluyó las excepciones de red de Debug. El arranque iOS se ejecutará con el workflow macOS: hasta revisar ese resultado, su compilación y captura permanecen pendientes.
+Android completó `assembleDebug` con JDK 21 y SDK 36 en el host Linux. La inspección del paquete confirmó el identificador de laboratorio, los destinos locales y el bundle incluido. El manifiesto Release generado no incluyó las excepciones de red de Debug. iOS compiló, se instaló y abrió en el simulador de CI; la captura revisada muestra la pantalla de acceso. [Captura original y alcance de la comprobación](evidence/mobile-8a/README.md)
 
 La comprobación automatizada distingue el código real del proveedor simulado:
 
@@ -122,7 +122,7 @@ La comprobación automatizada distingue el código real del proveedor simulado:
 - La prueba del gateway ejecuta el handler real de estado comercial contra un Auth local simulado. Comprueba autenticación, CORS local, ausencia de checkout y rechazo de salida de red. No restaura una base real ni sustituye el recorrido de cuenta.
 - La CI móvil construye Android y el simulador de iOS con una **clave pública ficticia**, sin un backend. Sus artefactos sirven para verificar empaquetado y arranque; para iniciar sesión hay que recompilar con el laboratorio de la Mac. La captura del simulador documenta sólo ese arranque.
 
-La ejecución y sus resultados se registran en el PR de esta rama. Una compilación no se presenta como validación de login, correo o hardware. El host de implementación es Linux; la ejecución de Xcode corresponde a la CI macOS y a la Mac del proyecto.
+La ejecución y sus resultados se registran en el [PR #122](https://github.com/MateoLitrenta/calori-tracker/pull/122). Una compilación no se presenta como validación de login, correo o hardware. El host de implementación es Linux; la ejecución de Xcode corresponde a la CI macOS y a la Mac del proyecto.
 
 ### Recorrido pendiente en la Mac
 

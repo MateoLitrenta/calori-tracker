@@ -51,7 +51,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: Install Android SDK 36 components
-        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
       - run: npm ci
       - name: Build local bundle and Android debug APK
         run: npm run mobile:android
@@ -82,10 +82,13 @@ jobs:
       - run: npm ci
       - name: Build the iOS simulator app without signing
         run: npm run mobile:ios
-      - name: Install and launch the synthetic simulator app
-        run: node scripts/mobile/smoke-ios.mjs
       - name: Archive the simulator app preserving bundle metadata
-        run: ditto -c -k --sequesterRsrc --keepParent ios/build/simulator/Build/Products/Debug-iphonesimulator/App.app mobile-artifacts/Calori-Lab-Simulator.zip
+        run: |
+          mkdir -p mobile-artifacts
+          ditto -c -k --sequesterRsrc --keepParent ios/build/simulator/Build/Products/Debug-iphonesimulator/App.app mobile-artifacts/Calori-Lab-Simulator.zip
+      - name: Install and launch the synthetic simulator app
+        timeout-minutes: 12
+        run: node scripts/mobile/smoke-ios.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
