@@ -14,7 +14,8 @@ const config: CapacitorConfig = {
     cleartext: false,
   },
   android: { allowMixedContent: false },
-  ios: { contentInset: 'automatic' },
+  // The native bundle applies the safe area inside its own scrollports.
+  ios: { contentInset: 'never' },
 };
 
 export default config;

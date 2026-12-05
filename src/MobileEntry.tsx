@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App as NativeApp } from '@capacitor/app';
 import App from './App';
@@ -12,6 +12,7 @@ import { supabase } from './lib/supabase';
 import { createMobileAuthController, type MobileAuthState } from './lib/mobileAuth.ts';
 import { attachMobileLifecycle } from './lib/mobileLifecycle.ts';
 import { dispatchNativeBack } from './lib/nativeNavigation.ts';
+import './MobileLayout.css';
 
 // Callback credentials stay in the native event, never in WebView history or logs.
 history.replaceState(null, '', '/');
@@ -20,6 +21,26 @@ export function MobileRoot() {
   const [state, setState] = useState<MobileAuthState>({ screen: 'starting' });
   const controller = useRef<ReturnType<typeof createMobileAuthController> | null>(null);
   const language = useDocumentLanguage();
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const resize = () => {
+      if (Math.abs(viewport.scale - 1) >= 0.02) return;
+      root.style.setProperty('--native-viewport-top', `${viewport.offsetTop}px`);
+      root.style.setProperty('--native-viewport-height', `${viewport.height}px`);
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      root.style.removeProperty('--native-viewport-top');
+      root.style.removeProperty('--native-viewport-height');
+    };
+  }, []);
 
   const navigate = (path: '/login' | '/app') => {
     history.replaceState(null, '', path);

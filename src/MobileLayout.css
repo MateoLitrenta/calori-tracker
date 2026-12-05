@@ -1,0 +1,70 @@
+html[data-calori-native], html[data-calori-native] body {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+[data-calori-native] #root {
+  position: fixed;
+  inset: var(--native-viewport-top, 0px) 0 auto;
+  height: var(--native-viewport-height, 100dvh);
+  overflow: hidden;
+}
+
+/* Keep the header outside the keyboard's scrollport. The full card scrolls as one unit. */
+[data-calori-native] .auth-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding-block: max(12px, env(safe-area-inset-top)) env(safe-area-inset-bottom);
+  padding-inline: 0;
+}
+
+[data-calori-native] .auth-page-header {
+  flex: none;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+
+[data-calori-native] .auth-page-content {
+  flex: 1;
+  min-height: 0;
+  align-items: flex-start;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: clamp(16px, 6dvh, 64px) max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+  scroll-padding-block: 12px;
+}
+
+[data-calori-native] .auth-page .auth-form-scroll { overflow: visible; }
+
+[data-calori-native] .calori-onboarding {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+[data-calori-native] .app-shell:not(.app-shell-coach) {
+  height: 100%;
+  padding-top: env(safe-area-inset-top);
+}
+
+[data-calori-native] .home-header { padding-top: 10px; }
+
+@media (max-width: 767px) {
+  /* Reserve a separate row so activity and navigation never occupy the same pixels. */
+  [data-calori-native] .app-shell:not(.app-shell-coach) > .app-stage {
+    height: auto;
+    min-height: 0;
+  }
+
+  [data-calori-native] .app-shell:not(.app-shell-coach) .app-main { padding-bottom: var(--space-inset); }
+
+  [data-calori-native] .app-shell:not(.app-shell-coach) > .app-bottom-nav {
+    position: static;
+    flex: none;
+    width: calc(100% - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right)));
+    margin-bottom: var(--glass-nav-bottom);
+  }
+}
