@@ -1,6 +1,6 @@
 # Evidencia de arranque · Calori Lab 8A
 
-El ensayo autenticado del 5 de diciembre de 2026 quedó registrado por plataforma. [Validación local en macOS](local-macos.md)
+Los recorridos autenticados del 5 de diciembre de 2026 y el cierre de la base móvil quedaron registrados por plataforma. [Validación inicial en macOS](local-macos.md) · [Cierre en macOS](closeout-macos.md)
 
 ## iOS Simulator
 

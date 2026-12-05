@@ -1,0 +1,40 @@
+{
+  "platform": "Android 16 API 36, Pixel 8 ARM64",
+  "launcher": "system drawer icon tap",
+  "apkSha256": "72a17faf58e29aec411062d65efafeb47cc0c5e68236a8a61b9d5eb4000cb255",
+  "attempts": [
+    {
+      "trial": 1,
+      "fullLoginReachedHome": true,
+      "stopInvokedWithinMs": 0,
+      "closedWithinMs": 68,
+      "restoredScreen": "home",
+      "startedNewProcess": true,
+      "accountMatches": true
+    },
+    {
+      "trial": 2,
+      "fullLoginReachedHome": true,
+      "stopInvokedWithinMs": 0,
+      "closedWithinMs": 69,
+      "restoredScreen": "home",
+      "startedNewProcess": true,
+      "accountMatches": true
+    },
+    {
+      "trial": 3,
+      "fullLoginReachedHome": true,
+      "stopInvokedWithinMs": 0,
+      "closedWithinMs": 56,
+      "restoredScreen": "home",
+      "startedNewProcess": true,
+      "accountMatches": true
+    }
+  ],
+  "logout": {
+    "confirmedAccessBeforeStop": true,
+    "stopInvokedWithinMs": 0,
+    "closedWithinMs": 48,
+    "restoredScreen": "access"
+  }
+}

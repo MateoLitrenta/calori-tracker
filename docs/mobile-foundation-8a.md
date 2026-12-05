@@ -12,7 +12,7 @@ El alcance es preparar y verificar la base de Android e iOS: empaquetado, acceso
 | Inicio | La app entra a acceso, onboarding o Inicio según la sesión. La web conserva la landing y sus rutas. |
 | Autenticación | Supabase local con PKCE. El retorno se recibe tanto al abrir la app como cuando ya estaba abierta. El mismo código se intercambia una sola vez durante esa sesión. |
 | Recuperación | Sólo el evento `PASSWORD_RECOVERY` del SDK, después del intercambio verificado, habilita el cambio de contraseña para esa cuenta. Un enlace con otro origen/ruta, tokens en el fragmento, un código repetido o una sesión previa no habilitan el formulario. |
-| Ciclo de vida | La renovación automática de sesión acompaña al primer y segundo plano. Retroceso de Android atiende diálogos, teclado, formularios y pestañas antes de minimizar. |
+| Ciclo de vida | La renovación automática de sesión acompaña al primer y segundo plano. Retroceso de Android atiende diálogos, teclado, formularios y pestañas antes de minimizar. Android espera la escritura atómica de sesión y estado PKCE en almacenamiento privado y migra las claves anteriores del WebView al actualizar. |
 | API de Calori | En nativo usa `CapacitorHttp` explícito con JWT, JSON e idempotencia. Sólo admite IA, objetivos y estado comercial del laboratorio. La web conserva sus solicitudes relativas. |
 | Supabase nativo | Auth y PostgREST usan un transporte explícito hacia el origen local validado; no se habilita contenido mixto general ni se parchea el `fetch` global de la app. |
 | Ventas | Checkout y portal Paddle se rechazan en el cliente móvil antes de consultar sesión, hacer solicitudes o cargar Paddle.js. El gateway local también entrega las ventas desactivadas. |
@@ -129,7 +129,9 @@ La ejecución y sus resultados se registran en el [PR #122](https://github.com/M
 
 ### Recorrido en la Mac
 
-El ensayo con backend local, sus recorridos verificados y las capturas por plataforma están en el registro de evidencia. [Validación local en macOS](evidence/mobile-8a/local-macos.md)
+Los resultados con backend local y las capturas por plataforma están en la evidencia. [Validación inicial en macOS](evidence/mobile-8a/local-macos.md) · [Cierre de usabilidad, persistencia y correo](evidence/mobile-8a/closeout-macos.md)
+
+Para el recorrido de correo, abrí Mailpit en el navegador del simulador y tocá el enlace del mensaje nuevo con Calori cerrada. Si las URL del laboratorio tienen `127.0.0.1`, iOS Simulator comparte ese loopback con la Mac. En Android, `adb reverse tcp:54324 tcp:54324` y `adb reverse tcp:54321 tcp:54321` trasladan el buzón y Auth al loopback del emulador y permiten abrir el enlace original.
 
 1. Instalar el paquete reconstruido con las claves públicas locales y comprobar acceso sin landing.
 2. Registrar una cuenta sintética, abrir su confirmación local, completar onboarding y llegar a Inicio. Cerrar y reabrir la app para comprobar persistencia; salir e ingresar con otra cuenta para comprobar aislamiento.
