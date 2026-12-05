@@ -114,7 +114,7 @@ Cada recuperación usa un `evt_…` del historial y relee la transacción o el a
 
 ## 4. Evolución a 7C.2
 
-La relación Sandbox vincula un UUID opaco estable, un propietario de Calori y una cuenta del proveedor. El identificador de aplicación se conserva cuando se renueva o vuelve a contratar. En 7C.2 se podrá asociar el `sub_` confirmado con ese identificador mediante el contrato de tracking de RevenueCat, una sola vez por suscripción y ambiente. Antes de activar tracking automático, reconciliar su catálogo y deduplicar por proveedor, ambiente y suscripción. Para las tiendas, incorporar sus compras como fuentes de evidencia dentro del mismo cálculo de permisos de Supabase. Ninguna integración adicional debe otorgar o revocar acceso en paralelo para la misma compra. [Integración oficial Paddle y RevenueCat](https://www.revenuecat.com/docs/web/integrations/paddle/#manual-purchase-tracking-optional-advanced)
+La relación Sandbox vincula un UUID opaco estable, un propietario de Calori y una cuenta del proveedor. La etapa 7C.2 reutiliza ese UUID para asociar el `sub_` confirmado con RevenueCat, con una fila por proveedor, ambiente y suscripción. El cálculo existente de permisos y cuotas sigue en Calori. [Integración de prueba 7C.2](paddle-revenuecat-7c2.md)
 
 ## Estado del ensayo
 
