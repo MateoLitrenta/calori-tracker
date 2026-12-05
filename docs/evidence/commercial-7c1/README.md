@@ -26,7 +26,7 @@ El laboratorio aceptó la firma real con un ajuste temporal al filtro de configu
 | Devolución de un período anterior a otro pagado | Marca la cobertura anterior como devuelta y conserva la posterior |
 | Recuperación de dos eventos ignorados | El reenvío ordinario permanece deduplicado. La recuperación relee el proveedor y guarda una fila de auditoría por evento recuperado. Al repetir, devuelve `duplicate` y conserva los pagos y la cobertura resultantes |
 
-Las regresiones usan fixtures y PostgreSQL desechable. El [primer ensayo de CI de la corrección](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47485063767) pasó con Auth, PostgREST y PostgreSQL desechable. El [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120/checks) reúne los checks del candidato más reciente.
+Las regresiones usan fixtures y PostgreSQL desechable. La ejecución del SHA `e82606ced91accb0f2b7de3769edcca5d06659a4` pasó con 1.053 pruebas de regresión, 14 comprobaciones focalizadas y 7 pruebas con Auth y PostgREST. También pasaron compilación, TypeScript y lint. [CI del candidato corregido](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47491425014) · [Checks del PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120/checks)
 
 Quedan por registrar la recuperación de los dos eventos con lecturas de Paddle en el laboratorio retenido y el ajuste `full` por API sobre una nueva compra de Sandbox.
 
@@ -40,7 +40,9 @@ Se restauró el laboratorio del ensayo anterior para el candidato `e82606ced91ac
 | Ajuste de la cuenta C | Ultra mensual activo. El evento original de USD 6,52 sigue `ignored` y su auditoría de recuperación está vacía |
 | Cuenta de control E | Free y cuotas en cero. Con su sesión autenticada se comprobó que sólo puede leer su propio perfil y que el endpoint del portal y el RPC de otra cuenta rechazan el acceso |
 
-Se actualizó la descripción del PR con la [CI del SHA ensayado](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47491425014). La ejecución contra Paddle requiere la API key habitual para releer los dos eventos y un destino nuevo para el ensayo de notificaciones. El destino anterior está inactivo.
+El gateway local devolvió `404` para el frontend, Auth, PostgREST y el portal, `405` para `GET` del webhook y `401` para `POST` sin firma. Cloudflare registró conexiones que no llegaron a pasar la comprobación HTTPS del gateway. Se cerraron esos túneles. El destino anterior está inactivo. La creación de un destino nuevo y de una clave temporal de ajustes sigue pendiente.
+
+La lectura de Paddle quedó pendiente de que la Terminal segura guarde la API key habitual. Ambas filas originales permanecen `ignored`. Las comprobaciones de `duplicate` de este cierre sólo se ejecutaron con datos sintéticos automatizados. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía y scripts reproducibles](../../paddle-sandbox-7c1.md#3-ensayo-y-recuperación)
 
 ## Revisión visual automatizada
 

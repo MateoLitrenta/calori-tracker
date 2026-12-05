@@ -44,7 +44,7 @@ for proposal in supabase/proposals/commercial-v7-a/*.sql; do
 done
 ```
 
-En la base desechable retenida del ensayo anterior, aplicá sólo `006_paddle_renewals.sql` y luego `007_paddle_recovery.sql` si ya tiene `005`. Conservá la tabla de eventos. Verificá que Docker publique los puertos de Supabase únicamente en `127.0.0.1` antes de habilitar el gateway.
+En la base desechable retenida del ensayo anterior, verificá qué propuestas están aplicadas antes de ejecutar SQL. Con `005` aplicada, `provider_period_starts_at` en `commercial_private.paddle_subscriptions` y `superseded_at` en `commercial_private.paddle_payments` identifican `006`. La tabla `commercial_private.paddle_event_recoveries` y la función `public.recover_paddle_event(text, jsonb)` identifican `007`. Aplicá únicamente las propuestas faltantes en ese orden. Conservá la tabla de eventos y verificá que Docker publique los puertos de Supabase únicamente en `127.0.0.1` antes de habilitar el gateway.
 
 En una sesión local de `psql`, registrá la correspondencia con los seis identificadores que anotaste. En el siguiente ejemplo, sustituí cada marcador entre ángulos por su identificador real de Sandbox. Los importes y su versión provienen de las filas referenciadas.
 
