@@ -44,7 +44,7 @@ El gateway de `127.0.0.1:4231` se verificó localmente y mediante HTTPS público
 
 ## Nuevas entregas de Paddle Sandbox
 
-El destino nuevo recibió `transaction.completed` para las compras sintéticas de G (Pro mensual, USD 4,34 con impuestos) y F (Ultra mensual, USD 6,52 con impuestos). Ambos eventos quedaron `applied` por webhook y tienen cero filas de recuperación. La aserción del mensaje final de checkout en Playwright agotó su espera en ambas compras. La captura y la activación se verificaron por la API de Paddle y por el webhook, sin repetir el pago.
+El destino nuevo recibió `transaction.completed` para las compras sintéticas de G (Pro mensual, USD 4,34 con impuestos) y F (Ultra mensual, USD 6,52 con impuestos). Ambos eventos quedaron `applied` por webhook y tienen cero filas de recuperación. La captura y la activación se verificaron por la API de Paddle y por el webhook, sin repetir el pago. [Limitación de la confirmación visual en Playwright](#limitación-de-la-confirmación-visual-en-playwright)
 
 | Momento del 5 dic 2026, hora de Buenos Aires | Paddle Sandbox | Calori local |
 | --- | --- | --- |
@@ -62,6 +62,12 @@ La cuenta E siguió en Free, con cuotas consumidas en cero y acceso únicamente 
 Paddle mostraba ambos destinos inactivos y la clave temporal revocada al cerrar el ensayo. La API rechazó la clave temporal con HTTP `403` y siguió aceptando la habitual. Se cerraron el túnel y el gateway. La URL temporal dejó de llegar al gateway y devolvió HTTP `530`. Se verificó el respaldo privado de Supabase local y se conservó su volumen al detener el proyecto.
 
 Las 45 regresiones focalizadas del candidato volvieron a pasar durante esta sesión. [Comandos reproducibles](../../paddle-sandbox-7c1.md#comandos-de-ensayo-reproducibles)
+
+### Limitación de la confirmación visual en Playwright
+
+Para F y G, el ejecutor local `browser/checkout.mjs` hacía clic en **Suscríbase ahora** y buscaba durante 30 segundos «Su transacción se ha completado con éxito» o `your transaction was successful` en el iframe de Paddle capturado antes del envío. El ejecutor cerraba Chromium en el bloque `finally`, después de esa fase. En Calori, `checkout.completed` actualiza el estado comercial y `checkout.closed` se maneja como un evento independiente.
+
+La salida conservada de ambas ejecuciones indica que se interrumpieron en la fase «esperando confirmación del pago de prueba». El clic y la espera comparten ese mensaje. El ejecutor no guardó el error exacto, una captura ni los eventos del iframe. Por eso el orden entre la aparición del texto y un posible cierre de Paddle queda sin confirmar. La evidencia es insuficiente para atribuir los dos casos a una espera incorrecta o a un defecto reproducible de interfaz. La confirmación visual de esas dos compras queda sin verificar.
 
 ## Revisión visual automatizada
 
