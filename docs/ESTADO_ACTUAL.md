@@ -4,6 +4,8 @@
 
 La etapa parte de `main` después de integrar el PR #120 en `b2ea4544bfa0809e5055ff6ecb2eabf72cbfd491`. Una cola privada asocia las suscripciones Paddle Sandbox confirmadas con el mismo UUID comercial y el precio vinculado a la compra. El ejecutor local toma un trabajo por suscripción y reintenta sobre la misma identidad hasta registrar la confirmación de RevenueCat. Calori conserva el cálculo de acceso y cuotas en el servidor. Las ventas siguen desactivadas. [Configuración, comandos y evidencia](paddle-revenuecat-7c2.md)
 
+El 5 de diciembre RevenueCat Sandbox asoció la suscripción Pro mensual existente de G al UUID comercial correcto. La repetición produjo cero peticiones adicionales y conservó el intento original. En la copia local del respaldo 7C.1, G conservó su vigencia y consumo, F siguió excluida por reembolso y la cuenta de control E conservó Free. El PR #121 queda en Draft para la revisión del cierre. [Evidencia del ensayo real](paddle-revenuecat-7c2.md#evidencia-de-7c2) · [PR #121](https://github.com/MateoLitrenta/calori-tracker/pull/121)
+
 ## Etapa 7C.1 · Pagos web en Paddle Sandbox cerrado
 
 El PR #120 quedó integrado en `main`. El checkout del laboratorio recibe una única línea recurrente, verifica el precio del catálogo y vincula la transacción a la cuenta autenticada. Perfil abre el portal de Paddle para la cuenta vinculada. La comparación y el panel vacío de Coach Free explican los beneficios disponibles en español e inglés. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía del laboratorio](paddle-sandbox-7c1.md)
