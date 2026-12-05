@@ -4,9 +4,11 @@
 
 El PR #120 continúa en Draft sobre el candidato 7B `5543a89acc8760f7b28c330eb6a95c71535f418e`. El checkout local recibe una única línea recurrente, verifica el precio del catálogo y vincula la transacción a la cuenta autenticada. Perfil abre el portal de Paddle para la cuenta vinculada. La comparación y el panel vacío de Coach Free explican los beneficios disponibles en español e inglés. [PR #120](https://github.com/MateoLitrenta/calori-tracker/pull/120) · [Guía del laboratorio](paddle-sandbox-7c1.md)
 
-Las notificaciones verifican la firma sobre los bytes recibidos, deduplican por evento y reconcilian el estado con la API de Sandbox. Supabase conserva la autorización, los períodos pagados y el consumo existente. Las propuestas `004` y `005` se aplican en bases desechables. Preview y Production conservan las ventas desactivadas. [Propuestas comerciales](../supabase/proposals/commercial-v7-a)
+El ensayo en la Mac del 4 de diciembre confirmó las cuatro compras, un rechazo, el aislamiento y las cancelaciones inmediata y programada. Una renovación adelantada se cobró en Sandbox y quedó ignorada por Calori. Paddle también aprobó una devolución de USD 6,52 por toda la compra con un ajuste identificado como `partial`. [Evidencia del ensayo](evidence/commercial-7c1/README.md)
 
-El ensayo con Paddle real requiere la configuración de una cuenta Sandbox y la aprobación de un destino HTTPS que exponga sólo el webhook. Quedan pendientes la política de prorrateo, la validación económica y la sincronización futura con RevenueCat y las tiendas. [Ensayo y estrategia de sincronización](paddle-sandbox-7c1.md)
+El candidato separa el calendario de Paddle de los períodos pagados. Una renovación capturada puede sustituir la cobertura efectiva anterior del mismo vínculo y conservar sus fechas de pago y el consumo existente. Para reconocer una devolución completa, concilia los importes aprobados por línea, moneda e impuestos y revoca únicamente la cobertura del pago devuelto. Las propuestas `006` y `007` se aplican sobre el laboratorio desechable y permiten recuperar por ID un evento ignorado tras releer la API oficial, con auditoría separada del evento original. [Propuestas comerciales](../supabase/proposals/commercial-v7-a) · [Guía y comprobaciones pendientes](paddle-sandbox-7c1.md)
+
+Preview y Production conservan las ventas desactivadas. Quedan pendientes la política de prorrateo, la validación económica y la sincronización futura con RevenueCat y las tiendas.
 
 ## Etapa 7B · Experiencia comercial Liquid Glass en revisión
 

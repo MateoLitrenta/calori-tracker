@@ -24,9 +24,10 @@ export function getPaddleSandboxConfig(): PaddleSandboxConfig | null {
   const apiKey = process.env.CALORI_PADDLE_API_KEY;
   const clientToken = process.env.CALORI_PADDLE_CLIENT_TOKEN;
   const webhookSecret = process.env.CALORI_PADDLE_WEBHOOK_SECRET;
+  // The destination secret is an opaque HMAC key. Keep its punctuation and bytes intact.
   if (!apiKey || !/^pdl_sdbx_[A-Za-z0-9_]+$/.test(apiKey) ||
     !clientToken || !/^test_[A-Za-z0-9_]+$/.test(clientToken) ||
-    !webhookSecret || !/^pdl_ntfset_[A-Za-z0-9_]+$/.test(webhookSecret)) return null;
+    !webhookSecret || !/^pdl_ntfset_[!-~]+$/.test(webhookSecret)) return null;
   return {
     apiKey, clientToken, webhookSecret, market: 'GLOBAL', checkoutOrigin: 'http://127.0.0.1:4230',
     salesEnabled: process.env.CALORI_PADDLE_SANDBOX_SALES === 'true',

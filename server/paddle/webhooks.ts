@@ -32,6 +32,8 @@ interface Snapshot extends Partial<Item>, Partial<BillingPeriod> {
   paymentState: PaymentState;
   providerUpdatedAt?: string;
   subscriptionUpdatedAt?: string;
+  subscriptionPeriodStartsAt?: string;
+  subscriptionPeriodEndsAt?: string;
   transactionId?: string;
   transactionOrigin?: 'api' | 'subscription_recurring';
   subscriptionId?: string;
@@ -153,15 +155,70 @@ function verifiedCapture(value: Entity, unitAmountCents: number): boolean {
   return captured.reduce((sum, payment) => sum + (amount(payment.amount) ?? 0), 0) === total;
 }
 
-function matchesTransaction(adjustment: Entity, transaction: Entity, adjustmentId?: string) {
+function matchesTransaction(adjustment: Entity, transaction: Entity, adjustmentId?: string): adjustment is Entity & { id: string } {
   return isId(adjustment.id, 'adj') && (!adjustmentId || adjustment.id === adjustmentId) &&
     adjustment.transaction_id === transaction.id && adjustment.subscription_id === transaction.subscription_id &&
     adjustment.customer_id === transaction.customer_id && adjustment.currency_code === transaction.currency_code;
 }
 
-function revokesPayment(adjustment: Entity) {
-  return adjustment.status === 'approved' &&
-    (adjustment.action === 'chargeback' || (adjustment.action === 'refund' && adjustment.type === 'full'));
+function taxInclusiveTotals(value: unknown) {
+  const fields = asObject(value);
+  const subtotal = amount(fields.subtotal), tax = amount(fields.tax), total = amount(fields.total);
+  if (subtotal === undefined || tax === undefined || total === undefined || subtotal + tax !== total) {
+    throw new ReconciliationPending();
+  }
+  return { subtotal, tax, total };
+}
+
+function sameTotals(left: ReturnType<typeof taxInclusiveTotals>, right: ReturnType<typeof taxInclusiveTotals>) {
+  return left.subtotal === right.subtotal && left.tax === right.tax;
+}
+
+function paymentReversed(transaction: Entity, item: Item, adjustments: Entity[]) {
+  const approved = adjustments.filter(adjustment => matchesTransaction(adjustment, transaction))
+    .filter(adjustment => adjustment.status === 'approved');
+  if (approved.some(adjustment => adjustment.action === 'chargeback')) return true;
+  const refunds = approved.filter(adjustment => adjustment.action === 'refund');
+  if (!refunds.length) return false;
+
+  // Calori sells one recurring item per transaction. Paddle's priced line is the
+  // source of truth for the original amount and tax, including inclusive prices.
+  const details = asObject(transaction.details), paidTotals = asObject(details.totals);
+  const lines = details.line_items;
+  const line = asObject(Array.isArray(lines) && lines.length === 1 ? lines[0] : undefined);
+  const paid = taxInclusiveTotals(line.totals);
+  if (!isId(line.id, 'txnitm') || line.price_id !== item.priceId || line.quantity !== item.quantity ||
+    paid.total !== amount(paidTotals.grand_total) || paid.tax !== amount(paidTotals.grand_total_tax) ||
+    !verifiedCapture(transaction, item.unitAmountCents)) throw new ReconciliationPending();
+
+  const amounts = new Map<string, ReturnType<typeof taxInclusiveTotals>>();
+  let subtotal = 0, tax = 0;
+  for (const refund of refunds) {
+    const refunded = taxInclusiveTotals(refund.totals);
+    if (asObject(refund.totals).currency_code !== item.currency) throw new ReconciliationPending();
+    const entries = refund.items;
+    if (Array.isArray(entries) && entries.length === 1) {
+      const entry = asObject(entries[0]);
+      if (entry.item_id !== line.id || !sameTotals(refunded, taxInclusiveTotals(entry.totals))) {
+        throw new ReconciliationPending();
+      }
+    } else if (refund.type !== 'full' || !sameTotals(refunded, paid) ||
+      (entries != null && (!Array.isArray(entries) || entries.length !== 0))) {
+      // A documented full adjustment may omit items. Its amounts can only be
+      // attributed to the paid line when they match the entire transaction.
+      throw new ReconciliationPending();
+    }
+    const previous = amounts.get(refund.id);
+    if (previous) {
+      if (!sameTotals(refunded, previous)) throw new ReconciliationPending();
+      continue;
+    }
+    amounts.set(refund.id, refunded);
+    subtotal += refunded.subtotal;
+    tax += refunded.tax;
+    if (subtotal > paid.subtotal || tax > paid.tax) throw new ReconciliationPending();
+  }
+  return subtotal === paid.subtotal && tax === paid.tax;
 }
 
 function subscriptionMetadata(value: Entity, subscriptionId: string): Partial<Snapshot> | undefined {
@@ -176,7 +233,12 @@ function subscriptionMetadata(value: Entity, subscriptionId: string): Partial<Sn
   const pending = asObject(value.scheduled_change);
   const scheduledCancelAt = pending.action === 'cancel' ? pending.effective_at : null;
   if (scheduledCancelAt !== null && !timestamp(scheduledCancelAt)) throw new ReconciliationPending();
-  return { ...item, ...billingPeriod(value.current_billing_period), customerId, subscriptionId, subscriptionStatus,
+  const period = billingPeriod(value.current_billing_period);
+  const calendar = period && {
+    subscriptionPeriodStartsAt: period.periodStartsAt,
+    subscriptionPeriodEndsAt: period.periodEndsAt,
+  };
+  return { ...item, ...calendar, customerId, subscriptionId, subscriptionStatus,
     subscriptionUpdatedAt, scheduledCancelAt, checkoutId: checkoutRef(value) };
 }
 
@@ -219,8 +281,11 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
     const adjustment = adjustments.find(entry => matchesTransaction(entry, transaction, event.entityId));
     if (!adjustment) throw new ReconciliationPending();
     const adjustedAt = requireCurrentVersion(adjustment, event.entityUpdatedAt);
-    if (!revokesPayment(adjustment)) return noop('adjustment');
+    if (adjustment.status !== 'approved' || (adjustment.action !== 'refund' && adjustment.action !== 'chargeback')) {
+      return noop('adjustment');
+    }
     if (!customerId || !subscriptionId || transaction.status !== 'completed') throw new ReconciliationPending();
+    if (!paymentReversed(transaction, item, adjustments)) return noop('adjustment');
     return { ...snapshot, source: 'adjustment', paymentState: 'revoked', adjustmentId: event.entityId,
       providerUpdatedAt: adjustedAt };
   }
@@ -248,13 +313,18 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
     if (!timestamp(subscription.first_billed_at)) throw new ReconciliationPending();
     if (Date.parse(canonicalPeriod.periodStartsAt) !== Date.parse(subscription.first_billed_at)) return noop('transaction');
   }
-  // A renewal awaiting Paddle's cycle update will be reconciled on redelivery.
+  // A later canonical cycle can confirm an older capture as history. Only the exact
+  // current recurring cycle can activate coverage or replace its paid predecessor.
   const paidPeriod = transactionPeriod ?? canonicalPeriod;
-  if (Date.parse(paidPeriod.periodEndsAt) > Date.parse(canonicalPeriod.periodEndsAt)) throw new ReconciliationPending();
-  if (Date.parse(paidPeriod.periodEndsAt) < Date.parse(canonicalPeriod.periodEndsAt)) return noop('transaction');
-  if (Date.parse(paidPeriod.periodStartsAt) !== Date.parse(canonicalPeriod.periodStartsAt)) return noop('transaction');
+  const cycleStart = Date.parse(canonicalPeriod.periodStartsAt);
+  const paidStart = Date.parse(paidPeriod.periodStartsAt);
+  if (paidStart > cycleStart) throw new ReconciliationPending();
+  if (paidStart === cycleStart && Date.parse(paidPeriod.periodEndsAt) !== Date.parse(canonicalPeriod.periodEndsAt)) {
+    if (origin === 'subscription_recurring') throw new ReconciliationPending();
+    if (!timestamp(subscription.first_billed_at) || Date.parse(subscription.first_billed_at) !== paidStart) return noop('transaction');
+  }
   return { ...sub, ...snapshot, ...paidPeriod, paymentState: 'paid',
-    paymentRevoked: adjustments.some(adjustment => matchesTransaction(adjustment, transaction) && revokesPayment(adjustment)) };
+    paymentRevoked: paymentReversed(transaction, item, adjustments) };
 }
 
 interface WebhookDependencies {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
@@ -17,6 +18,7 @@ const local = registerHooks({
 });
 const { default: checkout } = await import('../api/commercial/checkout.ts');
 const { default: portal } = await import('../api/commercial/portal.ts');
+const { default: webhook } = await import('../api/commercial/paddle/webhook.ts');
 const { getPaddleSandboxConfig } = await import('../server/paddle/client.ts');
 local.deregister();
 
@@ -36,6 +38,29 @@ const addressId = entity('add', 'a');
 const transactionId = entity('txn', 't');
 const subscriptionId = entity('sub', 'u');
 const expiresAt = Math.floor(Date.now() / 1000) + 600;
+
+test('the actual Sandbox configuration preserves punctuation in an invented webhook signing key', async t => {
+  fixture(t);
+  const punctuation = Array.from({ length: 94 }, (_, index) => String.fromCharCode(33 + index))
+    .filter(character => !/[A-Za-z0-9]/.test(character)).join('');
+  const key = 'pdl_ntfset_invented' + punctuation + 'example';
+  process.env.CALORI_PADDLE_WEBHOOK_SECRET = key;
+  assert.equal(getPaddleSandboxConfig()?.webhookSecret, key);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const original = '{ "synthetic": "á" }\n';
+  const digest = createHmac('sha256', key).update(timestamp + ':' + original).digest('hex');
+  const send = body => webhook.fetch(new Request(app + '/api/commercial/paddle/webhook', {
+    method: 'POST', body, headers: { 'Paddle-Signature': 'ts=' + timestamp + ';h1=' + digest },
+  }));
+  // The original reaches payload validation. Changing a single byte fails authentication.
+  assert.equal((await send(original)).status, 400);
+  assert.equal((await send(original.trim())).status, 401);
+
+  for (const unsafe of ['pdl_ntfset_', ' ' + key, key + '\n', 'pdl_ntfset_invented key']) {
+    process.env.CALORI_PADDLE_WEBHOOK_SECRET = unsafe;
+    assert.equal(getPaddleSandboxConfig(), null);
+  }
+});
 
 function bearer(id) {
   const payload = Buffer.from(JSON.stringify({

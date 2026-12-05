@@ -26,7 +26,8 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
   await db.exec(read('tests/fixtures/staging-platform-contract.sql'));
   await db.exec('alter table auth.users add column email text');
   await db.exec(expandPsql(new URL('supabase/proposals/staging-v9-1/010_bootstrap.psql', root)));
-  for (const file of ['001_catalog.sql', '002_ai_quota.sql', '003_catalog_read.sql', '004_paddle_checkout.sql', '005_paddle_events.sql']) {
+  for (const file of ['001_catalog.sql', '002_ai_quota.sql', '003_catalog_read.sql', '004_paddle_checkout.sql',
+    '005_paddle_events.sql', '006_paddle_renewals.sql']) {
     await db.exec(read('supabase/proposals/commercial-v7-a/' + file));
   }
   const offers = paidOffers.map((item, index) => ({
@@ -35,9 +36,13 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
   }));
   const [proMonth, proYear, ultraMonth, ultraYear] = offers;
   const renew = { ...proMonth, uid: randomUUID() };
+  const advance = { ...proMonth, uid: randomUUID() };
+  const outOfOrder = { ...proMonth, uid: randomUUID() };
+  const advanceRefunds = [0, 1].map(() => ({ ...proMonth, uid: randomUUID() }));
+  const overlap = { ...proMonth, uid: randomUUID() };
   const reverse = { ...ultraMonth, uid: randomUUID() };
   const ordinaryUser = randomUUID();
-  for (const [index, { uid }] of [...offers, renew, reverse].entries()) {
+  for (const [index, { uid }] of [...offers, renew, advance, outOfOrder, ...advanceRefunds, overlap, reverse].entries()) {
     await db.query('insert into auth.users(id,email) values($1,$2)', [uid, `calori-staging-a${index}@example.test`]);
   }
   await db.query("insert into auth.users(id,email) values($1,'regular@example.test')", [ordinaryUser]);
@@ -68,7 +73,7 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
     return { ...offer, checkoutId: response.checkoutId, appUserId: response.appUserId, customerId, transactionId, subscriptionId };
   }
   async function snapshot(checkout, fields = {}) {
-    return {
+    const transaction = {
       source: 'transaction', paymentState: 'paid', transactionOrigin: 'api', subscriptionStatus: 'active',
       transactionId: checkout.transactionId, subscriptionId: checkout.subscriptionId, customerId: checkout.customerId,
       productId: checkout.productId, priceId: checkout.priceId, currency: 'USD', interval: checkout.interval,
@@ -76,6 +81,8 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
       periodEndsAt: await date('1 ' + checkout.interval + ' -1 day'), providerUpdatedAt: clock(0),
       subscriptionUpdatedAt: clock(0), ...fields,
     };
+    return { subscriptionPeriodStartsAt: transaction.periodStartsAt, subscriptionPeriodEndsAt: transaction.periodEndsAt,
+      ...transaction };
   }
   async function record(data, type = data.source === 'transaction' ? 'transaction.completed' : data.source + '.updated') {
     const eventId = madeId('evt', nextNumber++);
@@ -100,12 +107,15 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
           [`select public.release_paddle_checkout($1)`, [proMonth.uid]],
           [`select public.record_paddle_event(null,null,null,null)`, []],
           [`select public.apply_paddle_event(null,null)`, []],
+          [`select commercial_private.apply_paddle_event_internal(null,null,true)`, []],
           ['select * from commercial_private.paddle_events', []],
         ];
         for (const [statement, args] of calls) await assert.rejects(db.query(statement, args), /permission denied/);
       });
     }
     await asRole('service_role', () => assert.rejects(db.query('select * from commercial_private.paddle_accounts'), /permission denied/));
+    await asRole('service_role', () => assert.rejects(db.query(
+      'select commercial_private.apply_paddle_event_internal(null,null,true)'), /permission denied/));
     await db.exec('update commercial_private.settings set enabled=true');
     await db.query("insert into commercial_private.paddle_prices values('production',$1,$2,$3)",
       [proMonth.internalId, proMonth.productId, proMonth.priceId]);
@@ -213,7 +223,120 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
     const current = (await status(checkout.uid)).entitlements;
     assert.equal(current.plan, 'pro');
     assert.equal(current.subscription.status, 'active');
+    assert.equal(await one(`select s.status as value from commercial_private.paddle_payments p
+      join commercial_private.subscriptions s on s.id = p.membership_id where p.transaction_id=$1`, [past.transactionId]), 'refunded');
+    assert.equal(await one(`select s.status as value from commercial_private.paddle_payments p
+      join commercial_private.subscriptions s on s.id = p.membership_id where p.transaction_id=$1`, [another.transactionId]), 'active');
     assert.equal((await reserve(checkout)).status, 'subscription_exists');
+  });
+
+  await t.test('a billing-date edit and failed early renewal preserve prepaid access until a verified capture replaces it', async () => {
+    const checkout = await openCheckout(advance);
+    const purchased = await snapshot(checkout);
+    const newStart = await date('-20 minutes');
+    const newEnd = await one('select ($1::timestamptz + interval \'1 month\') as value', [newStart]);
+    assert.equal(await send(purchased), 'applied');
+    const quotaOperation = randomUUID();
+    assert.deepEqual(await rpc('reserve_commercial_ai', checkout.uid, quotaOperation, 'text', 'meal_estimate', 'e'.repeat(64)),
+      { outcome: 'reserved' });
+    assert.deepEqual(await rpc('settle_commercial_ai', checkout.uid, quotaOperation, true), { outcome: 'consumed' });
+    const calendarChange = { ...purchased, source: 'subscription', paymentState: 'pending',
+      providerUpdatedAt: clock(1), subscriptionPeriodEndsAt: newStart };
+    assert.equal(await send(calendarChange), 'applied');
+    const earlier = await snapshot(checkout, { transactionId: madeId('txn', 102), transactionOrigin: 'subscription_recurring',
+      periodStartsAt: newStart, periodEndsAt: newEnd.toISOString(), providerUpdatedAt: clock(4), subscriptionUpdatedAt: clock(3) });
+    assert.equal(await send({ ...earlier, paymentState: 'failed', providerUpdatedAt: clock(2) }, 'transaction.payment_failed'), 'ignored');
+    assert.equal(await send({ ...calendarChange, subscriptionStatus: 'past_due', paymentState: 'failed',
+      providerUpdatedAt: clock(2) }, 'subscription.past_due'), 'applied');
+    const before = (await status(checkout.uid)).entitlements;
+    assert.equal(before.plan, 'pro');
+    assert.equal(new Date(before.subscription.periodEndsAt).toISOString(), purchased.periodEndsAt);
+    assert.equal(new Date(await one(`select provider_period_ends_at as value from commercial_private.paddle_subscriptions
+      where subscription_id=$1`, [checkout.subscriptionId])).toISOString(), newStart);
+    assert.equal(await one('select count(*)::int as value from commercial_private.paddle_payments where user_id=$1', [checkout.uid]), 1);
+
+    const paid = await record(earlier);
+    assert.equal(await apply(paid, earlier), 'applied');
+    assert.equal(await apply(paid, earlier), 'duplicate');
+    assert.equal(await send(earlier), 'applied');
+    assert.equal(await send(calendarChange), 'ignored');
+    const after = await status(checkout.uid);
+    assert.equal(after.entitlements.plan, 'pro');
+    assert.equal(new Date(after.entitlements.subscription.periodStartsAt).toISOString(), newStart);
+    assert.equal(new Date(after.entitlements.subscription.periodEndsAt).toISOString(), newEnd.toISOString());
+    assert.equal(after.usage.daily.used, 1);
+    assert.equal(await one(`select count(*)::int as value from commercial_private.subscriptions where user_id=$1
+      and status in ('active','past_due')`, [checkout.uid]), 1);
+    assert.equal(await one(`select count(*)::int as value from commercial_private.paddle_payments p
+      join commercial_private.subscriptions s on s.id = p.membership_id where p.transaction_id=$1 and p.user_id=$2
+      and p.customer_id=$3 and p.subscription_id=$4 and p.internal_price_id=$5 and s.period_starts_at=$6
+      and s.period_ends_at=$7 and s.status='expired' and p.superseded_at=$8 and p.superseded_by_transaction_id=$9`,
+    [purchased.transactionId, checkout.uid, checkout.customerId, checkout.subscriptionId, checkout.internalId,
+      purchased.periodStartsAt, purchased.periodEndsAt, newStart, earlier.transactionId]), 1);
+    const refund = { ...purchased, source: 'adjustment', adjustmentId: madeId('adj', 102), paymentState: 'revoked',
+      providerUpdatedAt: clock(5) };
+    assert.equal(await send(refund), 'applied');
+    assert.equal(await send(refund), 'applied');
+    assert.equal((await status(checkout.uid)).entitlements.subscription.id, after.entitlements.subscription.id);
+    assert.equal((await status(checkout.uid)).usage.daily.used, 1);
+  });
+
+  await t.test('an older captured renewal delivered after a newer cycle is retained as history without granting access', async () => {
+    const checkout = await openCheckout(outOfOrder);
+    const initial = await snapshot(checkout, { periodStartsAt: await date('-1 month -2 days'), periodEndsAt: await date('-2 days') });
+    assert.equal(await send(initial), 'applied');
+    const latest = await snapshot(checkout, { transactionId: madeId('txn', 103), transactionOrigin: 'subscription_recurring',
+      periodStartsAt: await date('-30 minutes'), periodEndsAt: await date('1 month -30 minutes'),
+      providerUpdatedAt: clock(4), subscriptionUpdatedAt: clock(4) });
+    assert.equal(await send(latest), 'applied');
+    const current = (await status(checkout.uid)).entitlements.subscription;
+    const previous = await snapshot(checkout, { transactionId: madeId('txn', 104), transactionOrigin: 'subscription_recurring',
+      subscriptionPeriodStartsAt: latest.periodStartsAt, subscriptionPeriodEndsAt: latest.periodEndsAt,
+      providerUpdatedAt: clock(2), subscriptionUpdatedAt: clock(4) });
+    assert.equal(await send(previous), 'applied');
+    assert.equal(await send(previous), 'applied');
+    assert.equal((await status(checkout.uid)).entitlements.subscription.id, current.id);
+    assert.equal(await one(`select count(*)::int as value from commercial_private.paddle_payments p
+      join commercial_private.subscriptions s on s.id = p.membership_id where p.transaction_id=$1 and s.status='expired'
+      and p.superseded_by_transaction_id=$2`, [previous.transactionId, latest.transactionId]), 1);
+  });
+
+  await t.test('an early capture already refunded when first read converges with a later refund', async () => {
+    for (const [index, offer] of advanceRefunds.entries()) {
+      const checkout = await openCheckout(offer);
+      const initial = await snapshot(checkout);
+      assert.equal(await send(initial), 'applied');
+      const capture = await snapshot(checkout, { transactionId: madeId('txn', 105 + index), paymentRevoked: index === 0,
+        transactionOrigin: 'subscription_recurring', periodStartsAt: await date('-30 minutes'),
+        periodEndsAt: await date('1 month -30 minutes'), providerUpdatedAt: clock(2), subscriptionUpdatedAt: clock(2) });
+      const refund = { ...capture, source: 'adjustment', adjustmentId: madeId('adj', 105 + index),
+        paymentState: 'revoked', providerUpdatedAt: clock(3) };
+      const adjustment = await record(refund);
+      if (index === 0) assert.equal(await apply(adjustment, refund), 'retry');
+      assert.equal(await send(capture), 'applied');
+      assert.equal(await apply(adjustment, refund), 'applied');
+      assert.equal(await apply(adjustment, refund), 'duplicate');
+      assert.equal((await status(checkout.uid)).entitlements.plan, 'free');
+      assert.equal((await status(checkout.uid)).entitlements.subscription.status, 'refunded');
+      assert.equal(await one(`select count(*)::int as value from commercial_private.paddle_payments p
+        join commercial_private.subscriptions s on s.id = p.membership_id where p.transaction_id=$1 and s.status='expired'
+        and p.superseded_by_transaction_id=$2`, [initial.transactionId, capture.transactionId]), 1);
+    }
+  });
+
+  await t.test('a Paddle renewal cannot replace a covering entitlement from a different source', async () => {
+    const checkout = await openCheckout(overlap);
+    const initial = await snapshot(checkout, { periodStartsAt: await date('-1 month -1 day'), periodEndsAt: await date('-1 day') });
+    assert.equal(await send(initial), 'applied');
+    await db.query(`insert into commercial_private.subscriptions
+      (user_id,plan_id,price_id,billing_period,status,source,period_starts_at,period_ends_at)
+      values($1,'ultra','ultra-month-usd-v1','month','active','manual',$2,$3)`,
+    [checkout.uid, await date('-3 hours'), await date('1 month -3 hours')]);
+    const renewal = await snapshot(checkout, { transactionId: madeId('txn', 107), transactionOrigin: 'subscription_recurring',
+      periodStartsAt: await date('-1 hour'), periodEndsAt: await date('1 month -1 hour'),
+      providerUpdatedAt: clock(2), subscriptionUpdatedAt: clock(2) });
+    assert.equal(await send(renewal), 'ignored');
+    assert.equal((await status(checkout.uid)).entitlements.plan, 'ultra');
   });
 
   await t.test('scheduled cancellation preserves access and old events never restore canceled or reversed terms', async () => {

@@ -775,7 +775,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
 
     const [free, pro, ultra] = await Promise.all(['free', 'pro', 'ultra'].map(plan => signup(base, 'commercial-' + plan)));
     for (const migration of ['001_catalog.sql', '002_ai_quota.sql', '003_catalog_read.sql',
-      '004_paddle_checkout.sql', '005_paddle_events.sql']) {
+      '004_paddle_checkout.sql', '005_paddle_events.sql', '006_paddle_renewals.sql', '007_paddle_recovery.sql']) {
       sql(sqlFile(join('supabase/proposals/commercial-v7-a', migration)));
     }
     sql(`insert into commercial_private.subscriptions
@@ -866,6 +866,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     for (const [name, args] of [
       ['reserve_paddle_checkout', reservation], ['get_paddle_customer', { p_user_id: sandbox.id }],
       ['record_paddle_event', record], ['apply_paddle_event', { p_event_id: eventId, p_snapshot: {} }],
+      ['get_paddle_recovery_event', { p_event_id: eventId }], ['recover_paddle_event', { p_event_id: eventId, p_snapshot: {} }],
     ]) {
       assert.equal((await call(free, name, args, 403)).code, '42501');
     }
@@ -889,7 +890,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     const snapshot = { source: 'transaction', transactionOrigin: 'api', transactionId, subscriptionId, customerId,
       productId, priceId, currency: 'USD', interval: 'month', frequency: 1, quantity: 1, unitAmountCents: 399,
       paymentState: 'paid', subscriptionStatus: 'active', providerUpdatedAt: record.p_occurred_at,
-      subscriptionUpdatedAt: record.p_occurred_at, periodStartsAt: startsAt, periodEndsAt: endsAt };
+      subscriptionUpdatedAt: record.p_occurred_at, periodStartsAt: startsAt, periodEndsAt: endsAt,
+      subscriptionPeriodStartsAt: startsAt, subscriptionPeriodEndsAt: endsAt };
     assert.deepEqual(await call(service, 'record_paddle_event', record), { status: 'pending' });
     assert.equal((await lookup(sandbox)).entitlements.plan, 'free');
     const application = { p_event_id: eventId, p_snapshot: snapshot };
@@ -900,6 +902,36 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.deepEqual(await call(service, 'record_paddle_event', record), { status: 'duplicate' });
     assert.deepEqual(await call(service, 'get_paddle_customer', { p_user_id: sandbox.id }), { customerId, subscriptionId });
     assert.equal(await call(service, 'get_paddle_customer', { p_user_id: free.id }), null);
-    assert.equal((await lookup(sandbox)).entitlements.plan, 'pro');
+    const original = (await lookup(sandbox)).entitlements;
+    assert.equal(original.plan, 'pro');
+
+    async function applyNotice(id, type, entityId, notice) {
+      assert.deepEqual(await call(service, 'record_paddle_event', {
+        p_event_id: id, p_event_type: type, p_entity_id: entityId, p_occurred_at: notice.providerUpdatedAt,
+      }), { status: 'pending' });
+      assert.deepEqual(await call(service, 'apply_paddle_event', { p_event_id: id, p_snapshot: notice }), { status: 'applied' });
+    }
+    const [renewalStart, renewalEnd] = sql(`select (now()-interval '1 minute')::text,(now()+interval '1 month - 1 minute')::text`).split('|');
+    const calendarUpdatedAt = new Date(Date.parse(record.p_occurred_at) + 1000).toISOString();
+    await applyNotice('evt_' + 'q'.repeat(26), 'subscription.updated', subscriptionId, {
+      ...snapshot, source: 'subscription', paymentState: 'pending', providerUpdatedAt: calendarUpdatedAt,
+      subscriptionPeriodEndsAt: renewalStart,
+    });
+    assert.equal((await lookup(sandbox)).entitlements.subscription.id, original.subscription.id);
+    const renewalId = 'txn_' + 'q'.repeat(26);
+    const completedAt = new Date(Date.parse(record.p_occurred_at) + 2000).toISOString();
+    await applyNotice('evt_' + 'r'.repeat(26), 'transaction.completed', renewalId, {
+      ...snapshot, transactionId: renewalId, transactionOrigin: 'subscription_recurring',
+      providerUpdatedAt: completedAt, subscriptionUpdatedAt: completedAt, periodStartsAt: renewalStart,
+      periodEndsAt: renewalEnd, subscriptionPeriodStartsAt: renewalStart, subscriptionPeriodEndsAt: renewalEnd,
+    });
+    const renewed = (await lookup(sandbox)).entitlements;
+    assert.equal(renewed.plan, 'pro');
+    assert.notEqual(renewed.subscription.id, original.subscription.id);
+    assert.equal(new Date(renewed.subscription.periodEndsAt).toISOString(), new Date(renewalEnd).toISOString());
+    assert.equal(sql(`select superseded_by_transaction_id from commercial_private.paddle_payments
+      where environment='sandbox' and transaction_id='${transactionId}'`), renewalId);
+    assert.equal(new Date(sql(`select provider_period_ends_at::text from commercial_private.paddle_subscriptions
+      where environment='sandbox' and subscription_id='${subscriptionId}'`)).toISOString(), new Date(renewalEnd).toISOString());
   });
 });
