@@ -18,19 +18,22 @@ export function parseMobileAuthCallback(value: string): MobileAuthCallback | nul
   if (url.protocol !== 'calorilab:' || url.hostname !== 'auth' || url.username || url.password || url.port) return null;
   const flow = url.pathname === '/callback' ? 'access' : url.pathname === '/recovery' ? 'recovery' : null;
   if (!flow) return null;
-  const allowed = new Set(['code', 'sb_flow_id', 'error', 'error_code', 'error_description']);
+  const errorKeys = ['error', 'error_code', 'error_description'];
+  const allowed = new Set(['code', 'sb_flow_id', ...errorKeys]);
   for (const key of url.searchParams.keys()) {
     if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1) return null;
   }
   const flowId = url.searchParams.get('sb_flow_id');
   if (flowId !== null && !/^[a-zA-Z0-9_-]{8,64}$/.test(flowId)) return null;
   if (url.hash) {
-    // Supabase may put an expired-email error in the fragment. Discard its text;
-    // only a PKCE code in the query can ever establish an authenticated session.
+    // GoTrue can duplicate PKCE errors in both parts and add an empty sb marker.
+    // Accept only matching error metadata here and discard it without exchanging a code.
     const fragment = new URLSearchParams(url.hash.slice(1));
-    const errorKeys = new Set(['error', 'error_code', 'error_description']);
-    if (!fragment.has('error') || [...fragment.keys()].some(key => !errorKeys.has(key) || fragment.getAll(key).length !== 1) ||
-        [...url.searchParams.keys()].some(key => key !== 'sb_flow_id')) return null;
+    const allowedFragment = new Set([...errorKeys, 'sb']);
+    if (!fragment.has('error') || url.searchParams.has('code') ||
+        [...fragment.keys()].some(key => !allowedFragment.has(key) || fragment.getAll(key).length !== 1) ||
+        (fragment.has('sb') && fragment.get('sb') !== '') ||
+        errorKeys.some(key => url.searchParams.has(key) && url.searchParams.get(key) !== fragment.get(key))) return null;
     return { flow, error: true };
   }
   if (url.searchParams.has('error')) {

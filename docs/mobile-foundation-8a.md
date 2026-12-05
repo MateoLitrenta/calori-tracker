@@ -34,6 +34,8 @@ Usar un checkout separado de esta rama y ejecutar `npm ci`. Retomar una **copia*
 
 El gateway de esta entrega no crea tablas ni modifica la configuración de Auth. El stack debe tener las tablas, funciones, permisos y políticas que usa Calori. Si se prepara uno nuevo, usar la preparación de esquema local documentada en [7C.1, sección 2](paddle-sandbox-7c1.md#2-encender-el-laboratorio-aislado), sin ejecutar los pasos de ventas, precios o pagos.
 
+El respaldo de 7C.1 puede conservar el esquema anterior de registros. Verificá en la copia si existe `public.calori_record_snapshot_v1()` y si el protocolo de registros está en modo `atomic`. Si faltan los RPC, aplicá `001_prepare.sql` y después `002_activate.sql` de [las propuestas de registros](../supabase/proposals/transactional-records-v9-2/) únicamente en la copia local. Esto habilita el guardado manual de la app sobre los registros restaurados. Confirmá el modo `atomic` antes de ensayar el guardado.
+
 ### 1. Configuración pública del paquete
 
 Crear `.env.mobile.local` en la raíz del checkout. Está excluido de Git. Para **iOS Simulator**:

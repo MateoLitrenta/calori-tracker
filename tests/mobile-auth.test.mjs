@@ -71,6 +71,28 @@ test('native callbacks require the registered origin/path and a single PKCE code
   assert.equal(parseMobileAuthCallback('calorilab://auth/recovery#error=expired&access_token=secret'), null);
 });
 
+test('a real GoTrue expiry callback with duplicated errors shows generic feedback without exchanging', async () => {
+  const params = 'error=access_denied&error_code=otp_expired&error_description=Synthetic+expired+link';
+  const recovery = 'calorilab://auth/recovery?' + params;
+  const fragment = '#' + params + '&sb=';
+  let exchanges = 0;
+  const controller = createMobileAuthController({ exchangeCodeForSession: async () => {
+    exchanges++;
+    return { data: { session: null }, error: null };
+  } }, () => {});
+  assert.equal(await controller.handleUrl(recovery + fragment), 'handled');
+  assert.deepEqual(controller.getState(), { screen: 'recovery', access: { status: 'expired' } });
+  for (const forged of [
+    recovery + '&code=synthetic-code-123' + fragment,
+    recovery.replace('otp_expired', 'different_error') + fragment,
+    recovery + fragment + 'unexpected',
+    recovery + fragment + '&sb=',
+    recovery + fragment + '&access_token=fictitious',
+  ]) assert.equal(await controller.handleUrl(forged), 'ignored');
+  assert.equal(exchanges, 0);
+  controller.dispose();
+});
+
 test('cold and warm deliveries exchange one code once, including its PKCE flow ID', async () => {
   const calls = [];
   let finish;
