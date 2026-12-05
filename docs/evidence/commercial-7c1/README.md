@@ -30,6 +30,18 @@ Las regresiones usan fixtures y PostgreSQL desechable. El [primer ensayo de CI d
 
 Quedan por registrar la recuperación de los dos eventos con lecturas de Paddle en el laboratorio retenido y el ajuste `full` por API sobre una nueva compra de Sandbox.
 
+## Retoma del respaldo en macOS
+
+Se restauró el laboratorio del ensayo anterior para el candidato `e82606ced91accb0f2b7de3769edcca5d06659a4`. La base conservó 7 usuarios sintéticos, 4 pagos capturados y 26 eventos. Las propuestas `006` y `007` ya estaban aplicadas. Se verificó la versión de la función de conciliación antes de preparar la recuperación.
+
+| Comprobación antes de recuperar | Resultado en la base retenida |
+| --- | --- |
+| Renovación de la cuenta A | Pro activo del 4 dic 2026 a las 20:40:50 hasta el 4 ene 2027 a las 20:40:50, hora de Buenos Aires. El evento original sigue `ignored` y su auditoría de recuperación está vacía |
+| Ajuste de la cuenta C | Ultra mensual activo. El evento original de USD 6,52 sigue `ignored` y su auditoría de recuperación está vacía |
+| Cuenta de control E | Free y cuotas en cero. Con su sesión autenticada se comprobó que sólo puede leer su propio perfil y que el endpoint del portal y el RPC de otra cuenta rechazan el acceso |
+
+Se actualizó la descripción del PR con la [CI del SHA ensayado](https://github.com/MateoLitrenta/calori-tracker/actions/runs/47491425014). La ejecución contra Paddle requiere la API key habitual para releer los dos eventos y un destino nuevo para el ensayo de notificaciones. El destino anterior está inactivo.
+
 ## Revisión visual automatizada
 
 Las capturas se hicieron en Chrome con cuentas sintéticas. El laboratorio sirve la compilación local de Calori, genera el catálogo comercial en PostgreSQL en memoria e intercepta la autenticación, las respuestas de checkout y el portal. La prueba de navegador no procesa pagos ni envía solicitudes a Paddle.
