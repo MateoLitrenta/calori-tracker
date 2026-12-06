@@ -93,7 +93,7 @@ test('history and existing Coach/period controls use scoped, touch-friendly and 
   const charts = await readFile(new URL('../src/components/ChartsView.tsx', import.meta.url), 'utf8');
   const historyCSS = await readFile(new URL('../src/components/ActivityHistory.css', import.meta.url), 'utf8');
   assert.match(rawSource, /ActivityHistory\.css/);
-  assert.match(charts, /<SegmentedControl /);
+  assert.match(charts, /<CaloriGlassSelector /);
   assert.match(selectorCSS, /prefers-reduced-motion: reduce/);
   assert.match(selectorCSS, /transition: none/);
   assert.match(selectorCSS, /transform: translateX/);
@@ -108,4 +108,38 @@ test('history and existing Coach/period controls use scoped, touch-friendly and 
   assert.match(coachCSS, /chat-composer-form:focus-within[^}]+--fit-focus/);
   assert.match(coachCSS, /chat-suggestion[^}]+min-height: 44px/);
   assert.match(css, /overflow-wrap: anywhere/);
+});
+
+test('the glass selector keeps one tab stop and moves focus and selection without WebGL', async t => {
+  const { default: Selector } = await import(await compile(path.join(sourceRoot, 'components/CaloriGlassSelector.tsx')));
+  const dom = new JSDOM('<div id="root"></div>');
+  const previous = { window: globalThis.window, document: globalThis.document, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot(document.getElementById('root'));
+  t.after(() => { act(() => root.unmount()); dom.window.close(); Object.assign(globalThis, previous); });
+
+  const options = ['Week', 'Month', 'Year'].map(value => ({ value, label: value }));
+  function Range() {
+    const [value, onChange] = React.useState('Week');
+    return React.createElement(Selector, { label: 'Range', options, value, onChange });
+  }
+  act(() => root.render(React.createElement(Range)));
+  const group = document.querySelector('[role="radiogroup"][aria-label="Range"]');
+  const checked = () => group.querySelector('[role="radio"][aria-checked="true"]');
+  assert.equal(group.querySelector('canvas'), null);
+  checked().focus();
+  for (const [key, label] of [['ArrowLeft', 'Year'], ['Home', 'Week'], ['ArrowRight', 'Month'],
+    ['End', 'Year'], ['ArrowDown', 'Week'], ['ArrowUp', 'Year']]) {
+    const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    act(() => document.activeElement.dispatchEvent(event));
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(checked().textContent, label);
+    assert.equal(checked(), document.activeElement);
+    assert.equal(checked(), group.querySelector('[tabindex="0"]'));
+    assert.equal(group.querySelectorAll('[tabindex="0"]').length, 1);
+    assert.ok(checked().querySelector('[data-glass-highlight]'));
+  }
+  const tab = new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  act(() => document.activeElement.dispatchEvent(tab));
+  assert.equal(tab.defaultPrevented, false);
 });

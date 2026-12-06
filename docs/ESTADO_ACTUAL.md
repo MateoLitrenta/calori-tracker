@@ -1,12 +1,18 @@
 # Estado actual de Calori
 
+## Retoques visuales · Primera entrega en revisión
+
+Las vistas de carga de Inicio, Coach, Datos y Perfil siguen la composición de la pantalla que se está abriendo. Datos conserva espacio después de su última tarjeta de Actividad o Comparación. La navegación y los selectores comparten colores de selección para fondo, texto y borde en cada tema. Semana/Mes/Año y Apariencia incorporan Liquid Glass UI 3.1.5 con selección por teclado y una alternativa opaca. [Comparativas y laboratorio](evidence/visual-foundation/README.md) · [Versión y licencia de la lente](../src/vendor/liquid-glass/README.md)
+
+El plan separa el refinamiento de las cuatro pantallas, el teclado de Coach, el color y la cobertura del balance, la gestión de suscripciones y los precios públicos, los macronutrientes y el código de barras. Las ventas continúan desactivadas y la configuración móvil y SQL conserva su alcance local. [Plan de entregas](plan-visual-y-nutricion.md)
+
 ## Etapa 8A · Base móvil de laboratorio aprobada y cerrada
 
 El PR #122 incorpora Calori Lab para Android e iOS con Capacitor, acceso directo, retornos PKCE y transporte hacia el laboratorio local. El gateway usa los handlers de Calori con Supabase local y respuestas de IA simuladas. El código aprobado es `9aed2d291e12aabadabe3ee2a089d65774170d52`. Las ventas permanecen desactivadas. [PR #122](https://github.com/MateoLitrenta/calori-tracker/pull/122) · [Guía del laboratorio](mobile-foundation-8a.md)
 
 En el Pixel 8 y el iPhone 17 Pro se verificaron el acceso y el aislamiento entre cuentas sintéticas, los enlaces originales de confirmación y recuperación desde Mailpit con la app cerrada, y las correcciones de teclado, área segura y barra inferior. Android conservó la sesión en tres reaperturas tras el cierre inmediato y permaneció desconectado al reabrir después de cerrar sesión. Aprobaron la CI móvil y la de esquema del candidato revisado. [Informe final y capturas](evidence/mobile-8a/closeout-macos.md)
 
-Los retoques estéticos quedan para una entrega separada. También quedan pendientes los dispositivos físicos, la entrega externa de correo, la integración nativa de fotos, avatares, cámara, galería y micrófono, y las compras de Apple y Google. La configuración móvil y las propuestas SQL conservan su alcance de laboratorio local. La publicación en tiendas corresponde a una entrega posterior.
+Quedan pendientes los dispositivos físicos, la entrega externa de correo, la integración nativa de fotos, avatares, cámara, galería y micrófono, y las compras de Apple y Google. La configuración móvil y las propuestas SQL conservan su alcance de laboratorio local. La publicación en tiendas corresponde a una entrega posterior.
 
 ## Etapa 7C.2 · Asociación de Paddle con RevenueCat en Sandbox
 

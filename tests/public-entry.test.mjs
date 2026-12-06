@@ -103,6 +103,9 @@ imports['./components/SignOutButton'] = imports['./SignOutButton'] =
 const { default: SignOutButton } = await import(imports['./SignOutButton']);
 imports['./SelectionIndicator'] = await moduleURL('../src/components/SelectionIndicator.tsx');
 imports['./SegmentedControl'] = await moduleURL('../src/components/SegmentedControl.tsx');
+imports['./CaloriGlassLens'] = stub('export default () => null;');
+imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlassSelector.tsx');
+const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 const { default: SegmentedControl } = await import(imports['./SegmentedControl']);
 imports['./CoachGoalCard'] = await moduleURL('../src/components/CoachGoalCard.tsx');
 const { default: GoalCreateForm } = await loadModule('../src/components/CoachGoalCreateForm.tsx');
@@ -171,6 +174,7 @@ function nodes(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap(child => nodes(child, predicate));
   if (!React.isValidElement(tree)) return [];
   if (tree.type === SegmentedControl) return nodes(SegmentedControl(tree.props), predicate);
+  if (tree.type === CaloriGlassSelector) return nodes(CaloriGlassSelector(tree.props), predicate);
   return [...(predicate(tree) ? [tree] : []), ...nodes(tree.props.children, predicate)];
 }
 function node(tree, predicate) {
@@ -188,6 +192,7 @@ function tabScrollMemory(view) {
 }
 const submit = tree => node(tree, element => element.type === 'form').props.onSubmit({ preventDefault() {} });
 const markup = tree => renderToStaticMarkup(tree);
+const radioText = radio => JSDOM.fragment(markup(radio)).textContent;
 const details = { name: 'Ana', age: 32, sex: 'Femenino', height: 167.5, weight: 63.2 };
 const profile = { id: 'profile-a', user_id: 'user-a', ...details, onboarding_completed: false,
   activity: 'Activo', goal: 'Mantenimiento', avatar_path: 'avatar.jpg', records: { today: { meals: [1] } } };
@@ -206,19 +211,19 @@ test('profile appearance reflects the shared preference and delegates all three 
     assert.doesNotMatch(markup(section), /Cómo calculamos tu gasto/);
     const personal = node(initial, element => element.props['aria-labelledby'] === 'profile-name');
     assert.match(markup(personal), /Cómo calculamos tu gasto/);
-    const buttons = () => nodes(node(view.render(), element => element.props.role === 'group' &&
+    const buttons = () => nodes(node(view.render(), element => element.props.role === 'radiogroup' &&
       element.props['aria-label'] === 'Apariencia'), element => element.type === 'button');
-    assert.deepEqual(buttons().map(button => button.props.children), ['Sistema', 'Claro', 'Oscuro']);
+    assert.deepEqual(buttons().map(radioText), ['Sistema', 'Claro', 'Oscuro']);
     assert.ok(buttons().every(button => button.props.type === 'button'));
     for (const value of ['system', 'light', 'dark']) {
       themeStore.theme = value;
-      assert.deepEqual(buttons().map(button => button.props['aria-pressed']),
+      assert.deepEqual(buttons().map(button => button.props['aria-checked']),
         ['system', 'light', 'dark'].map(option => option === value));
     }
     for (const index of [1, 2, 0]) {
       buttons()[index].props.onClick();
-      assert.equal(buttons()[index].props['aria-pressed'], true);
-      assert.equal(buttons().filter(button => button.props['aria-pressed']).length, 1);
+      assert.equal(buttons()[index].props['aria-checked'], true);
+      assert.equal(buttons().filter(button => button.props['aria-checked']).length, 1);
     }
     assert.deepEqual(calls, ['light', 'dark', 'system']);
   } finally { delete globalThis.__entryHarness.themeStore; }
@@ -240,9 +245,9 @@ test('the existing theme provider persists preferences across remounts and follo
     const profileView = mount(ProfileView, {});
     for (const [value, effectiveDark] of [['system', true], ['light', false], ['dark', true], ['system', true]]) {
       globalThis.__entryHarness.themeStore = provider.render().props.value;
-      const group = node(profileView.render(), element => element.props.role === 'group');
+      const group = node(profileView.render(), element => element.props.role === 'radiogroup' && element.props['aria-label'] === 'Apariencia');
       node(group, element => element.type === 'button' &&
-        element.props.children === ({ system: 'Sistema', light: 'Claro', dark: 'Oscuro' })[value]).props.onClick();
+        radioText(element) === ({ system: 'Sistema', light: 'Claro', dark: 'Oscuro' })[value]).props.onClick();
       const updated = provider.render().props.value;
       assert.equal(updated.theme, value);
       assert.equal(stored.get('calori-theme'), value);
@@ -255,8 +260,8 @@ test('the existing theme provider persists preferences across remounts and follo
     assert.equal(classes.has('dark'), false);
     assert.equal(provider.render().props.value.theme, 'system');
     globalThis.__entryHarness.themeStore = provider.render().props.value;
-    const system = node(profileView.render(), element => element.type === 'button' && element.props.children === 'Sistema');
-    assert.equal(system.props['aria-pressed'], true);
+    const system = node(profileView.render(), element => element.props.role === 'radio' && radioText(element) === 'Sistema');
+    assert.equal(system.props['aria-checked'], true);
     media.matches = true;
     media.callback();
     assert.equal(classes.has('dark'), true);
@@ -1324,9 +1329,22 @@ test('lazy view fallback is accessible, matches the selected tab and has no inte
       assert.equal(nodes(skeleton, element => ['button', 'input', 'select'].includes(element.type)).length, 0);
       if (tab === 'home') {
         const regions = nodes(skeleton, element => element.props.className?.startsWith('home-placeholder-'))
-          .map(region => region.props.className);
+          .map(region => region.props.className.split(' ')[0]);
         assert.deepEqual(regions, ['home-placeholder-date', 'home-placeholder-balance', 'home-placeholder-journal',
-          'home-placeholder-actions', 'home-placeholder-records', 'home-placeholder-habits', 'home-placeholder-history']);
+          'home-placeholder-actions', 'home-placeholder-habits', 'home-placeholder-records', 'home-placeholder-history']);
+        const calendar = node(skeleton, element => element.props.className === 'placeholder-calendar');
+        assert.equal(calendar.props.children.length, 35);
+      }
+      if (tab === 'charts' || tab === 'profile') {
+        const control = node(skeleton, element => Array.isArray(element.props.labels));
+        const placeholder = control.type(control.props);
+        assert.equal(placeholder.props['aria-hidden'], 'true');
+        assert.deepEqual(nodes(placeholder, element => element.type === 'span').map(option => option.props.children),
+          tab === 'charts' ? ['Semana', 'Mes', 'Año'] : ['Sistema', 'Claro', 'Oscuro']);
+      }
+      if (tab === 'charts') {
+        assert.equal(node(skeleton, element => element.props.className === 'charts-detail').props['data-selected'], 'false');
+        assert.ok(node(skeleton, element => element.props.className === 'charts-detail-prompt').props.children);
       }
     }
     globalThis.__entryHarness.profileStore.activeProfile = null;
@@ -1335,7 +1353,7 @@ test('lazy view fallback is accessible, matches the selected tab and has no inte
   } finally { globalThis.window = previousWindow; }
 });
 
-test('the Coach skeleton uses today’s conversation for the desktop composition', t => {
+test('the Coach skeleton uses today’s conversation for the welcome card and composer placement', t => {
   const previousStorage = globalThis.localStorage;
   const fixture = new JSDOM('', { url: 'https://synthetic.calori.test' });
   globalThis.localStorage = fixture.window.localStorage;
@@ -1347,7 +1365,14 @@ test('the Coach skeleton uses today’s conversation for the desktop composition
   const dailyKey = coachHistoryKey(ownerId, today);
   const legacyKey = coachHistoryKey(ownerId);
   const messages = [{ id: 'synthetic', role: 'bot', text: 'Una conversación de prueba.' }];
-  const welcome = () => ViewSkeleton({ view: 'chat', coachHistory: { ownerId, conversations } }).props['data-desktop-welcome'];
+  const welcome = () => {
+    const skeleton = ViewSkeleton({ view: 'chat', coachHistory: { ownerId, conversations } });
+    const hasWelcomeCard = nodes(skeleton, element => element.props.className === 'coach-placeholder-welcome').length === 1;
+    assert.equal(skeleton.props['data-desktop-welcome'], hasWelcomeCard);
+    assert.equal(skeleton.props['data-welcome'], hasWelcomeCard);
+    assert.equal(nodes(skeleton, element => element.props.className === 'coach-placeholder-suggestions').length, hasWelcomeCard ? 0 : 1);
+    return hasWelcomeCard;
+  };
   localStorage.setItem(coachHistoryKey('another-owner', today), JSON.stringify(messages));
   localStorage.setItem(coachHistoryKey(ownerId, '1999-12-31'), JSON.stringify(messages));
   localStorage.setItem(dailyKey, '[{}]');

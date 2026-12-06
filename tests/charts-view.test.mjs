@@ -49,8 +49,9 @@ async function moduleURL(path) {
 }
 const loadModule = async path => import(await moduleURL(path));
 imports['./SelectionIndicator'] = await moduleURL('../src/components/SelectionIndicator.tsx');
-imports['./SegmentedControl'] = await moduleURL('../src/components/SegmentedControl.tsx');
-const { default: SegmentedControl } = await import(imports['./SegmentedControl']);
+imports['./CaloriGlassLens'] = stub('export default () => null;');
+imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlassSelector.tsx');
+const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 
 const { default: ChartsView } = await loadModule('../src/components/ChartsView.tsx');
 const { default: Sidebar } = await loadModule('../src/components/Sidebar.tsx');
@@ -80,7 +81,7 @@ function render(records = {}, period = 'Semana', selectedBucket = null, referenc
 function nodes(tree, predicate) {
   if (Array.isArray(tree)) return tree.flatMap(child => nodes(child, predicate));
   if (!React.isValidElement(tree)) return [];
-  if (tree.type === SegmentedControl) return nodes(SegmentedControl(tree.props), predicate);
+  if (tree.type === CaloriGlassSelector) return nodes(CaloriGlassSelector(tree.props), predicate);
   return [...(predicate(tree) ? [tree] : []), ...nodes(tree.props.children, predicate)];
 }
 
@@ -295,17 +296,18 @@ test('only activation opens the detail while each focusable bar names its exact 
   assert.match(html(monthDetail), /Balance promedio/);
   const supplemental = nodes(monthDetail, element => element.props.className?.includes('charts-detail-supplemental'))[0];
   assert.match(text(supplemental), /2\.090 kcal\/día · 2 días con datos energéticos/);
-  const periodButton = nodes(month.tree, element => element.type === 'button' && element.props.children === 'Año')[0];
+  const periodButton = nodes(month.tree, element => element.props.role === 'radio' && text(element) === 'Año')[0];
   periodButton.props.onClick();
   assert.equal(globalThis.__chartsHarness.period, 'Año');
   assert.equal(globalThis.__chartsHarness.selectedBucket, null);
   const year = render(weeklyRecords, globalThis.__chartsHarness.period);
   const selector = nodes(year.tree, element => element.props['aria-label'] === 'Período')[0];
-  assert.equal(selector.props.style['--active-index'], 2);
-  assert.equal(nodes(selector, element => element.props.className === 'segmented-control-indicator').length, 1);
-  const active = nodes(selector, element => element.props['aria-pressed'] === true);
+  assert.equal(selector.props.role, 'radiogroup');
+  const active = nodes(selector, element => element.props['aria-checked'] === true);
   assert.equal(active.length, 1);
-  assert.equal(active[0].props.children, 'Año');
+  assert.equal(active[0].props.tabIndex, 0);
+  assert.equal(text(active[0]), 'Año');
+  assert.equal(nodes(active[0], element => 'data-glass-highlight' in element.props).length, 1);
   const energy = nodes(year.tree, element => element.props.className === 'charts-panel charts-energy')[0];
   assert.equal(energy.key, null);
   assert.equal(nodes(energy, element => element.props.className === 'charts-plot-scroll')[0].key, 'plot-Año');

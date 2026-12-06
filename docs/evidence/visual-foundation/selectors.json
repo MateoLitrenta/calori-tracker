@@ -1,0 +1,232 @@
+[
+  {
+    "mode": "standard",
+    "webglAvailable": true,
+    "lensObserved": true,
+    "period": {
+      "dimensions": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 7.01,
+      "flatHighlight": true
+    },
+    "appearance": {
+      "dimensions": [
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 8.47,
+      "flatHighlight": true
+    },
+    "monthRetained": true
+  },
+  {
+    "mode": "reduce-motion",
+    "webglAvailable": true,
+    "lensObserved": false,
+    "period": {
+      "dimensions": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 7.01,
+      "flatHighlight": true
+    },
+    "appearance": {
+      "dimensions": [
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 8.47,
+      "flatHighlight": true
+    },
+    "monthRetained": true
+  },
+  {
+    "mode": "reduce-transparency",
+    "webglAvailable": true,
+    "lensObserved": false,
+    "period": {
+      "dimensions": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 7.01,
+      "flatHighlight": true
+    },
+    "appearance": {
+      "dimensions": [
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 8.47,
+      "flatHighlight": true
+    },
+    "monthRetained": true
+  },
+  {
+    "mode": "forced-colors",
+    "webglAvailable": true,
+    "lensObserved": false,
+    "period": {
+      "dimensions": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 9.1,
+      "flatHighlight": true
+    },
+    "appearance": {
+      "dimensions": [
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 8.73,
+      "flatHighlight": true
+    },
+    "monthRetained": true
+  },
+  {
+    "mode": "no-webgl",
+    "webglAvailable": false,
+    "lensObserved": false,
+    "period": {
+      "dimensions": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 7.01,
+      "flatHighlight": true
+    },
+    "appearance": {
+      "dimensions": [
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ],
+        [
+          104,
+          44
+        ]
+      ],
+      "singleTabStop": true,
+      "focusVisible": true,
+      "selectedContrast": 8.47,
+      "flatHighlight": true
+    },
+    "monthRetained": true
+  }
+]

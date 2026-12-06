@@ -1,0 +1,167 @@
+{
+  "browser": "158.0.8127.108",
+  "results": [
+    {
+      "mode": "optics",
+      "media": {
+        "reducedTransparency": false,
+        "reducedMotion": false,
+        "forcedColors": false,
+        "webgl2": true
+      },
+      "lensObserved": true,
+      "targetSizes": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "keyboard": true,
+      "appearance": true,
+      "pageErrors": 0
+    },
+    {
+      "mode": "reduced-motion",
+      "media": {
+        "reducedTransparency": false,
+        "reducedMotion": true,
+        "forcedColors": false,
+        "webgl2": true
+      },
+      "lensObserved": false,
+      "targetSizes": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "keyboard": true,
+      "appearance": true,
+      "pageErrors": 0
+    },
+    {
+      "mode": "reduced-transparency",
+      "media": {
+        "reducedTransparency": true,
+        "reducedMotion": false,
+        "forcedColors": false,
+        "webgl2": true
+      },
+      "lensObserved": false,
+      "targetSizes": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "keyboard": true,
+      "appearance": true,
+      "pageErrors": 0
+    },
+    {
+      "mode": "no-webgl2",
+      "media": {
+        "reducedTransparency": false,
+        "reducedMotion": false,
+        "forcedColors": false,
+        "webgl2": false
+      },
+      "lensObserved": false,
+      "targetSizes": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "keyboard": true,
+      "appearance": true,
+      "pageErrors": 0
+    },
+    {
+      "mode": "chunk-unavailable",
+      "media": {
+        "reducedTransparency": false,
+        "reducedMotion": false,
+        "forcedColors": false,
+        "webgl2": true
+      },
+      "lensObserved": false,
+      "targetSizes": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "keyboard": true,
+      "appearance": true,
+      "pageErrors": 0
+    },
+    {
+      "mode": "forced-colors",
+      "media": {
+        "reducedTransparency": false,
+        "reducedMotion": false,
+        "forcedColors": true,
+        "webgl2": true
+      },
+      "lensObserved": false,
+      "targetSizes": [
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ],
+        [
+          115,
+          44
+        ]
+      ],
+      "keyboard": true,
+      "appearance": true,
+      "pageErrors": 0
+    }
+  ]
+}

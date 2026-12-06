@@ -20,7 +20,7 @@
   transform: translateX(calc(var(--active-index) * (100% + var(--segment-gap))));
   transition: transform var(--motion-control) var(--motion-ease-enter);
   border-radius: var(--fit-control-radius);
-  background: var(--fit-orange);
+  background: var(--fit-selection-fill);
 }
 .segmented-control > button {
   position: relative;
@@ -32,7 +32,7 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.segmented-control > button[aria-pressed=true] { color: var(--fit-on-orange); }
+.segmented-control > button[aria-pressed=true] { color: var(--fit-selection-ink); }
 .segmented-control > button:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: -2px; }
 @media (max-width: 400px) {
   .segmented-control > button { padding-inline: 6px; }
@@ -60,29 +60,21 @@ html.dark .segmented-control--glass {
   font-size: .875rem;
 }
 .segmented-control--glass .segmented-control-indicator {
-  border: 1px solid var(--fit-accent);
+  border: 1px solid var(--fit-selection-edge);
   box-shadow: 0 1px 2px -1px var(--glass-nav-contact);
 }
 .segmented-control--glass > button:active {
   background: color-mix(in srgb, var(--fit-quiet) 14%, transparent);
 }
 .segmented-control--glass > button[aria-pressed='true']:active {
-  background: color-mix(in srgb, var(--fit-on-orange) 9%, transparent);
+  background: color-mix(in srgb, var(--fit-selection-ink) 9%, transparent);
 }
 .segmented-control.segmented-control--glass > button:focus-visible { outline-offset: -3px; }
-.segmented-control--glass > button[aria-pressed='true']:focus-visible { outline-color: var(--fit-on-orange); }
+.segmented-control--glass > button[aria-pressed='true']:focus-visible { outline-color: var(--fit-selection-ink); }
 @media (hover: hover) {
   .segmented-control--glass > button:not([aria-pressed='true'], :active):hover {
     background: color-mix(in srgb, var(--fit-quiet) 8%, transparent);
     color: var(--fit-ink);
-  }
-}
-@supports (background: color-mix(in srgb, white, transparent)) {
-  .segmented-control--glass .segmented-control-indicator {
-    border-color: color-mix(in srgb, var(--fit-accent) 64%, transparent);
-    background: radial-gradient(ellipse 72% 7px at 26% 0%, var(--glass-nav-tint-glint), transparent),
-      linear-gradient(155deg, color-mix(in srgb, var(--fit-orange) 96%, transparent),
-        color-mix(in srgb, var(--fit-orange) 78%, transparent));
   }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
@@ -91,8 +83,8 @@ html.dark .segmented-control--glass {
     border-color: var(--fit-control-line);
   }
   .segmented-control--glass .segmented-control-indicator {
-    background: var(--fit-orange);
-    border-color: var(--fit-accent);
+    background: var(--fit-selection-fill);
+    border-color: var(--fit-selection-edge);
   }
 }
 @media (forced-colors: active) {
@@ -102,7 +94,7 @@ html.dark .segmented-control--glass {
     border-color: Highlight;
   }
   .segmented-control--glass > button[aria-pressed='true'] {
-    --fit-on-orange: HighlightText;
+    color: HighlightText;
     forced-color-adjust: none;
   }
 }

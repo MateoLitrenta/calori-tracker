@@ -383,15 +383,6 @@
   .profile-main-goal[data-editing="true"] { grid-template-areas: "heading" "editor"; }
   .profile-main-goal-action { justify-self: start; }
 }
-@container profile-appearance (max-width: 12em) {
-  .profile-theme-control.segmented-control { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; }
-  .profile-theme-control .segmented-control-indicator {
-    inset: var(--segment-gap) var(--segment-gap) auto;
-    width: auto;
-    height: calc((100% - var(--segment-gap)) / var(--option-count) - var(--segment-gap));
-    transform: translateY(calc(var(--active-index) * (100% + var(--segment-gap))));
-  }
-}
 @container profile-main-goal (max-width: 24em) {
   .profile-main-goal-control.segmented-control { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; }
   .profile-main-goal-control .segmented-control-indicator {

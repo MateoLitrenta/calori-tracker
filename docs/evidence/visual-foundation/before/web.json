@@ -1,0 +1,126 @@
+{
+  "phase": "before",
+  "browser": "158.0.8127.108",
+  "sessions": [
+    {
+      "width": 1440,
+      "height": 900,
+      "language": "es",
+      "theme": "light",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 678.51,
+        "cardBottom": 900.09,
+        "availableBottom": 900,
+        "clearance": -0.09,
+        "scrollTop": 331,
+        "maxScroll": 331,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 563.03,
+        "cardBottom": 899.24,
+        "availableBottom": 900,
+        "clearance": 0.76,
+        "scrollTop": 446,
+        "maxScroll": 446,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "pageErrors": 0
+    },
+    {
+      "width": 320,
+      "height": 680,
+      "language": "en",
+      "theme": "light",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 240.18,
+        "cardBottom": 569.01,
+        "availableBottom": 604.41,
+        "clearance": 35.4,
+        "scrollTop": 936,
+        "maxScroll": 936,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 65.37,
+        "cardBottom": 568.09,
+        "availableBottom": 604.41,
+        "clearance": 36.32,
+        "scrollTop": 1474,
+        "maxScroll": 1474,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "pageErrors": 0
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "language": "es",
+      "theme": "dark",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 678.51,
+        "cardBottom": 900.09,
+        "availableBottom": 900,
+        "clearance": -0.09,
+        "scrollTop": 331,
+        "maxScroll": 331,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 563.03,
+        "cardBottom": 899.25,
+        "availableBottom": 900,
+        "clearance": 0.75,
+        "scrollTop": 446,
+        "maxScroll": 446,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "pageErrors": 0
+    },
+    {
+      "width": 320,
+      "height": 680,
+      "language": "en",
+      "theme": "dark",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 240.18,
+        "cardBottom": 569.01,
+        "availableBottom": 604.41,
+        "clearance": 35.4,
+        "scrollTop": 936,
+        "maxScroll": 936,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 65.37,
+        "cardBottom": 568.09,
+        "availableBottom": 604.41,
+        "clearance": 36.32,
+        "scrollTop": 1474,
+        "maxScroll": 1474,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "pageErrors": 0
+    }
+  ]
+}
