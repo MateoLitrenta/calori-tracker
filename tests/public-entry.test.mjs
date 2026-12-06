@@ -52,6 +52,7 @@ const imports = {
   '../i18n/useDocumentLanguage': stub("export const useDocumentLanguage = () => globalThis.__entryHarness.language ?? 'es';"),
   '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
+  './CaloriNavGlass': stub('export default () => null;'),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
   '../lib/avatar': new URL('../src/lib/avatar.ts', import.meta.url).href,
   './Heatmap': stub('export default () => null;'),

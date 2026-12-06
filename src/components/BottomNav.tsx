@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties, ty
 import { navDragDestination, navDragPose, startedNavDrag } from '../lib/bottomNavDrag';
 import type { Language } from '../i18n/language.ts';
 import { navigation } from '../i18n/navigation.ts';
+import CaloriNavGlass, { type CaloriNavGlassHandle } from './CaloriNavGlass';
 import './BottomNavGesture.css';
 
 export type Tab = 'home' | 'chat' | 'charts' | 'profile';
@@ -51,6 +52,7 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
   const activeIndex = destinations.findIndex(({ tab }) => tab === activeTab);
   const trackRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
+  const glassRef = useRef<CaloriNavGlassHandle>(null);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const releaseTimer = useRef<number | null>(null);
@@ -68,6 +70,7 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     suppressClick.current = interrupted || current.moved;
     const { track, button, pointerId, frame } = current;
     if (frame !== null) window.cancelAnimationFrame(frame);
+    glassRef.current?.end(!interrupted && current.moved ? 240 : 0);
     if (track.hasAttribute('data-dragging')) {
       track.dataset.dragRelease = '';
       track.removeAttribute('data-dragging');
@@ -133,6 +136,7 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
       index: activeIndex, step: box.width, anchor: activeIndex * box.width + indicator.getBoundingClientRect().left - box.left,
       startX: event.clientX, startY: event.clientY, x: 0, y: 0, moved: false, frame: null,
     };
+    glassRef.current?.start();
   };
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
@@ -151,6 +155,7 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
       track.style.setProperty('--bottom-nav-drag-sx', String(pose.scaleX));
       track.style.setProperty('--bottom-nav-drag-sy', String(pose.scaleY));
       track.dataset.dragging = '';
+      glassRef.current?.move();
     });
   };
 
@@ -190,7 +195,9 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
         onPointerDown={press} onPointerMove={move} onPointerUp={release}
         onPointerCancel={interrupt} onLostPointerCapture={interrupt}
         onClickCapture={keepOnlyIntentionalClicks}>
-        <span ref={indicatorRef} className="bottom-nav-indicator" aria-hidden="true" />
+        <span ref={indicatorRef} className="bottom-nav-indicator" aria-hidden="true">
+          <CaloriNavGlass ref={glassRef} value={activeTab} />
+        </span>
         {destinations.map(({ tab, Icon }) => {
           const current = activeTab === tab;
           return (

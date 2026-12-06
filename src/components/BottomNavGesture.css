@@ -18,7 +18,7 @@
 .bottom-nav-track[data-dragging] .bottom-nav-item:hover { background: transparent; }
 
 .bottom-nav-track[data-drag-release] > .bottom-nav-indicator {
-  transition: transform 240ms cubic-bezier(.19, .92, .33, 1.12);
+  transition: transform 240ms cubic-bezier(.19, .92, .33, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

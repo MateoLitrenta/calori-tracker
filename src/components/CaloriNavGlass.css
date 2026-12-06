@@ -1,0 +1,17 @@
+.calori-nav-glass {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  border-radius: inherit;
+  background: var(--fit-selection-fill);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+/* A new gesture owns the lens immediately; the orange CSS indicator stays below it. */
+.calori-nav-glass[data-active] { opacity: 1; transition: none; }
+
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .calori-nav-glass { display: none; transition: none; }
+}

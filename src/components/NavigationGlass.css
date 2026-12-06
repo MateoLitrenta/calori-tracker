@@ -233,6 +233,12 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth:
   outline-offset: -3px;
 }
 
+/* The selected orange has its own dark ink, including the inset focus ring. */
+:is(.bottom-nav-item, .sidebar-nav-item)[aria-current="page"]:focus-visible,
+.app-sidebar .appearance-picker button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--fit-selection-ink);
+}
+
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .app-sidebar :is(.appearance-trigger, .sidebar-signout, .appearance-picker) {
     border-color: var(--fit-control-line);

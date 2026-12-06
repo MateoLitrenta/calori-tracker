@@ -1,8 +1,12 @@
 .activity-history-v2 {
   --ah-accent-text: var(--fit-accent);
-  --ah-deficit: var(--fit-balance-deficit-text);
-  --ah-surplus: var(--fit-balance-surplus-text);
+  --ah-deficit: #407555;
+  --ah-surplus: #a24f46;
   --ah-neutral: #647069;
+  --ah-green: #378464;
+  --ah-red: #b8574f;
+  --ah-green-ink: #174c37;
+  --ah-red-ink: #752f2c;
   --ah-selected-surface: color-mix(in srgb, var(--fit-orange) 18%, var(--fit-surface));
   --ah-selected-line: #a34c16;
   --ah-sheet-rule: color-mix(in srgb, var(--fit-rule) 68%, transparent);
@@ -25,19 +29,25 @@
   color: var(--fit-ink);
 }
 html.dark .activity-history-v2 {
+  --ah-deficit: #9bc8aa;
+  --ah-surplus: #dfa69c;
   --ah-neutral: #b0b8b3;
+  --ah-green: #78b195;
+  --ah-red: #d58d83;
+  --ah-green-ink: #d1f5dc;
+  --ah-red-ink: #ffe0d9;
   --ah-selected-surface: color-mix(in srgb, var(--fit-orange) 6%, transparent);
   --ah-selected-line: var(--fit-accent);
   --ah-glass-surface: color-mix(in srgb, var(--fit-soft) 92%, transparent);
   --ah-track-light: radial-gradient(ellipse 76% 4px at 27% 0%, var(--glass-nav-glint), transparent);
 }
 .activity-history-v2 :is([data-balance^='deficit-'], [data-energy^='deficit-']) {
-  --ah-tone: var(--ah-deficit);
-  --ah-tone-ink: var(--ah-deficit);
+  --ah-tone: var(--ah-green);
+  --ah-tone-ink: var(--ah-green-ink);
 }
 .activity-history-v2 :is([data-balance^='surplus-'], [data-energy^='surplus-']) {
-  --ah-tone: var(--ah-surplus);
-  --ah-tone-ink: var(--ah-surplus);
+  --ah-tone: var(--ah-red);
+  --ah-tone-ink: var(--ah-red-ink);
 }
 .activity-history-v2 :is([data-balance='neutral'], [data-energy='neutral']) {
   --ah-tone: var(--ah-neutral);

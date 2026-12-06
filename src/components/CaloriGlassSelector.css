@@ -35,12 +35,27 @@
   border-radius: inherit;
   background-color: var(--fit-selection-fill);
   pointer-events: none;
+  opacity: 1;
+  transition: none;
 }
 
 .calori-glass-selector .calori-glass-label { position: relative; }
 .calori-glass-selector > [aria-checked="true"] { color: var(--fit-selection-ink); }
 .calori-glass-selector[data-glass-moving] [data-glass-highlight] { opacity: 0; }
 .calori-glass-selector[data-glass-traveling] > [aria-checked="true"] { color: var(--fit-quiet); }
+
+/* Once the lens has arrived, hand the material back to the selected CSS fill.
+   The engine's landing light may still settle, but must not flash the accepted
+   colour. A new trip immediately owns the indicator again (no reverse fade). */
+.calori-glass-selector > canvas { opacity: 1; transition: none; }
+.calori-glass-selector[data-glass-moving]:not([data-glass-traveling]) > canvas {
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+.calori-glass-selector[data-glass-moving]:not([data-glass-traveling]) [data-glass-highlight] {
+  opacity: 1;
+  transition: opacity 140ms ease-out;
+}
 
 @media (hover: hover) {
   .calori-glass-selector > [aria-checked="false"]:hover { background: var(--fit-surface); color: var(--fit-ink); }
@@ -68,6 +83,10 @@
 
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .calori-glass-selector { background: var(--fit-surface); border-color: var(--fit-control-line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calori-glass-selector > canvas,
+  .calori-glass-selector [data-glass-highlight] { transition: none !important; }
 }
 @media (forced-colors: active) {
   .calori-glass-selector { border-color: ButtonText; }

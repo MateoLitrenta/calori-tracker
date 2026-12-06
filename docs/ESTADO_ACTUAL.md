@@ -4,6 +4,8 @@
 
 El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad usa el selector Liquid Glass con foco visible, teclado y objetivos táctiles de 44 px. En Calori Lab para iOS, Coach mantiene el campo por encima del teclado durante el desplazamiento de WebKit y conserva el borrador al cerrarlo. [Comparativas y laboratorio](evidence/visual-refinement/README.md) · [Plan de entregas](plan-visual-y-nutricion.md)
 
+La revisión de color y movimiento del 6 de diciembre restaura verde para déficit y rojizo para superávit en Inicio, Actividad y Datos. La selección oscura usa el naranja de la fecha superior; el naranja claro se conserva. Los selectores funden la lente al indicador sólido al llegar y el menú inferior incorpora una capa Liquid Glass decorativa sobre su gesto existente. El PR #124 permanece en Draft para revisar esta actualización. [Cambios y alcance de la comprobación](evidence/visual-refinement/user-feedback.md)
+
 ## Retoques visuales · Primera entrega integrada
 
 El PR #123 se integró en `main` mediante `3b7570faa2499d8f4f01390c31f2e74a91419d88` y Vercel Production registró el despliegue READY para ese commit. [PR #123](https://github.com/MateoLitrenta/calori-tracker/pull/123) · [Despliegue](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/2zt1CarxfBaXUDKuE8mJx41ZCCVt)

@@ -83,12 +83,16 @@ test('navigation tokens retain text, icon, focus and selection contrast across b
   for (const theme of ['Claro', 'Oscuro']) {
     const token = (css, property) => (theme === 'Oscuro' ? value(css, 'html.dark', property) : undefined)
       ?? value(css, ':root', property);
-    const color = property => rgb(token(palette, property));
+    const color = property => {
+      const raw = token(palette, property);
+      const reference = raw.match(/^var\((--[\w-]+)\)$/);
+      return reference ? color(reference[1]) : rgb(raw);
+    };
     const ink = color('--fit-ink'), focus = color('--fit-focus');
     const surface = color('--fit-surface'), soft = color('--fit-soft');
     const selectedEdge = color('--fit-accent'), selected = color('--fit-selection-fill');
     assert.equal(token(palette, '--fit-selection-edge'), 'var(--fit-accent)');
-    assert.equal(token(palette, '--fit-selection-ink'), 'var(--fit-ink)');
+    const selectedInk = color('--fit-selection-ink');
     assert.equal(value(styles, ':is(.bottom-nav-item, .sidebar-nav-item)[aria-current="page"]', 'color'), 'var(--fit-selection-ink)');
     const reflection = token(styles, '--glass-nav-reflection').match(/^rgb\(255 255 255 \/ ([.\d]+)\)$/)?.[1];
     assert.ok(reflection);
@@ -108,10 +112,10 @@ test('navigation tokens retain text, icon, focus and selection contrast across b
           }
         }
       }
-      for (const backdrop of [selected, soft]) {
-        assert.ok(contrast(ink, backdrop) >= 4.5, theme + ' selection/hover label/icon');
-        assert.ok(contrast(focus, backdrop) >= 3, theme + ' selection/hover focus');
-      }
+      assert.ok(contrast(selectedInk, selected) >= 4.5, theme + ' selected label/icon');
+      assert.ok(contrast(selectedInk, selected) >= 3, theme + ' selected inset focus');
+      assert.ok(contrast(ink, soft) >= 4.5, theme + ' hover label/icon');
+      assert.ok(contrast(focus, soft) >= 3, theme + ' hover focus');
     }
   }
 });

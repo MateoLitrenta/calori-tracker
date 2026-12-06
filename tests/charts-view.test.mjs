@@ -29,6 +29,7 @@ const imports = {
   './ThemeToggle': stub('export default () => null;'),
   './SignOutButton': stub('export default () => null;'),
   './UserAvatar': stub('export default () => null;'),
+  './CaloriNavGlass': stub('export default () => null;'),
 };
 
 async function moduleURL(path) {
