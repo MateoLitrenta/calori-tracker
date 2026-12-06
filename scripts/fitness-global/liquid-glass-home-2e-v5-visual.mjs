@@ -1,3 +1,4 @@
+import { segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -169,9 +170,9 @@ async function run(width, height, theme) {
       const picker = page.locator('.profile-theme-control');
       await picker.scrollIntoViewIfNeeded();
       await frame('tema-perfil', picker);
-      await interact(name(picker, opposite));
+      await interact(segmentOption(picker, opposite));
       await pause();
-      await interact(name(picker, original));
+      await interact(segmentOption(picker, original));
     }
     assert.equal(await page.locator('html').evaluate(el => el.classList.contains('dark')), theme === 'dark');
     const trigger = page.locator(desktop ? '.app-sidebar .sidebar-signout' : '.profile-signout');

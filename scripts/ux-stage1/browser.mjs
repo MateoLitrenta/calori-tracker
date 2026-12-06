@@ -1,3 +1,4 @@
+import { chartPeriod } from '../fitness-global/segmented-options.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -35,7 +36,7 @@ export async function go(page,tab){
   await settled(page);
 }
 export async function period(page,value){
-  await page.getByRole('group',{name:'Período'}).getByRole('button',{name:value,exact:true}).click();
+  await chartPeriod(page, value).click();
   await settled(page);
 }
 export async function metrics(page){

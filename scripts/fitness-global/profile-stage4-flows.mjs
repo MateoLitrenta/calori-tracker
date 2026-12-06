@@ -1,3 +1,4 @@
+import { chartPeriod } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -156,7 +157,7 @@ async function typography(page) {
   const overflow = await page.locator('.app-main').evaluate(el => el.scrollWidth - el.clientWidth);
   assert.ok(overflow <= 1, 'CSS text 200% overflow: ' + overflow);
   const overlap = await page.locator('.profile-theme-control button').evaluateAll(buttons => buttons.filter(button => {
-    const range = document.createRange(); range.selectNodeContents(button);
+    const range = document.createRange(); range.selectNodeContents(button.querySelector('.calori-glass-label') ?? button);
     const label = range.getBoundingClientRect(), box = button.getBoundingClientRect();
     return label.left < box.left - 1 || label.right > box.right + 1;
   }).map(button => button.textContent));
@@ -166,7 +167,7 @@ async function typography(page) {
 async function previousStages(page) {
   await page.evaluate(() => window.__homeQA.reset());
   await go(page, 'Datos');
-  await button(page, 'Año').click();
+  await chartPeriod(page, 'Año').click();
   const bars = page.locator('.charts-bucket');
   assert.equal(await bars.count(), 12);
   await page.setViewportSize({ width: 375, height: 812 });

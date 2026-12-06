@@ -1,3 +1,4 @@
+import { segmentGroup, segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -61,9 +62,9 @@ async function verifyHeaderActions(page, tab) {
     await heading.getByRole('button',{name:'Nueva conversación'}).click();
     assert.equal(await page.locator('.chat-textarea').inputValue(),'');
   } else if (tab === 'Datos') {
-    const period = page.getByRole('group',{name:'Período',exact:true});
-    await period.getByRole('button',{name:'Mes'}).click();
-    assert.equal(await period.getByRole('button',{name:'Mes'}).getAttribute('aria-pressed'),'true');
+    const period = segmentGroup(page, 'Período');
+    await segmentOption(period, 'Mes').click();
+    assert.ok(await segmentOption(period, 'Mes', true).isVisible());
   }
 }
 

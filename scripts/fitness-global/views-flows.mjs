@@ -1,3 +1,4 @@
+import { chartPeriod } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,10 +19,9 @@ async function capture(page, panel, filename, includeToast = false) {
 
 async function charts(page, theme) {
   await go(page, 'Datos');
-  const picker = page.getByRole('group', { name: 'Período', exact: true });
   const detail = page.locator('#charts-bucket-detail');
   for (const period of ['Semana', 'Mes', 'Año']) {
-    await picker.getByRole('button', { name: period }).click();
+    await chartPeriod(page, period).click();
     const bars = page.locator('.charts-bucket');
     const clipped = await page.locator('.charts-plot-scroll').evaluate(el => el.scrollWidth > el.clientWidth);
     if (clipped && period === 'Semana') assert.ok(await page.locator('.charts-scroll-hint[data-overflow=true]').isVisible());
