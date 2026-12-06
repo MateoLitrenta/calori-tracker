@@ -89,6 +89,8 @@ html.dark { --scroll-thumb: #34383b; --scroll-thumb-hover: #a9abae; }
   .app-shell-coach[data-coach-keyboard="open"] .app-main { padding-block: 0; }
 }
 @media (max-width: 767px) {
+  /* Mobile browser chrome reduces the visible height of Datos. Native has its own safe-area frame. */
+  :where(html:not([data-calori-native])) .app-shell[data-tab="charts"] { height: 100dvh; }
   .app-shell-coach {
     --coach-nav-space: var(--glass-nav-reserve);
     position: fixed;

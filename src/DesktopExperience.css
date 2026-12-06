@@ -14,11 +14,6 @@
   --desktop-metric: 28px;
 }
 
-/* Mobile browser chrome reduces the visible height of Datos. Native has its own safe-area frame. */
-@media (max-width: 767px) {
-  :where(html:not([data-calori-native])) .app-shell[data-tab="charts"] { height: 100dvh; }
-}
-
 /* One safe outer frame; only the conversation transcript scrolls in Coach. */
 @media (min-width: 768px) {
   .app-shell { height: 100dvh; }
