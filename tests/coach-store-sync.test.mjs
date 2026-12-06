@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { after, test } from 'node:test';
+import { after, beforeEach, test } from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 import { calculateDailyExpenditure, formatDateStr } from '../src/utils/helpers.ts';
+import { COACH_GOAL_TIME_ZONE } from '../src/utils/coachGoals.ts';
 import chatHandler from '../api/ai/chat.ts';
 import goalsHandler from '../api/coach/goals.ts';
 import { supabaseUrl } from '../src/lib/supabaseConfig.ts';
@@ -19,7 +20,23 @@ import { installDictationDevice } from './fixtures/coach-dictation.mjs';
 // Only persistence/Auth/AI and unrelated visual dependencies are simulated.
 const rootDir = fileURLToPath(new URL('../src/', import.meta.url));
 const compiledDir = await mkdtemp(path.join(tmpdir(), 'calori-coach-store-modules-'));
-after(() => rm(compiledDir, { recursive: true, force: true }));
+const previousTimeZone = process.env.TZ;
+// Home records use the process calendar. Match the goal calendar and keep
+// both on the same fixture date for the duration of each test.
+process.env.TZ = COACH_GOAL_TIME_ZONE;
+const fixtureTime = new Date('2026-12-05T15:00:00Z');
+beforeEach(t => {
+  t.mock.timers.enable({ apis: ['Date'], now: fixtureTime });
+  const fixtureNow = Date.now.bind(Date);
+  const startedAt = performance.now();
+  // Preserve elapsed time for the timestamp-based conversation IDs.
+  t.mock.method(Date, 'now', () => fixtureNow() + Math.floor(performance.now() - startedAt));
+});
+after(async () => {
+  if (previousTimeZone === undefined) delete process.env.TZ;
+  else process.env.TZ = previousTimeZone;
+  await rm(compiledDir, { recursive: true, force: true });
+});
 const compiledURLs = new Map();
 // Embedding the whole dependency graph in data: URLs makes each fresh entry
 // mount retain another enormous module identifier. Stable file URLs preserve
@@ -89,7 +106,7 @@ async function compile(file) {
   const result = await url(code); cache.set(file, result); return result;
 }
 let instance = 0;
-const today = formatDateStr(new Date());
+const today = formatDateStr(fixtureTime);
 const profile = { id: 'profile-test', user_id: 'user-test', name: 'Test', age: 30, sex: 'Masculino',
   weight: 70, height: 170, goal: 'Mantenimiento', activity: 'Moderado', onboarding_completed: true,
   recordProtocol: 'atomic', recordGeneration: '10000000-0000-4000-8000-000000000001', records: {} };
@@ -775,7 +792,7 @@ test('a proposal created today for a past entry day keeps its target date across
 test('an incomplete pending proposal remains read-only in yesterday’s conversation after midnight and can be cancelled without writing', async t => {
   const beforeMidnight = new Date(today + 'T23:59:00');
   const afterMidnight = new Date(beforeMidnight); afterMidnight.setDate(afterMidnight.getDate() + 1); afterMidnight.setHours(0, 1, 0, 0);
-  t.mock.timers.enable({ apis: ['Date'], now: beforeMidnight });
+  t.mock.timers.setTime(beforeMidnight.getTime());
   const state = await mountApp(t, [meal]);
   await sendActions(state); await click(state, 'Editar');
   await changeProposalField(state, 0, 'Nombre de la comida', 'Borrador de ayer');
