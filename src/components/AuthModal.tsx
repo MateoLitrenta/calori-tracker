@@ -1,9 +1,11 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowLeft, X, Spinner, EnvelopeSimple } from '@phosphor-icons/react';
 import { access, accessError, type AccessError } from '../i18n/access';
 import { useLanguage } from '../i18n/languageContext';
 import { supabase } from '../lib/supabase';
+import { getMobileEnvironment } from '../lib/mobileEnvironment.ts';
+import { NATIVE_BACK_EVENT } from '../lib/nativeNavigation.ts';
 import toast from 'react-hot-toast';
 import ThemeToggle from './ThemeToggle';
 import './AuthEntry.css';
@@ -16,6 +18,7 @@ interface AuthModalProps {
 }
 
 export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal' }: AuthModalProps) {
+  const mobile = getMobileEnvironment();
   const { language } = useLanguage();
   const copy = access[language];
   const [isLogin, setIsLogin] = useState(initialMode === 'login');
@@ -60,20 +63,37 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
     }
   }, [confirmationSent, recovering]);
 
-  const changeMode = (mode: 'login' | 'register') => {
+  const changeMode = useCallback((mode: 'login' | 'register') => {
     if (busy.current) return;
     setError(undefined); setConfirmationSent(false);
     if (onModeChange) onModeChange(mode);
     else setIsLogin(mode === 'login');
-  };
+  }, [onModeChange]);
 
-  const changeRecovery = (show: boolean) => {
+  const changeRecovery = useCallback((show: boolean) => {
     if (busy.current) return;
     recoveryFocus.current = true;
     setError(undefined);
     setConfirmationSent(false);
     setRecovering(show);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!mobile) return;
+    const onBack = (event: Event) => {
+      if (event.defaultPrevented) return;
+      if (busy.current || recovering || confirmationSent || !page) {
+        event.preventDefault();
+        if (busy.current) return;
+        if (recovering) changeRecovery(false);
+        else if (confirmationSent) changeMode('login');
+        else onClose();
+      }
+    };
+    // A pending auth operation takes precedence over the parent page's back route.
+    window.addEventListener(NATIVE_BACK_EVENT, onBack, true);
+    return () => window.removeEventListener(NATIVE_BACK_EVENT, onBack, true);
+  }, [mobile, recovering, confirmationSent, page, onClose, changeMode, changeRecovery]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -90,7 +110,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
     busy.current = true; setLoading(true); setError(undefined);
     try {
       if (recovering) {
-        const redirectTo = new URL('/reset-password', window.location.origin).href;
+        const redirectTo = mobile?.recoveryCallback ?? new URL('/reset-password', window.location.origin).href;
         const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
         // The same confirmation covers the account-specific outcomes.
         if (error && error.status !== 404 && !['user_not_found', 'email_not_confirmed', 'over_email_send_rate_limit'].includes(error.code ?? '')) {
@@ -103,7 +123,9 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
         toast.success(copy.status.loggedIn);
         onClose();
       } else {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({ email, password,
+          ...(mobile ? { options: { emailRedirectTo: mobile.authCallback } } : {}),
+        });
         if (error) throw error;
         // The authenticated loader creates the profile, including after email confirmation.
         // Personal data is collected in onboarding.
@@ -117,7 +139,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
 
   return <div className={page ? 'auth-entry auth-page' : 'auth-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm'}>
     {page && <header className="auth-page-header">
-      <a href="/" onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onClose(); } }} className="auth-back"><ArrowLeft size={18} aria-hidden="true" /> {copy.back}</a>
+      {!mobile || !isLogin || recovering ? <a href={mobile ? '/login' : '/'} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); if (mobile && recovering) changeRecovery(false); else onClose(); } }} className="auth-back"><ArrowLeft size={18} aria-hidden="true" /> {mobile ? copy.recovery.back : copy.back}</a> : <span />}
       <ThemeToggle language={language} />
     </header>}
     <main className={page ? 'auth-page-content' : 'contents'}>

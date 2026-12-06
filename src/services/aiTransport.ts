@@ -3,6 +3,7 @@ import { aiMessages } from '../i18n/aiMessages.ts';
 import { commercialCopy, isCommercialError } from '../i18n/commercial.ts';
 import { supabase } from '../lib/supabase.ts';
 import { notifyCommercialStatusChanged } from '../lib/commercialStatusStore.ts';
+import { requestCaloriApi } from '../lib/caloriApi.ts';
 
 export class AIRequestError extends Error {
   status: number;
@@ -43,7 +44,7 @@ export async function requestAI(body: Record<string, unknown>, operationId = cry
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch('/api/ai/chat', { method: 'POST', signal: controller.signal,
+    const response = await requestCaloriApi('/api/ai/chat', { method: 'POST', signal: controller.signal, timeoutMs: 60_000,
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': operationId, Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
     const usageChanged = response.headers.get('X-Calori-Usage-Changed') === '1';
     if (ownerId && usageChanged) notifyCommercialStatusChanged(ownerId);

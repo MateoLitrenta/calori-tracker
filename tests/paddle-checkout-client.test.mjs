@@ -8,6 +8,19 @@ const transactionId = 'txn_' + 'a'.repeat(26);
 const session = id => ({ data: { session: { user: { id }, access_token: 'synthetic' } }, error: null });
 const checkout = (changes = {}) => Response.json({ environment: 'sandbox', transactionId, clientToken: 'test_synthetic', ...changes });
 
+test('native laboratory never requests a Paddle checkout or portal and never loads its SDK', async t => {
+  replaceDictationGlobal(t, globalThis, 'Capacitor', { isNativePlatform: () => true });
+  const sessionRead = t.mock.method(supabase.auth, 'getSession', async () => session('account-a'));
+  const request = t.mock.method(globalThis, 'fetch', async () => assert.fail('Native sales reached the network'));
+  const signal = new AbortController().signal;
+  await assert.rejects(openPaddleCheckout('account-a', 'pro', 'month', {
+    signal, beforeOpen: () => assert.fail('Native checkout opened'),
+  }), { code: 'unavailable' });
+  await assert.rejects(openPaddlePortal('account-a', signal), { code: 'unavailable' });
+  assert.equal(sessionRead.mock.callCount(), 0);
+  assert.equal(request.mock.callCount(), 0);
+});
+
 test('a server-created Sandbox transaction goes to Paddle by reference and dismissal and logout cannot grant access', async t => {
   let emit;
   const calls = [];

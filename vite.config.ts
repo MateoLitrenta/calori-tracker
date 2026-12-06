@@ -1,11 +1,13 @@
+/// <reference types="vite/client" />
 import react from '@vitejs/plugin-react'
 import { randomUUID } from 'node:crypto'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build, defineConfig, type Plugin } from 'vite'
+import { build, defineConfig, loadEnv, type Plugin } from 'vite'
 import { localizeLandingHtml } from './build/landingHtml.ts'
 import type { Language } from './src/i18n/language.ts'
+import { validateMobileEnvironment } from './src/lib/mobileEnvironment.ts'
 
 const commit = process.env.VERCEL_GIT_COMMIT_SHA ?? ''
 const previewCommit = process.env.VERCEL_ENV === 'preview' && /^[a-f0-9]{40}$/.test(commit) ? commit : ''
@@ -47,7 +49,30 @@ function landingStartup(): Plugin {
   }
 }
 
-export default defineConfig({
-  define: { __CALORI_PREVIEW_COMMIT__: JSON.stringify(previewCommit) },
-  plugins: [react(), { name: 'calori-document-language', transformIndexHtml: localizeLandingHtml }, landingStartup()],
+export default defineConfig(({ mode }) => {
+  const environment = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
+  const mobile = mode === 'mobile'
+  if (mobile) validateMobileEnvironment(environment)
+  else if (environment.VITE_CALORI_MOBILE === 'true') {
+    throw new Error('Use npm run mobile:build for the Calori laboratory bundle')
+  }
+
+  return {
+    define: { __CALORI_PREVIEW_COMMIT__: JSON.stringify(previewCommit) },
+    build: { outDir: mobile ? 'dist-mobile' : 'dist' },
+    plugins: [
+      react(),
+      { name: 'calori-document-language', transformIndexHtml: localizeLandingHtml },
+      mobile ? {
+        name: 'calori-mobile-startup',
+        transformIndexHtml(html) {
+          // Native sessions enter login/app directly, including before React mounts.
+          return html.replace(/let showPublicStartup = [^\n]+;/, 'let showPublicStartup = false;')
+            .replace('<html ', '<html data-calori-native ')
+            .replace('width=device-width, initial-scale=1.0', 'width=device-width, initial-scale=1.0, viewport-fit=cover')
+            .replace(/<title>[^<]*<\/title>/, '<title>Calori Lab</title>')
+        },
+      } : landingStartup(),
+    ],
+  }
 })

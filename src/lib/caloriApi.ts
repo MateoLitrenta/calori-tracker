@@ -1,0 +1,173 @@
+import { getMobileEnvironment, isNativePlatform, validateMobileEnvironment, type MobileEnvironment } from './mobileEnvironment.ts';
+
+export interface CaloriRequestInit extends RequestInit { timeoutMs?: number }
+
+interface NativeHttpOptions {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  data?: unknown;
+  connectTimeout: number;
+  readTimeout: number;
+  responseType: 'text';
+  disableRedirects: boolean;
+}
+
+interface NativeHttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  data: unknown;
+  url: string;
+}
+
+type NativeRequest = (options: NativeHttpOptions) => Promise<NativeHttpResponse>;
+
+interface ApiDependencies {
+  environment: () => MobileEnvironment | null;
+  native: () => boolean;
+  webRequest: typeof fetch;
+  nativeRequest: NativeRequest;
+}
+
+const nativePaths = new Set(['/api/ai/chat', '/api/coach/goals', '/api/commercial/status']);
+const transportError = () => new Error('Calori API request failed');
+const abortReason = (signal?: AbortSignal | null) => signal?.reason ?? new DOMException('The request was aborted', 'AbortError');
+
+// AbortSignal.throwIfAborted is unavailable in the oldest supported iOS WebViews.
+export function throwIfAborted(signal?: AbortSignal | null): void {
+  if (signal?.aborted) throw abortReason(signal);
+}
+
+function targetUrl(path: string, environment: MobileEnvironment): string {
+  if (!path.startsWith('/api/') || path.includes('\\')) throw transportError();
+  const url = new URL(path, environment.apiOrigin);
+  if (url.origin !== environment.apiOrigin || !nativePaths.has(url.pathname) || url.hash) throw transportError();
+  return url.href;
+}
+
+// The native bridge cannot cancel an already issued request. Aborting rejects
+// this consumer immediately and discards any late response. Server idempotency
+// and the callers' session checks continue to protect writes and account changes.
+function waitForNativeResponse<T>(request: Promise<T>, signal: AbortSignal | null | undefined, timeoutMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (rejected: boolean, value: unknown) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', aborted);
+      if (rejected) reject(value); else resolve(value as T);
+    };
+    const aborted = () => finish(true, abortReason(signal));
+    request.then(value => finish(false, value), () => finish(true, transportError()));
+    signal?.addEventListener('abort', aborted, { once: true });
+    if (signal?.aborted) { aborted(); return; }
+    timer = setTimeout(() => finish(true, new DOMException('The request timed out', 'TimeoutError')), timeoutMs);
+  });
+}
+
+const nativeHttpRequest: NativeRequest = async options => {
+  const { CapacitorHttp } = await import('@capacitor/core');
+  return CapacitorHttp.request(options);
+};
+
+async function sendNativeRequest(options: NativeHttpOptions, signal: AbortSignal | null | undefined,
+  nativeRequest: NativeRequest): Promise<Response> {
+  const response = await waitForNativeResponse(Promise.resolve().then(() => {
+    throwIfAborted(signal);
+    return nativeRequest(options);
+  }), signal, options.readTimeout);
+  throwIfAborted(signal);
+  let responseUrl: URL | undefined;
+  try { if (typeof response?.url === 'string') responseUrl = new URL(response.url); } catch { /* Invalid bridge response. */ }
+  if (!Number.isInteger(response.status) || response.status < 200 || response.status > 599 ||
+      (response.status >= 300 && response.status < 400) ||
+      responseUrl?.origin !== new URL(options.url).origin) throw transportError();
+  const text = response.data == null ? null : typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+  return new Response(options.method === 'HEAD' || [204, 205].includes(response.status) ? null : text, {
+    status: response.status, headers: response.headers,
+  });
+}
+
+/** The factory allows protocol tests without contacting a device or a provider. */
+export function createCaloriApiRequest(dependencies: ApiDependencies) {
+  return async (path: string, options: CaloriRequestInit = {}): Promise<Response> => {
+    const { timeoutMs = 60_000, ...init } = options;
+    const environment = dependencies.environment();
+    const native = dependencies.native();
+    throwIfAborted(init.signal);
+    if (!environment) {
+      if (native) throw transportError(); // A native build never falls back to the production web configuration.
+      return dependencies.webRequest(path, init);
+    }
+    const url = targetUrl(path, environment);
+    if (!native) return dependencies.webRequest(url, init);
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) throw transportError();
+    const method = (init.method ?? 'GET').toUpperCase();
+    const headers = new Headers(init.headers);
+    if (!['GET', 'POST'].includes(method) || !headers.get('Authorization')?.startsWith('Bearer ')) throw transportError();
+    let data: unknown;
+    if (init.body !== undefined && init.body !== null) {
+      if (method !== 'POST' || typeof init.body !== 'string' || headers.get('Content-Type') !== 'application/json') throw transportError();
+      try { data = JSON.parse(init.body); } catch { throw transportError(); }
+    }
+    const nativeHeaders: Record<string, string> = {};
+    headers.forEach((value, name) => { nativeHeaders[name] = value; });
+    return sendNativeRequest({
+      url, method, headers: nativeHeaders, data,
+      connectTimeout: Math.min(10_000, timeoutMs), readTimeout: timeoutMs,
+      responseType: 'text', disableRedirects: true,
+    }, init.signal, dependencies.nativeRequest);
+  };
+}
+
+/**
+ * Inject only into the native Supabase client's global.fetch option. Auth and
+ * PostgREST JSON use the native HTTP bridge, including when Android's WebView
+ * has an HTTPS origin and local Supabase serves HTTP. This never patches fetch
+ * globally or falls back to WebView requests. Storage, Blob uploads and Realtime
+ * are outside this first laboratory adapter and are explicitly unsupported.
+ */
+export function createNativeSupabaseFetch(environment: MobileEnvironment, nativeRequest: NativeRequest = nativeHttpRequest): typeof fetch {
+  const validated = validateMobileEnvironment({
+    VITE_CALORI_MOBILE: 'true', VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only',
+    VITE_CALORI_API_ORIGIN: environment.apiOrigin,
+    VITE_CALORI_SUPABASE_URL: environment.supabaseUrl,
+    VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: environment.supabasePublishableKey,
+  });
+  return async (input, init) => {
+    let request: Request;
+    try { request = new Request(input, init); } catch { throw transportError(); }
+    throwIfAborted(request.signal);
+    const url = new URL(request.url);
+    if (url.origin !== validated.supabaseUrl || url.username || url.password || url.hash) throw transportError();
+    if (url.pathname.startsWith('/storage/')) throw new Error('Supabase Storage is unavailable in this mobile laboratory');
+    if (!['/auth/v1/', '/rest/v1/'].some(prefix => url.pathname.startsWith(prefix)) ||
+        !['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) ||
+        request.headers.get('apikey') !== validated.supabasePublishableKey) throw transportError();
+    if (init?.body != null && typeof init.body !== 'string') {
+      throw new Error('Only JSON requests are supported by the native Supabase laboratory');
+    }
+    let data: unknown;
+    if (request.body) {
+      if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') ?? '')) {
+        throw new Error('Only JSON requests are supported by the native Supabase laboratory');
+      }
+      try { data = JSON.parse(await request.text()); } catch { throw transportError(); }
+    }
+    const headers: Record<string, string> = {};
+    request.headers.forEach((value, name) => { headers[name] = value; });
+    return sendNativeRequest({
+      url: url.href, method: request.method, headers, data,
+      connectTimeout: 10_000, readTimeout: 30_000, responseType: 'text', disableRedirects: true,
+    }, request.signal, nativeRequest);
+  };
+}
+
+export const requestCaloriApi = createCaloriApiRequest({
+  environment: getMobileEnvironment,
+  native: isNativePlatform,
+  webRequest: (input, init) => fetch(input, init),
+  nativeRequest: nativeHttpRequest,
+});

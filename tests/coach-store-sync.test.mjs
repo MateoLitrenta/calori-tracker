@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { after, beforeEach, test } from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 import { calculateDailyExpenditure, formatDateStr } from '../src/utils/helpers.ts';
+import { COACH_GOAL_TIME_ZONE } from '../src/utils/coachGoals.ts';
 import chatHandler from '../api/ai/chat.ts';
 import goalsHandler from '../api/coach/goals.ts';
 import { supabaseUrl } from '../src/lib/supabaseConfig.ts';
@@ -16,7 +19,37 @@ import { installDictationDevice } from './fixtures/coach-dictation.mjs';
 // Real React, root entry point, store, navigation and screen event handlers.
 // Only persistence/Auth/AI and unrelated visual dependencies are simulated.
 const rootDir = fileURLToPath(new URL('../src/', import.meta.url));
-const url = code => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
+const compiledDir = await mkdtemp(path.join(tmpdir(), 'calori-coach-store-modules-'));
+const previousTimeZone = process.env.TZ;
+// Home records use the process calendar. Match the goal calendar and keep
+// both on the same fixture date for the duration of each test.
+process.env.TZ = COACH_GOAL_TIME_ZONE;
+const fixtureTime = new Date('2026-12-05T15:00:00Z');
+beforeEach(t => {
+  t.mock.timers.enable({ apis: ['Date'], now: fixtureTime });
+  const fixtureNow = Date.now.bind(Date);
+  const startedAt = performance.now();
+  // Preserve elapsed time for the timestamp-based conversation IDs.
+  t.mock.method(Date, 'now', () => fixtureNow() + Math.floor(performance.now() - startedAt));
+});
+after(async () => {
+  if (previousTimeZone === undefined) delete process.env.TZ;
+  else process.env.TZ = previousTimeZone;
+  await rm(compiledDir, { recursive: true, force: true });
+});
+const compiledURLs = new Map();
+// Embedding the whole dependency graph in data: URLs makes each fresh entry
+// mount retain another enormous module identifier. Stable file URLs preserve
+// the same module cache and mocks without multiplying dependency source text.
+async function url(code) {
+  const key = createHash('sha256').update(code).digest('hex');
+  if (compiledURLs.has(key)) return compiledURLs.get(key);
+  const file = path.join(compiledDir, key + '.mjs');
+  await writeFile(file, code);
+  const result = pathToFileURL(file).href;
+  compiledURLs.set(key, result);
+  return result;
+}
 const cache = new Map();
 const blank = 'export default () => null;';
 const boundaries = {
@@ -46,7 +79,7 @@ const boundaries = {
 async function compile(file) {
   if (cache.has(file)) return cache.get(file);
   const relative = path.relative(rootDir, file).replaceAll('\\', '/');
-  if (boundaries[relative]) { const result = url(boundaries[relative]); cache.set(file, result); return result; }
+  if (boundaries[relative]) { const result = await url(boundaries[relative]); cache.set(file, result); return result; }
   let source = (await readFile(file, 'utf8')).replace(/import ['"][^'"]+\.css['"];?/g, '')
     .replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
       names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'));
@@ -55,8 +88,8 @@ async function compile(file) {
   const specifiers = new Set([...code.matchAll(/(?:from\s+|import\()['"]([^'"]+)['"]/g)].map(match => match[1]));
   for (const specifier of specifiers) {
     let target;
-    if (specifier === 'react-hot-toast') target = url('export default { error(message) { globalThis.__syncHarness.onToastError?.(message); }, success() {} }; export const Toaster = () => null;');
-    else if (specifier === 'react-dom/client') target = url(`import {createRoot as realRoot} from ${JSON.stringify(import.meta.resolve(specifier))};
+    if (specifier === 'react-hot-toast') target = await url('export default { error(message) { globalThis.__syncHarness.onToastError?.(message); }, success() {} }; export const Toaster = () => null;');
+    else if (specifier === 'react-dom/client') target = await url(`import {createRoot as realRoot} from ${JSON.stringify(import.meta.resolve(specifier))};
       export const createRoot = (...args) => { const root = realRoot(...args); globalThis.__syncHarness.root = root; return root; };`);
     else if (specifier.startsWith('.')) {
       let dependency = path.resolve(path.dirname(file), specifier);
@@ -64,16 +97,16 @@ async function compile(file) {
         try { await readFile(dependency + '.ts'); dependency += '.ts'; } catch { dependency += '.tsx'; }
       }
       target = await compile(dependency);
-      if (dependency === path.join(rootDir, 'services/aiService.ts')) target = url(`export * from ${JSON.stringify(target)};
+      if (dependency === path.join(rootDir, 'services/aiService.ts')) target = await url(`export * from ${JSON.stringify(target)};
         export const generateAIResponse = (...args) => globalThis.__syncHarness.ai(...args);
         export const transcribeAudio = (...args) => globalThis.__syncHarness.transcribeAudio(...args);`);
     } else target = import.meta.resolve(specifier);
     code = code.replaceAll(`'${specifier}'`, JSON.stringify(target)).replaceAll(`"${specifier}"`, JSON.stringify(target));
   }
-  const result = url(code); cache.set(file, result); return result;
+  const result = await url(code); cache.set(file, result); return result;
 }
 let instance = 0;
-const today = formatDateStr(new Date());
+const today = formatDateStr(fixtureTime);
 const profile = { id: 'profile-test', user_id: 'user-test', name: 'Test', age: 30, sex: 'Masculino',
   weight: 70, height: 170, goal: 'Mantenimiento', activity: 'Moderado', onboarding_completed: true,
   recordProtocol: 'atomic', recordGeneration: '10000000-0000-4000-8000-000000000001', records: {} };
@@ -759,7 +792,7 @@ test('a proposal created today for a past entry day keeps its target date across
 test('an incomplete pending proposal remains read-only in yesterday’s conversation after midnight and can be cancelled without writing', async t => {
   const beforeMidnight = new Date(today + 'T23:59:00');
   const afterMidnight = new Date(beforeMidnight); afterMidnight.setDate(afterMidnight.getDate() + 1); afterMidnight.setHours(0, 1, 0, 0);
-  t.mock.timers.enable({ apis: ['Date'], now: beforeMidnight });
+  t.mock.timers.setTime(beforeMidnight.getTime());
   const state = await mountApp(t, [meal]);
   await sendActions(state); await click(state, 'Editar');
   await changeProposalField(state, 0, 'Nombre de la comida', 'Borrador de ayer');
@@ -1158,7 +1191,8 @@ test('a dictation transcript received after an account change cannot edit or foc
   assert.equal(state.logWrites, 0);
 });
 
-test('dictation appends to the draft without losing its existing text selection', async t => {
+for (const earlyFrame of [false, true]) test('dictation appends to the draft without losing its existing text selection' +
+  (earlyFrame ? ' when a frame runs before React commits' : ''), async t => {
   const state = await mountApp(t, []);
   const { recorders } = installDictationDevice(t);
   state.transcribeAudio = async () => 'Segunda parte';
@@ -1172,13 +1206,19 @@ test('dictation appends to the draft without losing its existing text selection'
   editor.setSelectionRange(1, 5, 'backward');
   await click(state, 'Iniciar dictado por voz');
   recorders[0].chunk();
-  await act(async () => { state.document.querySelector('.chat-finish-dictation').click(); await turn(); });
-  await new Promise(requestAnimationFrame);
-  assert.equal(state.document.querySelector('textarea'), editor);
-  assert.equal(editor.value, 'Texto elegido Segunda parte');
-  assert.deepEqual([editor.selectionStart, editor.selectionEnd, editor.selectionDirection], [1, 5, 'backward']);
-  assert.equal(state.aiCalls, 0);
-  assert.equal(state.logWrites, 0);
+  const originalFrame = globalThis.requestAnimationFrame;
+  try {
+    // Reproduce a paint opportunity before the batched transcript update commits.
+    // Selection must survive that ordering, without waiting for an arbitrary delay.
+    if (earlyFrame) globalThis.requestAnimationFrame = callback => { callback(performance.now()); return 0; };
+    await act(async () => { state.document.querySelector('.chat-finish-dictation').click(); await turn(); });
+    await new Promise(requestAnimationFrame);
+    assert.equal(state.document.querySelector('textarea'), editor);
+    assert.equal(editor.value, 'Texto elegido Segunda parte');
+    assert.deepEqual([editor.selectionStart, editor.selectionEnd, editor.selectionDirection], [1, 5, 'backward']);
+    assert.equal(state.aiCalls, 0);
+    assert.equal(state.logWrites, 0);
+  } finally { globalThis.requestAnimationFrame = originalFrame; }
 });
 
 const goalProposal = { operation: 'accept', id: '00000000-0000-0000-0000-000000000055', type: 'workout_sessions',

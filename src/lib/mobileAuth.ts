@@ -1,0 +1,117 @@
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
+import type { RecoveryAccess } from './passwordRecovery.ts';
+
+type CallbackFlow = 'access' | 'recovery';
+export type MobileAuthCallback =
+  | { flow: CallbackFlow; error: true }
+  | { flow: CallbackFlow; code: string; flowId?: string };
+export type MobileAuthState =
+  | { screen: 'starting' | 'app' }
+  | { screen: 'callback'; status: 'checking' | 'failed' }
+  | { screen: 'recovery'; access: RecoveryAccess };
+
+/** Accept only the two registered laboratory callbacks, never bearer-token URLs. */
+export function parseMobileAuthCallback(value: string): MobileAuthCallback | null {
+  if (value.length > 4096) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'calorilab:' || url.hostname !== 'auth' || url.username || url.password || url.port) return null;
+  const flow = url.pathname === '/callback' ? 'access' : url.pathname === '/recovery' ? 'recovery' : null;
+  if (!flow) return null;
+  const errorKeys = ['error', 'error_code', 'error_description'];
+  const allowed = new Set(['code', 'sb_flow_id', ...errorKeys]);
+  for (const key of url.searchParams.keys()) {
+    if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1) return null;
+  }
+  const flowId = url.searchParams.get('sb_flow_id');
+  if (flowId !== null && !/^[a-zA-Z0-9_-]{8,64}$/.test(flowId)) return null;
+  if (url.hash) {
+    // GoTrue can duplicate PKCE errors in both parts and add an empty sb marker.
+    // Accept only matching error metadata here and discard it without exchanging a code.
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    const allowedFragment = new Set([...errorKeys, 'sb']);
+    if (!fragment.has('error') || url.searchParams.has('code') ||
+        [...fragment.keys()].some(key => !allowedFragment.has(key) || fragment.getAll(key).length !== 1) ||
+        (fragment.has('sb') && fragment.get('sb') !== '') ||
+        errorKeys.some(key => url.searchParams.has(key) && url.searchParams.get(key) !== fragment.get(key))) return null;
+    return { flow, error: true };
+  }
+  if (url.searchParams.has('error')) {
+    return url.searchParams.has('code') ? null : { flow, error: true };
+  }
+  const code = url.searchParams.get('code');
+  if (!code || !/^[a-zA-Z0-9_-]{8,2048}$/.test(code) || url.searchParams.has('error_code') || url.searchParams.has('error_description')) return null;
+  return { flow, code, ...(flowId ? { flowId } : {}) };
+}
+
+interface AuthExchange {
+  exchangeCodeForSession(code: string, options?: { flowId?: string }): Promise<{
+    data: { session: Session | null }; error: unknown;
+  }>;
+}
+
+/** One coordinator handles both the cold launch and appUrlOpen without replaying a code. */
+export function createMobileAuthController(auth: AuthExchange, onChange: (state: MobileAuthState) => void) {
+  let state: MobileAuthState = { screen: 'starting' };
+  let alive = true;
+  let generation = 0;
+  let exchange: { generation: number; recoveryOwner?: string; invalidated: boolean } | undefined;
+  const seenCodes = new Set<string>();
+  const publish = (next: MobileAuthState) => { if (alive) { state = next; onChange(next); } };
+  const expired = (flow: CallbackFlow) => flow === 'recovery'
+    ? publish({ screen: 'recovery', access: { status: 'expired' } })
+    : publish({ screen: 'callback', status: 'failed' });
+
+  return {
+    getState: () => state,
+    finishLaunch() { if (state.screen === 'starting') publish({ screen: 'app' }); },
+    dismiss() {
+      generation++;
+      exchange = undefined;
+      publish({ screen: 'app' });
+    },
+    onAuthStateChange(event: AuthChangeEvent, session: Session | null) {
+      if (!alive) return;
+      // Supabase emits PASSWORD_RECOVERY only after verifying PKCE and reading the
+      // locally stored recovery marker. URL parameters and INITIAL_SESSION cannot grant access.
+      if (exchange && event === 'PASSWORD_RECOVERY' && session?.user.id) exchange.recoveryOwner = session.user.id;
+      if (exchange && (event === 'SIGNED_OUT' || (exchange.recoveryOwner && session?.user.id !== exchange.recoveryOwner))) {
+        exchange.invalidated = true;
+      }
+      if (state.screen === 'recovery' && state.access.status === 'ready' &&
+          (event === 'SIGNED_OUT' || session?.user.id !== state.access.owner)) {
+        publish({ screen: 'recovery', access: { status: 'expired' } });
+      }
+    },
+    async handleUrl(value: string): Promise<'ignored' | 'duplicate' | 'busy' | 'handled'> {
+      const callback = parseMobileAuthCallback(value);
+      if (!alive || !callback) return 'ignored';
+      if ('error' in callback) { if (!exchange) expired(callback.flow); return 'handled'; }
+      if (seenCodes.has(callback.code)) return 'duplicate';
+      if (exchange) return 'busy';
+      seenCodes.add(callback.code);
+      if (seenCodes.size > 16) seenCodes.delete(seenCodes.values().next().value!);
+      const pending = { generation: ++generation, invalidated: false, recoveryOwner: undefined as string | undefined };
+      exchange = pending;
+      publish(callback.flow === 'recovery'
+        ? { screen: 'recovery', access: { status: 'checking' } }
+        : { screen: 'callback', status: 'checking' });
+      try {
+        const result = await auth.exchangeCodeForSession(callback.code, callback.flowId ? { flowId: callback.flowId } : undefined);
+        if (!alive || pending.generation !== generation) return 'handled';
+        const owner = result.data.session?.user.id;
+        if (result.error || !owner || pending.invalidated) expired(callback.flow);
+        else if (callback.flow === 'recovery') {
+          if (pending.recoveryOwner === owner) publish({ screen: 'recovery', access: { status: 'ready', owner } });
+          else expired(callback.flow);
+        } else publish({ screen: 'app' });
+      } catch {
+        if (alive && pending.generation === generation) expired(callback.flow);
+      } finally {
+        if (exchange === pending) exchange = undefined;
+      }
+      return 'handled';
+    },
+    dispose() { alive = false; generation++; exchange = undefined; seenCodes.clear(); },
+  };
+}
