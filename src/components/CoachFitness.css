@@ -48,7 +48,7 @@
 .coach-placeholder-reader > i { width: min(85%, 32rem); height: 1em; }
 .coach-placeholder-reader > i:first-child { width: min(54%, 20rem); align-self: flex-end; height: 3em; }
 .coach-placeholder-reader > i:nth-child(3) { width: min(60%, 24rem); }
-.coach-placeholder-welcome { display: none; }
+
 .coach-placeholder-suggestions { display: flex; align-items: center; min-height: max(44px, 1lh); padding-inline: 8px; }
 .coach-placeholder-suggestions i { width: min(30%, 8rem); height: .82em; }
 .coach-placeholder-composer {
@@ -364,6 +364,34 @@
 .assistant-view[data-welcome="true"] > :is(.chat-messages, .chat-composer) { max-width: 44rem; }
 .assistant-view[data-welcome="true"] .chat-heading > .brand-symbol-assistant { display: none; }
 
+.coach-placeholder-welcome {
+  display: grid;
+  grid-template-rows: minmax(12rem, 1fr) auto;
+  gap: clamp(12px, 2vw, 22px);
+}
+.coach-placeholder-welcome > div {
+  display: grid;
+  align-content: space-between;
+  padding: clamp(14px, 2.4vw, 26px);
+  border: 1px solid var(--glass-nav-rim);
+  border-radius: var(--shape-surface);
+  background: var(--fit-surface);
+}
+.coach-placeholder-welcome > div i { height: 1em; }
+.coach-placeholder-welcome > div i:first-child { width: 32px; height: 32px; }
+.coach-placeholder-welcome > div i:nth-child(2) { width: min(72%, 24rem); height: 1.75em; }
+.coach-placeholder-welcome > div i:nth-child(3) { width: min(48%, 14rem); }
+.coach-placeholder-welcome > div i:last-child { width: min(50%, 11rem); height: 44px; }
+.coach-placeholder-welcome > section { display: grid; gap: 4px; }
+.coach-placeholder-welcome > section i {
+  width: 100%; min-height: 44px; border-bottom: 1px solid var(--fit-rule); border-radius: 0;
+  background: linear-gradient(var(--fit-rule) 0 0) 6px center / min(68%, 18rem) .7rem no-repeat;
+}
+.coach-placeholder-welcome > section i:first-child { width: 8rem; min-height: 1em; border: 0; background: var(--fit-soft); }
+@media (max-width: 767px) {
+  .view-skeleton-chat[data-welcome="true"] .coach-placeholder-reader { justify-content: flex-start; }
+  .coach-placeholder-welcome { flex: none; margin-block: auto; }
+}
 /* The desktop composer has one welcome position, independent of the height
    of the observation and suggestions. The reader absorbs the difference. */
 @media (min-width: 768px) {
@@ -384,8 +412,7 @@
     margin-block-start: auto;
   }
   .assistant-view[data-desktop-welcome="true"] .chat-heading > .brand-symbol-assistant,
-  .assistant-view[data-desktop-welcome="true"] .chat-scroll-end,
-  .view-skeleton-chat[data-desktop-welcome="true"] :is(.coach-placeholder-observation, .coach-placeholder-suggestions, .coach-placeholder-reader > i) {
+  .assistant-view[data-desktop-welcome="true"] .chat-scroll-end {
     display: none;
   }
   .assistant-view[data-desktop-welcome="true"] .chat-empty:has(.chat-observation-loading),
@@ -393,27 +420,6 @@
   .assistant-view[data-desktop-welcome="true"] .chat-empty .chat-proactive:has(> .chat-observation-loading) {
     min-block-size: var(--coach-welcome-card-size);
   }
-  .view-skeleton-chat[data-desktop-welcome="true"] .coach-placeholder-welcome {
-    display: grid;
-    grid-template-rows: 1fr auto;
-    gap: clamp(12px, 2vw, 22px);
-  }
-  .coach-placeholder-welcome > div {
-    display: grid;
-    align-content: space-between;
-    padding: clamp(14px, 2.4vw, 26px);
-    border: 1px solid var(--glass-nav-rim);
-    border-radius: var(--shape-surface);
-    background: var(--fit-surface);
-  }
-  .coach-placeholder-welcome > div i { height: 1em; }
-  .coach-placeholder-welcome > div i:first-child { width: 32px; height: 32px; }
-  .coach-placeholder-welcome > div i:nth-child(2) { width: min(72%, 24rem); height: 1.75em; }
-  .coach-placeholder-welcome > div i:nth-child(3) { width: min(48%, 14rem); }
-  .coach-placeholder-welcome > div i:last-child { width: min(50%, 11rem); height: 44px; }
-  .coach-placeholder-welcome > section { display: grid; gap: 4px; }
-  .coach-placeholder-welcome > section i { width: 100%; height: 44px; border-radius: var(--shape-control); }
-  .coach-placeholder-welcome > section i:first-child { width: 8rem; height: 1em; }
 }
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   .assistant-view:not(.view-skeleton-chat) > .chat-composer {

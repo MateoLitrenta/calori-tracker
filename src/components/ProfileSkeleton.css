@@ -46,30 +46,12 @@
 .profile-main-goal > .profile-section-title .profile-skeleton-icon { inline-size: 22px; block-size: 22px; }
 .profile-info-toggle .profile-skeleton-caret, .profile-skeleton-management .profile-skeleton-icon { inline-size: 18px; block-size: 18px; }
 
-.profile-skeleton-theme { --option-count: 3; }
-.profile-skeleton-segment {
-  display: grid;
-  position: relative;
-  place-items: center;
-  min-inline-size: 0;
-  min-block-size: var(--fit-target);
-  padding: 4px var(--space-small);
-  font-size: .875rem;
-  font-weight: 650;
-  overflow-wrap: anywhere;
+.view-skeleton-profile .profile-skeleton-action,
+.view-skeleton-profile .profile-info-toggle {
+  border-color: var(--fit-rule);
+  background: var(--fit-soft);
 }
-.profile-skeleton-segment > span { visibility: hidden; }
-.profile-skeleton-segment::after {
-  position: absolute;
-  inset: 0;
-  inline-size: 48%;
-  block-size: .5em;
-  margin: auto;
-  border-radius: var(--shape-small);
-  background: var(--profile-placeholder);
-  content: '';
-}
-
+.profile-skeleton-note { inline-size: min(100%, 11rem); }
 .profile-skeleton-management {
   min-block-size: 56px;
   padding-block: 8px;

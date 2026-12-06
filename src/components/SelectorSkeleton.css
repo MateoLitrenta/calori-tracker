@@ -1,0 +1,15 @@
+/* Reserve the glass selector's label wrapping and touch targets without mounting controls. */
+.selector-skeleton > span {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--fit-target);
+  min-inline-size: 0;
+  padding: 4px 8px;
+  color: transparent;
+  background: linear-gradient(var(--fit-rule) 0 0) center / 48% .52em no-repeat;
+  font-size: .875rem;
+  line-height: 1.25;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

@@ -1,3 +1,4 @@
+import { chartPeriod } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +13,7 @@ async function sample(localOrigin) {
     await page.evaluate(key=>window.__homeQA.switchAccount(key),account);
     await go(page,'Datos');
     for(const period of ['Semana','Mes','Año']){
-      await page.getByRole('group',{name:'Período'}).getByRole('button',{name:period,exact:true}).click();
+      await chartPeriod(page, period).click();
       const display=await page.evaluate(()=>{
         const firstText=elem=>elem?.firstChild?.textContent.trim()??null;
         return {

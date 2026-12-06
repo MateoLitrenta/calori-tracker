@@ -1,0 +1,78 @@
+.calori-glass-selector {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 3px;
+  background: var(--fit-soft);
+  border: 1px solid var(--fit-rule);
+  border-radius: var(--shape-capsule);
+}
+
+.calori-glass-selector > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  min-block-size: var(--fit-target);
+  padding: 4px 8px;
+  border-radius: inherit;
+  color: var(--fit-quiet);
+  font-size: .875rem;
+  line-height: 1.25;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.calori-glass-selector [data-glass-highlight] {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--fit-selection-edge);
+  border-radius: inherit;
+  background-color: var(--fit-selection-fill);
+  pointer-events: none;
+}
+
+.calori-glass-selector .calori-glass-label { position: relative; }
+.calori-glass-selector > [aria-checked="true"] { color: var(--fit-selection-ink); }
+.calori-glass-selector[data-glass-moving] [data-glass-highlight] { opacity: 0; }
+.calori-glass-selector[data-glass-traveling] > [aria-checked="true"] { color: var(--fit-quiet); }
+
+@media (hover: hover) {
+  .calori-glass-selector > [aria-checked="false"]:hover { background: var(--fit-surface); color: var(--fit-ink); }
+}
+
+.calori-glass-selector > button:focus-visible {
+  outline: none;
+  z-index: 1;
+}
+/* The opaque highlight paints inside the button, so draw its focus ring on top. */
+.calori-glass-selector > button:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  border: 2px solid var(--fit-focus);
+  pointer-events: none;
+}
+
+.calori-glass-selector > [aria-checked="true"]:focus-visible::after { border-color: var(--fit-selection-ink); }
+
+@container profile-appearance (max-width: 12em) {
+  .profile-theme-control.calori-glass-selector { grid-auto-flow: row; grid-auto-rows: 1fr; border-radius: var(--shape-card); }
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .calori-glass-selector { background: var(--fit-surface); border-color: var(--fit-control-line); }
+}
+@media (forced-colors: active) {
+  .calori-glass-selector { border-color: ButtonText; }
+  .calori-glass-selector > button:focus-visible::after { border-color: ButtonText; }
+  .calori-glass-selector > [aria-checked="true"]:focus-visible::after { border-color: HighlightText; }
+  .calori-glass-selector [aria-checked="true"] { forced-color-adjust: none; color: HighlightText; }
+  .calori-glass-selector [data-glass-highlight] { background: Highlight; border-color: Highlight; }
+}

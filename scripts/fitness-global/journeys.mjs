@@ -1,3 +1,4 @@
+import { segmentGroup, segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -30,11 +31,11 @@ async function reloadApp(page) {
 const shot=(page,name)=>page.screenshot({path:path.join(dir,name+'.jpg'),quality:85,animations:'disabled'});
 await test('Apariencia en vivo, formularios, diálogo y recarga',async page=>{
   await go(page,'Perfil');
-  const selector=page.getByRole('group',{name:'Apariencia'});
+  const selector=segmentGroup(page, 'Apariencia');
   const choose=async(label,expected)=>{
-    const button=selector.getByRole('button',{name:label,exact:true});
+    const button=segmentOption(selector, label);
     await button.click();
-    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    assert.ok(await segmentOption(selector, label, true).isVisible());
     await dark(page,expected);
   };
   await choose('Oscuro',true);
@@ -65,7 +66,7 @@ await test('Apariencia en vivo, formularios, diálogo y recarga',async page=>{
   await reloadApp(page);
   await go(page,'Perfil');
   await dark(page,false);
-  assert.equal(await selector.getByRole('button',{name:'Sistema'}).getAttribute('aria-pressed'),'true');
+  assert.ok(await segmentOption(selector, 'Sistema', true).isVisible());
   await page.emulateMedia({colorScheme:'dark'});
   for(const tab of Object.keys(tabs)) {await go(page,tab);await dark(page,true);}
   await choose('Claro',false);

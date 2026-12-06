@@ -1,3 +1,4 @@
+import { segmentGroup, segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rmdir, writeFile } from 'node:fs/promises';
@@ -400,18 +401,18 @@ async function profileScrollEnd(page) {
 
 async function profileScenarios(page, context) {
   await go(page, 'Perfil');
-  const appearance = page.getByRole('group', { name: 'Apariencia' });
+  const appearance = segmentGroup(page, 'Apariencia');
   const themes = [];
   for (const [choice, osPreference, scheme] of [['Claro', 'dark', 'light'], ['Oscuro', 'light', 'dark'], ['Sistema', 'dark', 'dark']]) {
     await page.emulateMedia({ colorScheme: osPreference });
-    await appearance.getByRole('button', { name: choice, exact: true }).click();
-    assert.equal(await appearance.getByRole('button', { pressed: true }).innerText(), choice);
+    await segmentOption(appearance, choice).click();
+    assert.equal(await segmentOption(appearance, undefined, true).innerText(), choice);
     await page.waitForFunction(dark => document.documentElement.classList.contains('dark') === dark, scheme === 'dark');
     themes.push({ choice, osPreference, scheme });
   }
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForFunction(() => !document.documentElement.classList.contains('dark'));
-  assert.equal(await appearance.getByRole('button', { pressed: true }).innerText(), 'Sistema');
+  assert.equal(await segmentOption(appearance, undefined, true).innerText(), 'Sistema');
   themes.push({ choice: 'Sistema', osPreference: 'light', scheme: 'light' });
 
   const closed = await profileScrollEnd(page);

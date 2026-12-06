@@ -1,3 +1,4 @@
+import { chartPeriod } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -65,7 +66,7 @@ async function sample(width, theme) {
     await close.focus(); await page.keyboard.press('Escape'); await observe();
     if (!before) assert.ok(await bars.nth(2).evaluate(el=>el===document.activeElement));
     await bars.nth(1).press('Enter');
-    await button(page,'Año').click(); await observe();
+    await chartPeriod(page, 'Año').click(); await observe();
     assert.equal(await bars.count(),12);
     assert.ok(await detail.isHidden());
     if (record) {
@@ -194,7 +195,7 @@ async function enlargedAndReceipt(theme) {
     await bars.first().click();
     await doubleText('.charts-insights');
     const lines=await page.locator('.charts-period button').first().evaluate(el=>{
-      const range=document.createRange(); range.selectNodeContents(el);
+      const range=document.createRange(); range.selectNodeContents(el.querySelector('.calori-glass-label') ?? el);
       return range.getClientRects().length;
     });
     assert.equal(lines,1,'Semana debe caber al 200 %');

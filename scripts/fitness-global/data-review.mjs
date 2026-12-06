@@ -1,3 +1,4 @@
+import { chartPeriod, segmentGroup, segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -48,7 +49,7 @@ async function photos(){
     try {
       await page.setViewportSize({width,height});
       await fixture(page,'rich');await go(page,'Datos');await snap(page,width+'-'+theme+'-semana');
-      await button(page,'Mes').click();await page.locator('.charts-bucket').first().click();
+      await chartPeriod(page, 'Mes').click();await page.locator('.charts-bucket').first().click();
       await snap(page,width+'-'+theme+'-mes','.charts-energy');
       if(theme==='light')await snap(page,width+'-'+theme+'-actividad','.charts-activity-panel');
       if(width===375 && theme==='dark'){await fixture(page,'empty');await snap(page,'375-dark-vacio');}
@@ -118,7 +119,7 @@ async function matrix(){
       for(const mode of ['rich','sparse','empty','extreme']){
         await fixture(page,mode);
         for(const period of periods){
-          await button(page,period).click();
+          await chartPeriod(page, period).click();
           await frames(page);
           const g=await geometry(page);
           summaryRows.push({width,theme,mode,period,...g});
@@ -161,13 +162,15 @@ function contrastSamples(){
   const rgba=s=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=s;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data];};
   const luminance=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
   const samples=[];
-  for(const selector of ['.charts-balance-value','.charts-summary-metrics dt','.charts-summary-metrics dd','.charts-range','.charts-legend span','.charts-scale span','.charts-bucket-label','.charts-detail dd','.charts-activity-value','.charts-comparison dd','.charts-period button[aria-pressed=true]']){
+  for(const selector of ['.charts-balance-value','.charts-summary-metrics dt','.charts-summary-metrics dd','.charts-range','.charts-legend span','.charts-scale span','.charts-bucket-label','.charts-detail dd','.charts-activity-value','.charts-comparison dd','.charts-period :is([aria-pressed=true], [aria-checked=true])']){
     const el=[...document.querySelectorAll(selector)].find(e=>e.getClientRects().length);
     if(!el)continue;
     const css=getComputedStyle(el),fg=luminance(rgba(css.color));
     const layers=[];
-    if(el.closest('.charts-period') && el.getAttribute('aria-pressed')==='true')
-      layers.push(rgba(getComputedStyle(el.parentElement.querySelector('.segmented-control-indicator')).backgroundColor));
+    if (el.closest('.charts-period')) {
+      const highlight = el.querySelector('[data-glass-highlight]') ?? el.parentElement.querySelector('.segmented-control-indicator');
+      layers.push(rgba(getComputedStyle(highlight).backgroundColor));
+    }
     for(let p=el;p;p=p.parentElement)layers.push(rgba(getComputedStyle(p).backgroundColor));
     const rgb=layers.reverse().reduce((bg,layer)=>bg.map((v,i)=>layer[i]*(layer[3]/255)+v*(1-layer[3]/255)),[255,255,255]);
     const bg=luminance(rgb),ratio=(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
@@ -182,8 +185,12 @@ async function interactions(){
     const {context,page,errors}=await open(browser,375,theme,theme);
     try{
       await fixture(page,'rich');await go(page,'Datos');
-      const periodButton=button(page,'Semana');await periodButton.focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
-      assert.equal(await button(page,'Mes').getAttribute('aria-pressed'),'true');
+      const picker = segmentGroup(page, 'Período');
+      const radios = await picker.getAttribute('role') === 'radiogroup';
+      await chartPeriod(page, 'Semana').focus();
+      if (radios) await page.keyboard.press('ArrowRight');
+      else { await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); }
+      assert.ok(await segmentOption(picker, 'Mes', true).isVisible());
       const bucket=page.locator('.charts-bucket').nth(1);
       await bucket.focus();await page.keyboard.press('Enter');
       const detail=page.locator('#charts-bucket-detail');
@@ -196,16 +203,25 @@ async function interactions(){
       await bucket.hover();assert.equal(await detail.getAttribute('data-selected'), before ? 'true' : 'false');
       await bucket.click();
       await button(page,'Quitar selección del gráfico').click();assert.equal(await detail.getAttribute('data-selected'),'false');
-      const motion=await page.locator('.charts-period .segmented-control-indicator').evaluate(el=>getComputedStyle(el).transitionDuration);
+      const highlight = picker.locator('[data-glass-highlight], .segmented-control-indicator');
+      const motion = await highlight.evaluate(el => getComputedStyle(el).transitionDuration);
       assert.equal(parseFloat(motion),0);
+      if (radios) assert.equal(await picker.locator('canvas').count(), 0);
       await page.emulateMedia({reducedMotion:'no-preference'});
-      const normalMotion=await page.locator('.charts-period .segmented-control-indicator').evaluate(el=>getComputedStyle(el).transitionDuration);
-      assert.ok(parseFloat(normalMotion)>0&&parseFloat(normalMotion)<=.25);
+      let normalMotion;
+      if (radios) {
+        // CSS stays static while WebGL animates the lens. check-first-glass exercises optical travel.
+        normalMotion = await page.evaluate(() => typeof WebGL2RenderingContext === 'function') ? 'canvas' : 'static';
+        if (normalMotion === 'canvas') await picker.locator('canvas').waitFor({state:'attached'});
+      } else {
+        normalMotion = await highlight.evaluate(el => getComputedStyle(el).transitionDuration);
+        assert.ok(parseFloat(normalMotion)>0&&parseFloat(normalMotion)<=.25);
+      }
       // One old meal: the week and month are empty although the year has a real zero.
       await page.evaluate(()=>{const q=window.__homeQA, day='2026-10-11',src=q.profiles.A.records[q.today];
         q.setProfile({records:{[day]:{...src,dateStr:day,date:day+'T12:00:00',steps:0,workouts:[],meals:[{...src.meals[0],calories:0}]}}});});
-      for(const period of ['Semana','Mes']){await button(page,period).click();await page.locator('.charts-empty').waitFor();}
-      await page.setViewportSize({width:1440,height:900});await button(page,'Año').click();
+      for(const period of ['Semana','Mes']){await chartPeriod(page, period).click();await page.locator('.charts-empty').waitFor();}
+      await page.setViewportSize({width:1440,height:900});await chartPeriod(page, 'Año').click();
       const buckets=page.locator('.charts-bucket');assert.equal(await buckets.count(),12);
       await page.setViewportSize({width:375,height:812});await frames(page);
       const scroll=page.locator('.charts-plot-scroll');
@@ -246,7 +262,7 @@ async function recordVideo(){
     await page.locator('.fitness-home').waitFor();await fixture(page,'rich');await go(page,'Datos');
     await frames(page);startAt=performance.now();
     const pause=ms=>page.waitForTimeout(ms);
-    await pause(650);await button(page,'Mes').click();await pause(800);
+    await pause(650);await chartPeriod(page, 'Mes').click();await pause(800);
     const energy=page.locator('.charts-energy');
     await energy.evaluate(el=>el.scrollIntoView({block:'start',behavior:'smooth'}));await pause(800);
     const bucket=page.locator('.charts-bucket').nth(1);

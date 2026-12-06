@@ -1,4 +1,5 @@
 import SegmentedControl from './SegmentedControl';
+import CaloriGlassSelector from './CaloriGlassSelector';
 import './FitnessProfile.css';
 import { useState, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useAppStore } from '../hooks/useAppStore';
@@ -591,7 +592,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
             <h2 id="profile-information-heading" className="profile-section-title"><SlidersHorizontal size={20} aria-hidden="true" /> {settings.appearance}</h2>
             <div className="profile-appearance-row">
               <p className="profile-muted profile-appearance-copy">{settings.appearanceHint}</p>
-              <SegmentedControl className="profile-theme-control segmented-control--glass" label={settings.appearance} options={themeOptions}
+              <CaloriGlassSelector className="profile-theme-control" label={settings.appearance} options={themeOptions}
                 value={theme} onChange={setTheme} />
             </div>
             <div className="profile-language-row">

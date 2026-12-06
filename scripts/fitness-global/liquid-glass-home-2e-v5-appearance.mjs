@@ -1,3 +1,4 @@
+import { segmentGroup, segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,8 +18,8 @@ async function checkTarget(button) {
 }
 
 async function checkFocus(button) {
-  assert.ok(await button.evaluate(el => el === document.activeElement && el.matches(':focus-visible') &&
-    getComputedStyle(el).outlineStyle !== 'none'));
+  assert.ok(await button.evaluate(el => el === document.activeElement && el.matches(':focus-visible') && (
+    getComputedStyle(el).outlineStyle !== 'none' || (getComputedStyle(el, '::after').content !== 'none' && parseFloat(getComputedStyle(el, '::after').borderTopWidth) >= 2))));
 }
 
 async function verifySystem(page) {
@@ -99,21 +100,21 @@ try {
           await verifySystem(page);
         }
         await go(page, 'Perfil');
-        const group = page.getByRole('group', { name: 'Apariencia' });
+        const group = segmentGroup(page, 'Apariencia');
         await group.scrollIntoViewIfNeeded();
-        const system = group.getByRole('button', { name: 'Sistema' });
+        const system = segmentOption(group, 'Sistema');
         await checkTarget(system);
-        if (width >= 768) assert.equal(await system.getAttribute('aria-pressed'), 'true');
+        if (width >= 768) assert.ok(await segmentOption(group, 'Sistema', true).isVisible());
         for (const [name, value] of [['Oscuro','dark'], ['Claro','light'], ['Sistema','system']]) {
-          const button = group.getByRole('button', { name });
+          const button = segmentOption(group, name);
           await button.focus();
           await button.press('Enter');
-          assert.equal(await button.getAttribute('aria-pressed'), 'true');
+          assert.ok(await segmentOption(group, name, true).isVisible());
           assert.equal(await page.evaluate(() => localStorage.getItem('calori-theme')), value);
           await checkFocus(button);
         }
         await verifySystem(page);
-        await group.getByRole('button', { name: theme === 'dark' ? 'Oscuro' : 'Claro' }).click();
+        await segmentOption(group, theme === 'dark' ? 'Oscuro' : 'Claro').click();
         await checkLargeDialog(page);
         assert.deepEqual(await page.evaluate(() => [window.__homeQA.writes.length, window.__homeQA.aiCalls.length,
           window.__homeQA.externalRequests]), [0, 0, 0]);

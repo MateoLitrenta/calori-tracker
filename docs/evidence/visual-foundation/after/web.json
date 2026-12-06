@@ -1,0 +1,286 @@
+{
+  "phase": "after",
+  "browser": "158.0.8127.108",
+  "sessions": [
+    {
+      "width": 1440,
+      "height": 900,
+      "language": "es",
+      "theme": "light",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 655.51,
+        "cardBottom": 877.09,
+        "availableBottom": 900,
+        "clearance": 22.91,
+        "scrollTop": 354,
+        "maxScroll": 354,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 539.03,
+        "cardBottom": 875.24,
+        "availableBottom": 900,
+        "clearance": 24.76,
+        "scrollTop": 470,
+        "maxScroll": 470,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "periodStyle": {
+        "dimensions": [
+          [
+            97,
+            44
+          ],
+          [
+            97,
+            44
+          ],
+          [
+            97,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 8.47,
+        "flatHighlight": true
+      },
+      "appearanceStyle": {
+        "dimensions": [
+          [
+            146,
+            44
+          ],
+          [
+            146,
+            44
+          ],
+          [
+            146,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 8.47,
+        "flatHighlight": true
+      },
+      "pageErrors": 0
+    },
+    {
+      "width": 320,
+      "height": 680,
+      "language": "en",
+      "theme": "light",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 240.18,
+        "cardBottom": 569.01,
+        "availableBottom": 604.41,
+        "clearance": 35.4,
+        "scrollTop": 934,
+        "maxScroll": 934,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 65.37,
+        "cardBottom": 568.09,
+        "availableBottom": 604.41,
+        "clearance": 36.32,
+        "scrollTop": 1472,
+        "maxScroll": 1472,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "periodStyle": {
+        "dimensions": [
+          [
+            92,
+            44
+          ],
+          [
+            92,
+            44
+          ],
+          [
+            92,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 8.47,
+        "flatHighlight": true
+      },
+      "appearanceStyle": {
+        "dimensions": [
+          [
+            81,
+            44
+          ],
+          [
+            81,
+            44
+          ],
+          [
+            81,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 8.47,
+        "flatHighlight": true
+      },
+      "pageErrors": 0
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "language": "es",
+      "theme": "dark",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 655.51,
+        "cardBottom": 877.09,
+        "availableBottom": 900,
+        "clearance": 22.91,
+        "scrollTop": 354,
+        "maxScroll": 354,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 539.03,
+        "cardBottom": 875.24,
+        "availableBottom": 900,
+        "clearance": 24.76,
+        "scrollTop": 470,
+        "maxScroll": 470,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "periodStyle": {
+        "dimensions": [
+          [
+            97,
+            44
+          ],
+          [
+            97,
+            44
+          ],
+          [
+            97,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 7.01,
+        "flatHighlight": true
+      },
+      "appearanceStyle": {
+        "dimensions": [
+          [
+            146,
+            44
+          ],
+          [
+            146,
+            44
+          ],
+          [
+            146,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 7.01,
+        "flatHighlight": true
+      },
+      "pageErrors": 0
+    },
+    {
+      "width": 320,
+      "height": 680,
+      "language": "en",
+      "theme": "dark",
+      "sparse": {
+        "card": "charts-activity-panel",
+        "cardTop": 240.18,
+        "cardBottom": 569.01,
+        "availableBottom": 604.41,
+        "clearance": 35.39,
+        "scrollTop": 934,
+        "maxScroll": 934,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "comparison": {
+        "card": "charts-comparison",
+        "cardTop": 65.37,
+        "cardBottom": 568.09,
+        "availableBottom": 604.41,
+        "clearance": 36.32,
+        "scrollTop": 1472,
+        "maxScroll": 1472,
+        "horizontalOverflow": 0,
+        "controlsInFinalCard": 0
+      },
+      "finalControl": true,
+      "periodStyle": {
+        "dimensions": [
+          [
+            92,
+            44
+          ],
+          [
+            92,
+            44
+          ],
+          [
+            92,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 7.01,
+        "flatHighlight": true
+      },
+      "appearanceStyle": {
+        "dimensions": [
+          [
+            81,
+            44
+          ],
+          [
+            81,
+            44
+          ],
+          [
+            81,
+            44
+          ]
+        ],
+        "singleTabStop": true,
+        "focusVisible": true,
+        "selectedContrast": 7.01,
+        "flatHighlight": true
+      },
+      "pageErrors": 0
+    }
+  ]
+}

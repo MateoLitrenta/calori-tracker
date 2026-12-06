@@ -10,9 +10,6 @@ const indicators = ['.bottom-nav-indicator', '.sidebar-nav-indicator'];
 const root = parent => parent.type === 'root';
 const query = (name, condition) => parent => parent.type === 'atrule' && parent.name === name && condition.test(parent.params);
 const glassSupport = query('supports', /backdrop-filter.*color-mix/);
-const tintSupport = query('supports', /^\(background: color-mix/);
-const relativeTintSupport = query('supports', /^\(color: hsl\(from red /);
-const darkTint = ':where(html.dark) :is(.bottom-nav-indicator, .sidebar-nav-indicator)';
 const contrastPreference = query('media', /prefers-contrast: more.*prefers-reduced-transparency: reduce/);
 const forcedColors = query('media', /forced-colors: active/);
 
@@ -48,13 +45,10 @@ test('navigation material falls back to an opaque surface and keeps blur scoped 
 
 test('navigation selection has a solid fallback and pairs system colors in forced-colors mode', () => {
   for (const indicator of indicators) {
-    assert.equal(value(styles, indicator, 'background'), 'var(--fit-board)');
-    assert.equal(value(styles, indicator, 'border'), '1px solid var(--glass-nav-selected-edge)');
-    assert.match(value(styles, indicator, 'background', tintSupport), /linear-gradient\([\s\S]*var\(--fit-orange\)/);
+    assert.equal(value(styles, indicator, 'background'), 'var(--fit-selection-fill)');
+    assert.equal(value(styles, indicator, 'border'), '1px solid var(--fit-selection-edge)');
     assert.equal(value(styles, indicator, 'background', forcedColors), 'Highlight');
   }
-  assert.match(value(styles, darkTint, 'background', relativeTintSupport),
-    /hsl\(from var\(--fit-orange\) h s var\(--glass-nav-tint-lightness-high\)\)[\s\S]*hsl\(from var\(--fit-orange\) h s var\(--glass-nav-tint-lightness-low\)\)/);
   const current = ':is(.bottom-nav-item, .sidebar-nav-item)[aria-current="page"]';
   assert.equal(value(styles, current, 'color', forcedColors), 'HighlightText');
   assert.equal(value(styles, current + ':focus-visible', 'outline-color', forcedColors), 'HighlightText');
@@ -78,14 +72,6 @@ const percent = token => {
   assert.match(token, /^\d+(?:\.\d+)?%$/);
   return Number.parseFloat(token) / 100;
 };
-function withLightness(color, lightness) {
-  const max = Math.max(...color), min = Math.min(...color);
-  const chroma = max - min;
-  const saturation = chroma / (1 - Math.abs(max + min - 1));
-  const nextChroma = saturation * (1 - Math.abs(2 * lightness - 1));
-  return color.map(channel => lightness - nextChroma / 2 + nextChroma * (channel - min) / chroma);
-}
-
 test('navigation tokens retain text, icon, focus and selection contrast across backdrop extremes', () => {
   for (const button of ['.bottom-nav-item', '.sidebar-nav-item']) {
     assert.equal(value(styles, button, 'color'), 'var(--fit-ink)');
@@ -98,21 +84,12 @@ test('navigation tokens retain text, icon, focus and selection contrast across b
     const token = (css, property) => (theme === 'Oscuro' ? value(css, 'html.dark', property) : undefined)
       ?? value(css, ':root', property);
     const color = property => rgb(token(palette, property));
-    const board = color('--fit-board'), ink = color('--fit-ink'), focus = color('--fit-focus');
-    const orange = color('--fit-orange'), surface = color('--fit-surface'), soft = color('--fit-soft');
-    const edgeToken = token(styles, '--glass-nav-selected-edge').match(/^var\((--[\w-]+)\)$/)?.[1];
-    assert.ok(edgeToken);
-    const selectedEdge = color(edgeToken);
-    const low = percent(token(styles, '--glass-nav-tint-low'));
-    const high = percent(token(styles, '--glass-nav-tint-high'));
-    const tint = Array.from({ length: 11 }, (_, index) => mix(orange, board, low + (high - low) * index / 10));
-    if (theme === 'Oscuro') {
-      const lowerLightness = percent(token(styles, '--glass-nav-tint-lightness-low'));
-      const upperLightness = percent(token(styles, '--glass-nav-tint-lightness-high'));
-      const saturatedStops = Array.from({ length: 11 }, (_, index) =>
-        withLightness(orange, lowerLightness + (upperLightness - lowerLightness) * index / 10));
-      tint.push(...saturatedStops);
-    }
+    const ink = color('--fit-ink'), focus = color('--fit-focus');
+    const surface = color('--fit-surface'), soft = color('--fit-soft');
+    const selectedEdge = color('--fit-accent'), selected = color('--fit-selection-fill');
+    assert.equal(token(palette, '--fit-selection-edge'), 'var(--fit-accent)');
+    assert.equal(token(palette, '--fit-selection-ink'), 'var(--fit-ink)');
+    assert.equal(value(styles, ':is(.bottom-nav-item, .sidebar-nav-item)[aria-current="page"]', 'color'), 'var(--fit-selection-ink)');
     const reflection = token(styles, '--glass-nav-reflection').match(/^rgb\(255 255 255 \/ ([.\d]+)\)$/)?.[1];
     assert.ok(reflection);
 
@@ -126,12 +103,12 @@ test('navigation tokens retain text, icon, focus and selection contrast across b
         assert.ok(contrast(focus, backdrop) >= 3, theme + ' ' + target + ' focus');
         assert.ok(contrast(selectedEdge, backdrop) >= 3, theme + ' ' + target + ' active edge');
         if (target === '.app-sidebar') {
-          for (const property of ['--fit-quiet', '--fit-danger']) {
+          for (const property of ['--fit-quiet', '--fit-accent']) {
             assert.ok(contrast(color(property), backdrop) >= 4.5, theme + ' sidebar ' + property);
           }
         }
       }
-      for (const backdrop of [...tint, board, soft]) {
+      for (const backdrop of [selected, soft]) {
         assert.ok(contrast(ink, backdrop) >= 4.5, theme + ' selection/hover label/icon');
         assert.ok(contrast(focus, backdrop) >= 3, theme + ' selection/hover focus');
       }

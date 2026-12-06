@@ -44,6 +44,9 @@
   --fit-orange: #ff9a53;
   --fit-on-orange: #241b14;
   --fit-accent: #924111;
+  --fit-selection-fill: #ffab72;
+  --fit-selection-ink: var(--fit-ink);
+  --fit-selection-edge: var(--fit-accent);
   --fit-score: #984015;
   --fit-focus: #844118;
   --fit-track: #cfc7b9;
@@ -73,6 +76,7 @@ html.dark {
   --fit-board-ink: #f7f6ed;
   --fit-board-muted: #c8d0cb;
   --fit-accent: #ffac72;
+  --fit-selection-fill: #824116;
   --fit-score: var(--fit-orange);
   --fit-focus: #ffc28d;
   --fit-track: #424c49;
@@ -110,7 +114,7 @@ body > .home-variants:has([data-entry-glass], .home-date-picker) {
 }
 .app-sidebar .sidebar-footer { border-color: var(--fit-rule); }
 .sidebar-label { color: var(--fit-quiet); }
-.sidebar-login { background: var(--fit-orange); color: var(--fit-on-orange); }
+.sidebar-login { background: var(--fit-selection-fill); color: var(--fit-selection-ink); border: 1px solid var(--fit-selection-edge); }
 .appearance-trigger { border: 1px solid var(--fit-rule); border-radius: var(--fit-control-radius); color: var(--fit-ink); }
 .appearance-picker { border: 1px solid var(--fit-rule); border-radius: var(--fit-control-radius); }
 .appearance-picker button { min-height: var(--fit-target); }

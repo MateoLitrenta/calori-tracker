@@ -19,6 +19,8 @@
   .app-shell { height: 100dvh; }
   .app-shell .app-stage, .app-shell .app-main, .app-shell .app-content { min-width: 0; min-height: 0; }
   .app-shell .app-main { padding: var(--space-section); }
+  /* Include the entire Datos grid in the scroll size before the main’s end padding. */
+  .app-shell[data-tab="charts"] .app-content { flex-shrink: 0; }
   .app-shell-coach .app-main { overflow: hidden; }
   .app-shell-coach .app-content { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
   .app-shell-coach .assistant-view { --chat-message-gap: var(--space-panel); max-width: var(--content-max); min-height: 0; border-radius: var(--radius-panel); }

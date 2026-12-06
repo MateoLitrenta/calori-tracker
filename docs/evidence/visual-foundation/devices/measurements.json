@@ -1,0 +1,214 @@
+{
+  "ios": {
+    "before": [
+      {
+        "theme": "light",
+        "width": 402,
+        "height": 714,
+        "selectorWidth": 370,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": false,
+        "overflow": false,
+        "inner": 714,
+        "vv": 714,
+        "main": 754,
+        "top": 803,
+        "scroll": 1557,
+        "padding": "96px",
+        "nav": 637.734375,
+        "cardBottom": 642.09375,
+        "last": "Activity",
+        "gap": -4,
+        "appearance": {
+          "selected": "Light",
+          "height": 44,
+          "choices": 3
+        }
+      },
+      {
+        "theme": "dark",
+        "width": 402,
+        "height": 714,
+        "selectorWidth": 370,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": false,
+        "overflow": false,
+        "inner": 714,
+        "vv": 714,
+        "main": 754,
+        "top": 803,
+        "scroll": 1557,
+        "padding": "96px",
+        "nav": 637.734375,
+        "cardBottom": 642.09375,
+        "last": "Activity",
+        "gap": -4,
+        "appearance": {
+          "selected": "Dark",
+          "height": 44,
+          "choices": 3
+        }
+      }
+    ],
+    "after": [
+      {
+        "theme": "light",
+        "width": 402,
+        "height": 714,
+        "selectorWidth": 370,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": true,
+        "overflow": false,
+        "inner": 714,
+        "vv": 714,
+        "main": 714,
+        "top": 841,
+        "scroll": 1555,
+        "padding": "96px",
+        "nav": 637.734375,
+        "cardBottom": 602.09375,
+        "last": "Activity",
+        "gap": 36,
+        "appearance": {
+          "selected": "Light",
+          "height": 44,
+          "choices": 3
+        }
+      },
+      {
+        "theme": "dark",
+        "width": 402,
+        "height": 714,
+        "selectorWidth": 370,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": true,
+        "overflow": false,
+        "inner": 714,
+        "vv": 714,
+        "main": 714,
+        "top": 841,
+        "scroll": 1555,
+        "padding": "96px",
+        "nav": 637.734375,
+        "cardBottom": 602.09375,
+        "last": "Activity",
+        "gap": 36,
+        "appearance": {
+          "selected": "Dark",
+          "height": 44,
+          "choices": 3
+        }
+      }
+    ]
+  },
+  "android": {
+    "before": [
+      {
+        "theme": "light",
+        "width": 411,
+        "height": 704,
+        "selectorWidth": 379.4285888671875,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": false,
+        "overflow": false,
+        "inner": 704,
+        "vv": 704,
+        "main": 816,
+        "top": 752.3809814453125,
+        "scroll": 1568,
+        "padding": "96px",
+        "nav": 627.922607421875,
+        "cardBottom": 704.0833435058594,
+        "last": "Activity",
+        "gap": -76,
+        "appearance": {
+          "selected": "Light",
+          "height": 44,
+          "choices": 3
+        }
+      },
+      {
+        "theme": "dark",
+        "width": 411,
+        "height": 704,
+        "selectorWidth": 379.4285888671875,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": false,
+        "overflow": false,
+        "inner": 704,
+        "vv": 704,
+        "main": 816,
+        "top": 752.3809814453125,
+        "scroll": 1568,
+        "padding": "96px",
+        "nav": 627.922607421875,
+        "cardBottom": 704.0833435058594,
+        "last": "Activity",
+        "gap": -76,
+        "appearance": {
+          "selected": "Dark",
+          "height": 44,
+          "choices": 3
+        }
+      }
+    ],
+    "after": [
+      {
+        "theme": "light",
+        "width": 411,
+        "height": 704,
+        "selectorWidth": 379.4285888671875,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": true,
+        "overflow": false,
+        "inner": 704,
+        "vv": 704,
+        "main": 704,
+        "top": 862.4761962890625,
+        "scroll": 1566,
+        "padding": "96px",
+        "nav": 627.922607421875,
+        "cardBottom": 591.9880981445312,
+        "last": "Activity",
+        "gap": 36,
+        "appearance": {
+          "selected": "Light",
+          "height": 44,
+          "choices": 3
+        }
+      },
+      {
+        "theme": "dark",
+        "width": 411,
+        "height": 704,
+        "selectorWidth": 379.4285888671875,
+        "targetHeight": 44,
+        "active": "Month",
+        "renderer": true,
+        "overflow": false,
+        "inner": 704,
+        "vv": 704,
+        "main": 704,
+        "top": 862.4761962890625,
+        "scroll": 1566,
+        "padding": "96px",
+        "nav": 627.922607421875,
+        "cardBottom": 591.9880981445312,
+        "last": "Activity",
+        "gap": 36,
+        "appearance": {
+          "selected": "Dark",
+          "height": 44,
+          "choices": 3
+        }
+      }
+    ]
+  }
+}

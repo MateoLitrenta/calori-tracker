@@ -1,4 +1,4 @@
-import SegmentedControl from './SegmentedControl';
+import CaloriGlassSelector from './CaloriGlassSelector';
 import './FitnessCharts.css';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChartBar, Footprints, Barbell, CalendarBlank, CaretDown, CaretLeft, CaretRight, Fire, Timer, X } from '@phosphor-icons/react';
@@ -137,7 +137,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
           <h1 className="screen-title">{navigation[language].tabs.charts}</h1>
           <p className="charts-range"><CalendarBlank size={16} aria-hidden="true" />{dateRange(data.start, data.end, true)}</p>
         </div>
-        <SegmentedControl className="charts-period segmented-control--glass" label={copy.period.control}
+        <CaloriGlassSelector className="charts-period" label={copy.period.control}
           options={insightsPeriods.map(value => ({ value, label: copy.period.labels[value] }))}
           value={period} onChange={value => updateSelection({ period: value, bucket: null })} />
       </header>

@@ -1,3 +1,4 @@
+import { segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -213,7 +214,7 @@ async function record(browser, width, height) {
       await button(page.locator('.appearance-picker'), 'Oscuro').click();
     } else {
       await go(page, 'Perfil');
-      await button(page.locator('.profile-theme-control'), 'Oscuro').click();
+      await segmentOption(page.locator('.profile-theme-control'), 'Oscuro').click();
       await pause();
       await go(page, 'Inicio');
     }

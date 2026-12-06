@@ -24,7 +24,6 @@
 .charts-range svg { flex: none; color: var(--fit-accent); }
 .charts-view .charts-period { inline-size: min(100%, 19rem); }
 .charts-view :is(button, summary):focus-visible { outline: 2px solid var(--fit-focus); outline-offset: -2px; }
-.charts-view .charts-period button[aria-pressed="true"]:focus-visible { outline-color: var(--fit-on-orange); }
 
 .charts-panel {
   min-width: 0;
