@@ -29,7 +29,6 @@
 .charts-skeleton-tick { width: 1.3em; }
 
 .view-skeleton-charts .charts-range { min-block-size: 1lh; }
-.charts-skeleton-summary-foot > * { min-width: 0; }
 .charts-skeleton-method { display: flex; align-items: center; min-block-size: 44px; }
 .charts-skeleton-method > span { width: 7rem; }
 .view-skeleton-charts .charts-legend i,

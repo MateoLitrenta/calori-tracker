@@ -2,9 +2,11 @@
 
 ## Primera entrega · Base visual
 
-La revisión parte del cierre móvil 8A en `ee164b785fa121a38b1ce0a8e51416b990fb3927`. El primer bloque ajusta la composición de carga de Inicio, Coach, Datos y Perfil, el espacio final de Datos y los colores de selección de Calori. El selector de período de Datos y el de Apariencia en Perfil incorporan la lente de Liquid Glass. Las ventas siguen desactivadas. [Integración y licencia](../src/vendor/liquid-glass/README.md) · [Comparativas y laboratorio](evidence/visual-foundation/README.md)
+El PR #123 partió del cierre móvil 8A y quedó publicado desde el merge `3b7570faa2499d8f4f01390c31f2e74a91419d88`. El primer bloque ajustó la composición de carga de Inicio, Coach, Datos y Perfil, el espacio final de Datos y los colores de selección de Calori. El selector de período de Datos y el de Apariencia en Perfil incorporan la lente de Liquid Glass. Las ventas siguen desactivadas. [Integración y licencia](../src/vendor/liquid-glass/README.md) · [Comparativas y laboratorio](evidence/visual-foundation/README.md)
 
 ## Segunda entrega · Refinamiento de pantallas
+
+La rama de revisión parte del merge del PR #123. [Comparativas y comprobaciones](evidence/visual-refinement/README.md)
 
 - **Inicio.** Compactar el estado vacío y equilibrar la acción de agregar comida con los registros.
 - **Coach.** Acercar resumen, sugerencias y campo de escritura. Reproducir el salto transitorio al abrir el teclado en el simulador y medir las posiciones del campo y del área visible. Preservar el compositor de escritorio arriba durante la bienvenida y al pie durante la conversación, junto con las áreas seguras y el acceso al formulario de 8A.

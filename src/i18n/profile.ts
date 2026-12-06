@@ -13,7 +13,7 @@ interface ProfileMessages {
     sexLabels: Record<UserSex, string>;
     saved: string; saveFailed: string;
     invalid: Record<'name' | 'age' | 'weight' | 'height', string>;
-    weight: { current: string; base: string; baseField: string; measured: string; none: string; help: string };
+    weight: { current: string; base: string; baseField: string; measured: string; none: string; baseHint: string; help: string };
   };
   photo: {
     previewAlt: string; previewState: string; choose: string; change: string; preparing: string;
@@ -23,7 +23,7 @@ interface ProfileMessages {
   };
   energy: {
     explanationTitle: string; weightMethod: string; expenditureFormula: string; overlap: string;
-    goal: string; goalControl: string; editGoal: string; edit: string; descriptions: Record<UserGoal, string>;
+    goal: string; goalMissing: string; goalControl: string; editGoal: string; edit: string; descriptions: Record<UserGoal, string>;
     adjustment: string; saved: string; saveFailed: string;
   };
   password: {
@@ -57,6 +57,7 @@ export const profileMessages = {
       weight: {
         current: 'Peso actual registrado', base: 'Peso base para estimaciones', baseField: 'Peso base para estimaciones (kg)',
         measured: 'Medición del', none: 'Todavía no hay mediciones registradas.',
+        baseHint: 'Se usa hasta la primera medición.',
         help: 'Al guardar, se recalculan las estimaciones de los días anteriores a tu primera medición. Si todavía no registraste ninguna, el cambio aplica a todos los días.',
       },
     },
@@ -80,7 +81,7 @@ export const profileMessages = {
       weightMethod: 'Para cada fecha, calculamos tu gasto en reposo (TMB) con la última medición disponible hasta ese día. Antes de la primera medición usamos tu peso base.',
       expenditureFormula: 'Gasto estimado = TMB + calorías de pasos + calorías de ejercicio registrados.',
       overlap: 'Pasos y ejercicio pueden solaparse. Usamos los valores registrados sin correcciones.',
-      goal: 'Mi objetivo', goalControl: 'Objetivo energético', editGoal: 'Editar objetivo energético', edit: 'Editar',
+      goal: 'Mi objetivo', goalMissing: 'Objetivo sin definir', goalControl: 'Objetivo energético', editGoal: 'Editar objetivo energético', edit: 'Editar',
       descriptions: {
         Déficit: 'La ingesta recomendada queda por debajo de tu gasto estimado.',
         Mantenimiento: 'La ingesta recomendada coincide con tu gasto estimado.',
@@ -135,6 +136,7 @@ export const profileMessages = {
       weight: {
         current: 'Latest recorded weight', base: 'Weight used for estimates', baseField: 'Weight used for estimates (kg)',
         measured: 'Measured', none: 'You haven’t recorded your weight yet.',
+        baseHint: 'Used until your first measurement.',
         help: 'Saving recalculates estimates for days before your first weight measurement. If you haven’t recorded one yet, the change applies to all days.',
       },
     },
@@ -158,7 +160,7 @@ export const profileMessages = {
       weightMethod: 'We estimate your basal metabolic rate (BMR) for each day using the latest measurement available on that date. For days before your first measurement, we use the weight in your profile.',
       expenditureFormula: 'Estimated energy expenditure = BMR + calories from recorded steps + calories from logged workouts.',
       overlap: 'Steps and workouts can overlap. We use the recorded values as entered.',
-      goal: 'My goal', goalControl: 'Energy goal', editGoal: 'Edit energy goal', edit: 'Edit',
+      goal: 'My goal', goalMissing: 'No goal set', goalControl: 'Energy goal', editGoal: 'Edit energy goal', edit: 'Edit',
       descriptions: {
         Déficit: 'Your recommended calorie intake is below your estimated energy expenditure.',
         Mantenimiento: 'Your recommended calorie intake matches your estimated energy expenditure.',

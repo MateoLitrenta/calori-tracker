@@ -1,3 +1,4 @@
+import { segmentGroup, segmentOption } from '../fitness-global/segmented-options.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -51,7 +52,7 @@ async function observeDaily(page,after){
 }
 async function observeWeek(page,after){
   const section=await history(page);
-  await section.getByRole('group',{name:'Período del historial'}).getByRole('button',{name:'Semana',exact:true}).click();
+  await segmentOption(segmentGroup(section, 'Período del historial'), 'Semana').click();
   const values=await raw(page),summary=section.locator('.ah-period-summary');
   const dates=await section.locator('.ah-day').evaluateAll(els=>els.map(e=>e.dataset.date));
   assert.deepEqual(dates,values.dates);

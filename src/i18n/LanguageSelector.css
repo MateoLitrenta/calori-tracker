@@ -7,6 +7,24 @@
   block-size: var(--fit-target);
 }
 
+.language-selector[data-show-preference] { max-inline-size: 100%; }
+.language-selector[data-show-preference] .language-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--fit-target);
+  padding: 5px 10px;
+  border-radius: var(--shape-capsule);
+  font-size: .875rem;
+  line-height: 1.35;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.language-selector[data-show-preference] .language-trigger svg { flex: none; }
+
 .language-selector .language-options {
   position: absolute;
   z-index: 50;

@@ -22,6 +22,7 @@ const spanish = {
   energy: {
     intake: 'Calorías consumidas', expenditure: 'Gasto estimado', total: 'Balance acumulado', summary: 'Resumen energético',
     provisional: 'Balance provisional', balance: 'Balance energético', noEnergy: 'Sin datos de energía', withoutMeals: 'Sin comidas registradas',
+    emptyHint: 'Agregá una comida para ver tu balance.',
     noData: 'Sin datos', periodBasis: 'Según los registros disponibles del período.', dayBasis: 'Según tus registros. El día puede estar incompleto.',
     average: 'Promedio diario: {value} kcal/día', comparison: 'Consumo registrado y gasto estimado a la misma escala',
     breakdown: 'Ver desglose', scale: 'Comparación en kcal · misma escala', basedOnLogs: 'Según tus registros',
@@ -54,7 +55,7 @@ const spanish = {
   records: {
     heading: 'Registros del día', count: { one: '{count} registro', other: '{count} registros' }, showAll: 'Ver todos los registros ({count})',
     showLess: 'Mostrar menos', returnToHistory: '← Volver a Tu actividad',
-    empty: 'Las comidas y los ejercicios que agregues para este día aparecerán acá.', detail: 'Detalle del registro',
+    empty: 'Todavía no hay comidas ni ejercicios.', detail: 'Detalle del registro',
     closeDetail: 'Cerrar detalle', workout: 'Ejercicio · {duration} min', detailTime: '{time} hs',
     edit: 'Editar', remove: 'Eliminar', cancel: 'Cancelar', distance: 'Distancia', pace: 'Ritmo',
     removedRecord: 'Este registro ya no está en este día.', removing: 'Eliminando…',
@@ -92,6 +93,7 @@ const english = {
   energy: {
     intake: 'Calories consumed', expenditure: 'Estimated expenditure', total: 'Cumulative balance', summary: 'Energy summary',
     provisional: 'Provisional balance', balance: 'Energy balance', noEnergy: 'No energy data', withoutMeals: 'No meals logged',
+    emptyHint: 'Log a meal to see your balance.',
     noData: 'No data', periodBasis: 'Based on the records available for this period.', dayBasis: 'Based on your records so far. The day may be incomplete.',
     average: 'Daily average: {value} kcal/day', comparison: 'Logged intake and estimated expenditure on the same scale',
     breakdown: 'View breakdown', scale: 'Comparison in kcal · same scale', basedOnLogs: 'Based on your records',
@@ -124,7 +126,7 @@ const english = {
   records: {
     heading: 'Daily records', count: { one: '{count} record', other: '{count} records' }, showAll: 'View all records ({count})',
     showLess: 'Show fewer', returnToHistory: '← Back to Your activity',
-    empty: 'Any meals and workouts you log for this day will appear here.', detail: 'Record details',
+    empty: 'No meals or workouts logged yet.', detail: 'Record details',
     closeDetail: 'Close details', workout: 'Workout · {duration} min', detailTime: '{time}',
     edit: 'Edit', remove: 'Delete', cancel: 'Cancel', distance: 'Distance', pace: 'Pace',
     removedRecord: 'This record is no longer on this day.', removing: 'Deleting…',

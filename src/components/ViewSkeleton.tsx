@@ -147,9 +147,13 @@ function renderProfileSkeleton(language: Language) {
               </dd>
             </div>
             <div className="profile-fact-base">
-              <dt>{profile.baseWeight}</dt><dd><span className="profile-skeleton-mark profile-skeleton-value" /> <small>kg</small></dd>
+              <dt>{profile.baseWeight}</dt>
+              <dd>
+                <span className="profile-base-weight-value"><span className="profile-skeleton-mark profile-skeleton-value" /> <small>kg</small></span>
+                <span className="profile-muted profile-weight-note"><span className="profile-skeleton-mark profile-skeleton-note" /></span>
+              </dd>
             </div>
-            {[profile.height, profile.age, profile.sex].map(label => <div key={label}>
+            {[profile.height, profile.age, profile.sex].map(label => <div key={label} className={label === profile.sex ? "profile-fact-sex" : undefined}>
               <dt>{label}</dt><dd><span className="profile-skeleton-mark profile-skeleton-value" /></dd>
             </div>)}
           </dl>
@@ -202,7 +206,10 @@ function renderProfileSkeleton(language: Language) {
             </div>
             <div className="profile-language-row">
               <h3 className="profile-subheading">{copy.settings.language}</h3>
-              <span className="appearance-trigger language-trigger profile-language-placeholder"><span className="profile-skeleton-icon" /></span>
+              <span className="appearance-trigger profile-language-placeholder">
+                <span className="profile-skeleton-icon" />
+                <span className="profile-skeleton-copy">{labels.language.options.auto} · {labels.language.options[language]}</span>
+              </span>
             </div>
           </div>
           <div className="profile-account-panel">
@@ -253,6 +260,7 @@ function renderChartsSkeleton(language: Language) {
             <p className="charts-balance-value"><span className="charts-skeleton-block charts-skeleton-value" /></p>
             <span className="charts-unit"><span className="charts-skeleton-block charts-skeleton-unit" /></span>
             <p className="charts-balance-label"><span className="charts-skeleton-block charts-skeleton-unit" /></p>
+            <p className="charts-summary-note"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
           </div>
           <div className="charts-summary-secondary">
             <dl className="charts-summary-metrics">
@@ -265,8 +273,7 @@ function renderChartsSkeleton(language: Language) {
             </dl>
           </div>
         </div>
-        <div className="charts-summary-foot charts-skeleton-summary-foot">
-          <p className="charts-summary-note"><span className="charts-skeleton-block charts-skeleton-caption" /></p>
+        <div className="charts-summary-foot">
           <span className="charts-method charts-skeleton-method"><span className="charts-skeleton-block" /></span>
         </div>
       </section>
@@ -304,7 +311,7 @@ function renderChartsSkeleton(language: Language) {
         </div>
         <div className="charts-detail-slot">
           <p className="charts-detail-prompt">{charts.detail.prompt}</p>
-          <div className="charts-detail" data-selected="false" />
+          <div className="charts-detail" data-selected="false" hidden />
         </div>
       </section>
 

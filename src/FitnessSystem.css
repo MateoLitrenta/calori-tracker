@@ -54,6 +54,8 @@
   --fit-danger: #9f302c;
   --fit-danger-soft: #f9eae5;
   --fit-success: #266941;
+  --fit-balance-deficit-text: #315778;
+  --fit-balance-surplus-text: #854114;
   --fit-balance-deficit-high: #375678;
   --fit-balance-deficit-medium: #597b9b;
   --fit-balance-deficit-low: #94aec1;
@@ -84,6 +86,8 @@ html.dark {
   --fit-danger: #ffaaa0;
   --fit-danger-soft: #392624;
   --fit-success: #98d4a4;
+  --fit-balance-deficit-text: #adcbf0;
+  --fit-balance-surplus-text: #fac28e;
   --fit-balance-deficit-high: #9abde1;
   --fit-balance-deficit-medium: #789bbd;
   --fit-balance-deficit-low: #577490;
@@ -104,6 +108,8 @@ body > .home-variants:has([data-entry-glass], .home-date-picker) {
 }
 
 .app-shell, .app-main { background: var(--fit-page); color: var(--fit-ink); }
+.fit-balance-text[data-balance-tone='deficit'] { color: var(--fit-balance-deficit-text); }
+.fit-balance-text[data-balance-tone='surplus'] { color: var(--fit-balance-surplus-text); }
 .appearance-picker {
   background: var(--fit-surface); border-color: var(--fit-rule); color: var(--fit-ink);
 }

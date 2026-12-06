@@ -28,7 +28,7 @@ import {
   type HistorySports,
 } from '../utils/historyPresentation';
 import { useHistoryMotion, type HistoryMotionSnapshot } from '../hooks/useHistoryMotion';
-import SegmentedControl from './SegmentedControl';
+import CaloriGlassSelector from './CaloriGlassSelector';
 import './ActivityHistory.css';
 import './ActivityHistoryMotion.css';
 
@@ -478,7 +478,7 @@ export default function Heatmap({
     >
       <header className="ah-header">
         <h2>{homeCopy.activity}</h2>
-        <SegmentedControl className="ah-view-switch segmented-control--glass" label={copy.periodLabel} options={views}
+        <CaloriGlassSelector className="ah-view-switch" label={copy.periodLabel} options={views}
           value={state.view} onChange={view => change({ view, anchor: selected })} />
       </header>
       <div className="ah-layout">

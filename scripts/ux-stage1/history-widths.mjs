@@ -1,3 +1,4 @@
+import { segmentGroup, segmentOption } from '../fitness-global/segmented-options.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ const {context,page,errors}=await open(browser,320,'system');
 try{
   await page.locator('.home-history-toggle').click();
   const history=page.locator('[data-history-root]');
-  await history.getByRole('group',{name:'Período del historial'}).getByRole('button',{name:'Semana',exact:true}).click();
+  await segmentOption(segmentGroup(history, 'Período del historial'), 'Semana').click();
   const records=await page.evaluate(()=>JSON.stringify(window.__homeQA.store.activeProfile.records));
   for(const width of Object.keys(heights).map(Number))for(const theme of ['light','dark']){
     const row={width,theme,status:'passed'};

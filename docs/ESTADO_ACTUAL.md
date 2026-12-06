@@ -1,6 +1,12 @@
 # Estado actual de Calori
 
-## Retoques visuales · Primera entrega en revisión
+## Retoques visuales · Segunda entrega
+
+El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad se revisa con teclado, foco y tamaño táctil. [Comparativas y laboratorio](evidence/visual-refinement/README.md) · [Plan de entregas](plan-visual-y-nutricion.md)
+
+## Retoques visuales · Primera entrega integrada
+
+El PR #123 se integró en `main` mediante `3b7570faa2499d8f4f01390c31f2e74a91419d88` y Vercel Production registró el despliegue READY para ese commit. [PR #123](https://github.com/MateoLitrenta/calori-tracker/pull/123) · [Despliegue](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/2zt1CarxfBaXUDKuE8mJx41ZCCVt)
 
 Las vistas de carga de Inicio, Coach, Datos y Perfil siguen la composición de la pantalla que se está abriendo. Datos conserva espacio después de su última tarjeta de Actividad o Comparación. La navegación y los selectores comparten colores de selección para fondo, texto y borde en cada tema. Semana/Mes/Año y Apariencia incorporan Liquid Glass UI 3.1.5 con selección por teclado y una alternativa opaca. [Comparativas y laboratorio](evidence/visual-foundation/README.md) · [Versión y licencia de la lente](../src/vendor/liquid-glass/README.md)
 

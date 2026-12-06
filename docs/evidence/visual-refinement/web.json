@@ -1,0 +1,2071 @@
+{
+  "browser": "158.0.8127.108",
+  "sessions": [
+    {
+      "width": 1440,
+      "height": 900,
+      "language": "es",
+      "theme": "light",
+      "before": {
+        "emptyHome": {
+          "panel": {
+            "height": 385.5,
+            "top": 174,
+            "bottom": 559.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Resumen del día1 dic 2026Balance energéticoSin datos de energíaVer desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin registros de ingesta o actividad, todav"
+          },
+          "balance": {
+            "height": 125.8,
+            "top": 174,
+            "bottom": 299.8,
+            "color": "rgb(37, 40, 33)",
+            "text": "Balance energéticoSin datos de energíaVer desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin registros de ingesta o actividad, todavía no se puede interpreta"
+          },
+          "add": {
+            "height": 48,
+            "top": 321.8,
+            "bottom": 369.8,
+            "color": "rgb(28, 37, 34)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 391.8,
+            "bottom": 559.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "HábitosHoyAgua0 ml−250+250Pasos0−500+500Peso—kgRegistrar peso"
+          },
+          "records": {
+            "height": 91.3,
+            "top": 321.8,
+            "bottom": 413,
+            "color": "rgb(28, 37, 34)",
+            "text": "Registros del día0 registrosHoy · 1 dic 2026Las comidas y los ejercicios que agregues para este día aparecerán acá."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 72,
+            "top": 208.2,
+            "bottom": 280.2,
+            "color": "rgb(152, 64, 21)",
+            "text": "-1.029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 390.4,
+            "bottom": 438.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 460.4,
+            "bottom": 628.1,
+            "color": "rgb(28, 37, 34)",
+            "text": "HábitosHoyAgua1.750 ml−250+250Pasos6.300−500+500Peso72,8kgEditar"
+          },
+          "records": {
+            "height": 366.5,
+            "top": 390.4,
+            "bottom": 756.9,
+            "color": "rgb(28, 37, 34)",
+            "text": "Registros del día5 registrosHoy · 1 dic 2026Yogur, fruta y avena08:30 · Desayuno+380 kcalGimnasio10:00 · Ejercicio · 45 min-250 kcalArroz con verduras y pollo13:00 · Almuerzo+650 kcalCaminata15:00 · E"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 316.4,
+            "bottom": 360.4,
+            "color": "rgb(84, 89, 78)",
+            "text": "Comparación en kcal · misma escalaVer desglose 3 comidas · 2 ejerciciosSegún tus registrosLas dos barras usan la misma escala. La mayor cifra del día ocupa todo el ancho.Calorías consumidas1.250 kcalG"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 229.3,
+            "top": 262.2,
+            "bottom": 491.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Tus registros4 entrenamientos registradosPeríodo · 25 de nov de 2026 – 1 de dic de 2026Preguntar al CoachEn qué se basa Registraste 4 entrenamientos en 2 de los últimos 7 días. Podemos pensar cómo org"
+          },
+          "suggestions": {
+            "height": 111.5,
+            "top": 513.5,
+            "bottom": 625,
+            "color": "rgb(28, 37, 34)",
+            "text": "Preguntas sugeridasTengo comidas registradas en 1 de 7 días. ¿Cómo puedo completar mi registro?¿Qué puedo aprender de mis 2 días con pasos registrados?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 649,
+            "bottom": 705,
+            "color": "rgb(28, 37, 34)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 811,
+            "bottom": 867,
+            "color": "rgb(28, 37, 34)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 144,
+            "top": 852.7,
+            "bottom": 996.7,
+            "color": "rgb(28, 37, 34)",
+            "text": "Elegí un período del gráfico para ver su detalle.DetalleQuitar selecciónConsumidas—Gasto comparable—Balance—"
+          },
+          "prompt": {
+            "height": 21,
+            "top": 914.2,
+            "bottom": 935.2,
+            "color": "rgb(80, 93, 85)",
+            "text": "Elegí un período del gráfico para ver su detalle."
+          },
+          "balance": {
+            "height": 79.8,
+            "top": 175.6,
+            "bottom": 255.4,
+            "color": "rgb(38, 105, 65)",
+            "text": "-1.029"
+          },
+          "coverage": {
+            "height": 18.8,
+            "top": 318,
+            "bottom": 336.8,
+            "color": "rgb(84, 89, 78)",
+            "text": "Las tres medias usan 1 día con comidas."
+          },
+          "activityOnly": {
+            "height": 28.8,
+            "top": 357.4,
+            "bottom": 386.2,
+            "color": "rgb(84, 89, 78)",
+            "text": "Gasto en todos los días con datos2.321 kcal/día · 2 días con datos energéticos"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 144,
+            "top": 461.7,
+            "bottom": 605.7,
+            "color": "rgb(28, 37, 34)",
+            "text": "Elegí un período del gráfico para ver su detalle.Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalanceSin datosSin balance comparable0 días con comidas"
+          },
+          "details": {
+            "height": 144,
+            "top": 461.7,
+            "bottom": 605.7,
+            "color": "rgb(28, 37, 34)",
+            "text": "Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalanceSin datosSin balance comparable0 días con comidas"
+          }
+        },
+        "endClearance": 24,
+        "profile": {
+          "identity": {
+            "height": 273.5,
+            "top": 127,
+            "bottom": 400.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "AlexCambiar foto"
+          },
+          "personal": {
+            "height": 217.5,
+            "top": 127,
+            "bottom": 344.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Datos personales Editar perfilPeso actual registrado72,8 kgMedición del 1 de diciembre de 2026Peso base para estimaciones73 kgAltura175 cmEdad30 añosSexoMasculino"
+          },
+          "goal": {
+            "height": 106.1,
+            "top": 449.5,
+            "bottom": 555.6,
+            "color": "rgb(37, 40, 33)",
+            "text": "Mi objetivoMantenimientoLa ingesta recomendada coincide con tu gasto estimado. Editar"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 711.9,
+            "bottom": 755.9,
+            "color": "rgb(28, 37, 34)",
+            "text": ""
+          },
+          "appearance": {
+            "height": 52,
+            "top": 636.9,
+            "bottom": 688.9,
+            "color": "rgb(28, 37, 34)",
+            "text": "SistemaClaroOscuro"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 0,
+            "top": 256,
+            "bottom": 256,
+            "color": "rgb(37, 40, 33)",
+            "text": ""
+          }
+        },
+        "activitySelector": null,
+        "pageErrors": 0
+      },
+      "after": {
+        "emptyHome": {
+          "panel": {
+            "height": 330.1,
+            "top": 174,
+            "bottom": 504.1,
+            "color": "rgb(28, 37, 34)",
+            "text": "Resumen del día1 dic 2026Balance energéticoSin datos de energíaAgregá una comida para ver tu balance.Ver desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin r"
+          },
+          "balance": {
+            "height": 80.4,
+            "top": 174,
+            "bottom": 254.4,
+            "color": "rgb(37, 40, 33)",
+            "text": "Balance energéticoSin datos de energíaAgregá una comida para ver tu balance.Ver desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin registros de ingesta o act"
+          },
+          "add": {
+            "height": 48,
+            "top": 272.4,
+            "bottom": 320.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 336.4,
+            "bottom": 504.1,
+            "color": "rgb(28, 37, 34)",
+            "text": "HábitosHoyAgua0 ml−250+250Pasos0−500+500Peso—kgRegistrar peso"
+          },
+          "records": {
+            "height": 52.4,
+            "top": 272.4,
+            "bottom": 324.8,
+            "color": "rgb(28, 37, 34)",
+            "text": "Registros del díaHoy · 1 dic 2026Todavía no hay comidas ni ejercicios."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 72,
+            "top": 208.2,
+            "bottom": 280.2,
+            "color": "rgb(37, 40, 33)",
+            "text": "-1.029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 386.4,
+            "bottom": 434.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 450.4,
+            "bottom": 618.1,
+            "color": "rgb(28, 37, 34)",
+            "text": "HábitosHoyAgua1.750 ml−250+250Pasos6.300−500+500Peso72,8kgEditar"
+          },
+          "records": {
+            "height": 366.5,
+            "top": 386.4,
+            "bottom": 752.9,
+            "color": "rgb(28, 37, 34)",
+            "text": "Registros del día5 registrosHoy · 1 dic 2026Yogur, fruta y avena08:30 · Desayuno+380 kcalGimnasio10:00 · Ejercicio · 45 min-250 kcalArroz con verduras y pollo13:00 · Almuerzo+650 kcalCaminata15:00 · E"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 316.4,
+            "bottom": 360.4,
+            "color": "rgb(84, 89, 78)",
+            "text": "Comparación en kcal · misma escalaVer desglose 3 comidas · 2 ejerciciosSegún tus registrosLas dos barras usan la misma escala. La mayor cifra del día ocupa todo el ancho.Calorías consumidas1.250 kcalG"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 186.7,
+            "top": 312.8,
+            "bottom": 499.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Tus registros4 entrenamientos registradosPeríodo · 25 de nov de 2026 – 1 de dic de 2026Preguntar al CoachEn qué se basa Registraste 4 entrenamientos en 2 de los últimos 7 días. Podemos pensar cómo org"
+          },
+          "suggestions": {
+            "height": 111.5,
+            "top": 513.5,
+            "bottom": 625,
+            "color": "rgb(28, 37, 34)",
+            "text": "Preguntas sugeridasTengo comidas registradas en 1 de 7 días. ¿Cómo puedo completar mi registro?¿Qué puedo aprender de mis 2 días con pasos registrados?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 649,
+            "bottom": 705,
+            "color": "rgb(28, 37, 34)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 811,
+            "bottom": 867,
+            "color": "rgb(28, 37, 34)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 37,
+            "top": 893.3,
+            "bottom": 930.3,
+            "color": "rgb(28, 37, 34)",
+            "text": "Elegí un período del gráfico para ver su detalle."
+          },
+          "prompt": {
+            "height": 37,
+            "top": 893.3,
+            "bottom": 930.3,
+            "color": "rgb(80, 93, 85)",
+            "text": "Elegí un período del gráfico para ver su detalle."
+          },
+          "balance": {
+            "height": 79.8,
+            "top": 175.6,
+            "bottom": 255.4,
+            "color": "rgb(49, 87, 120)",
+            "text": "-1.029"
+          },
+          "coverage": {
+            "height": 18.8,
+            "top": 288.4,
+            "bottom": 307.2,
+            "color": "rgb(84, 89, 78)",
+            "text": "Las tres medias usan 1 día con comidas."
+          },
+          "activityOnly": {
+            "height": 28.8,
+            "top": 376.2,
+            "bottom": 405.1,
+            "color": "rgb(84, 89, 78)",
+            "text": "Gasto en todos los días con datos2.321 kcal/día · 2 días con datos energéticos"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 141.2,
+            "top": 464.3,
+            "bottom": 605.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Elegí un período del gráfico para ver su detalle.Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalance diarioSin datosSin balance comparable0 días con com"
+          },
+          "details": {
+            "height": 141.2,
+            "top": 464.3,
+            "bottom": 605.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalance diarioSin datosSin balance comparable0 días con comidas1 día con actividad, sin comidas"
+          }
+        },
+        "endClearance": 24,
+        "profile": {
+          "identity": {
+            "height": 98,
+            "top": 127,
+            "bottom": 225,
+            "color": "rgb(28, 37, 34)",
+            "text": "AlexCambiar foto"
+          },
+          "personal": {
+            "height": 176,
+            "top": 237,
+            "bottom": 413,
+            "color": "rgb(28, 37, 34)",
+            "text": "Datos personales Editar perfilPeso actual registrado72,8 kgMedición del 1 de diciembre de 2026Peso base para estimaciones73 kgSe usa hasta la primera medición.Altura175 cmEdad30 añosSexoMasculino"
+          },
+          "goal": {
+            "height": 106.1,
+            "top": 518,
+            "bottom": 624.1,
+            "color": "rgb(37, 40, 33)",
+            "text": "Mi objetivoMantenimientoLa ingesta recomendada coincide con tu gasto estimado. Editar"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 712.4,
+            "bottom": 756.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Español"
+          },
+          "appearance": {
+            "height": 52,
+            "top": 637.4,
+            "bottom": 689.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "SistemaClaroOscuro"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 33.6,
+            "top": 241.3,
+            "bottom": 274.8,
+            "color": "rgb(37, 40, 33)",
+            "text": "Objetivo sin definir"
+          }
+        },
+        "activitySelector": {
+          "focus": true,
+          "targets": [
+            [
+              71,
+              44
+            ],
+            [
+              71,
+              44
+            ],
+            [
+              71,
+              44
+            ]
+          ],
+          "webglLensMoved": true
+        },
+        "pageErrors": 0
+      }
+    },
+    {
+      "width": 320,
+      "height": 680,
+      "language": "en",
+      "theme": "light",
+      "before": {
+        "emptyHome": {
+          "panel": {
+            "height": 588.3,
+            "top": 170,
+            "bottom": 758.3,
+            "color": "rgb(28, 37, 34)",
+            "text": "Daily summaryDec 1, 2026Energy balanceNo energy dataView breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake or activity before interpreting "
+          },
+          "balance": {
+            "height": 127.8,
+            "top": 170,
+            "bottom": 297.8,
+            "color": "rgb(37, 40, 33)",
+            "text": "Energy balanceNo energy dataView breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake or activity before interpreting the day’s balance.Calori"
+          },
+          "add": {
+            "height": 48,
+            "top": 315.8,
+            "bottom": 363.8,
+            "color": "rgb(28, 37, 34)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 389.8,
+            "bottom": 619.3,
+            "color": "rgb(28, 37, 34)",
+            "text": "HabitsTodayWater0 ml−250+250Steps0−500+500Weight—kgLog weight"
+          },
+          "records": {
+            "height": 113,
+            "top": 645.3,
+            "bottom": 758.3,
+            "color": "rgb(28, 37, 34)",
+            "text": "Daily records0 recordsToday · Dec 1, 2026Any meals and workouts you log for this day will appear here."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 52,
+            "top": 206.2,
+            "bottom": 258.2,
+            "color": "rgb(152, 64, 21)",
+            "text": "-1,029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 454.9,
+            "bottom": 502.9,
+            "color": "rgb(28, 37, 34)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 528.9,
+            "bottom": 758.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "HabitsTodayWater1,750 ml−250+250Steps6,300−500+500Weight72.8kgEdit"
+          },
+          "records": {
+            "height": 467,
+            "top": 784.5,
+            "bottom": 1251.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Daily records5 recordsToday · Dec 1, 2026Yogur, fruta y avena8:30 AM · Breakfast+380 kcalGym10:00 AM · Workout · 45 min-250 kcalArroz con verduras y pollo1:00 PM · Lunch+650 kcalWalking3:00 PM · Worko"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 384.9,
+            "bottom": 428.9,
+            "color": "rgb(84, 89, 78)",
+            "text": "Comparison in kcal · same scaleView breakdown 3 meals · 2 workoutsBased on your recordsBoth bars use the same scale. The larger value fills the full width.Calories consumed1,250 kcalEstimated expendit"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 236.2,
+            "top": 98.3,
+            "bottom": 334.6,
+            "color": "rgb(28, 37, 34)",
+            "text": "Your records4 workouts loggedPeriod · Nov 25, 2026 – Dec 1, 2026Ask CoachWhat this is based on You logged 4 workouts on 2 of the last 7 days. We can use that to plan your next workout.Today is still i"
+          },
+          "suggestions": {
+            "height": 149.5,
+            "top": 346.6,
+            "bottom": 496.1,
+            "color": "rgb(28, 37, 34)",
+            "text": "Suggested questionsI’ve logged meals on 1 of 7 days. How can I fill in my log?What can I learn from the 2 days I logged steps?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 248,
+            "top": 973.7,
+            "bottom": 1221.7,
+            "color": "rgb(28, 37, 34)",
+            "text": "Select a period on the chart to see its details.DetailsClear selectionIntake—Comparable expenditure—Balance—"
+          },
+          "prompt": {
+            "height": 42,
+            "top": 1076.7,
+            "bottom": 1118.7,
+            "color": "rgb(80, 93, 85)",
+            "text": "Select a period on the chart to see its details."
+          },
+          "balance": {
+            "height": 51.3,
+            "top": 199.6,
+            "bottom": 250.9,
+            "color": "rgb(38, 105, 65)",
+            "text": "-1,029"
+          },
+          "coverage": {
+            "height": 22.8,
+            "top": 427.4,
+            "bottom": 450.2,
+            "color": "rgb(84, 89, 78)",
+            "text": "All three averages use 1 day with meals."
+          },
+          "activityOnly": {
+            "height": 49.7,
+            "top": 502.2,
+            "bottom": 551.9,
+            "color": "rgb(84, 89, 78)",
+            "text": "Expenditure across all days with data2,321 kcal/day · 2 days with energy data"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 248,
+            "top": -0.3,
+            "bottom": 247.7,
+            "color": "rgb(28, 37, 34)",
+            "text": "Select a period on the chart to see its details.MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalBalanceNo dataNo comparable balance0 days with meals"
+          },
+          "details": {
+            "height": 248,
+            "top": -0.3,
+            "bottom": 247.7,
+            "color": "rgb(28, 37, 34)",
+            "text": "MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalBalanceNo dataNo comparable balance0 days with meals"
+          }
+        },
+        "endClearance": 37,
+        "profile": {
+          "identity": {
+            "height": 99,
+            "top": 85,
+            "bottom": 184,
+            "color": "rgb(28, 37, 34)",
+            "text": "AlexChange photo"
+          },
+          "personal": {
+            "height": 311.4,
+            "top": 200,
+            "bottom": 511.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Personal details Edit profileLatest recorded weight72.8 kgMeasured December 1, 2026Weight used for estimates73 kgHeight175 cmAge30 yearsSexMale"
+          },
+          "goal": {
+            "height": 172.7,
+            "top": 616.4,
+            "bottom": 789.1,
+            "color": "rgb(37, 40, 33)",
+            "text": "My goalMaintenanceYour recommended calorie intake matches your estimated energy expenditure. Edit"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 195.3,
+            "bottom": 239.3,
+            "color": "rgb(28, 37, 34)",
+            "text": ""
+          },
+          "appearance": {
+            "height": 52,
+            "top": 120.3,
+            "bottom": 172.3,
+            "color": "rgb(28, 37, 34)",
+            "text": "SystemLightDark"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 0,
+            "top": 69.4,
+            "bottom": 69.4,
+            "color": "rgb(37, 40, 33)",
+            "text": ""
+          }
+        },
+        "activitySelector": null,
+        "pageErrors": 0
+      },
+      "after": {
+        "emptyHome": {
+          "panel": {
+            "height": 478.5,
+            "top": 170,
+            "bottom": 648.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Daily summaryDec 1, 2026Energy balanceNo energy dataLog a meal to see your balance.View breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake o"
+          },
+          "balance": {
+            "height": 98.6,
+            "top": 170,
+            "bottom": 268.6,
+            "color": "rgb(37, 40, 33)",
+            "text": "Energy balanceNo energy dataLog a meal to see your balance.View breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake or activity before interp"
+          },
+          "add": {
+            "height": 48,
+            "top": 282.6,
+            "bottom": 330.6,
+            "color": "rgb(28, 37, 34)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 348.6,
+            "bottom": 578.1,
+            "color": "rgb(28, 37, 34)",
+            "text": "HabitsTodayWater0 ml−250+250Steps0−500+500Weight—kgLog weight"
+          },
+          "records": {
+            "height": 52.4,
+            "top": 596.1,
+            "bottom": 648.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Daily recordsToday · Dec 1, 2026No meals or workouts logged yet."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 52,
+            "top": 206.2,
+            "bottom": 258.2,
+            "color": "rgb(37, 40, 33)",
+            "text": "-1,029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 450.9,
+            "bottom": 498.9,
+            "color": "rgb(28, 37, 34)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 516.9,
+            "bottom": 746.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "HabitsTodayWater1,750 ml−250+250Steps6,300−500+500Weight72.8kgEdit"
+          },
+          "records": {
+            "height": 467,
+            "top": 764.5,
+            "bottom": 1231.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Daily records5 recordsToday · Dec 1, 2026Yogur, fruta y avena8:30 AM · Breakfast+380 kcalGym10:00 AM · Workout · 45 min-250 kcalArroz con verduras y pollo1:00 PM · Lunch+650 kcalWalking3:00 PM · Worko"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 384.9,
+            "bottom": 428.9,
+            "color": "rgb(84, 89, 78)",
+            "text": "Comparison in kcal · same scaleView breakdown 3 meals · 2 workoutsBased on your recordsBoth bars use the same scale. The larger value fills the full width.Calories consumed1,250 kcalEstimated expendit"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 213.1,
+            "top": 164.8,
+            "bottom": 377.9,
+            "color": "rgb(28, 37, 34)",
+            "text": "Your records4 workouts loggedPeriod · Nov 25, 2026 – Dec 1, 2026Ask CoachWhat this is based on You logged 4 workouts on 2 of the last 7 days. We can use that to plan your next workout.Today is still i"
+          },
+          "suggestions": {
+            "height": 137.5,
+            "top": 385.9,
+            "bottom": 523.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Suggested questionsI’ve logged meals on 1 of 7 days. How can I fill in my log?What can I learn from the 2 days I logged steps?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 58,
+            "top": 991.5,
+            "bottom": 1049.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Select a period on the chart to see its details."
+          },
+          "prompt": {
+            "height": 58,
+            "top": 991.5,
+            "bottom": 1049.5,
+            "color": "rgb(80, 93, 85)",
+            "text": "Select a period on the chart to see its details."
+          },
+          "balance": {
+            "height": 51.3,
+            "top": 199.6,
+            "bottom": 250.9,
+            "color": "rgb(49, 87, 120)",
+            "text": "-1,029"
+          },
+          "coverage": {
+            "height": 18.8,
+            "top": 285.6,
+            "bottom": 304.4,
+            "color": "rgb(84, 89, 78)",
+            "text": "All three averages use 1 day with meals."
+          },
+          "activityOnly": {
+            "height": 49.7,
+            "top": 498.2,
+            "bottom": 547.9,
+            "color": "rgb(84, 89, 78)",
+            "text": "Expenditure across all days with data2,321 kcal/day · 2 days with energy data"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 261,
+            "top": -0.5,
+            "bottom": 260.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "Select a period on the chart to see its details.MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalDaily balanceNo dataNo comparable balance0 days with meals1 day"
+          },
+          "details": {
+            "height": 261,
+            "top": -0.5,
+            "bottom": 260.5,
+            "color": "rgb(28, 37, 34)",
+            "text": "MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalDaily balanceNo dataNo comparable balance0 days with meals1 day with activity and no meals"
+          }
+        },
+        "endClearance": 36,
+        "profile": {
+          "identity": {
+            "height": 99,
+            "top": 85,
+            "bottom": 184,
+            "color": "rgb(28, 37, 34)",
+            "text": "AlexChange photo"
+          },
+          "personal": {
+            "height": 316.4,
+            "top": 200,
+            "bottom": 516.4,
+            "color": "rgb(28, 37, 34)",
+            "text": "Personal details Edit profileLatest recorded weight72.8 kgMeasured December 1, 2026Weight used for estimates73 kgUsed until your first measurement.Height175 cmAge30 yearsSexMale"
+          },
+          "goal": {
+            "height": 172.7,
+            "top": 621.4,
+            "bottom": 794.1,
+            "color": "rgb(37, 40, 33)",
+            "text": "My goalMaintenanceYour recommended calorie intake matches your estimated energy expenditure. Edit"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 195.3,
+            "bottom": 239.3,
+            "color": "rgb(28, 37, 34)",
+            "text": "English"
+          },
+          "appearance": {
+            "height": 52,
+            "top": 120.3,
+            "bottom": 172.3,
+            "color": "rgb(28, 37, 34)",
+            "text": "SystemLightDark"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 25.2,
+            "top": 69.4,
+            "bottom": 94.6,
+            "color": "rgb(37, 40, 33)",
+            "text": "No goal set"
+          }
+        },
+        "activitySelector": {
+          "focus": true,
+          "targets": [
+            [
+              92,
+              44
+            ],
+            [
+              92,
+              44
+            ],
+            [
+              92,
+              44
+            ]
+          ],
+          "webglLensMoved": true
+        },
+        "pageErrors": 0
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "language": "es",
+      "theme": "dark",
+      "before": {
+        "emptyHome": {
+          "panel": {
+            "height": 385.5,
+            "top": 174,
+            "bottom": 559.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Resumen del día1 dic 2026Balance energéticoSin datos de energíaVer desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin registros de ingesta o actividad, todav"
+          },
+          "balance": {
+            "height": 125.8,
+            "top": 174,
+            "bottom": 299.8,
+            "color": "rgb(247, 246, 237)",
+            "text": "Balance energéticoSin datos de energíaVer desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin registros de ingesta o actividad, todavía no se puede interpreta"
+          },
+          "add": {
+            "height": 48,
+            "top": 321.8,
+            "bottom": 369.8,
+            "color": "rgb(245, 244, 238)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 391.8,
+            "bottom": 559.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "HábitosHoyAgua0 ml−250+250Pasos0−500+500Peso—kgRegistrar peso"
+          },
+          "records": {
+            "height": 91.3,
+            "top": 321.8,
+            "bottom": 413,
+            "color": "rgb(245, 244, 238)",
+            "text": "Registros del día0 registrosHoy · 1 dic 2026Las comidas y los ejercicios que agregues para este día aparecerán acá."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 72,
+            "top": 208.2,
+            "bottom": 280.2,
+            "color": "rgb(255, 154, 83)",
+            "text": "-1.029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 390.4,
+            "bottom": 438.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 460.4,
+            "bottom": 628.1,
+            "color": "rgb(245, 244, 238)",
+            "text": "HábitosHoyAgua1.750 ml−250+250Pasos6.300−500+500Peso72,8kgEditar"
+          },
+          "records": {
+            "height": 366.5,
+            "top": 390.4,
+            "bottom": 756.9,
+            "color": "rgb(245, 244, 238)",
+            "text": "Registros del día5 registrosHoy · 1 dic 2026Yogur, fruta y avena08:30 · Desayuno+380 kcalGimnasio10:00 · Ejercicio · 45 min-250 kcalArroz con verduras y pollo13:00 · Almuerzo+650 kcalCaminata15:00 · E"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 316.4,
+            "bottom": 360.4,
+            "color": "rgb(200, 208, 203)",
+            "text": "Comparación en kcal · misma escalaVer desglose 3 comidas · 2 ejerciciosSegún tus registrosLas dos barras usan la misma escala. La mayor cifra del día ocupa todo el ancho.Calorías consumidas1.250 kcalG"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 229.3,
+            "top": 262.2,
+            "bottom": 491.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Tus registros4 entrenamientos registradosPeríodo · 25 de nov de 2026 – 1 de dic de 2026Preguntar al CoachEn qué se basa Registraste 4 entrenamientos en 2 de los últimos 7 días. Podemos pensar cómo org"
+          },
+          "suggestions": {
+            "height": 111.5,
+            "top": 513.5,
+            "bottom": 625,
+            "color": "rgb(245, 244, 238)",
+            "text": "Preguntas sugeridasTengo comidas registradas en 1 de 7 días. ¿Cómo puedo completar mi registro?¿Qué puedo aprender de mis 2 días con pasos registrados?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 649,
+            "bottom": 705,
+            "color": "rgb(245, 244, 238)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 811,
+            "bottom": 867,
+            "color": "rgb(245, 244, 238)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 144,
+            "top": 852.7,
+            "bottom": 996.7,
+            "color": "rgb(245, 244, 238)",
+            "text": "Elegí un período del gráfico para ver su detalle.DetalleQuitar selecciónConsumidas—Gasto comparable—Balance—"
+          },
+          "prompt": {
+            "height": 21,
+            "top": 914.2,
+            "bottom": 935.2,
+            "color": "rgb(186, 196, 189)",
+            "text": "Elegí un período del gráfico para ver su detalle."
+          },
+          "balance": {
+            "height": 79.8,
+            "top": 175.6,
+            "bottom": 255.4,
+            "color": "rgb(152, 212, 164)",
+            "text": "-1.029"
+          },
+          "coverage": {
+            "height": 18.8,
+            "top": 318,
+            "bottom": 336.8,
+            "color": "rgb(200, 208, 203)",
+            "text": "Las tres medias usan 1 día con comidas."
+          },
+          "activityOnly": {
+            "height": 28.8,
+            "top": 357.4,
+            "bottom": 386.2,
+            "color": "rgb(200, 208, 203)",
+            "text": "Gasto en todos los días con datos2.321 kcal/día · 2 días con datos energéticos"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 144,
+            "top": 461.7,
+            "bottom": 605.7,
+            "color": "rgb(245, 244, 238)",
+            "text": "Elegí un período del gráfico para ver su detalle.Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalanceSin datosSin balance comparable0 días con comidas"
+          },
+          "details": {
+            "height": 144,
+            "top": 461.7,
+            "bottom": 605.7,
+            "color": "rgb(245, 244, 238)",
+            "text": "Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalanceSin datosSin balance comparable0 días con comidas"
+          }
+        },
+        "endClearance": 24,
+        "profile": {
+          "identity": {
+            "height": 273.5,
+            "top": 127,
+            "bottom": 400.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "AlexCambiar foto"
+          },
+          "personal": {
+            "height": 217.5,
+            "top": 127,
+            "bottom": 344.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Datos personales Editar perfilPeso actual registrado72,8 kgMedición del 1 de diciembre de 2026Peso base para estimaciones73 kgAltura175 cmEdad30 añosSexoMasculino"
+          },
+          "goal": {
+            "height": 106.1,
+            "top": 449.5,
+            "bottom": 555.6,
+            "color": "rgb(247, 246, 237)",
+            "text": "Mi objetivoMantenimientoLa ingesta recomendada coincide con tu gasto estimado. Editar"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 711.9,
+            "bottom": 755.9,
+            "color": "rgb(245, 244, 238)",
+            "text": ""
+          },
+          "appearance": {
+            "height": 52,
+            "top": 636.9,
+            "bottom": 688.9,
+            "color": "rgb(245, 244, 238)",
+            "text": "SistemaClaroOscuro"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 0,
+            "top": 256,
+            "bottom": 256,
+            "color": "rgb(247, 246, 237)",
+            "text": ""
+          }
+        },
+        "activitySelector": null,
+        "pageErrors": 0
+      },
+      "after": {
+        "emptyHome": {
+          "panel": {
+            "height": 330.1,
+            "top": 174,
+            "bottom": 504.1,
+            "color": "rgb(245, 244, 238)",
+            "text": "Resumen del día1 dic 2026Balance energéticoSin datos de energíaAgregá una comida para ver tu balance.Ver desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin r"
+          },
+          "balance": {
+            "height": 80.4,
+            "top": 174,
+            "bottom": 254.4,
+            "color": "rgb(247, 246, 237)",
+            "text": "Balance energéticoSin datos de energíaAgregá una comida para ver tu balance.Ver desglose 0 comidas · 0 ejerciciosSegún tus registrosEl gasto incluye la estimación basal. Sin registros de ingesta o act"
+          },
+          "add": {
+            "height": 48,
+            "top": 272.4,
+            "bottom": 320.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 336.4,
+            "bottom": 504.1,
+            "color": "rgb(245, 244, 238)",
+            "text": "HábitosHoyAgua0 ml−250+250Pasos0−500+500Peso—kgRegistrar peso"
+          },
+          "records": {
+            "height": 52.4,
+            "top": 272.4,
+            "bottom": 324.8,
+            "color": "rgb(245, 244, 238)",
+            "text": "Registros del díaHoy · 1 dic 2026Todavía no hay comidas ni ejercicios."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 72,
+            "top": 208.2,
+            "bottom": 280.2,
+            "color": "rgb(247, 246, 237)",
+            "text": "-1.029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 386.4,
+            "bottom": 434.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Agregar comidaAgregar ejercicio"
+          },
+          "habits": {
+            "height": 167.7,
+            "top": 450.4,
+            "bottom": 618.1,
+            "color": "rgb(245, 244, 238)",
+            "text": "HábitosHoyAgua1.750 ml−250+250Pasos6.300−500+500Peso72,8kgEditar"
+          },
+          "records": {
+            "height": 366.5,
+            "top": 386.4,
+            "bottom": 752.9,
+            "color": "rgb(245, 244, 238)",
+            "text": "Registros del día5 registrosHoy · 1 dic 2026Yogur, fruta y avena08:30 · Desayuno+380 kcalGimnasio10:00 · Ejercicio · 45 min-250 kcalArroz con verduras y pollo13:00 · Almuerzo+650 kcalCaminata15:00 · E"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 316.4,
+            "bottom": 360.4,
+            "color": "rgb(200, 208, 203)",
+            "text": "Comparación en kcal · misma escalaVer desglose 3 comidas · 2 ejerciciosSegún tus registrosLas dos barras usan la misma escala. La mayor cifra del día ocupa todo el ancho.Calorías consumidas1.250 kcalG"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 186.7,
+            "top": 312.8,
+            "bottom": 499.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Tus registros4 entrenamientos registradosPeríodo · 25 de nov de 2026 – 1 de dic de 2026Preguntar al CoachEn qué se basa Registraste 4 entrenamientos en 2 de los últimos 7 días. Podemos pensar cómo org"
+          },
+          "suggestions": {
+            "height": 111.5,
+            "top": 513.5,
+            "bottom": 625,
+            "color": "rgb(245, 244, 238)",
+            "text": "Preguntas sugeridasTengo comidas registradas en 1 de 7 días. ¿Cómo puedo completar mi registro?¿Qué puedo aprender de mis 2 días con pasos registrados?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 649,
+            "bottom": 705,
+            "color": "rgb(245, 244, 238)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 811,
+            "bottom": 867,
+            "color": "rgb(245, 244, 238)",
+            "text": "Tomar fotoElegir de galería"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 37,
+            "top": 893.3,
+            "bottom": 930.3,
+            "color": "rgb(245, 244, 238)",
+            "text": "Elegí un período del gráfico para ver su detalle."
+          },
+          "prompt": {
+            "height": 37,
+            "top": 893.3,
+            "bottom": 930.3,
+            "color": "rgb(186, 196, 189)",
+            "text": "Elegí un período del gráfico para ver su detalle."
+          },
+          "balance": {
+            "height": 79.8,
+            "top": 175.6,
+            "bottom": 255.4,
+            "color": "rgb(173, 203, 240)",
+            "text": "-1.029"
+          },
+          "coverage": {
+            "height": 18.8,
+            "top": 288.4,
+            "bottom": 307.2,
+            "color": "rgb(200, 208, 203)",
+            "text": "Las tres medias usan 1 día con comidas."
+          },
+          "activityOnly": {
+            "height": 28.8,
+            "top": 376.2,
+            "bottom": 405.1,
+            "color": "rgb(200, 208, 203)",
+            "text": "Gasto en todos los días con datos2.321 kcal/día · 2 días con datos energéticos"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 141.2,
+            "top": 464.3,
+            "bottom": 605.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Elegí un período del gráfico para ver su detalle.Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalance diarioSin datosSin balance comparable0 días con com"
+          },
+          "details": {
+            "height": 141.2,
+            "top": 464.3,
+            "bottom": 605.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Lunes30 nov 2026Quitar selecciónConsumidasSin comidas registradasGasto sin comidas2.363 kcalBalance diarioSin datosSin balance comparable0 días con comidas1 día con actividad, sin comidas"
+          }
+        },
+        "endClearance": 24,
+        "profile": {
+          "identity": {
+            "height": 98,
+            "top": 127,
+            "bottom": 225,
+            "color": "rgb(245, 244, 238)",
+            "text": "AlexCambiar foto"
+          },
+          "personal": {
+            "height": 176,
+            "top": 237,
+            "bottom": 413,
+            "color": "rgb(245, 244, 238)",
+            "text": "Datos personales Editar perfilPeso actual registrado72,8 kgMedición del 1 de diciembre de 2026Peso base para estimaciones73 kgSe usa hasta la primera medición.Altura175 cmEdad30 añosSexoMasculino"
+          },
+          "goal": {
+            "height": 106.1,
+            "top": 518,
+            "bottom": 624.1,
+            "color": "rgb(247, 246, 237)",
+            "text": "Mi objetivoMantenimientoLa ingesta recomendada coincide con tu gasto estimado. Editar"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 712.4,
+            "bottom": 756.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Español"
+          },
+          "appearance": {
+            "height": 52,
+            "top": 637.4,
+            "bottom": 689.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "SistemaClaroOscuro"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 33.6,
+            "top": 241.3,
+            "bottom": 274.8,
+            "color": "rgb(247, 246, 237)",
+            "text": "Objetivo sin definir"
+          }
+        },
+        "activitySelector": {
+          "focus": true,
+          "targets": [
+            [
+              71,
+              44
+            ],
+            [
+              71,
+              44
+            ],
+            [
+              71,
+              44
+            ]
+          ],
+          "webglLensMoved": true
+        },
+        "pageErrors": 0
+      }
+    },
+    {
+      "width": 320,
+      "height": 680,
+      "language": "en",
+      "theme": "dark",
+      "before": {
+        "emptyHome": {
+          "panel": {
+            "height": 588.3,
+            "top": 170,
+            "bottom": 758.3,
+            "color": "rgb(245, 244, 238)",
+            "text": "Daily summaryDec 1, 2026Energy balanceNo energy dataView breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake or activity before interpreting "
+          },
+          "balance": {
+            "height": 127.8,
+            "top": 170,
+            "bottom": 297.8,
+            "color": "rgb(247, 246, 237)",
+            "text": "Energy balanceNo energy dataView breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake or activity before interpreting the day’s balance.Calori"
+          },
+          "add": {
+            "height": 48,
+            "top": 315.8,
+            "bottom": 363.8,
+            "color": "rgb(245, 244, 238)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 389.8,
+            "bottom": 619.3,
+            "color": "rgb(245, 244, 238)",
+            "text": "HabitsTodayWater0 ml−250+250Steps0−500+500Weight—kgLog weight"
+          },
+          "records": {
+            "height": 113,
+            "top": 645.3,
+            "bottom": 758.3,
+            "color": "rgb(245, 244, 238)",
+            "text": "Daily records0 recordsToday · Dec 1, 2026Any meals and workouts you log for this day will appear here."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 52,
+            "top": 206.2,
+            "bottom": 258.2,
+            "color": "rgb(255, 154, 83)",
+            "text": "-1,029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 454.9,
+            "bottom": 502.9,
+            "color": "rgb(245, 244, 238)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 528.9,
+            "bottom": 758.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "HabitsTodayWater1,750 ml−250+250Steps6,300−500+500Weight72.8kgEdit"
+          },
+          "records": {
+            "height": 467,
+            "top": 784.5,
+            "bottom": 1251.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Daily records5 recordsToday · Dec 1, 2026Yogur, fruta y avena8:30 AM · Breakfast+380 kcalGym10:00 AM · Workout · 45 min-250 kcalArroz con verduras y pollo1:00 PM · Lunch+650 kcalWalking3:00 PM · Worko"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 384.9,
+            "bottom": 428.9,
+            "color": "rgb(200, 208, 203)",
+            "text": "Comparison in kcal · same scaleView breakdown 3 meals · 2 workoutsBased on your recordsBoth bars use the same scale. The larger value fills the full width.Calories consumed1,250 kcalEstimated expendit"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 236.2,
+            "top": 98.3,
+            "bottom": 334.6,
+            "color": "rgb(245, 244, 238)",
+            "text": "Your records4 workouts loggedPeriod · Nov 25, 2026 – Dec 1, 2026Ask CoachWhat this is based on You logged 4 workouts on 2 of the last 7 days. We can use that to plan your next workout.Today is still i"
+          },
+          "suggestions": {
+            "height": 149.5,
+            "top": 346.6,
+            "bottom": 496.1,
+            "color": "rgb(245, 244, 238)",
+            "text": "Suggested questionsI’ve logged meals on 1 of 7 days. How can I fill in my log?What can I learn from the 2 days I logged steps?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 248,
+            "top": 973.7,
+            "bottom": 1221.7,
+            "color": "rgb(245, 244, 238)",
+            "text": "Select a period on the chart to see its details.DetailsClear selectionIntake—Comparable expenditure—Balance—"
+          },
+          "prompt": {
+            "height": 42,
+            "top": 1076.7,
+            "bottom": 1118.7,
+            "color": "rgb(186, 196, 189)",
+            "text": "Select a period on the chart to see its details."
+          },
+          "balance": {
+            "height": 51.3,
+            "top": 199.6,
+            "bottom": 250.9,
+            "color": "rgb(152, 212, 164)",
+            "text": "-1,029"
+          },
+          "coverage": {
+            "height": 22.8,
+            "top": 427.4,
+            "bottom": 450.2,
+            "color": "rgb(200, 208, 203)",
+            "text": "All three averages use 1 day with meals."
+          },
+          "activityOnly": {
+            "height": 49.7,
+            "top": 502.2,
+            "bottom": 551.9,
+            "color": "rgb(200, 208, 203)",
+            "text": "Expenditure across all days with data2,321 kcal/day · 2 days with energy data"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 248,
+            "top": -0.3,
+            "bottom": 247.7,
+            "color": "rgb(245, 244, 238)",
+            "text": "Select a period on the chart to see its details.MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalBalanceNo dataNo comparable balance0 days with meals"
+          },
+          "details": {
+            "height": 248,
+            "top": -0.3,
+            "bottom": 247.7,
+            "color": "rgb(245, 244, 238)",
+            "text": "MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalBalanceNo dataNo comparable balance0 days with meals"
+          }
+        },
+        "endClearance": 37,
+        "profile": {
+          "identity": {
+            "height": 99,
+            "top": 85,
+            "bottom": 184,
+            "color": "rgb(245, 244, 238)",
+            "text": "AlexChange photo"
+          },
+          "personal": {
+            "height": 311.4,
+            "top": 200,
+            "bottom": 511.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Personal details Edit profileLatest recorded weight72.8 kgMeasured December 1, 2026Weight used for estimates73 kgHeight175 cmAge30 yearsSexMale"
+          },
+          "goal": {
+            "height": 172.7,
+            "top": 616.4,
+            "bottom": 789.1,
+            "color": "rgb(247, 246, 237)",
+            "text": "My goalMaintenanceYour recommended calorie intake matches your estimated energy expenditure. Edit"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 195.3,
+            "bottom": 239.3,
+            "color": "rgb(245, 244, 238)",
+            "text": ""
+          },
+          "appearance": {
+            "height": 52,
+            "top": 120.3,
+            "bottom": 172.3,
+            "color": "rgb(245, 244, 238)",
+            "text": "SystemLightDark"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 0,
+            "top": 69.4,
+            "bottom": 69.4,
+            "color": "rgb(247, 246, 237)",
+            "text": ""
+          }
+        },
+        "activitySelector": null,
+        "pageErrors": 0
+      },
+      "after": {
+        "emptyHome": {
+          "panel": {
+            "height": 478.5,
+            "top": 170,
+            "bottom": 648.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Daily summaryDec 1, 2026Energy balanceNo energy dataLog a meal to see your balance.View breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake o"
+          },
+          "balance": {
+            "height": 98.6,
+            "top": 170,
+            "bottom": 268.6,
+            "color": "rgb(247, 246, 237)",
+            "text": "Energy balanceNo energy dataLog a meal to see your balance.View breakdown 0 meals · 0 workoutsBased on your recordsExpenditure includes estimated basal metabolism. Log intake or activity before interp"
+          },
+          "add": {
+            "height": 48,
+            "top": 282.6,
+            "bottom": 330.6,
+            "color": "rgb(245, 244, 238)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 348.6,
+            "bottom": 578.1,
+            "color": "rgb(245, 244, 238)",
+            "text": "HabitsTodayWater0 ml−250+250Steps0−500+500Weight—kgLog weight"
+          },
+          "records": {
+            "height": 52.4,
+            "top": 596.1,
+            "bottom": 648.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Daily recordsToday · Dec 1, 2026No meals or workouts logged yet."
+          }
+        },
+        "filledHome": {
+          "balance": {
+            "height": 52,
+            "top": 206.2,
+            "bottom": 258.2,
+            "color": "rgb(247, 246, 237)",
+            "text": "-1,029 kcal"
+          },
+          "add": {
+            "height": 48,
+            "top": 450.9,
+            "bottom": 498.9,
+            "color": "rgb(245, 244, 238)",
+            "text": "Add mealAdd workout"
+          },
+          "habits": {
+            "height": 229.5,
+            "top": 516.9,
+            "bottom": 746.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "HabitsTodayWater1,750 ml−250+250Steps6,300−500+500Weight72.8kgEdit"
+          },
+          "records": {
+            "height": 467,
+            "top": 764.5,
+            "bottom": 1231.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Daily records5 recordsToday · Dec 1, 2026Yogur, fruta y avena8:30 AM · Breakfast+380 kcalGym10:00 AM · Workout · 45 min-250 kcalArroz con verduras y pollo1:00 PM · Lunch+650 kcalWalking3:00 PM · Worko"
+          },
+          "breakdown": {
+            "height": 44,
+            "top": 384.9,
+            "bottom": 428.9,
+            "color": "rgb(200, 208, 203)",
+            "text": "Comparison in kcal · same scaleView breakdown 3 meals · 2 workoutsBased on your recordsBoth bars use the same scale. The larger value fills the full width.Calories consumed1,250 kcalEstimated expendit"
+          }
+        },
+        "coachWelcome": {
+          "summary": {
+            "height": 213.1,
+            "top": 164.8,
+            "bottom": 377.9,
+            "color": "rgb(245, 244, 238)",
+            "text": "Your records4 workouts loggedPeriod · Nov 25, 2026 – Dec 1, 2026Ask CoachWhat this is based on You logged 4 workouts on 2 of the last 7 days. We can use that to plan your next workout.Today is still i"
+          },
+          "suggestions": {
+            "height": 137.5,
+            "top": 385.9,
+            "bottom": 523.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Suggested questionsI’ve logged meals on 1 of 7 days. How can I fill in my log?What can I learn from the 2 days I logged steps?"
+          },
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "coachConversation": {
+          "editor": {
+            "height": 56,
+            "top": 539.4,
+            "bottom": 595.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Take photoChoose from gallery"
+          }
+        },
+        "emptyDetail": {
+          "slot": {
+            "height": 58,
+            "top": 991.5,
+            "bottom": 1049.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Select a period on the chart to see its details."
+          },
+          "prompt": {
+            "height": 58,
+            "top": 991.5,
+            "bottom": 1049.5,
+            "color": "rgb(186, 196, 189)",
+            "text": "Select a period on the chart to see its details."
+          },
+          "balance": {
+            "height": 51.3,
+            "top": 199.6,
+            "bottom": 250.9,
+            "color": "rgb(173, 203, 240)",
+            "text": "-1,029"
+          },
+          "coverage": {
+            "height": 18.8,
+            "top": 285.6,
+            "bottom": 304.4,
+            "color": "rgb(200, 208, 203)",
+            "text": "All three averages use 1 day with meals."
+          },
+          "activityOnly": {
+            "height": 49.7,
+            "top": 498.2,
+            "bottom": 547.9,
+            "color": "rgb(200, 208, 203)",
+            "text": "Expenditure across all days with data2,321 kcal/day · 2 days with energy data"
+          }
+        },
+        "selectedDetail": {
+          "slot": {
+            "height": 261,
+            "top": -0.5,
+            "bottom": 260.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "Select a period on the chart to see its details.MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalDaily balanceNo dataNo comparable balance0 days with meals1 day"
+          },
+          "details": {
+            "height": 261,
+            "top": -0.5,
+            "bottom": 260.5,
+            "color": "rgb(245, 244, 238)",
+            "text": "MondayNov 30, 2026Clear selectionIntakeNo meals loggedExpenditure without meals2,363 kcalDaily balanceNo dataNo comparable balance0 days with meals1 day with activity and no meals"
+          }
+        },
+        "endClearance": 36,
+        "profile": {
+          "identity": {
+            "height": 99,
+            "top": 85,
+            "bottom": 184,
+            "color": "rgb(245, 244, 238)",
+            "text": "AlexChange photo"
+          },
+          "personal": {
+            "height": 316.4,
+            "top": 200,
+            "bottom": 516.4,
+            "color": "rgb(245, 244, 238)",
+            "text": "Personal details Edit profileLatest recorded weight72.8 kgMeasured December 1, 2026Weight used for estimates73 kgUsed until your first measurement.Height175 cmAge30 yearsSexMale"
+          },
+          "goal": {
+            "height": 172.7,
+            "top": 621.4,
+            "bottom": 794.1,
+            "color": "rgb(247, 246, 237)",
+            "text": "My goalMaintenanceYour recommended calorie intake matches your estimated energy expenditure. Edit"
+          }
+        },
+        "languageControl": {
+          "language": {
+            "height": 44,
+            "top": 195.3,
+            "bottom": 239.3,
+            "color": "rgb(245, 244, 238)",
+            "text": "English"
+          },
+          "appearance": {
+            "height": 52,
+            "top": 120.3,
+            "bottom": 172.3,
+            "color": "rgb(245, 244, 238)",
+            "text": "SystemLightDark"
+          }
+        },
+        "missingGoal": {
+          "goal": {
+            "height": 25.2,
+            "top": 69.4,
+            "bottom": 94.6,
+            "color": "rgb(247, 246, 237)",
+            "text": "No goal set"
+          }
+        },
+        "activitySelector": {
+          "focus": true,
+          "targets": [
+            [
+              92,
+              44
+            ],
+            [
+              92,
+              44
+            ],
+            [
+              92,
+              44
+            ]
+          ],
+          "webglLensMoved": true
+        },
+        "pageErrors": 0
+      }
+    }
+  ],
+  "numericParity": [
+    {
+      "account": "A",
+      "period": "Semana",
+      "balance": "-1.029",
+      "coverage": "1 día con comidas",
+      "metrics": [
+        "1.250kcal/día",
+        "2.279kcal/día"
+      ],
+      "buckets": [
+        [
+          "30",
+          "2026"
+        ],
+        [
+          "1",
+          "2026",
+          "1.250",
+          "2.279",
+          "-1.029"
+        ],
+        [
+          "2",
+          "2026"
+        ],
+        [
+          "3",
+          "2026"
+        ],
+        [
+          "4",
+          "2026"
+        ],
+        [
+          "5",
+          "2026"
+        ],
+        [
+          "6",
+          "2026"
+        ]
+      ]
+    },
+    {
+      "account": "A",
+      "period": "Mes",
+      "balance": "-1.029",
+      "coverage": "1 día con comidas",
+      "metrics": [
+        "1.250kcal/día",
+        "2.279kcal/día"
+      ],
+      "buckets": [
+        [
+          "1",
+          "2026",
+          "7",
+          "2026",
+          "1.250",
+          "2.279",
+          "-1.029"
+        ],
+        [
+          "8",
+          "2026",
+          "14",
+          "2026"
+        ],
+        [
+          "15",
+          "2026",
+          "21",
+          "2026"
+        ],
+        [
+          "22",
+          "2026",
+          "28",
+          "2026"
+        ],
+        [
+          "29",
+          "2026",
+          "31",
+          "2026"
+        ]
+      ]
+    },
+    {
+      "account": "A",
+      "period": "Año",
+      "balance": "-533",
+      "coverage": "5 días con comidas",
+      "metrics": [
+        "1.668kcal/día",
+        "2.201kcal/día"
+      ],
+      "buckets": [
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026",
+          "2.300",
+          "2.333",
+          "-33"
+        ],
+        [
+          "2026",
+          "1.597",
+          "2.131",
+          "-534"
+        ],
+        [
+          "2026",
+          "1.250",
+          "2.279",
+          "-1.029"
+        ]
+      ]
+    },
+    {
+      "account": "B",
+      "period": "Semana",
+      "balance": "Sin datos",
+      "coverage": null,
+      "metrics": [
+        "Sin datos",
+        "Sin datos"
+      ],
+      "buckets": [
+        [
+          "30",
+          "2026"
+        ],
+        [
+          "1",
+          "2026",
+          "1.711"
+        ],
+        [
+          "2",
+          "2026"
+        ],
+        [
+          "3",
+          "2026"
+        ],
+        [
+          "4",
+          "2026"
+        ],
+        [
+          "5",
+          "2026"
+        ],
+        [
+          "6",
+          "2026"
+        ]
+      ]
+    },
+    {
+      "account": "B",
+      "period": "Mes",
+      "balance": "Sin datos",
+      "coverage": null,
+      "metrics": [
+        "Sin datos",
+        "Sin datos"
+      ],
+      "buckets": [
+        [
+          "1",
+          "2026",
+          "7",
+          "2026"
+        ],
+        [
+          "8",
+          "2026",
+          "14",
+          "2026"
+        ],
+        [
+          "15",
+          "2026",
+          "21",
+          "2026"
+        ],
+        [
+          "22",
+          "2026",
+          "28",
+          "2026"
+        ],
+        [
+          "29",
+          "2026",
+          "31",
+          "2026"
+        ]
+      ]
+    },
+    {
+      "account": "B",
+      "period": "Año",
+      "balance": "Sin datos",
+      "coverage": null,
+      "metrics": [
+        "Sin datos",
+        "Sin datos"
+      ],
+      "buckets": [
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ],
+        [
+          "2026"
+        ]
+      ]
+    }
+  ]
+}

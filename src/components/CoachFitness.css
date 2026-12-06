@@ -8,6 +8,8 @@
 .assistant-view {
   --coach-control-surface: linear-gradient(to bottom, var(--glass-nav-reflection), transparent 9px), var(--fit-soft);
   --coach-control-shadow: inset 0 1px 0 var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
+  --coach-intro-inset: clamp(12px, 1.5vw, 18px);
+  --coach-intro-gap: clamp(8px, 1.2vw, 14px);
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -355,6 +357,7 @@
 .assistant-view[data-welcome="true"] .chat-composer { margin-block-end: auto; }
 .app-shell-coach[data-coach-keyboard="open"] .assistant-view[data-welcome="true"] .chat-composer { margin-block-end: 0; }
 .assistant-view[data-welcome="true"] .chat-message-list { flex: 0 0 auto; }
+.assistant-view[data-welcome="true"] > .chat-messages { padding-block-end: var(--coach-intro-gap); }
 .assistant-view[data-welcome="true"] .chat-scroll-end { display: none; }
 @media (max-height: 560px) {
   .assistant-view[data-welcome="true"] .chat-composer { margin-block-end: 0; }
@@ -366,19 +369,19 @@
 
 .coach-placeholder-welcome {
   display: grid;
-  grid-template-rows: minmax(12rem, 1fr) auto;
-  gap: clamp(12px, 2vw, 22px);
+  grid-template-rows: minmax(10rem, 1fr) auto;
+  gap: var(--coach-intro-gap);
 }
 .coach-placeholder-welcome > div {
   display: grid;
   align-content: space-between;
-  padding: clamp(14px, 2.4vw, 26px);
+  padding: var(--coach-intro-inset);
   border: 1px solid var(--glass-nav-rim);
   border-radius: var(--shape-surface);
   background: var(--fit-surface);
 }
 .coach-placeholder-welcome > div i { height: 1em; }
-.coach-placeholder-welcome > div i:first-child { width: 32px; height: 32px; }
+.coach-placeholder-welcome > div i:first-child { width: 28px; height: 28px; }
 .coach-placeholder-welcome > div i:nth-child(2) { width: min(72%, 24rem); height: 1.75em; }
 .coach-placeholder-welcome > div i:nth-child(3) { width: min(48%, 14rem); }
 .coach-placeholder-welcome > div i:last-child { width: min(50%, 11rem); height: 44px; }
@@ -390,15 +393,15 @@
 .coach-placeholder-welcome > section i:first-child { width: 8rem; min-height: 1em; border: 0; background: var(--fit-soft); }
 @media (max-width: 767px) {
   .view-skeleton-chat[data-welcome="true"] .coach-placeholder-reader { justify-content: flex-start; }
-  .coach-placeholder-welcome { flex: none; margin-block: auto; }
+  .coach-placeholder-welcome { flex: none; margin-block-start: auto; }
 }
 /* The desktop composer has one welcome position, independent of the height
    of the observation and suggestions. The reader absorbs the difference. */
 @media (min-width: 768px) {
   .assistant-view[data-desktop-welcome="true"] {
     --coach-welcome-space: clamp(0px, calc((100dvh - 36rem) / 2), 26dvh);
-    --coach-welcome-reserve: 22.75rem;
-    --coach-welcome-card-size: 14.375rem;
+    --coach-welcome-reserve: 20rem;
+    --coach-welcome-card-size: 11.625rem;
   }
   .assistant-view[data-desktop-welcome="true"] > :is(.chat-messages, .chat-composer) { max-width: 44rem; }
   .assistant-view[data-desktop-welcome="true"] > .chat-messages {
@@ -428,7 +431,6 @@
   }
 }
 .chat-empty .chat-proactive {
-  --coach-intro-inset: clamp(14px, 2.4vw, 26px);
   --coach-intro-edge: 1px;
   --coach-intro-inner: calc(var(--shape-surface) - var(--coach-intro-edge) - var(--coach-intro-inset));
   margin: 0; padding: var(--coach-intro-inset);
@@ -437,21 +439,21 @@
   border-radius: var(--shape-surface);
   background: var(--fit-surface);
   background: radial-gradient(ellipse 84% 4px at 32% 0, var(--glass-nav-reflection), transparent), var(--fit-surface);
-  box-shadow: inset 0 1px var(--glass-nav-glint), 0 2px 5px -2px var(--glass-nav-contact);
+  box-shadow: inset 0 1px var(--glass-nav-glint);
 }
-.chat-empty .chat-proactive-heading { min-height: 44px; gap: 8px; padding: 0 34px 0 0; }
+.chat-empty .chat-proactive-heading { min-height: 44px; gap: 5px; padding: 0 30px 0 0; }
 .chat-empty .chat-proactive-heading:focus-visible { outline-offset: 3px; border-radius: var(--coach-intro-inner); }
 .chat-empty .chat-proactive-eyebrow { gap: 9px; color: var(--fit-quiet); }
 .coach-welcome-mark {
-  width: 32px; height: 32px; flex: none; padding: 3px; object-fit: contain;
+  width: 28px; height: 28px; flex: none; padding: 3px; object-fit: contain;
   border-radius: var(--shape-capsule);
   background: var(--fit-soft);
   box-shadow: inset 0 1px var(--glass-nav-glint);
 }
 .chat-empty .chat-proactive-toggle { top: 7px; right: 0; }
-.chat-empty .chat-proactive-title { max-width: 32ch; color: var(--fit-ink); font-size: clamp(1.625rem, 3.1vw, 2.75rem); line-height: 1.06; }
+.chat-empty .chat-proactive-title { max-width: 32ch; color: var(--fit-ink); font-size: clamp(1.4375rem, 2.4vw, 2.125rem); line-height: 1.06; }
 .chat-empty .chat-proactive-body { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 0; }
-.chat-empty .chat-proactive-observation { width: 100%; margin: 7px 0 10px; color: var(--fit-quiet); }
+.chat-empty .chat-proactive-observation { width: 100%; margin: 4px 0; color: var(--fit-quiet); }
 .chat-empty .chat-proactive-action {
   box-shadow: inset 0 1px var(--glass-nav-glint), 0 1px 2px var(--glass-nav-contact);
 }
@@ -472,11 +474,11 @@
   .chat-empty .chat-proactive-evidence > summary { border-color: var(--fit-control-line); }
 }
 .chat-empty .chat-empty-suggestions {
-  display: grid; grid-template-columns: 1fr; gap: 0; margin-top: clamp(12px, 2vw, 22px);
+  display: grid; grid-template-columns: 1fr; gap: 0; margin-top: var(--coach-intro-gap);
 }
 .coach-starters-label { margin: 0 0 4px; color: var(--fit-quiet); font-weight: 650; font-size: .8125rem; }
 .chat-empty .chat-suggestion {
-  justify-content: space-between; gap: 12px; width: 100%; padding: 10px 6px;
+  justify-content: space-between; gap: 12px; width: 100%; padding: 7px 6px;
   border: 0; border-bottom: 1px solid var(--fit-rule); border-radius: 0;
   background: transparent; font-size: .9375rem; line-height: 1.4; overflow-wrap: anywhere;
 }
@@ -510,7 +512,8 @@
 @media (max-width: 767px) {
   .assistant-view .chat-heading { padding-block: 5px; }
   .assistant-view[data-welcome="true"] .chat-messages { flex: 1 1 0; margin-block-start: 0; }
-  .assistant-view[data-welcome="true"] .chat-message-list { min-height: 100%; justify-content: center; }
+  .assistant-view[data-welcome="true"] .chat-message-list { min-height: 100%; }
+  .assistant-view[data-welcome="true"] .chat-empty { margin-block-start: auto; }
   .assistant-view[data-welcome="true"] .chat-composer { margin-block-end: 0; }
   .assistant-view > .chat-proactive[data-conversation="active"] { width: calc(100% - 2 * var(--chat-inset)); }
 }
