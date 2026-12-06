@@ -1,0 +1,428 @@
+{
+  "composition": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "baseline": {
+        "summaryHeight": 229,
+        "summaryToSuggestions": 22,
+        "suggestionsToComposer": 24,
+        "composerTop": 649,
+        "target": 44
+      },
+      "candidate": {
+        "summaryHeight": 187,
+        "summaryToSuggestions": 14,
+        "suggestionsToComposer": 24,
+        "composerTop": 649,
+        "target": 44
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "baseline": {
+        "summaryHeight": 229,
+        "summaryToSuggestions": 22,
+        "suggestionsToComposer": 24,
+        "composerTop": 649,
+        "target": 44
+      },
+      "candidate": {
+        "summaryHeight": 187,
+        "summaryToSuggestions": 14,
+        "suggestionsToComposer": 24,
+        "composerTop": 649,
+        "target": 44
+      }
+    },
+    {
+      "width": 375,
+      "height": 812,
+      "theme": "light",
+      "baseline": {
+        "summaryHeight": 236,
+        "summaryToSuggestions": 12,
+        "suggestionsToComposer": 108,
+        "composerTop": 669,
+        "target": 63
+      },
+      "candidate": {
+        "summaryHeight": 213,
+        "summaryToSuggestions": 8,
+        "suggestionsToComposer": 16,
+        "composerTop": 669,
+        "target": 57
+      }
+    },
+    {
+      "width": 375,
+      "height": 812,
+      "theme": "dark",
+      "baseline": {
+        "summaryHeight": 236,
+        "summaryToSuggestions": 12,
+        "suggestionsToComposer": 108,
+        "composerTop": 669,
+        "target": 63
+      },
+      "candidate": {
+        "summaryHeight": 213,
+        "summaryToSuggestions": 8,
+        "suggestionsToComposer": 16,
+        "composerTop": 669,
+        "target": 57
+      }
+    }
+  ],
+  "composer": [
+    {
+      "width": 1440,
+      "theme": "dark",
+      "lazy": {
+        "top": 649,
+        "bottom": 705,
+        "gap": 171,
+        "x": 496,
+        "width": 704
+      },
+      "pending": {
+        "top": 649,
+        "bottom": 705,
+        "gap": 171,
+        "x": 496,
+        "width": 704
+      },
+      "ready": {
+        "top": 649,
+        "bottom": 705,
+        "gap": 171,
+        "x": 496,
+        "width": 704
+      },
+      "plates": [
+        {
+          "y": 305,
+          "height": 194,
+          "width": 704
+        },
+        {
+          "y": 305,
+          "height": 186,
+          "width": 704
+        },
+        {
+          "y": 312.78125,
+          "height": 186.71875,
+          "width": 704
+        }
+      ],
+      "firstFrames": [
+        649
+      ],
+      "title": "5 entrenamientos registrados",
+      "shape": {
+        "radii": [
+          "28px",
+          "28px",
+          "28px",
+          "28px"
+        ],
+        "edges": [
+          "1px",
+          "color(srgb 0.466667 0.521569 0.482353 / 0.28)",
+          "color(srgb 0.466667 0.521569 0.482353 / 0.28)"
+        ],
+        "contrast": [
+          14.87,
+          9.15,
+          8.05
+        ],
+        "controls": [
+          [
+            188.40625,
+            44
+          ],
+          [
+            138.5,
+            44
+          ]
+        ],
+        "overflow": false
+      }
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "lazy": {
+        "top": 649,
+        "bottom": 705,
+        "gap": 171,
+        "x": 496,
+        "width": 704
+      },
+      "pending": {
+        "top": 649,
+        "bottom": 705,
+        "gap": 171,
+        "x": 496,
+        "width": 704
+      },
+      "ready": {
+        "top": 649,
+        "bottom": 705,
+        "gap": 171,
+        "x": 496,
+        "width": 704
+      },
+      "plates": [
+        {
+          "y": 305,
+          "height": 194,
+          "width": 704
+        },
+        {
+          "y": 305,
+          "height": 186,
+          "width": 704
+        },
+        {
+          "y": 312.78125,
+          "height": 186.71875,
+          "width": 704
+        }
+      ],
+      "firstFrames": [
+        649
+      ],
+      "title": "5 entrenamientos registrados",
+      "shape": {
+        "radii": [
+          "28px",
+          "28px",
+          "28px",
+          "28px"
+        ],
+        "edges": [
+          "1px",
+          "color(srgb 0.505882 0.541176 0.505882 / 0.38)",
+          "color(srgb 0.505882 0.541176 0.505882 / 0.38)"
+        ],
+        "contrast": [
+          15.56,
+          6.85,
+          8.05
+        ],
+        "controls": [
+          [
+            188.40625,
+            44
+          ],
+          [
+            138.5,
+            44
+          ]
+        ],
+        "overflow": false
+      }
+    },
+    {
+      "width": 375,
+      "theme": "dark",
+      "lazy": {
+        "top": 669,
+        "bottom": 725,
+        "gap": 7,
+        "x": 8,
+        "width": 359
+      },
+      "pending": {
+        "top": 669,
+        "bottom": 725,
+        "gap": 7,
+        "x": 8,
+        "width": 359
+      },
+      "ready": {
+        "top": 669,
+        "bottom": 725,
+        "gap": 7,
+        "x": 8,
+        "width": 359
+      },
+      "plates": [
+        null,
+        {
+          "y": 121,
+          "height": 70,
+          "width": 347
+        },
+        {
+          "y": 294.4375,
+          "height": 213.0625,
+          "width": 347
+        }
+      ],
+      "firstFrames": [
+        669
+      ],
+      "title": "5 entrenamientos registrados",
+      "shape": {
+        "radii": [
+          "28px",
+          "28px",
+          "28px",
+          "28px"
+        ],
+        "edges": [
+          "1px",
+          "color(srgb 0.466667 0.521569 0.482353 / 0.28)",
+          "color(srgb 0.466667 0.521569 0.482353 / 0.28)"
+        ],
+        "contrast": [
+          14.87,
+          9.15,
+          8.05
+        ],
+        "controls": [
+          [
+            188.40625,
+            44
+          ],
+          [
+            138.5,
+            44
+          ]
+        ],
+        "overflow": false
+      }
+    },
+    {
+      "width": 375,
+      "theme": "light",
+      "lazy": {
+        "top": 669,
+        "bottom": 725,
+        "gap": 7,
+        "x": 8,
+        "width": 359
+      },
+      "pending": {
+        "top": 669,
+        "bottom": 725,
+        "gap": 7,
+        "x": 8,
+        "width": 359
+      },
+      "ready": {
+        "top": 669,
+        "bottom": 725,
+        "gap": 7,
+        "x": 8,
+        "width": 359
+      },
+      "plates": [
+        null,
+        {
+          "y": 121,
+          "height": 70,
+          "width": 347
+        },
+        {
+          "y": 294.4375,
+          "height": 213.0625,
+          "width": 347
+        }
+      ],
+      "firstFrames": [
+        669
+      ],
+      "title": "5 entrenamientos registrados",
+      "shape": {
+        "radii": [
+          "28px",
+          "28px",
+          "28px",
+          "28px"
+        ],
+        "edges": [
+          "1px",
+          "color(srgb 0.505882 0.541176 0.505882 / 0.38)",
+          "color(srgb 0.505882 0.541176 0.505882 / 0.38)"
+        ],
+        "contrast": [
+          15.56,
+          6.85,
+          8.05
+        ],
+        "controls": [
+          [
+            188.40625,
+            44
+          ],
+          [
+            138.5,
+            44
+          ]
+        ],
+        "overflow": false
+      }
+    },
+    {
+      "draft": true,
+      "retainedPhoto": true,
+      "selection": [
+        3,
+        9
+      ],
+      "docked": {
+        "top": 811,
+        "bottom": 867,
+        "gap": 9,
+        "x": 416,
+        "width": 864
+      },
+      "motion": {
+        "frames": [
+          705,
+          705,
+          775.078125,
+          816,
+          838.71875,
+          851.265625,
+          858.375,
+          862.421875,
+          864.734375,
+          866,
+          866.625,
+          866.90625,
+          867,
+          867,
+          867
+        ],
+        "end": {
+          "property": "margin-bottom",
+          "seconds": 0.2
+        }
+      },
+      "restoredReading": 220,
+      "activeSkeleton": {
+        "top": 811,
+        "bottom": 867,
+        "gap": 9,
+        "x": 416,
+        "width": 864
+      },
+      "active": {
+        "top": 811,
+        "bottom": 867,
+        "gap": 9,
+        "x": 416,
+        "width": 864
+      },
+      "theme": "dark"
+    }
+  ]
+}

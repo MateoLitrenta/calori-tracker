@@ -2,7 +2,7 @@
 
 ## Retoques visuales · Segunda entrega
 
-El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad se revisa con teclado, foco y tamaño táctil. [Comparativas y laboratorio](evidence/visual-refinement/README.md) · [Plan de entregas](plan-visual-y-nutricion.md)
+El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad usa el selector Liquid Glass con foco visible, teclado y objetivos táctiles de 44 px. En Calori Lab para iOS, Coach mantiene el campo por encima del teclado durante el desplazamiento de WebKit y conserva el borrador al cerrarlo. [Comparativas y laboratorio](evidence/visual-refinement/README.md) · [Plan de entregas](plan-visual-y-nutricion.md)
 
 ## Retoques visuales · Primera entrega integrada
 

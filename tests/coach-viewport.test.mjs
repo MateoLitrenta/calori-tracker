@@ -3,7 +3,7 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { followCoachViewport, getFocusedCoachProposalField } from '../src/lib/coachViewport.ts';
 
-function fixture(t, { touch = true, height = 812 } = {}) {
+function fixture(t, { touch = true, height = 812, nativeIOS = false } = {}) {
   const { window } = new JSDOM(
     `<main>
       <section class="chat-messages"><div class="chat-proposal-edit">
@@ -16,7 +16,9 @@ function fixture(t, { touch = true, height = 812 } = {}) {
       <form class="chat-goal-proposal-editor"><input id="goal-proposal-target" type="number"></form></section>
       <form class="chat-composer"><textarea class="chat-textarea"></textarea><button type="button">Enviar</button></form>
     </main>`,
+    { pretendToBeVisual: nativeIOS, url: nativeIOS ? 'capacitor://localhost/' : 'https://calori.example/' },
   );
+  if (nativeIOS) window.document.documentElement.setAttribute('data-calori-native', '');
   window.innerWidth = 375;
   window.innerHeight = height;
   const viewport = new window.EventTarget();
@@ -70,6 +72,33 @@ test('Coach reserves nav space only until a touch keyboard occludes the focused 
   assert.equal(shell.style.getPropertyValue('--coach-viewport-height'), '');
   assert.equal(resize({ height: 460 }), undefined, 'Listener was removed');
   assert.equal(shell.style.getPropertyValue('--coach-viewport-height'), '');
+});
+
+test('native iOS Coach stays attached when WebKit pans between viewport events', t => {
+  const { window, shell, composer, resize, stop } = fixture(t, { nativeIOS: true });
+  const top = () => shell.style.getPropertyValue('--coach-viewport-top');
+
+  composer.value = 'Un borrador';
+  composer.focus();
+  assert.equal(shell.dataset.coachNativeViewport, '');
+  assert.equal(resize({ height: 498, offsetTop: 0 }), 'open');
+  assert.equal(top(), '0px');
+
+  window.scrollY = 314;
+  window.dispatchEvent(new window.Event('scroll'));
+  assert.equal(top(), '314px', 'Counter the document pan before the visual viewport scroll event');
+  assert.equal(resize({ offsetTop: 314 }), 'open');
+  assert.equal(top(), '314px');
+  assert.equal(window.document.activeElement, composer);
+  assert.equal(composer.value, 'Un borrador');
+
+  composer.blur();
+  window.scrollY = 0;
+  assert.equal(resize({ height: 812, offsetTop: 0 }), undefined);
+  assert.equal(top(), '0px');
+  stop();
+  assert.equal(shell.dataset.coachNativeViewport, undefined);
+  assert.equal(top(), '');
 });
 
 for (const fieldId of ['proposal-name', 'proposal-calories', 'proposal-time', 'proposal-type', 'proposal-details', 'goal-proposal-target']) {

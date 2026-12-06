@@ -14,6 +14,11 @@ export function followCoachViewport(shell: HTMLElement) {
   const mobile = browser.matchMedia('(max-width: 767px)');
   const touch = browser.matchMedia('(any-pointer: coarse)');
   const viewport = browser.visualViewport;
+  const nativeIOS = browser.location.protocol === 'capacitor:' &&
+    shell.ownerDocument.documentElement.hasAttribute('data-calori-native');
+  if (nativeIOS) shell.dataset.coachNativeViewport = '';
+  let nativeFrame = 0;
+  let nativeFollowUntil = 0;
   let layoutWidth = browser.innerWidth;
   let maxViewportHeight = 0;
   let keyboardOpen = false;
@@ -60,7 +65,10 @@ export function followCoachViewport(shell: HTMLElement) {
       return;
     }
     shell.style.setProperty('--coach-viewport-height', `${height}px`);
-    shell.style.setProperty('--coach-viewport-top', `${viewport?.offsetTop ?? 0}px`);
+    // WKWebView can pan its document before visualViewport dispatches its scroll event.
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const top = nativeIOS && atNormalScale ? Math.max(viewportTop, browser.scrollY) : viewportTop;
+    shell.style.setProperty('--coach-viewport-top', `${top}px`);
     if (showKeyboardLayout) {
       shell.dataset.coachKeyboard = 'open';
       if (keyboardOwner) shell.dataset.coachKeyboardOwner = keyboardOwner;
@@ -70,20 +78,44 @@ export function followCoachViewport(shell: HTMLElement) {
     }
   };
 
+  const sampleNativePan = () => {
+    resize();
+    nativeFrame = browser.performance.now() < nativeFollowUntil
+      ? browser.requestAnimationFrame(sampleNativePan)
+      : 0;
+  };
+  const followNativePan = () => {
+    resize();
+    // Sample only during the keyboard animation, while resize and pan can arrive separately.
+    nativeFollowUntil = browser.performance.now() + 450;
+    if (!nativeFrame) nativeFrame = browser.requestAnimationFrame(sampleNativePan);
+  };
+  const onFocus = nativeIOS ? followNativePan : resize;
+
   resize();
   viewport?.addEventListener('resize', resize);
   viewport?.addEventListener('scroll', resize);
   browser.addEventListener('resize', resize);
   mobile.addEventListener('change', resize);
   touch.addEventListener('change', resize);
-  shell.addEventListener('focusin', resize);
+  shell.addEventListener('focusin', onFocus);
+  if (nativeIOS) {
+    browser.addEventListener('scroll', resize);
+    shell.addEventListener('focusout', followNativePan);
+  }
   return () => {
     viewport?.removeEventListener('resize', resize);
     viewport?.removeEventListener('scroll', resize);
     browser.removeEventListener('resize', resize);
     mobile.removeEventListener('change', resize);
     touch.removeEventListener('change', resize);
-    shell.removeEventListener('focusin', resize);
+    shell.removeEventListener('focusin', onFocus);
+    if (nativeIOS) {
+      browser.removeEventListener('scroll', resize);
+      shell.removeEventListener('focusout', followNativePan);
+      browser.cancelAnimationFrame(nativeFrame);
+      delete shell.dataset.coachNativeViewport;
+    }
     clear();
   };
 }

@@ -53,6 +53,12 @@ html[data-calori-native], html[data-calori-native] body {
 [data-calori-native] .home-header { padding-top: 10px; }
 
 @media (max-width: 767px) {
+  /* Coach follows the iOS visual viewport directly while its keyboard pans the page. */
+  [data-calori-native] #root:has(.app-shell-coach[data-coach-native-viewport]) {
+    position: static;
+    height: 100%;
+  }
+
   /* Reserve a separate row so activity and navigation never occupy the same pixels. */
   [data-calori-native] .app-shell:not(.app-shell-coach) > .app-stage {
     height: auto;
