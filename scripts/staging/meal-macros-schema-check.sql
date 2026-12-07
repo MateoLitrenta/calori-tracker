@@ -98,9 +98,14 @@ begin
         and not (attnotnull or atthasdef) and attgenerated='') then
         raise exception 'Wrong macro column type, nullability or default for %',nutrient;
       end if;
+      -- Accept only the three associations of the same AND predicates.
+      -- PostgreSQL can flatten the original BETWEEN during dump and restore.
       if not exists(select from pg_constraint where conrelid='public.meals'::regclass and contype='c'
         and conname='meals_'||nutrient||'_range' and convalidated
-        and pg_get_expr(conbin,conrelid)=format('(((%1$I >= (0)::numeric) AND (%1$I <= (100000)::numeric)) AND (%1$I = round(%1$I, 1)))',nutrient)) then
+        and pg_get_expr(conbin,conrelid) in (
+          format('(((%1$I >= (0)::numeric) AND (%1$I <= (100000)::numeric)) AND (%1$I = round(%1$I, 1)))',nutrient),
+          format('((%1$I >= (0)::numeric) AND ((%1$I <= (100000)::numeric) AND (%1$I = round(%1$I, 1))))',nutrient),
+          format('((%1$I >= (0)::numeric) AND (%1$I <= (100000)::numeric) AND (%1$I = round(%1$I, 1)))',nutrient))) then
         raise exception 'Macro range and precision constraint missing or different for %',nutrient;
       end if;
     end loop;

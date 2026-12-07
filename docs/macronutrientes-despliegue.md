@@ -16,7 +16,7 @@ La comprobación `before` pasó en Production y `after` pasó sobre el esquema c
 
 ## Comprobación y orden de publicación
 
-1. Confirmá el SHA autorizado y el proyecto de destino desde una conexión directa de operador. Conservá las credenciales en la sesión privada. Verificá un respaldo recuperable antes de ejecutar el cambio de esquema y registrá su referencia y fecha. [Respaldos de Supabase](https://supabase.com/docs/guides/platform/backups)
+1. Confirmá el SHA autorizado y el proyecto de destino desde una conexión directa de operador o el pooler de sesión con `sslmode=verify-full`. Conservá las credenciales en la sesión privada. Verificá un respaldo recuperable antes de ejecutar el cambio de esquema y registrá su referencia, fecha y alcance. La copia de PostgreSQL cubre los metadatos de Storage. Verificá por separado los binarios privados de `avatars` y `meal-photos`, sus claves y sus referencias. Guardá las copias y el manifiesto fuera del repositorio. [Respaldos de Supabase](https://supabase.com/docs/guides/platform/backups)
 2. Ejecutá la comprobación en la etapa `before`. La salida esperada es `read_only=on`, `verified_stage=before`, `protocol=atomic`. El script comprueba columnas, huellas, RLS, relación compuesta y permisos. Cualquier diferencia detiene el despliegue. La comprobación requiere acceso de operador a la configuración privada de V9.2. [Comprobación de esquema](../scripts/staging/meal-macros-schema-check.sql)
 
    ```sh
