@@ -149,15 +149,24 @@ export type GlassLensMotion = {
   release: () => void
 }
 
+/** Read a control's accepted DOM selection without handling its input. */
+type GlassLensControl = {
+  optionSelector: string
+  selectedSelector: string
+  /** Keep the decorative canvas inside a horizontally scrolling strip. */
+  clipInline?: boolean
+}
+
 export type GlassLensProps = {
   /** The selected value (any change slides the lens). `null` = nothing selected. */
   value: string | number | null
   disabled?: boolean
+  control?: GlassLensControl
   motionRef?: RefObject<GlassLensMotion | null>
   className?: string
 }
 
-export function GlassLens({ value, disabled = false, motionRef, className }: GlassLensProps) {
+export function GlassLens({ value, disabled = false, control, motionRef, className }: GlassLensProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const syncRef = useRef<((slide: boolean) => void) | null>(null)
 
@@ -216,13 +225,14 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
       mr.x = b.r ?? Math.min(b.w, b.h) / 2
       mx.v = my.v = mw.v = mh.v = mr.v = 0
     }
-    const optionSelector = motionRef ? '.bottom-nav-item' : '[role="radio"], [role="tab"]'
-    const options = () =>
-      [...root.querySelectorAll<HTMLElement>(optionSelector)].map((el) => {
-        const a = root.getBoundingClientRect()
+    const optionSelector = control?.optionSelector ?? '[role="radio"], [role="tab"]'
+    const options = () => {
+      const a = root.getBoundingClientRect()
+      return [...root.querySelectorAll<HTMLElement>(optionSelector)].map((el) => {
         const b = el.getBoundingClientRect()
         return { el, x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2, w: b.width, h: b.height }
       })
+    }
     const nearest = (x: number, y: number) => {
       let best: ReturnType<typeof options>[number] | null = null
       let d = Infinity
@@ -255,8 +265,10 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
       if (option && option.dataset.glassInk !== ink) option.dataset.glassInk = ink
       inkOption = option
     }
+    let traveling = false
     const stop = () => {
       active = false
+      traveling = false
       press.x = press.v = 0
       if (target) place(target)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -266,6 +278,8 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
       trackInk()
       delete canvas.dataset.lensBox
       delete canvas.dataset.lensOpening
+      delete canvas.dataset.lensDeformation
+      delete canvas.dataset.lensPhase
       view.dirty = true
       const el = root.querySelector('[data-glass-highlight]')?.parentElement
       if (el) selectedColor = getComputedStyle(el).color
@@ -288,7 +302,7 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
           return false
         }
         let goal: Box = target
-        if (drag && motionRef) {
+        if (drag && control) {
           goal = { ...target, x: drag.x, y: drag.y }
         } else if (drag) {
           const all = options()
@@ -307,7 +321,12 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
         const d = stepSpring(mh, goal.h, spring, dt)
         const f = goal.r !== null && stepSpring(mr, goal.r, spring, dt)
         const distance = Math.hypot(mx.x - target.x, my.x - target.y)
-        const openness = pressed ? 1 : clamp(distance / (Math.min(target.w, target.h) * 0.6))
+        // The original GlassLens stays open until its centre is within 6% of
+        // the option's width. The existing press spring then releases into
+        // contact with that option, independently of pointer release.
+        traveling = control !== undefined && distance > target.w * 0.06
+        const openness = control ? Number(pressed || traveling)
+          : pressed ? 1 : clamp(distance / (Math.min(target.w, target.h) * 0.6))
         const e = stepSpring(press, openness, SPRINGS.press, dt)
         if (!pressed && distance < 1 && press.x < 0.15) delete root.dataset.glassTraveling
         else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
@@ -316,7 +335,10 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
         const aligned = distance < 0.5 && Math.hypot(mx.v, my.v) < 10 &&
           Math.abs(mw.x - target.w) < 0.5 && Math.abs(mh.x - target.h) < 0.5 &&
           (target.r === null || Math.abs(mr.x - target.r) < 0.5)
-        if (!pressed && (!moving || (aligned && press.x <= 0.02 && Math.abs(press.v) < 0.2))) {
+        // A signed spring can be at its deepest compression with near-zero
+        // velocity. Require its magnitude to be small before returning to CSS.
+        const remaining = control ? Math.abs(press.x) : press.x
+        if (!pressed && (!moving || (aligned && remaining <= 0.02 && Math.abs(press.v) < 0.2))) {
           stop()
           return false
         }
@@ -325,31 +347,36 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
       lens: () => {
         if (!active || !target) return null
         const pc = clamp(press.x)
+        // GlassLens allows bounded geometric undershoot. Optical strength
+        // remains clamped so compression cannot flash or lose its finish.
+        const deformation = control ? clamp(press.x, -0.12, 1.15) : pc
         const frost = lerp(1, 0.16, pc)
-        const padX = 16
+        const padX = control?.clipInline ? 0 : 16
         // Room for the larger of the lens and its target: it may travel between sizes.
         const tall = Math.max(target.h, mh.x)
         const padTop = Math.round(tall * 0.3 + 6)
         const padBottom = Math.round(tall * 1.1 + 8)
         const box = root.getBoundingClientRect()
-        // The canvas is positioned from the padding edge of a bordered navigation track.
-        const borderX = motionRef ? root.clientLeft : 0
-        const borderY = motionRef ? root.clientTop : 0
+        // Absolute canvas positioning starts at the padding edge.
+        const borderX = control ? root.clientLeft : 0
+        const borderY = control ? root.clientTop : 0
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = mh.x / OPTION_UNITS
-        const swell = 1 + TRAVEL_H * pc
-        const hx = (mw.x / 2) * (1 + TRAVEL_W * pc)
+        const swell = 1 + TRAVEL_H * deformation
+        const hx = (mw.x / 2) * (1 + TRAVEL_W * deformation)
         const hy = (mh.x / 2) * swell
         const bevel = lerp(OPTION_UNITS * 0.42, 62 * OPTICS, pc)
         const pill = target.r === null
         // The highlight's corners, growing with the glass; a pill stays a pill.
         const radius = pill ? 999 : Math.min(mr.x * swell, hx, hy)
         const origin = { left: box.left - padX, top: box.top - padTop }
-        const width = root.offsetWidth + 2 * padX
+        const width = control?.clipInline ? box.width : root.offsetWidth + 2 * padX
         const height = root.offsetHeight + padTop + padBottom
-        if (motionRef) {
+        if (control) {
           canvas.dataset.lensBox = [mx.x - hx, my.x - hy, hx * 2, hy * 2].map(n => n.toFixed(2)).join(',')
           canvas.dataset.lensOpening = pc.toFixed(3)
+          canvas.dataset.lensDeformation = deformation.toFixed(3)
+          canvas.dataset.lensPhase = drag ? 'drag' : pressed ? 'press' : traveling ? 'travel' : 'settle'
           // Pick the ink for a label centred inside the changing contour. Near
           // the orange-to-clear transition, use the full black/white range.
           const near = pc < 0.68 ? nearest(mx.x, my.x) : null
@@ -379,15 +406,15 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
           // At rest the same rim and fill as the CSS pill are already painted.
           border: edge,
           borderWidth: edgeWidth,
-          borderAlpha: (motionRef && markerStyle ? engine.resolveColor(markerStyle.borderTopColor)[3] : 1) * (1 - pc * 0.85),
+          borderAlpha: (control && markerStyle ? engine.resolveColor(markerStyle.borderTopColor)[3] : 1) * (1 - pc * 0.85),
           color,
           surface,
           edgeClear: 0,
           refraction: {
             paint: (back, front) => {
-              if (motionRef && markerStyle) {
+              if (control && markerStyle) {
                 drawAround(back, document.body, { ...origin, width, height }, 0, {
-                  skip: el => el === canvas || el.matches('.bottom-nav-item, [data-glass-highlight], [data-glass-skip]'),
+                  skip: el => el === canvas || el.matches(optionSelector) || el.matches('[data-glass-highlight], [data-glass-skip]'),
                   onStale: () => { view.dirty = true; engine.wake() },
                 })
                 // The finish is mixed into the same optical contour by the engine's frost.
@@ -419,7 +446,7 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
             height: tall,
             paint: (around, reach) => {
               drawAround(around, document.body, { ...origin, width, height }, reach, {
-                skip: (el) => el === canvas || el.hasAttribute('data-glass-skip') || (!!motionRef && el.hasAttribute('data-glass-highlight')),
+                skip: (el) => el === canvas || el.hasAttribute('data-glass-skip') || (!!control && el.hasAttribute('data-glass-highlight')),
                 onStale: () => {
                   view.dirty = true
                   engine.wake()
@@ -442,23 +469,21 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
         suppressClick = moved
         detachPointer()
         stop()
-        if (motionRef) {
-          motionRef.current = null
-          delete root.dataset.glassControlled
-        }
+        if (motionRef) motionRef.current = null
+        if (control) delete root.dataset.glassControlled
       },
     }
 
     const measure = (): Box | null => {
       const hl = root.querySelector<HTMLElement>('[data-glass-highlight]')
-      const el = motionRef ? root.querySelector<HTMLElement>('[aria-current="page"]') : hl?.parentElement
+      const el = control ? root.querySelector<HTMLElement>(control.selectedSelector) : hl?.parentElement
       if (!hl || !el) return null
       const a = root.getBoundingClientRect()
       const b = el.getBoundingClientRect()
       if (b.width < 2 || b.height < 2) return null
       const marker = getComputedStyle(hl)
-      if (motionRef) markerStyle = marker
-      const c = engine.resolveColor(motionRef ? marker.getPropertyValue('--fit-selection-fill') : marker.backgroundColor)
+      if (control) markerStyle = marker
+      const c = engine.resolveColor(control ? marker.getPropertyValue('--fit-selection-fill') : marker.backgroundColor)
       color = [c[0], c[1], c[2]]
       const rim = engine.resolveColor(marker.borderTopColor)
       edge = [rim[0], rim[1], rim[2]]
@@ -574,8 +599,8 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
       byKey = true
     }
     const touchAction = root.style.touchAction
+    if (control) root.dataset.glassControlled = ''
     if (motionRef) {
-      root.dataset.glassControlled = ''
       motionRef.current = {
         press: () => {
           if (!target || !view.visible || reduced.matches) return
@@ -595,7 +620,7 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
           engine.wake()
         },
       }
-    } else {
+    } else if (!control) {
       root.addEventListener('pointerdown', onDown)
       root.addEventListener('click', onClick, { capture: true })
       root.addEventListener('keydown', onKey, { capture: true })
@@ -611,7 +636,7 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
     })
     io.observe(root)
     const ro = new ResizeObserver(() => {
-      if (!active) sync(false)
+      if (control || !active) sync(false)
     })
     ro.observe(root)
     engine.add(view)
@@ -621,8 +646,8 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
-      if (motionRef) {
-        motionRef.current = null
+      if (motionRef) motionRef.current = null
+      if (control) {
         delete root.dataset.glassControlled
         trackInk()
       } else {
@@ -637,7 +662,7 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
       delete root.dataset.glassTraveling
       clearDeparture()
     }
-  }, [disabled, motionRef])
+  }, [control, disabled, motionRef])
 
   useLayoutEffect(() => {
     syncRef.current?.(true)
@@ -650,7 +675,7 @@ export function GlassLens({ value, disabled = false, motionRef, className }: Gla
         ref={canvasRef}
         className={className}
         aria-hidden
-        style={{ position: 'absolute', zIndex: motionRef ? 1 : 30, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
+        style={{ position: 'absolute', zIndex: control ? 1 : 30, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
       />
     </>
   )

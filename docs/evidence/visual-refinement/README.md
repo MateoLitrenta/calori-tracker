@@ -1,6 +1,8 @@
 # Segunda entrega visual de Calori
 
-La revisión final del PR #124 compara el acabado de la fecha con la sidebar y el menú inferior, y registra la lente de navegación en Chromium, Safari y Calori Lab. [Capturas, video y comprobaciones](navigation-lens/README.md)
+La revisión de llegada del PR #124 compara Datos, la barra inferior y la fecha de Inicio. [Videos y comprobaciones](glass-arrival/README.md)
+
+La revisión anterior compara el acabado de la fecha con la sidebar y el menú inferior. [Capturas, video y comprobaciones](navigation-lens/README.md)
 
 La comparación parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. El laboratorio web ejecuta las pantallas de Calori con una cuenta inventada, fecha fija y servicios simulados en la Mac. Cada pareja conserva los mismos datos, tema, idioma y tamaño.
 

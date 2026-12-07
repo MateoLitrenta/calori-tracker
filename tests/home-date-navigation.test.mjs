@@ -204,23 +204,25 @@ test('the same weekly marker measures accepted cells and stays put when keyboard
   const group = document.querySelector('.home-week-days');
   const marker = group.querySelector('.home-week-indicator');
   assert.equal(marker.getAttribute('aria-hidden'), 'true');
+  assert.ok(marker.hasAttribute('data-glass-highlight'));
+  assert.equal(group.querySelector('canvas'), null, 'Without WebGL2 the same CSS marker is the only renderer');
   // Layout fixture: fractional cells extend beyond their viewport, which is already scrolled.
   group.getBoundingClientRect = () => ({ left: -71, top: 60 });
   view.day(yesterday).getBoundingClientRect = () => ({ left: 99.25, top: 60, width: 55.75, height: 52 });
   view.day(today).getBoundingClientRect = () => ({ left: 156, top: 60, width: 55.75, height: 52 });
   await view.click(view.day(yesterday));
-  assert.equal(marker.style.transform, 'translate(170.25px, 0px)');
+  assert.equal(marker.style.transform, 'translate(170.25px, 0px) var(--glass-departure, translate(0px))');
   assert.equal(marker.style.width, '55.75px');
   await act(() => view.day(yesterday).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
   assert.equal(document.activeElement, view.day(today));
-  assert.equal(marker.style.transform, 'translate(170.25px, 0px)');
+  assert.equal(marker.style.transform, 'translate(170.25px, 0px) var(--glass-departure, translate(0px))');
   await view.click(view.day(today));
   assert.equal(group.querySelector('.home-week-indicator'), marker);
-  assert.equal(marker.style.transform, 'translate(227px, 0px)');
+  assert.equal(marker.style.transform, 'translate(227px, 0px) var(--glass-departure, translate(0px))');
   await view.click(document.querySelector('.daily-quick-actions button'));
   await view.click(view.day(yesterday));
   assert.equal(view.day(today).getAttribute('aria-pressed'), 'true');
-  assert.equal(marker.style.transform, 'translate(227px, 0px)');
+  assert.equal(marker.style.transform, 'translate(227px, 0px) var(--glass-departure, translate(0px))');
 });
 
 test('text enlargement reveals the selected day while resize respects keyboard exploration and manual scroll', async t => {

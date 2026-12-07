@@ -8,6 +8,8 @@ La revisión de color del 6 de diciembre restaura verde para déficit y rojizo p
 
 El PR #124 sigue en Draft para la revisión visual. En oscuro, la sidebar y el menú inferior en reposo comparten el degradado, el reflejo superior y el borde translúcido de la fecha seleccionada de Inicio. El menú inferior usa el mismo motor GlassLens de los selectores. BottomNav controla la pulsación, el arrastre, la cancelación y la activación de secciones. El contorno vuelve al material de reposo una vez que se asienta. [Comparativas y validación de la navegación](evidence/visual-refinement/navigation-lens/README.md)
 
+La revisión de llegada de GlassLens mantiene abierta la lente de navegación hasta el contacto y usa la compresión del mismo resorte antes de devolver la pintura naranja de reposo. El calendario superior de Inicio usa esa lente sobre los siete botones existentes. Los selectores de Actividad, Datos y Apariencia conservan su recorrido. [Comparativas a velocidad normal y validación](evidence/visual-refinement/glass-arrival/README.md)
+
 ## Retoques visuales · Primera entrega integrada
 
 El PR #123 se integró en `main` mediante `3b7570faa2499d8f4f01390c31f2e74a91419d88` y Vercel Production registró el despliegue READY para ese commit. [PR #123](https://github.com/MateoLitrenta/calori-tracker/pull/123) · [Despliegue](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/2zt1CarxfBaXUDKuE8mJx41ZCCVt)

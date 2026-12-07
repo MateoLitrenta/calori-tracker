@@ -18,6 +18,10 @@ html.dark .home-variants:is(.fitness-home, .fitness-entry-portal) {
     border-color: var(--calori-date-selection-edge);
     background: var(--calori-date-selection-background);
   }
+  /* Keep the fallback opaque when the lens renderer is unavailable. */
+  .fitness-home :where(.home-week-days:not([data-glass-controlled])) > .home-week-indicator {
+    background-color: color-mix(in srgb, var(--fit-surface) 45%, var(--fit-board));
+  }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .fitness-home .home-week-indicator {

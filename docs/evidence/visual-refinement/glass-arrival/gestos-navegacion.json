@@ -1,0 +1,233 @@
+{
+  "browser": "158.0.8127.108",
+  "results": [
+    {
+      "theme": "light",
+      "mode": "glass",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 573,
+      "lensFrames": 550,
+      "duplicates": 0,
+      "empty": 0,
+      "opticalTravel": 282,
+      "widthChange": 14,
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "glass",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 570,
+      "lensFrames": 548,
+      "duplicates": 0,
+      "empty": 0,
+      "opticalTravel": 282,
+      "widthChange": 14,
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "reduced-motion",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 140,
+      "lensFrames": 0,
+      "duplicates": 0,
+      "empty": 0,
+      "opaque": {
+        "image": "none",
+        "color": "rgb(255, 154, 83)"
+      },
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "reduced-transparency",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 164,
+      "lensFrames": 0,
+      "duplicates": 0,
+      "empty": 0,
+      "opaque": {
+        "image": "none",
+        "color": "rgb(255, 154, 83)"
+      },
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "contrast",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 165,
+      "lensFrames": 0,
+      "duplicates": 0,
+      "empty": 0,
+      "opaque": {
+        "image": "none",
+        "color": "rgb(255, 154, 83)"
+      },
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "forced-colors",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 138,
+      "lensFrames": 0,
+      "duplicates": 0,
+      "empty": 0,
+      "opaque": {
+        "image": "none",
+        "color": "rgba(0, 230, 255, 0.8)"
+      },
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "module-unavailable",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 163,
+      "lensFrames": 0,
+      "duplicates": 0,
+      "empty": 0,
+      "opaque": {
+        "image": "radial-gradient(72% 7px at 26% 0%, rgba(255, 213, 178, 0.16), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+        "color": "rgb(26, 33, 31)"
+      },
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "webgl-unavailable",
+      "tabChanges": [
+        "chat",
+        "charts",
+        "profile",
+        "home",
+        "charts",
+        "chat",
+        "profile",
+        "home",
+        "chat",
+        "charts",
+        "chat",
+        "home"
+      ],
+      "frames": 161,
+      "lensFrames": 0,
+      "duplicates": 0,
+      "empty": 0,
+      "opaque": {
+        "image": "radial-gradient(72% 7px at 26% 0%, rgba(255, 213, 178, 0.16), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+        "color": "rgb(26, 33, 31)"
+      },
+      "minTarget": 48,
+      "focus": "solid",
+      "pageErrors": 0
+    }
+  ]
+}

@@ -3,10 +3,11 @@ import { useLayoutEffect, useRef } from 'react';
 type Placement = { x: number; y: number; width: number; height: number };
 
 /** Shares the accepted button's geometry without participating in layout or focus. */
-export default function SelectionIndicator({ value, selector, className }: {
+export default function SelectionIndicator({ value, selector, className, lens = false }: {
   value: string;
   selector: string;
   className: string;
+  lens?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const previous = useRef<Placement | null>(null);
@@ -30,7 +31,8 @@ export default function SelectionIndicator({ value, selector, className }: {
       if (last && x === last.x && y === last.y && width === last.width && height === last.height) return;
 
       marker.style.transitionProperty = animate && last ? '' : 'none';
-      marker.style.transform = `translate(${x}px, ${y}px)`;
+      const position = `translate(${x}px, ${y}px)`;
+      marker.style.transform = lens ? `${position} var(--glass-departure, translate(0px))` : position;
       marker.style.width = `${width}px`;
       marker.style.height = `${height}px`;
       marker.hidden = false;
@@ -47,7 +49,8 @@ export default function SelectionIndicator({ value, selector, className }: {
     observer.observe(group);
     group.querySelectorAll('button').forEach(item => observer.observe(item));
     return () => observer.disconnect();
-  }, [value, selector]);
+  }, [value, selector, lens]);
 
-  return <span ref={ref} aria-hidden="true" className={`navigation-indicator ${className}`} />;
+  return <span ref={ref} aria-hidden="true" className={`navigation-indicator ${className}`}
+    data-glass-highlight={lens ? '' : undefined} />;
 }
