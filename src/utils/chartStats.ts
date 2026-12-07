@@ -1,6 +1,7 @@
 import type { DailyRecordsMap, UserProfile } from '../types/index.ts';
 import { aggregateEnergy, createWeightResolver, formatDateStr, getWorkoutCalories, hasEnergyData } from './helpers.ts';
 import { calculateMealStats } from './mealStats.ts';
+import { summarizeMealMacroDays } from '../lib/mealMacros.ts';
 
 export type ChartPeriod = 'Semana' | 'Mes' | 'Año';
 
@@ -25,6 +26,7 @@ export interface ChartBucket {
   start: string;
   end: string;
   summary: ChartSummary;
+  macros: ReturnType<typeof summarizeMealMacroDays>;
 }
 
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -90,8 +92,10 @@ export function buildChartStats(profile: UserProfile, period: ChartPeriod, today
   const summary = summarize(profile.records, dates, profile, today, weightAt);
   const buckets: ChartBucket[] = [];
   const addBucket = (label: string, title: string, bucketStart: Date, bucketEnd: Date) => {
+    const days = rangeDates(bucketStart, bucketEnd);
     buckets.push({ label, title, start: dateStr(bucketStart), end: dateStr(bucketEnd),
-      summary: summarize(profile.records, rangeDates(bucketStart, bucketEnd), profile, today, weightAt) });
+      summary: summarize(profile.records, days, profile, today, weightAt),
+      macros: summarizeMealMacroDays(days.filter(day => day <= today).map(day => profile.records[day]?.meals ?? [])) });
   };
 
   if (period === 'Semana') {

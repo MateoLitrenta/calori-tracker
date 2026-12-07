@@ -1,5 +1,6 @@
 import type { DailyRecordsMap } from '../types';
 import type { DataAction } from '../services/aiService';
+import { MEAL_MACRO_KEYS } from './mealMacros.ts';
 
 /** Provenance of an explicitly confirmed Coach entry, never inferred from its text. */
 export interface RecordedCoachAction {
@@ -33,7 +34,8 @@ export function findRecordedCoachAction(action: DataAction, records: DailyRecord
     if (action.type === 'add_meal') {
       const meal = day.meals.find(entry => entry.id === receipt.entryId);
       return !!meal && meal.name === p.name && meal.type === p.type && meal.calories === p.calories &&
-        meal.time === p.time && (meal.details ?? '') === (p.details ?? '') && !meal.photo_path;
+        meal.time === p.time && (meal.details ?? '') === (p.details ?? '') && !meal.photo_path &&
+        MEAL_MACRO_KEYS.every(key => typeof meal[key] !== 'number' || typeof p[key] !== 'number' || meal[key] === p[key]);
     }
     if (action.type === 'add_workout') {
       const workout = day.workouts.find(entry => entry.id === receipt.entryId);

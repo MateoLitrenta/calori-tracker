@@ -3,6 +3,7 @@ import { calculateDailyCalorieTarget, calculateDailyExpenditure, createWeightRes
 import { coachDates } from './coachDates.ts';
 import { sanitizeCoachContext } from './coachContextContract.ts';
 import { buildProactiveInsight } from './coachProactive.ts';
+import { summarizeMealMacros } from '../lib/mealMacros.ts';
 export { sanitizeCoachContext } from './coachContextContract.ts';
 
 export const recentLocalDates = coachDates;
@@ -15,6 +16,7 @@ function summarizeDay(profile: UserProfile, record: DailyRecord | undefined, dat
     hasData: Boolean(record && (record.meals.length || record.workouts.length || record.steps || record.water || record.weight)),
     calories: record?.meals.length ? getCaloriesIngested(record) : null,
     expenditure: hasEnergyData(record) ? calculateDailyExpenditure(profile, record, weight) : null,
+    macros: summarizeMealMacros(record?.meals ?? []),
     meals: record?.meals.map(meal => ({ type: meal.type, description: meal.name, calories: meal.calories, time: meal.time })) ?? [],
     workouts: record?.workouts.map(workout => ({ name: workout.activity, duration: workout.duration, calories: workout.calories })) ?? [],
     steps: record?.steps ?? 0, water: record?.water ?? 0, weight: record?.weight ?? null,
@@ -40,11 +42,18 @@ export function buildCoachContext(profile: UserProfile, today: string): CoachCon
         activities: activities.slice(0, 2), omittedActivities: Math.max(0, activities.length - 2) };
     }),
   }, today);
-  // Keep the established request context budget even with pathological labels.
-  // Drop descriptive labels only; every total and day remains available.
-  if (JSON.stringify(context).length > 23000) for (const day of context.historyDays) {
+  // Keep the request payload within budget by shortening labels, preserving
+  // every date, nutrient coverage and numerical total.
+  const characterBudget = 23_000;
+  if (JSON.stringify(context).length <= characterBudget) return context;
+  for (const day of context.historyDays) {
     day.omittedActivities += day.activities.length;
     day.activities = [];
+  }
+  if (JSON.stringify(context).length <= characterBudget) return context;
+  for (const day of [context.today, ...context.recentDays]) {
+    for (const meal of day.meals) meal.description = meal.description.slice(0, 56);
+    for (const workout of day.workouts) workout.name = workout.name.slice(0, 56);
   }
   return context;
 }

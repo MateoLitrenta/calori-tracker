@@ -1,6 +1,6 @@
 # Evidencia · Suscripciones y landing
 
-El PR #125 conserva el merge visual de #124 como base y continúa en Draft. La landing y el comparador presentan los precios aprobados y sus dos frecuencias. El servidor autoriza el acceso y la facturación. [Catálogo, Sandbox y asociaciones](../../suscripciones-landing.md)
+El PR #125 se integró mediante `fc83a93ec22c2726f85eac808a108f6260d68c0b`. La landing y el comparador presentan los precios aprobados y sus dos frecuencias. El servidor autoriza el acceso y la facturación. [Catálogo, Sandbox y asociaciones](../../suscripciones-landing.md)
 
 | Pantalla | Capturas y recorrido |
 | --- | --- |

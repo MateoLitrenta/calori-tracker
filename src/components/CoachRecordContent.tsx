@@ -7,6 +7,8 @@ import { receiptEntry, recordDate, recordTime } from '../lib/coachRecordPresenta
 import { coach } from '../i18n/coach.ts';
 import { formatNumber, interpolate, type Language } from '../i18n/language.ts';
 import { mealTypeLabel, workoutActivityLabel } from '../i18n/records.ts';
+import { readMealMacros } from '../lib/mealMacros';
+import MealMacroReadout from './MealMacroReadout';
 
 const quantity = (language: Language, value: number) => formatNumber(language, value, { maximumFractionDigits: 20 });
 
@@ -33,6 +35,7 @@ export function ProposedEntrySummary({ action, reviewed, language = 'es' }: { ac
       {!meal && <div><dt>{copy.durationShort}</dt><dd>{quantity(language, p.duration as number)} <span>min</span></dd></div>}
       <div><dt>{copy.energy}</dt><dd>{quantity(language, p.calories as number)} <span>kcal</span></dd></div>
     </dl>
+    {meal ? <MealMacroReadout language={language} meals={[readMealMacros(p)]} /> : null}
     {action.estimated && <p className="chat-proposal-estimate">{copy.estimated}</p>}
     {reviewed && <p className="chat-record-revised">{copy.edited}</p>}
     {typeof p.details === 'string' && p.details.trim() && <p className="chat-proposal-notes">{p.details}</p>}
@@ -105,6 +108,7 @@ export function ReceiptRecord({ receipt, records, position, count, language = 'e
           {workout?.pace && <div><dt>{proposal.paceShort}</dt><dd>{workout.pace} min/km</dd></div>}
           {!!workout?.muscles?.length && <div><dt>{proposal.muscles}</dt><dd>{workout.muscles.join(', ')}</dd></div>}
         </dl>
+        {'type' in entry ? <MealMacroReadout language={language} meals={[entry]} /> : null}
         {entry.details && <p className="chat-proposal-notes">{entry.details}</p>}
       </>}
     </section>

@@ -17,13 +17,15 @@ La revisión estética menor previa al lanzamiento queda como deuda visual no bl
 
 ## Tercera entrega · Mi suscripción y landing
 
-En revisión. `SubscriptionProfile` presenta el plan, los beneficios, la vigencia y el consumo que confirma el servidor. `CommercialPlans` compara los planes y permite revisar cómo cambiarían sus límites. En el laboratorio, el portal de Paddle se habilita para la cuenta web correspondiente. La fecha efectiva de los cambios, el prorrateo y la integración de gestión y restauración de Apple y Google siguen pendientes. [Mi suscripción](../src/components/SubscriptionProfile.tsx) · [Comparador](../src/components/CommercialPlans.tsx)
+El PR #125 está integrado en `fc83a93ec22c2726f85eac808a108f6260d68c0b`. `SubscriptionProfile` presenta el plan, los beneficios, la vigencia y el consumo que confirma el servidor. `CommercialPlans` compara los planes y permite revisar cómo cambiarían sus límites. En el laboratorio, el portal de Paddle se habilita para la cuenta web correspondiente. La fecha efectiva de los cambios, el prorrateo y la integración de gestión y restauración de Apple y Google siguen pendientes. [Mi suscripción](../src/components/SubscriptionProfile.tsx) · [Comparador](../src/components/CommercialPlans.tsx)
 
 La landing presenta Gratis, Pro y Ultra. Muestra los precios aprobados y el ahorro anual aproximado de 40 %. Gratis conserva el registro manual ilimitado, dos solicitudes diarias de IA y un acceso a Coach desactivado. La activación de ventas y la política de cambios de plan siguen pendientes. [Alcance comercial y decisiones](suscripciones-landing.md) · [Evidencia](evidence/subscriptions-landing/README.md)
 
 ## Cuarta entrega · Macronutrientes
 
 Registrar proteínas, carbohidratos y grasas en gramos en los flujos de texto, foto, ingreso manual y propuestas de Coach. Revisar, confirmar, editar y consultar esos valores en el detalle y el resumen diario. Conservar el origen, la cantidad y la unidad. Los registros anteriores pueden carecer de nutrientes y los totales deben mostrar esa cobertura parcial.
+
+La implementación separa persistencia, registro y revisión, visualización y contexto del Coach. Datos incorpora la evolución por semana, mes y año. [Contrato y etapas verificables](macronutrientes.md)
 
 ## Quinta entrega · Código de barras
 

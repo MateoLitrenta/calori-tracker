@@ -14,7 +14,7 @@ import { HabitDraftController } from '../src/lib/habitDraft.ts';
 
 const source = await readFile(new URL('../src/components/DailyPanel.tsx', import.meta.url), 'utf8');
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
-const resolveModule = specifier => specifier.startsWith('../i18n/')
+const resolveModule = specifier => /^\.\.\/(?:i18n|lib)\//.test(specifier)
   ? new URL(specifier.replace(/(?:\.ts)?$/, '.ts'), new URL('../src/components/', import.meta.url)).href
   : import.meta.resolve(specifier);
 // Decorative icons are exercised by the browser matrix; keep event-handler tests focused.
@@ -31,12 +31,17 @@ const textareaCode = ts.transpileModule(textareaSource, { compilerOptions: { mod
   jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
   .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(import.meta.resolve(specifier))}`);
 const textareaUrl = `data:text/javascript;base64,${Buffer.from(textareaCode).toString('base64')}`;
-const estimateResultSource = await readFile(new URL('../src/components/EntryEstimateResult.tsx', import.meta.url), 'utf8');
-const estimateResultCode = ts.transpileModule(withoutIcons(estimateResultSource), { compilerOptions: { module: ts.ModuleKind.ESNext,
-  jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
-  .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(specifier === '../utils/helpers'
-    ? new URL('../src/utils/helpers.ts', import.meta.url).href : resolveModule(specifier))}`);
-const estimateResultUrl = `data:text/javascript;base64,${Buffer.from(estimateResultCode).toString('base64')}`;
+async function entryComponentURL(name, replacements = {}) {
+  const source = withoutIcons(await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8'))
+    .replace(/import ['"][^'"]+\.css['"];?/g, '');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,
+    jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
+    .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(replacements[specifier] || resolveModule(specifier))}`);
+  return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
+}
+const macroReadoutUrl = await entryComponentURL('MealMacroReadout');
+const macroFieldsUrl = await entryComponentURL('MealMacroFields');
+const estimateResultUrl = await entryComponentURL('EntryEstimateResult', { './MealMacroReadout': macroReadoutUrl });
 globalThis.__entryServices = { estimateMeal: async () => ({}), estimateWorkout: async () => ({}), toast: { error() {} } };
 const imports = {
   './CommercialNotice.tsx': stub('export default () => null;'),
@@ -56,6 +61,8 @@ const imports = {
   './DiscardDraftDialog': stub('export default function DiscardDraftDialog() { return null; }'),
   './EntryFormShell': shellUrl,
   './AutoResizeTextarea': textareaUrl,
+  './MealMacroReadout': macroReadoutUrl,
+  './MealMacroFields': macroFieldsUrl,
   './EntryEstimateResult': estimateResultUrl,
 };
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,

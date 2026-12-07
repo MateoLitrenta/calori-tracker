@@ -1,0 +1,89 @@
+[
+  {
+    "mode": "manual",
+    "language": "es",
+    "theme": "light",
+    "viewport": 1280,
+    "checks": {
+      "emptyAndInvalid": true,
+      "realCreateAndReload": true,
+      "realEditAndReload": true
+    },
+    "writes": 2,
+    "simulations": 0
+  },
+  {
+    "mode": "manual",
+    "language": "en",
+    "theme": "dark",
+    "viewport": 390,
+    "checks": {
+      "emptyAndInvalid": true,
+      "realCreateAndReload": true,
+      "realEditAndReload": true
+    },
+    "writes": 2,
+    "simulations": 0
+  },
+  {
+    "mode": "ai-text",
+    "language": "es",
+    "theme": "light",
+    "viewport": 1280,
+    "checks": {
+      "providerReplySimulated": true,
+      "protectedManualMacros": true,
+      "noStaleAutoFill": true,
+      "realRecordWrite": true
+    },
+    "writes": 1,
+    "simulations": 2
+  },
+  {
+    "mode": "ai-photo",
+    "language": "en",
+    "theme": "dark",
+    "viewport": 390,
+    "checks": {
+      "providerReplySimulated": true,
+      "protectedManualMacros": true,
+      "realRecordWrite": true
+    },
+    "writes": 1,
+    "simulations": 1
+  },
+  {
+    "mode": "coach-text",
+    "language": "es",
+    "theme": "light",
+    "viewport": 1280,
+    "checks": {
+      "simulatedCoachWithRealWrite": true
+    },
+    "writes": 1,
+    "simulations": 1
+  },
+  {
+    "mode": "coach-photo",
+    "language": "en",
+    "theme": "dark",
+    "viewport": 390,
+    "checks": {
+      "syntheticPhotoPreview": true,
+      "simulatedCoachWithRealWrite": true
+    },
+    "writes": 1,
+    "simulations": 1
+  },
+  {
+    "mode": "legacy-zero",
+    "language": "en",
+    "theme": "dark",
+    "viewport": 390,
+    "checks": {
+      "realLegacyZeroEditAndReload": true
+    },
+    "writes": 1,
+    "simulations": 0
+  }
+]

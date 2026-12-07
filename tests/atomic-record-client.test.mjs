@@ -14,7 +14,8 @@ globalThis.__atomicDb={auth:{
 };},from(){throw Error('Legacy writes/read fallback not expected');}};
 const source=(await readFile(new URL('../src/lib/db.ts',import.meta.url),'utf8'))
  .replace("import { supabase } from './supabase';",'const supabase=globalThis.__atomicDb;')
- .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href));
+ .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href))
+ .replace("'./mealMacros.ts'",JSON.stringify(new URL('../src/lib/mealMacros.ts',import.meta.url).href));
 const db=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2023}}).outputText).toString('base64'));
 const draft=()=>({dateStr:'2026-11-11',date:new Date('2026-11-11T12:00:00'),version:'9007199254740993',generation,
  steps:123,water:500,weight:70.5,meals:[{id,name:'Long\nmeal description',type:'Cena',calories:400,details:'Notes\nkept',photo_path:owner+'/meal.jpg'}],workouts:[]});
@@ -94,4 +95,32 @@ test('saving another day field preserves empty strings and nullable legacy child
   workouts:[{id,activity:null,duration:null,calories:null,muscles:[],details:'',time:'',distance:0,pace:''}]};
  const p=db.recordPayload(r);assert.equal(p.meals[0].description,'');assert.equal(p.meals[0].time_str,'');assert.equal(p.meals[0].meal_details,'');
  assert.equal(p.meals[0].calories,null);assert.equal(p.workouts[0].time_str,'');assert.equal(p.workouts[0].workout_details,'');assert.equal(p.workouts[0].pace_str,'');assert.equal(p.workouts[0].distance_km,0);
+});
+
+test('record intents and snapshots preserve zero, explicit unknown and omitted meal macros', async () => {
+ reset();
+ const record=draft();
+ Object.assign(record.meals[0],{proteinG:0,carbsG:22.1,fatG:null});
+ const intent=db.createRecordIntent(record);
+ await db.commitRecordIntent(owner,intent);
+ const sent=state.calls[0].args.p_day.meals[0];
+ assert.equal(sent.protein_g,0);assert.equal(sent.carbs_g,22.1);assert.equal(sent.fat_g,null);
+ const legacy=db.recordPayload(draft()).meals[0];
+ assert.ok(!('protein_g' in legacy)&&!('carbs_g' in legacy)&&!('fat_g' in legacy));
+ const row={id,user_id:owner,date:record.dateStr,version:'2',
+  meals:[{...sent,user_id:owner,daily_log_id:id}],workouts:[]};
+ state.respond=()=>({data:{protocol:'atomic',generation,records:[row]},error:null,status:200});
+ const snapshot=await db.fetchRecordSnapshot(owner);
+ const meal=snapshot.records[record.dateStr].meals[0];
+ assert.equal(meal.proteinG,0);assert.equal(meal.carbsG,22.1);assert.equal(meal.fatG,null);
+ delete row.meals[0].protein_g;
+ assert.equal((await db.fetchRecordSnapshot(owner)).records[record.dateStr].meals[0].proteinG,undefined);
+});
+
+test('invalid meal macros cannot be serialized as a clear or dispatched to PostgREST', () => {
+ for(const proteinG of [NaN,Infinity,-0.01,1.25,100000.1]){
+  reset();const record=draft();record.meals[0].proteinG=proteinG;
+  assert.throws(()=>db.createRecordIntent(record),e=>e.kind==='invalid');
+  assert.equal(state.calls.length,0);
+ }
 });

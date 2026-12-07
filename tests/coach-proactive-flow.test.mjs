@@ -49,6 +49,8 @@ async function componentModule(component) {
     });
   return stub(compiled);
 }
+imports['./MealMacroReadout'] = await componentModule('MealMacroReadout');
+imports['./MealMacroFields'] = await componentModule('MealMacroFields');
 imports['./CoachRecordContent'] = await componentModule('CoachRecordContent');
 const { default: ChatView } = await import(await componentModule('ChatView'));
 const today = formatDateStr(new Date());

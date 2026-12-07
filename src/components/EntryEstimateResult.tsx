@@ -1,12 +1,14 @@
 import { formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
 import { mealTypeLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
 import type { MealType } from '../types';
+import type { MealMacros } from '../lib/mealMacros';
+import MealMacroReadout from './MealMacroReadout';
 
 export type EstimateContext = { kind: 'meal'; name: string } | { kind: 'workout'; activity: string; duration: number };
 
 interface Props {
   language?: Language;
-  estimate: { calories: number; assumptions: string[]; context: EstimateContext };
+  estimate: { calories: number; assumptions: string[]; context: EstimateContext; macros?: MealMacros };
   calories: number | '';
   adjusted: boolean;
   outdated: boolean;
@@ -34,6 +36,7 @@ export default function EntryEstimateResult({ language = 'es', estimate, calorie
         : outdated ? interpolate(copy.outdatedNote, { amount: original })
           : reclassifiedFrom ? interpolate(copy.categoryNote, { category: mealTypeLabel(language, reclassifiedFrom) }) : copy.basedOn}</p>
     </div>
+    {context.kind === 'meal' && estimate.macros && !outdated ? <MealMacroReadout language={language} meals={[estimate.macros]} estimated /> : null}
     {estimate.assumptions.length > 0 && <details className="entry-estimate-details">
       <summary>{copy.how}</summary>
       <p className="entry-estimate-note">{copy.providerText}</p>

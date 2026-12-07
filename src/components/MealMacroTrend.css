@@ -1,0 +1,118 @@
+@import './MealMacroReadout.css';
+
+.macro-trend {
+  --macro-plot-height: clamp(112px, 17vw, 156px);
+  --macro-protein: #687cda;
+  --macro-carbs: #aa6fbd;
+  --macro-fat: #2b958f;
+  container: macro-trend / inline-size;
+}
+
+.macro-trend [data-nutrient='proteinG'] { --macro-color: var(--macro-protein); }
+.macro-trend [data-nutrient='carbsG'] { --macro-color: var(--macro-carbs); }
+.macro-trend [data-nutrient='fatG'] { --macro-color: var(--macro-fat); }
+.macro-trend-description { margin: 6px 0 0; }
+
+.macro-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .8125rem;
+}
+
+.macro-trend-legend li { display: flex; align-items: center; gap: 5px; }
+.macro-trend-legend i { width: 9px; height: 9px; border-radius: 2px; background: var(--macro-color); }
+
+.macro-trend-chart {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.macro-trend-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--macro-plot-height);
+  padding-top: 3px;
+  color: var(--fit-quiet);
+  text-align: end;
+  white-space: nowrap;
+  font-size: .75rem;
+}
+
+.macro-trend-scroll { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.macro-trend-scroll-hint { display: none; margin: 3px 0 0; }
+
+@container macro-trend (max-width: 380px) {
+  .macro-trend[data-period='Semana'] .macro-trend-scroll-hint { display: block; }
+}
+
+@container macro-trend (max-width: 625px) {
+  .macro-trend[data-period='Año'] .macro-trend-scroll-hint { display: block; }
+}
+
+.macro-trend-plot {
+  display: flex;
+  gap: 3px;
+  min-width: max-content;
+  background:
+    linear-gradient(var(--fit-rule), var(--fit-rule)) 0 4px / 100% 1px no-repeat,
+    linear-gradient(var(--fit-rule), var(--fit-rule)) 0 calc(var(--macro-plot-height) / 2) / 100% 1px no-repeat,
+    linear-gradient(var(--fit-rule), var(--fit-rule)) 0 var(--macro-plot-height) / 100% 1px no-repeat;
+}
+
+.macro-trend-plot > div { flex: 1 0 44px; min-width: max-content; }
+
+.macro-trend-plot button {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  min-width: 44px;
+  padding: 4px 4px 6px;
+  border-radius: var(--shape-control);
+  color: var(--fit-quiet);
+  font-size: .75rem;
+  white-space: nowrap;
+}
+
+.macro-trend-plot button[aria-pressed='true'] {
+  background: var(--fit-soft);
+  box-shadow: inset 0 0 0 1px var(--fit-rule);
+  color: var(--fit-ink);
+}
+
+.macro-trend-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(2px, .6vw, 6px);
+  height: calc(var(--macro-plot-height) - 4px);
+}
+
+.macro-trend-bar { width: clamp(6px, 1.4vw, 16px); border-radius: 3px 3px 0 0; background: var(--macro-color); }
+.macro-trend-bar[data-partial='true'] {
+  background: repeating-linear-gradient(135deg, var(--macro-color) 0 3px, transparent 3px 5px);
+  box-shadow: inset 0 0 0 1px var(--macro-color);
+}
+.macro-trend-bar[data-value='known'] { min-height: 3px; }
+.macro-trend-bar[data-value='zero'] { min-height: 2px; border-radius: 0; }
+.macro-trend-bar[data-value='missing'] {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+  border: 1px solid var(--fit-quiet);
+  border-radius: 50%;
+}
+
+.macro-trend-detail {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fit-rule);
+}
+
+.macro-trend-detail h3 { margin: 0; font-weight: 690; }

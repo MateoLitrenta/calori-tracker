@@ -1,0 +1,46 @@
+.meal-macro-readout {
+  min-width: 0;
+  border-top: 1px solid var(--fit-rule);
+  padding-top: 10px;
+  color: var(--fit-ink);
+}
+
+.meal-macro-readout h5 {
+  margin: 0;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.meal-macro-readout p {
+  margin: 4px 0 0;
+  color: var(--fit-quiet);
+  font-size: .8125rem;
+}
+
+.meal-macro-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 6px 0 0;
+}
+
+.meal-macro-values dt, .meal-macro-values small, .meal-macro-unknown {
+  color: var(--fit-quiet);
+  font-size: .75rem;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.meal-macro-values dd {
+  margin: 2px 0 0;
+  font-size: clamp(.9375rem, 3.2vw, 1.25rem);
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.meal-macro-coverage { display: block; }
+
+:is(.chat-proposal-item, .chat-record-detail, .entry-estimate-result) > .meal-macro-readout {
+  margin-top: .65rem;
+}

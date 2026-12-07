@@ -208,7 +208,8 @@ test('security hardening: synthetic remote shape, safe upgrade and PR70 compatib
      getUser:async token=>{assert.equal(token,jwt);return{data:{user:{id:a}},error:null};},
     },from:(...args)=>client.from(...args),rpc:(...args)=>client.rpc(...args)};
     const oldSource=read('src/lib/db.ts').replace("import { supabase } from './supabase';",'const supabase=globalThis.__securityMainClient;')
-     .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href));
+     .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href))
+     .replace("'./mealMacros.ts'",JSON.stringify(new URL('../src/lib/mealMacros.ts',import.meta.url).href));
     const oldDB=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(oldSource,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText).toString('base64'));
     try{assert.ok(await oldDB.fetchUserData(a),'Main initializer remains compatible without loosening owner predicates');}
     finally{delete globalThis.__securityMainClient;}

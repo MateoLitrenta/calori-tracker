@@ -45,3 +45,13 @@ test('stored confirmation metadata is allowlisted and malformed receipts cannot 
   assert.equal(parseRecordedCoachActions('invalid'), undefined);
   assert.equal(parseRecordedCoachActions([]), undefined);
 });
+
+test('Coach repeat detection compares known macros including zero and keeps legacy receipts compatible', () => {
+  const days = { [date]: { ...records[date], meals: [{ ...meal, proteinG: 15.2, carbsG: 0, fatG: null }] } };
+  const withMacros = payload => ({ ...action, payload: { ...action.payload, ...payload } });
+  assert.deepEqual(findRecordedCoachAction(withMacros({ proteinG: 15.2, carbsG: 0 }), days, [receipt]), receipt);
+  assert.deepEqual(findRecordedCoachAction(action, days, [receipt]), receipt);
+  assert.deepEqual(findRecordedCoachAction(withMacros({ fatG: 5 }), records, [receipt]), receipt);
+  assert.equal(findRecordedCoachAction(withMacros({ proteinG: 15.3 }), days, [receipt]), undefined);
+  assert.equal(findRecordedCoachAction(withMacros({ carbsG: 0.1 }), days, [receipt]), undefined);
+});

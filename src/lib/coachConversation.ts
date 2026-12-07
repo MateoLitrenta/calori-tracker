@@ -4,6 +4,7 @@ import type { CoachCardSnapshot } from '../utils/coachPresentation';
 import type { CoachGoalProposal } from '../utils/coachGoals';
 import type { CoachGoalDecision } from '../utils/coachGoalDecision';
 import type { RecordedCoachAction } from './coachActionReview';
+import type { MealMacroDrafts } from './mealMacroDrafts';
 
 export interface CoachMessage extends ChatMessage {
   id: string;
@@ -45,6 +46,7 @@ export interface PendingCoachRecord {
   queryPhoto?: Blob;
   editedEntries?: number[];
   distanceDrafts?: Partial<Record<number, string>>;
+  macroDrafts?: Partial<Record<number, MealMacroDrafts>>;
   failureMessageId?: string;
   needsValidation?: boolean;
 }

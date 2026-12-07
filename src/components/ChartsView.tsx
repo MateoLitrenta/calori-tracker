@@ -1,4 +1,5 @@
 import CaloriGlassSelector from './CaloriGlassSelector';
+import MealMacroTrend from './MealMacroTrend';
 import './FitnessCharts.css';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChartBar, Footprints, Barbell, CalendarBlank, CaretDown, CaretLeft, CaretRight, Fire, Timer, X } from '@phosphor-icons/react';
@@ -347,6 +348,8 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
           </div>
         </div>
       </section>
+
+      <MealMacroTrend key={period} language={language} buckets={buckets} period={period} today={today} />
 
       {comparison && (
         <section key={`comparison-${period}`} className="charts-panel charts-comparison" aria-labelledby="charts-comparison-heading">

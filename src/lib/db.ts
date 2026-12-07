@@ -7,6 +7,7 @@ export async function deleteUserRecords(): Promise<void> {
 }
 import type { UserProfile, DailyRecord, MealEntry, WorkoutEntry } from '../types';
 import { generateUUID, normalizeActivityLevel } from '../utils/helpers';
+import { normalizeMacroGrams } from './mealMacros.ts';
 
 // PostgREST can return no error for an UPDATE/DELETE hidden by RLS or a
 // concurrently removed row. Require one returned identity before confirming.
@@ -82,6 +83,31 @@ export const fetchUserData = async (userId: string, userEmail?: string): Promise
   }
 };
 
+function mapMeal(row: any): MealEntry {
+  return {
+    id: row.id, name: row.description, type: row.meal_type, calories: row.calories,
+    time: row.time_str, details: row.meal_details, photo_path: row.photo_path,
+    proteinG: row.protein_g, carbsG: row.carbs_g, fatG: row.fat_g,
+  };
+}
+
+function validMacroGrams(value: number | null): number | null {
+  // JSON would otherwise turn a non-finite number into an explicit null.
+  if (value !== null && normalizeMacroGrams(value) !== value) {
+    throw new RecordPersistenceError('invalid', 'No se pudo guardar el registro completo. Revisá los datos; tu borrador se conserva.');
+  }
+  return value;
+}
+
+function mealMacroColumns(meal: MealEntry) {
+  // Omission preserves stored values for older clients. Explicit null clears them.
+  return {
+    ...(meal.proteinG === undefined ? {} : { protein_g: validMacroGrams(meal.proteinG) }),
+    ...(meal.carbsG === undefined ? {} : { carbs_g: validMacroGrams(meal.carbsG) }),
+    ...(meal.fatG === undefined ? {} : { fat_g: validMacroGrams(meal.fatG) }),
+  };
+}
+
 export const fetchDailyLog = async (userId: string, dateStr: string): Promise<DailyRecord | null> => {
   try {
     const { data: l, error } = await supabase
@@ -100,9 +126,7 @@ export const fetchDailyLog = async (userId: string, dateStr: string): Promise<Da
       steps: l.steps,
       water: l.water_ml,
       weight: l.weight,
-      meals: (l.meals || []).map((m: any) => ({
-        id: m.id, name: m.description, type: m.meal_type, calories: m.calories, time: m.time_str, details: m.meal_details, photo_path: m.photo_path
-      })),
+      meals: (l.meals || []).map(mapMeal),
       workouts: (l.workouts || []).map((e: any) => ({
         id: e.id, activity: e.activity_name, duration: e.duration_min, calories: e.calories_burned, muscles: [], details: e.workout_details, time: e.time_str, distance: e.distance_km, pace: e.pace_str
       }))
@@ -193,7 +217,8 @@ export const syncAddMeal = async (userId: string, logId: string, meal: MealEntry
     calories: meal.calories,
     time_str: meal.time || null,
     meal_details: meal.details || null,
-    photo_path: meal.photo_path ?? null
+    photo_path: meal.photo_path ?? null,
+    ...mealMacroColumns(meal),
   }).select('id').single();
   confirmWrite(data, error);
 };
@@ -232,7 +257,8 @@ export const syncUpdateMeal = async (meal: MealEntry) => {
     calories: meal.calories,
     time_str: meal.time || null,
     meal_details: meal.details || null,
-    photo_path: meal.photo_path ?? null
+    photo_path: meal.photo_path ?? null,
+    ...mealMacroColumns(meal),
   }).eq('id', meal.id).select('id').single();
   confirmWrite(data, error);
 };
@@ -282,7 +308,7 @@ export function recordPayload(record: DailyRecord) {
     steps: record.steps, water_ml: record.water, weight: record.weight ?? null,
     meals: record.meals.map(m => ({ id: m.id, description: m.name, meal_type: m.type,
       calories: m.calories, time_str: m.time ?? null, meal_details: m.details ?? null,
-      photo_path: m.photo_path ?? null })).sort((a, b) => a.id.localeCompare(b.id)),
+      photo_path: m.photo_path ?? null, ...mealMacroColumns(m) })).sort((a, b) => a.id.localeCompare(b.id)),
     workouts: record.workouts.map(w => ({ id: w.id, activity_name: w.activity,
       duration_min: w.duration, calories_burned: w.calories, workout_details: w.details ?? null,
       time_str: w.time ?? null, distance_km: w.distance ?? null, pace_str: w.pace ?? null
@@ -294,8 +320,7 @@ function mapRecord(row: any, generation: string | null): DailyRecord {
   return {
     dateStr: row.date, date: new Date(row.date), version: row.version == null ? null : String(row.version),
     generation: generation ?? undefined, steps: row.steps, water: row.water_ml, weight: row.weight,
-    meals: (row.meals ?? []).map((m: any) => ({ id: m.id, name: m.description, type: m.meal_type,
-      calories: m.calories, time: m.time_str, details: m.meal_details, photo_path: m.photo_path })),
+    meals: (row.meals ?? []).map(mapMeal),
     workouts: (row.workouts ?? []).map((w: any) => ({ id: w.id, activity: w.activity_name,
       duration: w.duration_min, calories: w.calories_burned, muscles: [], details: w.workout_details,
       time: w.time_str, distance: w.distance_km, pace: w.pace_str })),

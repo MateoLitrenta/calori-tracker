@@ -1,0 +1,34 @@
+[
+  {
+    "engine": "chromium",
+    "width": 393,
+    "language": "es",
+    "theme": "dark",
+    "writes": 2,
+    "errors": 0
+  },
+  {
+    "engine": "chromium",
+    "width": 1440,
+    "language": "en",
+    "theme": "light",
+    "writes": 2,
+    "errors": 0
+  },
+  {
+    "engine": "webkit",
+    "width": 393,
+    "language": "es",
+    "theme": "dark",
+    "writes": 2,
+    "errors": 0
+  },
+  {
+    "engine": "webkit",
+    "width": 1440,
+    "language": "en",
+    "theme": "light",
+    "writes": 2,
+    "errors": 0
+  }
+]

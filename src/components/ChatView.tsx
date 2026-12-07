@@ -4,6 +4,9 @@ import './CoachComposer.css';
 import './CoachPhotos.css';
 import './CoachRecords.css';
 import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
+import { MealMacroFields } from './MealMacroFields';
+import { mealMacroDraftsFromValues, parseMealMacroDraft, type MealMacroDrafts } from '../lib/mealMacroDrafts';
+import { readMealMacros } from '../lib/mealMacros';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
 import { coach } from '../i18n/coach.ts';
 import { commercialContextCopy } from '../i18n/commercialContext.ts';
@@ -650,11 +653,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     return () => { observer?.disconnect(); shell.style.removeProperty('--coach-composer-height'); };
   }, [isPastConversation]);
 
-  const editProposal = (index: number, field: string, value: string | number | undefined, distanceDraft?: string) => {
+  const editProposal = (index: number, field: string, value: string | number | null | undefined,
+    draft?: { distance?: string; macros?: MealMacroDrafts }) => {
     if (conversation.isBusy()) return;
     setPending(prev => prev && ({ ...prev, needsValidation: false, actions: prev.actions.map((action, i) =>
       i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
-      ...(distanceDraft !== undefined && { distanceDrafts: { ...prev.distanceDrafts, [index]: distanceDraft } }),
+      ...(draft?.distance !== undefined && { distanceDrafts: { ...prev.distanceDrafts, [index]: draft.distance } }),
+      ...(draft?.macros && { macroDrafts: { ...prev.macroDrafts, [index]: { ...prev.macroDrafts?.[index], ...draft.macros } } }),
       editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
@@ -720,7 +725,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
         case 'add_meal': {
           const meal = { id: intent.entryIds[index], name: p.name as string,
             type: p.type as MealType, calories: p.calories as number,
-            time: p.time as string, details: p.details as string | undefined };
+            time: p.time as string, details: p.details as string | undefined, ...readMealMacros(p) };
           record.meals = record.meals.some(entry => entry.id === meal.id) ? record.meals.map(entry => entry.id === meal.id ? meal : entry) : [...record.meals, meal]; break;
         }
         case 'add_workout': {
@@ -1533,7 +1538,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                           aria-invalid={hint ? true : undefined} aria-describedby={hint ? hintId : undefined}
                           onChange={event => {
                             const draft = event.target.value;
-                            if (isDistance) editProposal(index, field, draft.trim() ? parseDecimalInput(draft) : undefined, draft);
+                            if (isDistance) editProposal(index, field, draft.trim() ? parseDecimalInput(draft) : undefined, { distance: draft });
                             else editProposal(index, field, type === 'number' ? (draft === '' ? undefined : Number(draft)) : draft);
                           }}
                           className="chat-field" />
@@ -1549,6 +1554,10 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                         </select>
                       </label>
                     )}
+                    {action.type === 'add_meal' ? <MealMacroFields language={language}
+                      drafts={{ ...mealMacroDraftsFromValues(language, readMealMacros(action.payload)), ...pending.macroDrafts?.[index] }}
+                      onChange={(key, draft) => editProposal(index, key, parseMealMacroDraft(draft), { macros: { [key]: draft } })}
+                      disabled={isTyping || isPastConversation} inputClassName="chat-field" /> : null}
                     <label className="flex flex-col gap-1 sm:col-span-2">
                       {copy.proposal.details}
                       <textarea value={String(action.payload.details ?? '')} disabled={isTyping || isPastConversation} onChange={e => editProposal(index, 'details', e.target.value)}

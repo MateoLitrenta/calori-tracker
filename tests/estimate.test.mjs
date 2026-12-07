@@ -9,11 +9,12 @@ test('estimate mode handles meal text, image, combined input, and workout withou
   const oldKey = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'mock';
   let sent;
+  let macros = { proteinG: 32.26, carbsG: 0, fatG: null };
   globalThis.fetch = async (_url, options) => {
     sent = JSON.parse(options.body);
     const meal = sent.systemInstruction.parts[0].text.includes('comida');
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(meal
-      ? { calories: 720, description: 'Milanesa con puré', assumptions: ['Porción mediana'], estimated: true }
+      ? { calories: 720, description: 'Milanesa con puré', assumptions: ['Porción mediana'], estimated: true, ...macros }
       : { calories: 540, activity: 'Fútbol', assumptions: ['Intensidad no indicada'], estimated: true }) }] } }] });
   };
   const request = body => handler.fetch(new Request('http://localhost/api/ai/chat', { method: 'POST', body: JSON.stringify({ mode: 'estimate', ...body }) }));
@@ -29,11 +30,24 @@ test('estimate mode handles meal text, image, combined input, and workout withou
       const result = await response.json();
       assert.equal(result.calories, 720);
       assert.equal(result.estimated, true);
+      assert.equal(result.proteinG, 32.3);
+      assert.equal(result.carbsG, 0);
+      assert.equal(result.fatG, null);
+      assert.match(sent.systemInstruction.parts[0].text, /gramos totales/);
+      assert.match(sent.systemInstruction.parts[0].text, /no completes un dato faltante a partir del otro/);
       assert.equal(Object.hasOwn(result, 'actions'), false);
       assert.equal(Boolean(sent.contents[0].parts[1]?.inlineData), Boolean(body.attachment));
       assert.equal(sent.contents[0].parts[0].text.includes('Milanesa'), Boolean(body.text));
       assert.ok(!sent.systemInstruction.parts[0].text.includes('ACTION_INSTRUCTIONS'));
     }
+    macros = { proteinG: '32', fatG: -1 };
+    const incomplete = await request({ estimateType: 'meal', text: 'Milanesa con puré' });
+    assert.equal(incomplete.status, 200);
+    const partial = await incomplete.json();
+    assert.equal(partial.calories, 720);
+    assert.equal(partial.proteinG, null);
+    assert.equal(partial.fatG, null);
+    assert.equal(Object.hasOwn(partial, 'carbsG'), false);
     const workout = await request({ estimateType: 'workout', text: 'Fútbol', duration: 60, profile: { weight: 80 }, details: 'Intensidad alta' });
     assert.equal(workout.status, 200);
     assert.deepEqual(await workout.json(), { calories: 540, activity: 'Fútbol', assumptions: ['Intensidad no indicada'], estimated: true });
