@@ -15,10 +15,8 @@ html.dark .home-variants:is(.fitness-home, .fitness-entry-portal) {
 }
 @supports (background: color-mix(in srgb, white, transparent)) {
   .fitness-home .home-week-indicator {
-    border-color: color-mix(in srgb, var(--fit-accent) 64%, transparent);
-    background: radial-gradient(ellipse 72% 7px at 26% 0%, var(--glass-nav-tint-glint), transparent),
-      linear-gradient(155deg, color-mix(in srgb, var(--fit-orange) 96%, transparent),
-        color-mix(in srgb, var(--fit-orange) 78%, transparent));
+    border-color: var(--calori-date-selection-edge);
+    background: var(--calori-date-selection-background);
   }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {

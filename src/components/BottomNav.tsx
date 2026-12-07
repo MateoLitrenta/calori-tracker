@@ -3,7 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties, ty
 import { navDragDestination, navDragPose, startedNavDrag } from '../lib/bottomNavDrag';
 import type { Language } from '../i18n/language.ts';
 import { navigation } from '../i18n/navigation.ts';
-import CaloriNavGlass, { type CaloriNavGlassHandle } from './CaloriNavGlass';
+import type { GlassLensMotion } from '../vendor/liquid-glass/glass-lens';
+import CaloriNavGlass from './CaloriNavGlass';
 import './BottomNavGesture.css';
 
 export type Tab = 'home' | 'chat' | 'charts' | 'profile';
@@ -29,7 +30,9 @@ type Drag = {
   viewport: [number, number];
   index: number;
   step: number;
-  anchor: number;
+  canDrag: boolean;
+  trackStartX: number;
+  trackCenterY: number;
   startX: number;
   startY: number;
   x: number;
@@ -51,8 +54,7 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
   const copy = navigation[language];
   const activeIndex = destinations.findIndex(({ tab }) => tab === activeTab);
   const trackRef = useRef<HTMLDivElement>(null);
-  const indicatorRef = useRef<HTMLSpanElement>(null);
-  const glassRef = useRef<CaloriNavGlassHandle>(null);
+  const glassRef = useRef<GlassLensMotion>(null);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const releaseTimer = useRef<number | null>(null);
@@ -71,7 +73,7 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     const { track, button, pointerId, frame } = current;
     if (frame !== null) window.cancelAnimationFrame(frame);
     const returning = track.hasAttribute('data-dragging');
-    glassRef.current?.end(returning ? 240 : 0);
+    glassRef.current?.release();
     if (returning) {
       track.dataset.dragRelease = '';
       track.removeAttribute('data-dragging');
@@ -120,24 +122,30 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     suppressClick.current = false;
     clearRelease();
     const button = event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>('button[aria-current="page"]')
+      ? event.target.closest<HTMLButtonElement>('.bottom-nav-item')
       : null;
-    const indicator = indicatorRef.current;
-    if (!button || !indicator) return;
+    if (!button) return;
     const box = button.getBoundingClientRect();
     if (!box.width || !box.height) return;
-    try {
-      button.setPointerCapture(event.pointerId);
-    } catch {
-      return; // If the pointer is gone, leave native button activation in charge.
+    const canDrag = button.getAttribute('aria-current') === 'page';
+    if (canDrag) {
+      try {
+        button.setPointerCapture(event.pointerId);
+      } catch {
+        return; // If the pointer is gone, leave native button activation in charge.
+      }
     }
+    const track = event.currentTarget;
+    const bounds = track.getBoundingClientRect();
     drag.current = {
-      pointerId: event.pointerId, button, track: event.currentTarget, bounds: event.currentTarget.getBoundingClientRect(),
+      pointerId: event.pointerId, button, track, bounds,
       viewport: [window.innerWidth, window.innerHeight],
-      index: activeIndex, step: box.width, anchor: activeIndex * box.width + indicator.getBoundingClientRect().left - box.left,
+      index: activeIndex, step: box.width, canDrag,
+      trackStartX: box.left - bounds.left + box.width / 2 - activeIndex * box.width,
+      trackCenterY: box.top - bounds.top + box.height / 2,
       startX: event.clientX, startY: event.clientY, x: 0, y: 0, moved: false, frame: null,
     };
-    glassRef.current?.start();
+    glassRef.current?.press();
   };
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
@@ -146,17 +154,20 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     current.x = event.clientX - current.startX;
     current.y = event.clientY - current.startY;
     current.moved ||= startedNavDrag(current.x, current.y);
-    if (!current.moved || current.frame !== null) return;
+    if (!current.canDrag || !current.moved || current.frame !== null) return;
     current.frame = window.requestAnimationFrame(() => {
       current.frame = null;
-      const pose = navDragPose(current.anchor, lastIndex * current.step, current.x, current.y);
+      const pose = navDragPose(current.index * current.step, lastIndex * current.step, current.x, current.y);
       const { track } = current;
+      if (glassRef.current) {
+        glassRef.current.move(current.trackStartX + pose.x, current.trackCenterY + pose.y);
+        return;
+      }
       track.style.setProperty('--bottom-nav-drag-x', `${pose.x}px`);
       track.style.setProperty('--bottom-nav-drag-y', `${pose.y}px`);
       track.style.setProperty('--bottom-nav-drag-sx', String(pose.scaleX));
       track.style.setProperty('--bottom-nav-drag-sy', String(pose.scaleY));
       track.dataset.dragging = '';
-      glassRef.current?.move();
     });
   };
 
@@ -164,7 +175,9 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
     // A browser can deliver pointerup before the resize notification.
-    if (!sameDragFrame(current)) {
+    const { bounds } = current;
+    if (!sameDragFrame(current) || event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) {
       finish();
       return;
     }
@@ -173,7 +186,7 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     current.moved ||= startedNavDrag(x, y);
     const next = navDragDestination(current.index, current.step, lastIndex, x, y);
     finish(false);
-    if (current.moved && next !== current.index) onTabChange(destinations[next].tab);
+    if (current.canDrag && current.moved && next !== current.index) onTabChange(destinations[next].tab);
   };
 
   const interrupt = (event: PointerEvent<HTMLDivElement>) => {
@@ -189,16 +202,20 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     finish();
     clearRelease();
   };
+
+  const leave = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerId === drag.current?.pointerId && !drag.current.canDrag) finish();
+  };
+
   return (
     <nav aria-label={copy.primary} className="app-bottom-nav md:hidden">
       <div ref={trackRef} className="bottom-nav-track"
         style={{ '--active-index': activeIndex } as CSSProperties}
         onPointerDown={press} onPointerMove={move} onPointerUp={release}
-        onPointerCancel={interrupt} onLostPointerCapture={interrupt}
+        onPointerCancel={interrupt} onLostPointerCapture={interrupt} onPointerLeave={leave}
         onClickCapture={keepOnlyIntentionalClicks}>
-        <span ref={indicatorRef} className="bottom-nav-indicator" aria-hidden="true">
-          <CaloriNavGlass ref={glassRef} value={activeTab} />
-        </span>
+        <CaloriNavGlass motionRef={glassRef} value={activeTab} />
+        <span className="bottom-nav-indicator" data-glass-highlight="" aria-hidden="true" />
         {destinations.map(({ tab, Icon }) => {
           const current = activeTab === tab;
           return (

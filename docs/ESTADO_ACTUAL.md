@@ -4,9 +4,9 @@
 
 El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad usa el selector Liquid Glass con foco visible, teclado y objetivos táctiles de 44 px. En Calori Lab para iOS, Coach mantiene el campo por encima del teclado durante el desplazamiento de WebKit y conserva el borrador al cerrarlo. [Comparativas y laboratorio](evidence/visual-refinement/README.md) · [Plan de entregas](plan-visual-y-nutricion.md)
 
-La revisión de color y movimiento del 6 de diciembre restaura verde para déficit y rojizo para superávit en Inicio, Actividad y Datos. La selección oscura usa el naranja de la fecha superior; el naranja claro se conserva. Los selectores funden la lente al indicador sólido al llegar y el menú inferior incorpora una capa Liquid Glass decorativa sobre su gesto existente. El PR #124 permanece en Draft para revisar esta actualización. [Cambios y alcance de la comprobación](evidence/visual-refinement/user-feedback.md)
+La revisión de color del 6 de diciembre restaura verde para déficit y rojizo para superávit en Inicio, Actividad y Datos. Actividad, Datos y Apariencia conservan la continuidad y los controles de sus selectores Liquid Glass. [Revisión de color](evidence/visual-refinement/user-feedback.md) · [Validación de los selectores](evidence/visual-refinement/glass-polish/README.md)
 
-El candidato del PR #124 ajusta la continuidad de los selectores de Actividad, Datos y Apariencia, el vidrio de la barra móvil y el borde del indicador de la sidebar oscura. [Grabaciones, capturas y recorridos](evidence/visual-refinement/glass-polish/README.md)
+El PR #124 sigue en Draft para la revisión visual. En oscuro, la sidebar y el menú inferior en reposo comparten el degradado, el reflejo superior y el borde translúcido de la fecha seleccionada de Inicio. El menú inferior usa el mismo motor GlassLens de los selectores. BottomNav controla la pulsación, el arrastre, la cancelación y la activación de secciones. El contorno vuelve al material de reposo una vez que se asienta. [Comparativas y validación de la navegación](evidence/visual-refinement/navigation-lens/README.md)
 
 ## Retoques visuales · Primera entrega integrada
 

@@ -461,6 +461,20 @@ function paintBackgrounds(ctx: CanvasRenderingContext2D, style: CSSStyleDeclarat
   }
 }
 
+/** Paint the computed CSS finish into a lens layer, before its contour is applied. */
+export function paintLensSurface(ctx: CanvasRenderingContext2D, style: CSSStyleDeclaration, box: Box, backdrop: string) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(box.x, box.y, box.w, box.h)
+  ctx.clip()
+  ctx.fillStyle = backdrop
+  ctx.fillRect(box.x, box.y, box.w, box.h)
+  ctx.fillStyle = style.backgroundColor
+  ctx.fillRect(box.x, box.y, box.w, box.h)
+  paintBackgrounds(ctx, style, box, box)
+  ctx.restore()
+}
+
 // ── Text and backdrop blur ───────────────────────────────────────────────────
 
 /** Draws one text node line by line, where the page laid it out and in its own font. */
