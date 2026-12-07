@@ -1,0 +1,294 @@
+{
+  "browser": "158.0.8127.108",
+  "results": [
+    {
+      "theme": "light",
+      "width": 390,
+      "today": "2026-12-01",
+      "initialDates": [
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+        "2026-12-05",
+        "2026-12-06"
+      ],
+      "historicalWeek": [
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "accepted": [
+        "2026-11-23",
+        "2026-11-29",
+        "2026-11-25",
+        "2026-11-27",
+        "2026-11-23"
+      ],
+      "disabledFuture": true,
+      "restoresTodayFocus": true,
+      "keyboard": [
+        "ArrowRight",
+        "Enter",
+        "End",
+        "Space"
+      ],
+      "cancel": "touchCancel",
+      "recordDate": "2026-11-12",
+      "dayViewsSynchronized": true,
+      "writes": 0,
+      "minimumTarget": [
+        48,
+        48
+      ]
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "today": "2026-12-01",
+      "initialDates": [
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+        "2026-12-05",
+        "2026-12-06"
+      ],
+      "historicalWeek": [
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "accepted": [
+        "2026-11-23",
+        "2026-11-29",
+        "2026-11-25",
+        "2026-11-27",
+        "2026-11-23"
+      ],
+      "disabledFuture": true,
+      "restoresTodayFocus": true,
+      "keyboard": [
+        "ArrowRight",
+        "Enter",
+        "End",
+        "Space"
+      ],
+      "cancel": "mouse release outside",
+      "recordDate": "2026-11-12",
+      "dayViewsSynchronized": true,
+      "writes": 0,
+      "minimumTarget": [
+        88.359375,
+        52
+      ]
+    },
+    {
+      "theme": "light",
+      "resting": {
+        "button": {
+          "x": 73,
+          "y": 116,
+          "width": 48,
+          "height": 48
+        },
+        "paint": [
+          "rgba(0, 0, 0, 0)",
+          "radial-gradient(72% 7px at 26% 0%, rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+          "color(srgb 0.572549 0.254902 0.0666667 / 0.64)",
+          "14px"
+        ],
+        "pixels": 1152,
+        "channelDelta": 1,
+        "changedChannels": 53
+      }
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "today": "2026-12-01",
+      "initialDates": [
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+        "2026-12-05",
+        "2026-12-06"
+      ],
+      "historicalWeek": [
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "accepted": [
+        "2026-11-23",
+        "2026-11-29",
+        "2026-11-25",
+        "2026-11-27",
+        "2026-11-23"
+      ],
+      "disabledFuture": true,
+      "restoresTodayFocus": true,
+      "keyboard": [
+        "ArrowRight",
+        "Enter",
+        "End",
+        "Space"
+      ],
+      "cancel": "touchCancel",
+      "recordDate": "2026-11-12",
+      "dayViewsSynchronized": true,
+      "writes": 0,
+      "minimumTarget": [
+        48,
+        48
+      ]
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "today": "2026-12-01",
+      "initialDates": [
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+        "2026-12-05",
+        "2026-12-06"
+      ],
+      "historicalWeek": [
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "accepted": [
+        "2026-11-23",
+        "2026-11-29",
+        "2026-11-25",
+        "2026-11-27",
+        "2026-11-23"
+      ],
+      "disabledFuture": true,
+      "restoresTodayFocus": true,
+      "keyboard": [
+        "ArrowRight",
+        "Enter",
+        "End",
+        "Space"
+      ],
+      "cancel": "mouse release outside",
+      "recordDate": "2026-11-12",
+      "dayViewsSynchronized": true,
+      "writes": 0,
+      "minimumTarget": [
+        88.359375,
+        52
+      ]
+    },
+    {
+      "theme": "dark",
+      "resting": {
+        "button": {
+          "x": 73,
+          "y": 116,
+          "width": 48,
+          "height": 48
+        },
+        "paint": [
+          "rgba(0, 0, 0, 0)",
+          "radial-gradient(72% 7px at 26% 0%, rgba(255, 213, 178, 0.16), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+          "color(srgb 1 0.67451 0.447059 / 0.64)",
+          "14px"
+        ],
+        "pixels": 1152,
+        "channelDelta": 0,
+        "changedChannels": 0
+      }
+    }
+  ],
+  "fallbacks": [
+    {
+      "mode": "reduced-motion",
+      "alpha": 255,
+      "systemColors": false,
+      "transition": "0s",
+      "controlled": false,
+      "filledCanvas": false
+    },
+    {
+      "mode": "reduced-transparency",
+      "alpha": 255,
+      "systemColors": false,
+      "transition": "0.2s",
+      "controlled": false,
+      "filledCanvas": false
+    },
+    {
+      "mode": "contrast",
+      "alpha": 255,
+      "systemColors": false,
+      "transition": "0.2s",
+      "controlled": false,
+      "filledCanvas": false
+    },
+    {
+      "mode": "forced-colors",
+      "alpha": 204,
+      "systemColors": true,
+      "transition": "0.2s",
+      "controlled": false,
+      "filledCanvas": false
+    },
+    {
+      "mode": "webgl-unavailable",
+      "alpha": 255,
+      "systemColors": false,
+      "transition": "0.2s",
+      "controlled": false,
+      "filledCanvas": false
+    },
+    {
+      "mode": "module-unavailable",
+      "alpha": 255,
+      "systemColors": false,
+      "transition": "0.2s",
+      "controlled": false,
+      "filledCanvas": false
+    }
+  ],
+  "narrow": {
+    "before": [
+      308,
+      616,
+      0
+    ],
+    "revealed": 308,
+    "after": [
+      308,
+      616,
+      308
+    ],
+    "enlargedTrackFont": 32,
+    "selected": "2026-11-29"
+  }
+}

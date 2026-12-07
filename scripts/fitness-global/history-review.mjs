@@ -1,3 +1,4 @@
+import { segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rmdir, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -12,7 +13,7 @@ const heights = {320:568,375:812,768:1024,1024:768,1440:900,1920:1080};
 const root = '[data-history-root]';
 const detail = '.history-day-detail';
 const day = (page,number) => page.locator('.ah-day[data-date="2026-11-'+number+'"]');
-const period = (page,name) => page.locator('.ah-view-switch').getByRole('button',{name,exact:true});
+const period = (page,name,selected) => segmentOption(page.locator('.ah-view-switch'), name, selected);
 const frames = page=>page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
 async function ready(page,width) {
   await page.setViewportSize({width,height:heights[width]});
@@ -138,7 +139,7 @@ async function matrix(browser,width,theme) {
     }
     for(const [view,label] of [['month','Mes'],['week','Semana'],['year','Año']]) {
       await period(page,label).click();await frames(page);
-      assert.equal(await period(page,label).getAttribute('aria-pressed'),'true');
+      await period(page,label,true).waitFor();
       assert.equal(await page.locator('[data-history-motion]').count(),0,'motion in reduced mode');
       if(view==='week')assert.equal(await page.locator('.ah-day').count(),7);
       if(view==='year')assert.equal(await page.locator('.ah-month:visible').count(),12);
@@ -148,10 +149,10 @@ async function matrix(browser,width,theme) {
       await scaleText(page,true);const doubled=await geometry(page);
       if(!before && width<=375) {
         const segment=await page.locator('.ah-view-switch').evaluate(group=>{
-          const selected=group.querySelector('button[aria-pressed=true]').getBoundingClientRect();
-          const marker=group.querySelector('.segmented-control-indicator').getBoundingClientRect();
+          const selected=group.querySelector('button[aria-checked=true], button[aria-pressed=true]').getBoundingClientRect();
+          const marker=group.querySelector('[data-glass-highlight], .segmented-control-indicator').getBoundingClientRect();
           const lineCounts=[...group.querySelectorAll('button')].map(b=>{
-            const r=document.createRange();r.selectNodeContents(b);return r.getClientRects().length;
+            const r=document.createRange();r.selectNodeContents(b.querySelector('.calori-glass-label') ?? b);return r.getClientRects().length;
           });
           return {centerError:Math.abs((selected.left+selected.right-marker.left-marker.right)/2),
             leftInset:selected.left-marker.left,rightInset:marker.right-selected.right,lineCounts};

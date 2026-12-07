@@ -42,8 +42,16 @@
 .calori-glass-selector[data-glass-moving] [data-glass-highlight] { opacity: 0; }
 .calori-glass-selector[data-glass-traveling] > [aria-checked="true"] { color: var(--fit-quiet); }
 
+/* Only the lens or the CSS pill supplies the outline. During the handoff,
+   the pill stays at the last position until the canvas owns the frame. */
+.calori-glass-selector[data-glass-departing] [data-glass-highlight] {
+  transform: var(--glass-departure);
+}
+.calori-glass-selector[data-glass-departing] > [aria-checked="true"]:not([data-glass-origin]) { color: var(--fit-quiet); }
+.calori-glass-selector[data-glass-departing] > [data-glass-origin] { color: var(--fit-selection-ink); }
+
 @media (hover: hover) {
-  .calori-glass-selector > [aria-checked="false"]:hover { background: var(--fit-surface); color: var(--fit-ink); }
+  .calori-glass-selector > [aria-checked="false"]:not([data-glass-origin]):hover { background: var(--fit-surface); color: var(--fit-ink); }
 }
 
 .calori-glass-selector > button:focus-visible {

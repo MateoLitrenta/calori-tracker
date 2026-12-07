@@ -7,7 +7,7 @@ import { formatHomeDate, formatHomeTime, home } from '../i18n/home.ts';
 import { formatDecimalInput, formatNumber, interpolate, languageTags, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
 import { useLanguage } from '../i18n/languageContext';
 import type { DailyRecord, MealEntry, MealType, WorkoutEntry, DailyRecordsMap, UserProfile } from '../types';
-import { hasEnergyData, formatDateStr, getCaloriesIngested, generateUUID, aggregateEnergy, getWorkoutCalories, getStepCalories, calculateBMR, calculateDailyExpenditure, createWeightResolver } from '../utils/helpers';
+import { hasEnergyData, getBalanceTone, formatDateStr, getCaloriesIngested, generateUUID, aggregateEnergy, getWorkoutCalories, getStepCalories, calculateBMR, calculateDailyExpenditure, createWeightResolver } from '../utils/helpers';
 import { estimateMeal, estimateWorkout } from '../services/aiService';
 import { AIRequestError } from '../services/aiTransport';
 import { commercialFeatureIssue, commercialIssueFrom, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
@@ -271,6 +271,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const balance = emptyHistory ? null : isGroup ? summary.balance : Math.round(ingested - expenditure);
   const classifiedBalance = isGroup ? summary.averageBalance : balance;
   const balanceLabel = energyBalanceLabel(language, classifiedBalance);
+  const balanceTone = getBalanceTone(classifiedBalance);
   // Presentation only: calculations and their numeric breakdown stay unchanged.
   const noDailyEnergy = !isGroup && !hasEnergyData(currentRecord);
   const provisionalBalance = !isGroup && !noDailyEnergy && currentRecord.meals.length === 0;
@@ -801,9 +802,12 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
           <div className="fitness-readout">
             <h4>{isGroup ? energyCopy.total : provisionalBalance ? energyCopy.provisional : energyCopy.balance}</h4>
             <div className="energy-number">
-              {noDailyEnergy ? energyCopy.noEnergy : provisionalBalance ? energyCopy.withoutMeals : balance === null ? energyCopy.noData : <><span>{signed(balance)}</span><small> kcal</small></>}
+              {noDailyEnergy ? energyCopy.noEnergy : provisionalBalance ? energyCopy.withoutMeals : balance === null ? energyCopy.noData : <><span className="fit-balance-text" data-balance-tone={balanceTone}>{signed(balance)}</span><small> kcal</small></>}
             </div>
-            {!noDailyEnergy && !provisionalBalance && <p className="energy-qualifier">{isGroup ? energyCopy.periodBasis : energyCopy.dayBasis}</p>}
+            {noDailyEnergy && <p className="energy-qualifier">{energyCopy.emptyHint}</p>}
+            {!noDailyEnergy && !provisionalBalance && <p className="energy-qualifier">{isGroup
+              ? energyCopy.periodBasis
+              : `${translatePlural(language, currentRecord.meals.length, energyCopy.mealCount)} · ${energyCopy.dayBasis}`}</p>}
             {isGroup && classifiedBalance !== null && <p>{interpolate(energyCopy.average, { value: signed(classifiedBalance) })}</p>}
           </div>
           {!noDailyEnergy && <dl className="energy-metrics fitness-comparison" aria-label={provisionalBalance ? energyCopy.expenditure : energyCopy.comparison}>
@@ -1199,7 +1203,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         <div className={`daily-logs ${totalEntries === 0 ? 'daily-logs--empty' : ''}`}>
           <div className="daily-logs-heading">
             <h4 id="fitness-daily-entries" ref={element => { recordsHeading.current = element; onRecordsHeadingReady?.(element); }} tabIndex={-1} aria-describedby={dayContextId} className="font-bold text-slate-900 dark:text-white">{recordCopy.heading}</h4>
-            <span className="fitness-entry-count">{translatePlural(language, totalEntries, recordCopy.count)}</span>
+            {totalEntries > 0 && <span className="fitness-entry-count">{translatePlural(language, totalEntries, recordCopy.count)}</span>}
             <time id={dayContextId} dateTime={dateStr} className="daily-active-date">
               {dateStr === today ? `${copy.today} · ` : ''}{panelSubtitle}
             </time>

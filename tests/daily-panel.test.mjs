@@ -170,6 +170,8 @@ test('energy bars use the same daily maximum, including days with intake above e
         assert.equal(document.querySelector('.fitness-breakdown-values dd').textContent, '0 kcal');
       }
       if (calories === 1618) assert.equal(document.querySelector('.energy-number').textContent, '0 kcal');
+      const amount = document.querySelector('.energy-number .fit-balance-text');
+      assert.equal(amount.dataset.balanceTone, calories < 1618 ? 'deficit' : calories > 1618 ? 'surplus' : 'neutral');
       const bars = [...document.querySelectorAll('.fitness-track')];
       assert.equal(bars.length, 2);
       assert.deepEqual(bars.map(bar => bar.getAttribute('aria-hidden')), ['true', 'true']);
@@ -190,12 +192,13 @@ test('only empty meal and workout lists use the compact records state', () => {
   }));
   assert.match(html(base), /daily-logs--empty/);
   assert.match(html(base), /Registros del día/);
-  assert.match(html(base), /Las comidas y los ejercicios que agregues para este día aparecerán acá\./);
+  assert.match(html(base), /Todavía no hay comidas ni ejercicios\./);
+  assert.match(html(base), /Agregá una comida para ver tu balance/);
   for (const record of [
     { ...base, meals: [{ id: 'm', name: 'Ensalada', type: 'Almuerzo', calories: 400 }] },
     { ...base, workouts: [{ id: 'w', activity: 'Gimnasio', calories: 300, duration: 45 }] },
   ]) {
-    assert.doesNotMatch(html(record), /daily-logs--empty|aparecerán acá/);
+    assert.doesNotMatch(html(record), /daily-logs--empty|Todavía no hay comidas ni ejercicios|Agregá una comida para calcular/);
     assert.match(html(record), /<li/);
     assert.match(html(record), /Registros del día/);
   }

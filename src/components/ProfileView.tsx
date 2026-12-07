@@ -65,15 +65,16 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
   const isEditing = base !== null;
   const dirty = Object.keys(changes).length > 0 || (['height', 'weight'] as const).some(field =>
     measurements[field] !== undefined && parseDecimalInput(measurements[field]) !== base?.[field]);
-  const [goalDraft, setGoalDraft] = useState<UserGoal | null>(null);
+  const currentGoal = goalValues.find(goal => goal === activeProfile?.goal);
+  const [goalDraft, setGoalDraft] = useState<UserGoal | null>();
   const [savingGoal, setSavingGoal] = useState(false);
   const [goalError, setGoalError] = useState(false);
   const goalEditButton = useRef<HTMLButtonElement>(null);
   const goalForm = useRef<HTMLFormElement>(null);
   const goalSaveButton = useRef<HTMLButtonElement>(null);
   const restoreGoalFocus = useRef(false);
-  const editingGoal = goalDraft !== null;
-  const goalDirty = editingGoal && goalDraft !== activeProfile?.goal;
+  const editingGoal = goalDraft !== undefined;
+  const goalDirty = !!goalDraft && goalDraft !== currentGoal;
   const profileSaving = saving || savingGoal;
   const [resetError, setResetError] = useState(false);
   const resetLock = useRef(false);
@@ -261,7 +262,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
   const closeGoalEdit = () => {
     restoreGoalFocus.current = true;
     setGoalError(false);
-    setGoalDraft(null);
+    setGoalDraft(undefined);
   };
 
   const handleSaveGoal = async (event: React.FormEvent) => {
@@ -465,22 +466,25 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
             </div>
             <dl className="profile-facts">
               <div className="profile-fact-weight">
-                <dt>{measurement ? copy.personal.weight.current : copy.personal.weight.base}</dt>
+                <dt>{copy.personal.weight.current}</dt>
                 <dd>
-                  <span className="profile-weight-value">{formatNumber(language, measurement?.weight ?? weight)} <small>kg</small></span>
+                  {measurement && <span className="profile-weight-value">{formatNumber(language, measurement.weight)} <small>kg</small></span>}
                   <span className="profile-muted profile-weight-note">
                     {measurement ? <>{copy.personal.weight.measured} <time dateTime={measurement.dateStr}>{formatDate(language, parseISO(measurement.dateStr), { dateStyle: 'long' })}</time></>
                       : copy.personal.weight.none}
                   </span>
                 </dd>
               </div>
-              {measurement && <div className="profile-fact-base">
+              <div className="profile-fact-base">
                 <dt>{copy.personal.weight.base}</dt>
-                <dd>{formatNumber(language, weight)} <small>kg</small></dd>
-              </div>}
+                <dd>
+                  <span className="profile-base-weight-value">{formatNumber(language, weight)} <small>kg</small></span>
+                  <span className="profile-muted profile-weight-note">{copy.personal.weight.baseHint}</span>
+                </dd>
+              </div>
               <div><dt>{copy.personal.height}</dt><dd>{formatNumber(language, height)} <span>cm</span></dd></div>
               <div><dt>{copy.personal.age}</dt><dd>{formatNumber(language, age)} <span>{translatePlural(language, age, copy.personal.years)}</span></dd></div>
-              <div><dt>{copy.personal.sex}</dt><dd>{copy.personal.sexLabels[sex]}</dd></div>
+              <div className="profile-fact-sex"><dt>{copy.personal.sex}</dt><dd>{copy.personal.sexLabels[sex]}</dd></div>
             </dl>
           </div>
         ) : (
@@ -545,21 +549,21 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
 
       <section className="profile-panel profile-main-goal" aria-labelledby="profile-main-goal-heading" data-editing={editingGoal}>
         <h2 id="profile-main-goal-heading" className="profile-section-title"><Target size={22} aria-hidden="true" /> {copy.energy.goal}</h2>
-        {goalDraft === null ? (
+        {goalDraft === undefined ? (
           <>
             <div className="profile-main-goal-summary">
-              <strong className="profile-main-goal-value">{goalLabels[activeProfile.goal]}</strong>
-              <p className="profile-muted">{copy.energy.descriptions[activeProfile.goal]}</p>
+              <strong className="profile-main-goal-value">{currentGoal ? goalLabels[currentGoal] : copy.energy.goalMissing}</strong>
+              {currentGoal && <p className="profile-muted">{copy.energy.descriptions[currentGoal]}</p>}
             </div>
             <button type="button" ref={goalEditButton} className="profile-button profile-button-neutral profile-main-goal-action"
-              disabled={goalBusy} aria-label={copy.energy.editGoal} onClick={() => setGoalDraft(activeProfile.goal)}>
+              disabled={goalBusy} aria-label={copy.energy.editGoal} onClick={() => setGoalDraft(currentGoal ?? null)}>
               <PencilSimple size={16} aria-hidden="true" /> {copy.energy.edit}
             </button>
           </>
         ) : (
           <form ref={goalForm} className="profile-main-goal-editor" onSubmit={handleSaveGoal}>
             <fieldset disabled={goalBusy}>
-              <SegmentedControl className="profile-main-goal-control segmented-control--glass" label={copy.energy.goalControl}
+              <SegmentedControl<UserGoal> className="profile-main-goal-control segmented-control--glass" label={copy.energy.goalControl}
                 options={goalOptions} value={goalDraft} onChange={value => {
                   if (saveLock.current) return;
                   setGoalError(false);
@@ -567,7 +571,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
                 }} />
             </fieldset>
             <div className="profile-main-goal-summary">
-              <p className="profile-muted">{copy.energy.descriptions[goalDraft]}</p>
+              {goalDraft && <p className="profile-muted">{copy.energy.descriptions[goalDraft]}</p>}
               <p className="profile-muted">{copy.energy.adjustment}</p>
             </div>
             {goalError && <p role="alert" className="profile-save-error">{copy.energy.saveFailed}</p>}
@@ -597,7 +601,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
             </div>
             <div className="profile-language-row">
               <h3 className="profile-subheading">{settings.language}</h3>
-              <LanguageSelector />
+              <LanguageSelector showPreference />
             </div>
           </section>
           <section className="profile-account-panel" aria-labelledby="profile-account-heading">

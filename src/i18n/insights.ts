@@ -16,6 +16,8 @@ interface InsightsMessages {
   energyDays: CountLabels;
   stepDays: CountLabels;
   supplemental: string;
+  activityOnlyDays: CountLabels;
+  dailyBalance: string;
   metrics: { averageBalance: string; balance: string; intake: string; averageIntake: string; expenditure: string; expenditureWithoutMeals: string };
   summary: {
     heading: string; coverage: string; emptyCoverage: string; method: string; emptyInsight: string; insight: PeriodLabels;
@@ -47,6 +49,8 @@ export const insights = {
     energyDays: { one: '{count} día con datos energéticos', other: '{count} días con datos energéticos' },
     stepDays: { one: '{count} día con pasos', other: '{count} días con pasos' },
     supplemental: 'Gasto en todos los días con datos',
+    activityOnlyDays: { one: '{count} día con actividad, sin comidas', other: '{count} días con actividad, sin comidas' },
+    dailyBalance: 'Balance diario',
     metrics: {
       averageBalance: 'Balance promedio', balance: 'Balance', intake: 'Consumidas', averageIntake: 'Consumidas promedio',
       expenditure: 'Gasto comparable', expenditureWithoutMeals: 'Gasto sin comidas',
@@ -101,6 +105,8 @@ export const insights = {
     energyDays: { one: '{count} day with energy data', other: '{count} days with energy data' },
     stepDays: { one: '{count} day with steps', other: '{count} days with steps' },
     supplemental: 'Expenditure across all days with data',
+    activityOnlyDays: { one: '{count} day with activity and no meals', other: '{count} days with activity and no meals' },
+    dailyBalance: 'Daily balance',
     metrics: {
       averageBalance: 'Average balance', balance: 'Balance', intake: 'Intake', averageIntake: 'Average intake',
       expenditure: 'Comparable expenditure', expenditureWithoutMeals: 'Expenditure without meals',

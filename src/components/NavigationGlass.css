@@ -17,6 +17,11 @@
   --glass-nav-contact: rgb(32 38 30 / .12);
   --glass-nav-shadow: 0 7px 22px rgb(32 38 30 / .12);
   --glass-nav-tint-glint: rgb(255 255 255 / .35);
+  /* Share the day indicator's gradient and edge across shapes. */
+  --calori-date-selection-background: radial-gradient(ellipse 72% 7px at 26% 0%, var(--glass-nav-tint-glint), transparent),
+    linear-gradient(155deg, color-mix(in srgb, var(--fit-orange) 96%, transparent),
+      color-mix(in srgb, var(--fit-orange) 78%, transparent));
+  --calori-date-selection-edge: color-mix(in srgb, var(--fit-accent) 64%, transparent);
 }
 
 /* Use the smaller browser frame so retracting Safari's bars does not change the extra gap. */
@@ -165,6 +170,30 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth:
   box-shadow: inset 0 1px 0 var(--glass-nav-tint-glint), inset 0 -1px 0 var(--glass-nav-edge-shade);
 }
 
+/* The upper reflection lives in the material so the stroke stays a single edge. */
+:where(html.dark) :is(.bottom-nav-indicator, .sidebar-nav-indicator) {
+  box-shadow: none;
+}
+
+@supports (background: color-mix(in srgb, white, transparent)) {
+  :where(html.dark) :is(.bottom-nav-indicator, .sidebar-nav-indicator) {
+    border-color: var(--calori-date-selection-edge);
+    background: var(--calori-date-selection-background);
+  }
+
+  /* Keep a solid substrate when the optical renderer cannot take over. */
+  :where(html.dark .bottom-nav-track:not([data-glass-controlled], [data-dragging], [data-drag-release])) > .bottom-nav-indicator {
+    background-color: var(--fit-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  :where(html.dark) :is(.bottom-nav-indicator, .sidebar-nav-indicator) {
+    border-color: var(--fit-selection-edge);
+    background: var(--fit-selection-fill);
+  }
+}
+
 .bottom-nav-indicator {
   position: absolute;
   inset-block: var(--glass-nav-track-padding);
@@ -231,6 +260,12 @@ html.dark .app-sidebar { --glass-nav-opacity: 85%; --glass-nav-reflection-depth:
 :is(.bottom-nav-item, .sidebar-nav-item):focus-visible {
   outline: 2px solid var(--fit-focus);
   outline-offset: -3px;
+}
+
+/* The selected orange has its own dark ink, including the inset focus ring. */
+:is(.bottom-nav-item, .sidebar-nav-item)[aria-current="page"]:focus-visible,
+.app-sidebar .appearance-picker button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--fit-selection-ink);
 }
 
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {

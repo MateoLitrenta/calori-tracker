@@ -1,0 +1,52 @@
+/* Keep the text, icon and focus indicator on top of the single optical contour. */
+.bottom-nav-track[data-glass-moving] > .bottom-nav-item,
+.bottom-nav-track[data-glass-departing] > .bottom-nav-item { z-index: 2; }
+
+.bottom-nav-track[data-glass-controlled] > .bottom-nav-indicator {
+  transform: translateX(calc(var(--active-index) * 100%)) var(--glass-departure, translateX(0px));
+  transition: none;
+}
+
+.bottom-nav-track[data-glass-moving] > .bottom-nav-indicator { visibility: hidden; }
+
+:where(html.dark) .bottom-nav-track:is([data-glass-moving], [data-glass-departing]) > .bottom-nav-item {
+  --fit-selection-ink: var(--fit-ink);
+}
+
+:where(html.dark) .bottom-nav-track[data-glass-traveling] > .bottom-nav-item:not([data-glass-ink]) {
+  --fit-selection-ink: white;
+  color: var(--fit-selection-ink);
+}
+
+:where(html.dark) .bottom-nav-track[data-glass-moving] > .bottom-nav-item[data-glass-ink="black"] {
+  --fit-selection-ink: black;
+  color: var(--fit-selection-ink);
+}
+
+:where(html.dark) .bottom-nav-track[data-glass-moving] > .bottom-nav-item[data-glass-ink="orange"],
+:where(html.dark) .bottom-nav-track[data-glass-departing] > .bottom-nav-item[data-glass-origin] {
+  --fit-selection-ink: var(--fit-on-orange);
+  color: var(--fit-selection-ink);
+}
+
+:where(html.dark) .bottom-nav-track[data-glass-moving] > .bottom-nav-item:not([data-glass-ink]) {
+  text-shadow: 0 1px 2px #0009;
+}
+
+:where(html.dark) .bottom-nav-track[data-glass-moving] > .bottom-nav-item:not([data-glass-ink]) svg {
+  filter: drop-shadow(0 1px 2px #0009);
+}
+
+/* The opaque fallback keeps dark ink on orange only at the destination. */
+@media (forced-colors: none) {
+  .bottom-nav-track:not([data-glass-controlled], [data-drag-release]) > .bottom-nav-indicator { transition: none; }
+
+  :where(html.dark) .bottom-nav-track:is([data-dragging], [data-drag-release]):not([data-glass-controlled])
+    > .bottom-nav-indicator {
+    background: color-mix(in srgb, var(--fit-selection-fill) 30%, var(--fit-surface));
+    box-shadow: none;
+  }
+
+  :where(html.dark) .bottom-nav-track:is([data-dragging], [data-drag-release]):not([data-glass-controlled])
+    > .bottom-nav-item[aria-current="page"] { --fit-selection-ink: var(--fit-ink); }
+}

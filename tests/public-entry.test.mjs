@@ -52,6 +52,7 @@ const imports = {
   '../i18n/useDocumentLanguage': stub("export const useDocumentLanguage = () => globalThis.__entryHarness.language ?? 'es';"),
   '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
+  './CaloriNavGlass': stub('export default () => null;'),
   '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
   '../lib/avatar': new URL('../src/lib/avatar.ts', import.meta.url).href,
   './Heatmap': stub('export default () => null;'),
@@ -1035,16 +1036,16 @@ test('profile derives the displayed weight from each refreshed record snapshot w
   assert.match(markup(displayed()), /79.*kg/);
   assert.deepEqual(selectedDate(), [oldDate]);
   store.activeProfile = { ...store.activeProfile, records: {} };
-  assert.match(markup(displayed()), /78.*kg/);
-  assert.match(markup(node(view.render(), el => el.props.className === 'profile-fact-weight')), /Peso base para estimaciones/);
-  assert.equal(baseFact().length, 0);
+  assert.equal(nodes(view.render(), el => el.props.className === 'profile-weight-value').length, 0);
+  assert.match(markup(node(view.render(), el => el.props.className === 'profile-fact-weight')), /Todavía no hay mediciones registradas/);
+  assert.match(markup(baseFact()[0]), /Peso base para estimaciones.*78.*kg/);
   assert.deepEqual(selectedDate(), []);
 
   store.user = { id: 'user-b' };
   assert.equal(nodes(view.render(), el => el.props.className === 'profile-weight-value').length, 0);
   store.activeProfile = { ...profile, user_id: 'user-b', weight: 68, records: {} };
   const secondAccount = mount(ProfileView, {});
-  assert.match(markup(node(secondAccount.render(), el => el.props.className === 'profile-weight-value')), /68.*kg/);
+  assert.match(markup(node(secondAccount.render(), el => el.props.className === 'profile-fact-base')), /68.*kg/);
   assert.equal(saved.length, 1);
 });
 
@@ -1198,6 +1199,23 @@ test('profile v2 password form preserves validation, loading and cancel behavior
   node(form(), element => element.type === 'button' && element.props.children === 'Cancelar').props.onClick();
   open();
   assert.ok(nodes(form(), element => element.type === 'input').every(input => input.props.value === ''));
+});
+
+test('a profile without an energy goal can set one explicitly', async () => {
+  const writes = [];
+  globalThis.__entryHarness.profileStore = {
+    user: { id: 'user-a' }, activeProfile: { ...profile, goal: undefined },
+    updateProfile: async value => writes.push(value),
+  };
+  const view = mount(ProfileView, {});
+  const section = () => node(view.render(), e => e.props['aria-labelledby'] === 'profile-main-goal-heading');
+  assert.match(markup(section()), /Objetivo sin definir/);
+  node(section(), e => e.props['aria-label'] === 'Editar objetivo energético').props.onClick();
+  assert.equal(nodes(section(), e => e.props['aria-pressed'] === true).length, 0);
+  assert.equal(node(section(), e => e.props.type === 'submit').props.disabled, true);
+  node(section(), e => e.type === 'button' && e.props.children === 'Mantenimiento').props.onClick();
+  await submit(view.render());
+  assert.equal(writes[0].goal, 'Mantenimiento');
 });
 
 test('the energy goal only saves an explicit change, preserves a failed draft and guards pending writes', async () => {

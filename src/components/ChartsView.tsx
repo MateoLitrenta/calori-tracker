@@ -10,15 +10,11 @@ import { useAppStore } from '../hooks/useAppStore';
 import { chartPresentation } from '../utils/chartPresentation';
 import { buildChartStats } from '../utils/chartStats';
 import type { ChartPeriod, ChartSummary } from '../utils/chartStats';
-import { formatDateStr, hasEnergyData, getBalanceCategory } from '../utils/helpers';
+import { formatDateStr, hasEnergyData, getBalanceTone } from '../utils/helpers';
 
 const bucketExpenditure = (summary: ChartSummary, grouped: boolean) =>
   grouped ? summary.expenditure : summary.energyExpenditure;
 const hasAdditionalDays = (summary: ChartSummary) => summary.energyDays > summary.mealDays;
-const balanceTone = (value: number | null) => {
-  const category = getBalanceCategory(value);
-  return category.startsWith('deficit') ? 'charts-deficit' : category.startsWith('surplus') ? 'charts-surplus' : 'charts-neutral';
-};
 
 export interface ChartSelection {
   period: ChartPeriod;
@@ -111,9 +107,10 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
   const [coverageStart, coverageEnd] = copy.summary.coverage.split('{days}');
   const unit = <span className="charts-unit">{copy.unit.daily}</span>;
   const plotUnit = averages ? copy.unit.daily : copy.unit.kcal;
+  const activityOnlyDays = (item: ChartSummary) => translatePlural(language, item.energyDays - item.mealDays, copy.activityOnlyDays);
   const activityOnly = buckets.some(bucket => bucket.summary.energyDays > 0 && bucket.summary.mealDays === 0);
   const clearDetail = (restoreFocus: boolean) => {
-    if (restoreFocus) plotRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    if (restoreFocus) plotRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
     updateSelection({ period, bucket: null });
   };
   const insight = summary.balance === null
@@ -148,9 +145,12 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
           <div className="charts-summary-body">
             <div className="charts-summary-balance" data-empty={summary.balance === null}>
               <h3>{copy.metrics.averageBalance}</h3>
-              <p className={`charts-balance-value ${balanceTone(summary.balance)}`}>{summary.balance === null ? copy.empty : signed(summary.balance)}</p>
+              <p className="charts-balance-value fit-balance-text" data-balance-tone={getBalanceTone(summary.balance)}>{summary.balance === null ? copy.empty : signed(summary.balance)}</p>
               {summary.balance !== null && unit}
-              {summary.balance !== null && <p className={`charts-balance-label ${balanceTone(summary.balance)}`}>{balanceLabel(summary.balance)}</p>}
+              {summary.balance !== null && <p className="charts-balance-label">{balanceLabel(summary.balance)}</p>}
+              <p className="charts-summary-note">{summary.mealDays > 0
+                ? <>{coverageStart}<strong>{mealDays(summary.mealDays)}</strong>{coverageEnd}</>
+                : copy.summary.emptyCoverage}</p>
             </div>
             <div className="charts-summary-secondary">
               <dl className="charts-summary-metrics">
@@ -163,9 +163,6 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
           </div>
         </div>
         <div className="charts-summary-foot">
-          <p className="charts-summary-note">{summary.mealDays > 0
-            ? <>{coverageStart}<strong>{mealDays(summary.mealDays)}</strong>{coverageEnd}</>
-            : copy.summary.emptyCoverage}</p>
           <details className="charts-method">
             <summary>{copy.summary.method} <CaretDown size={14} aria-hidden="true" /></summary>
             <p className="charts-insight">{insight}</p>
@@ -174,12 +171,15 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
             <p>{copy.summary.partialDay}</p>
           </details>
         </div>
-        {hasAdditionalDays(summary) && <dl className="charts-summary-supplemental">
-          <div>
-            <dt>{copy.supplemental}</dt>
-            <dd><strong>{kcal(summary.energyExpenditure, false, true)}</strong> · {energyDays(summary.energyDays)}</dd>
-          </div>
-        </dl>}
+        {hasAdditionalDays(summary) && <div className="charts-additional-days">
+          <dl className="charts-summary-supplemental">
+            <div>
+              <dt>{copy.supplemental}</dt>
+              <dd><strong>{kcal(summary.energyExpenditure, false, true)}</strong> · {energyDays(summary.energyDays)}</dd>
+            </div>
+          </dl>
+          <p className="charts-secondary charts-activity-only-note">{activityOnlyDays(summary)}</p>
+        </div>}
       </section>
 
       <section className="charts-panel charts-energy" aria-labelledby="charts-energy-heading"
@@ -252,7 +252,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
                             </span>
                           </span>
                           <span className="charts-bucket-label" aria-hidden="true">{axisLabel(bucket, period)}</span>
-                          <span className={`charts-bucket-balance ${balanceTone(item.balance)}`} aria-hidden="true">{state === 'future' ? copy.plot.futureShort : item.balance === null ? '—' : signed(item.balance)}</span>
+                          <span className="charts-bucket-balance fit-balance-text" data-balance-tone={getBalanceTone(item.balance)} aria-hidden="true">{state === 'future' ? copy.plot.futureShort : item.balance === null ? '—' : signed(item.balance)}</span>
                         </button>
                       </div>
                     );
@@ -283,32 +283,35 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
             <div className="charts-detail-slot">
               <p className="charts-detail-prompt" hidden={!!detail}>{copy.detail.prompt}</p>
               <div className="charts-detail" id="charts-bucket-detail" role="group" aria-label={copy.detail.group}
-                data-selected={Boolean(detail)} aria-hidden={!detail} inert={!detail}>
-                <div className="charts-detail-header">
-                  <div>
-                    <h3>{detail ? bucketTitle(detail, period) : copy.detail.title}</h3>
-                    {detail && period !== 'Mes' && <p className="charts-secondary">{averages ? yearLabel(detail.start) : dateLabel(detail.start)}</p>}
+                data-selected={Boolean(detail)} hidden={!detail}>
+                {detail && <>
+                  <div className="charts-detail-header">
+                    <div>
+                      <h3>{bucketTitle(detail, period)}</h3>
+                      {period !== 'Mes' && <p className="charts-secondary">{averages ? yearLabel(detail.start) : dateLabel(detail.start)}</p>}
+                    </div>
+                    <button type="button" className="charts-detail-clear"
+                      aria-label={copy.detail.clearLabel} title={copy.detail.clear} onClick={() => clearDetail(true)}>
+                      <X size={16} aria-hidden="true" /><span>{copy.detail.clear}</span>
+                    </button>
                   </div>
-                  <button type="button" className="charts-detail-clear" disabled={!detail}
-                    aria-label={copy.detail.clearLabel} title={copy.detail.clear} onClick={() => clearDetail(true)}>
-                    <X size={16} aria-hidden="true" /><span>{copy.detail.clear}</span>
-                  </button>
-                </div>
-                <dl>
-                  <div><dt>{consumedMetric}</dt><dd title={!detailStatus && detail?.summary.consumed === null ? copy.noMeals : undefined}>{!detail || detailStatus ? '—' : detail.summary.consumed === null ? copy.noMeals : kcal(detail.summary.consumed, false, averages)}</dd></div>
-                  <div><dt>{detailActivityOnly && !averages ? copy.metrics.expenditureWithoutMeals : copy.metrics.expenditure}</dt><dd>{detail && !detailStatus ? kcal(detailExpenditure, false, averages) : '—'}</dd></div>
-                  <div><dt>{balanceMetric}</dt><dd className={balanceTone(detail?.summary.balance ?? null)}>{detail && !detailStatus ? kcal(detail.summary.balance, true, averages) : '—'}</dd></div>
-                </dl>
-                <p className="charts-secondary charts-detail-caption">
-                  <span className={`charts-detail-category ${balanceTone(detail?.summary.balance ?? null)}`}>
-                    {detail && (detailStatus ?? (detailActivityOnly ? copy.noComparableBalance : balanceLabel(detail.summary.balance)))}
-                  </span>
-                  {detail && !futureDetail && <span>{mealDays(detail.summary.mealDays)}</span>}
-                </p>
-                {detail && averages && hasAdditionalDays(detail.summary) &&
-                  <p className="charts-secondary charts-detail-supplemental">
-                    {copy.supplemental} · <strong>{kcal(detail.summary.energyExpenditure, false, true)}</strong> · {energyDays(detail.summary.energyDays)}
-                  </p>}
+                  <dl>
+                    <div><dt>{consumedMetric}</dt><dd title={!detailStatus && detail.summary.consumed === null ? copy.noMeals : undefined}>{detailStatus ? '—' : detail.summary.consumed === null ? copy.noMeals : kcal(detail.summary.consumed, false, averages)}</dd></div>
+                    <div><dt>{detailActivityOnly && !averages ? copy.metrics.expenditureWithoutMeals : copy.metrics.expenditure}</dt><dd>{detailStatus ? '—' : kcal(detailExpenditure, false, averages)}</dd></div>
+                    <div><dt>{averages ? balanceMetric : copy.dailyBalance}</dt><dd className="fit-balance-text" data-balance-tone={getBalanceTone(detailStatus ? null : detail.summary.balance)}>{detailStatus ? '—' : kcal(detail.summary.balance, true, averages)}</dd></div>
+                  </dl>
+                  <p className="charts-secondary charts-detail-caption">
+                    <span className="charts-detail-category">
+                      {detailStatus ?? (detailActivityOnly ? copy.noComparableBalance : balanceLabel(detail.summary.balance))}
+                    </span>
+                    {!futureDetail && <span>{mealDays(detail.summary.mealDays)}</span>}
+                    {hasAdditionalDays(detail.summary) && <span>{activityOnlyDays(detail.summary)}</span>}
+                  </p>
+                  {averages && hasAdditionalDays(detail.summary) &&
+                    <p className="charts-secondary charts-detail-supplemental">
+                      {copy.supplemental} · <strong>{kcal(detail.summary.energyExpenditure, false, true)}</strong> · {energyDays(detail.summary.energyDays)}
+                    </p>}
+                </>}
               </div>
             </div>
           </>

@@ -1,0 +1,153 @@
+{
+  "surface": "Chromium en macOS a 390 px",
+  "candidateContrastInDark": {
+    "hold": {
+      "minimumCentralSample": 4.69,
+      "samples": 61
+    },
+    "tapToCoach": {
+      "minimumCentralSample": 5.07,
+      "samples": 61
+    }
+  },
+  "interactions": [
+    {
+      "theme": "light",
+      "mode": "optical",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 171, 114)",
+        "rendered": true,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    },
+    {
+      "theme": "light",
+      "mode": "no-renderer",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 171, 114)",
+        "rendered": false,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    },
+    {
+      "theme": "light",
+      "mode": "reduce",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 171, 114)",
+        "rendered": false,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "optical",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 154, 83)",
+        "rendered": true,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "no-renderer",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 154, 83)",
+        "rendered": false,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "reduce",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 154, 83)",
+        "rendered": false,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    }
+  ],
+  "withoutCssRound": [
+    {
+      "theme": "light",
+      "mode": "no-css-round",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 171, 114)",
+        "rendered": false,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    },
+    {
+      "theme": "dark",
+      "mode": "no-css-round",
+      "rapid": true,
+      "reversal": true,
+      "cancelled": true,
+      "keyboard": true,
+      "settles": {
+        "offset": 0,
+        "fill": "rgb(255, 154, 83)",
+        "rendered": false,
+        "active": false,
+        "releasing": false,
+        "dragging": false
+      },
+      "errors": 0
+    }
+  ]
+}

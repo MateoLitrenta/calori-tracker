@@ -1,0 +1,600 @@
+{
+  "baselineSHA": "c9b028f4bafb3a3f49aaf9d3914dd42bb2feaa24",
+  "method": "Elemento de Datos a 1440 px. Cuadros con una fila de canvas pintada y ambas opacidades mayores que .05. Centros distintos si distan más de 4 px.",
+  "baselineChrome": [
+    {
+      "theme": "light",
+      "total": 183,
+      "overlap": 26,
+      "misaligned": 2,
+      "cssFade": 26,
+      "waapi": 0,
+      "errors": [],
+      "final": {
+        "t": 3167,
+        "label": "Semana",
+        "x": 53,
+        "cx": 54,
+        "canvas": 0,
+        "css": 1,
+        "moving": true,
+        "traveling": false
+      }
+    },
+    {
+      "theme": "dark",
+      "total": 195,
+      "overlap": 28,
+      "misaligned": 4,
+      "cssFade": 28,
+      "waapi": 0,
+      "errors": [],
+      "final": {
+        "t": 3233,
+        "label": "Semana",
+        "x": 53,
+        "cx": 54,
+        "canvas": 0,
+        "css": 1,
+        "moving": true,
+        "traveling": false
+      }
+    }
+  ],
+  "candidateChrome": [
+    {
+      "theme": "light",
+      "total": 204,
+      "overlap": 0,
+      "misaligned": 0,
+      "cssFade": 0,
+      "waapi": 0,
+      "errors": [],
+      "final": {
+        "t": 3383,
+        "label": "Semana",
+        "x": 53,
+        "cx": null,
+        "canvas": 1,
+        "css": 1,
+        "moving": false,
+        "traveling": false
+      }
+    },
+    {
+      "theme": "dark",
+      "total": 193,
+      "overlap": 0,
+      "misaligned": 0,
+      "cssFade": 0,
+      "waapi": 0,
+      "errors": [],
+      "final": {
+        "t": 3200,
+        "label": "Semana",
+        "x": 53,
+        "cx": null,
+        "canvas": 1,
+        "css": 1,
+        "moving": false,
+        "traveling": false
+      }
+    }
+  ],
+  "settlingMS": {
+    "chrome": [
+      {
+        "port": 4301,
+        "click": {
+          "cssAt": 351,
+          "canvasClearedAt": 1084,
+          "lastTraveling": 201,
+          "lastDelta": 334,
+          "final": {
+            "t": 1800.7999999761582,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        },
+        "cancel": {
+          "cssAt": 129,
+          "canvasClearedAt": 895,
+          "lastTraveling": 12,
+          "lastDelta": 29,
+          "final": {
+            "t": 1795.1999999761583,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        }
+      },
+      {
+        "port": 4298,
+        "click": {
+          "cssAt": null,
+          "canvasClearedAt": 526,
+          "lastTraveling": 476,
+          "lastDelta": 443,
+          "final": {
+            "t": 1793.099999976158,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        },
+        "cancel": {
+          "cssAt": null,
+          "canvasClearedAt": 611,
+          "lastTraveling": 478,
+          "lastDelta": 444,
+          "final": {
+            "t": 1794.1999999761583,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        }
+      }
+    ],
+    "webkitPlaywright": [
+      {
+        "port": 4301,
+        "click": {
+          "cssAt": 348,
+          "canvasClearedAt": 1115,
+          "lastTraveling": 232,
+          "lastDelta": 332,
+          "final": {
+            "t": 1798,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        },
+        "cancel": {
+          "cssAt": 343,
+          "canvasClearedAt": 1110,
+          "lastTraveling": 227,
+          "lastDelta": 326,
+          "final": {
+            "t": 1809,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        }
+      },
+      {
+        "port": 4298,
+        "click": {
+          "cssAt": null,
+          "canvasClearedAt": 535,
+          "lastTraveling": 468,
+          "lastDelta": 451,
+          "final": {
+            "t": 1801,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        },
+        "cancel": {
+          "cssAt": null,
+          "canvasClearedAt": 23,
+          "lastTraveling": 0,
+          "lastDelta": 0,
+          "final": {
+            "t": 1807,
+            "delta": null,
+            "opacity": 1,
+            "dragging": false,
+            "traveling": false
+          }
+        }
+      }
+    ]
+  },
+  "candidateChromeMatrix": {
+    "browser": "158.0.8127.108",
+    "measurements": [
+      {
+        "width": 1440,
+        "theme": "light",
+        "tab": "Inicio",
+        "samples": 137,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 69
+      },
+      {
+        "width": 1440,
+        "theme": "light",
+        "tab": "Datos",
+        "samples": 143,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 71
+      },
+      {
+        "width": 1440,
+        "theme": "light",
+        "tab": "Perfil",
+        "samples": 144,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 79
+      },
+      {
+        "width": 1440,
+        "theme": "dark",
+        "tab": "Inicio",
+        "samples": 136,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 69
+      },
+      {
+        "width": 1440,
+        "theme": "dark",
+        "tab": "Datos",
+        "samples": 142,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 70
+      },
+      {
+        "width": 1440,
+        "theme": "dark",
+        "tab": "Perfil",
+        "samples": 153,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 97
+      },
+      {
+        "width": 390,
+        "theme": "light",
+        "tab": "Inicio",
+        "samples": 147,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 76
+      },
+      {
+        "width": 390,
+        "theme": "light",
+        "tab": "Datos",
+        "samples": 147,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 76
+      },
+      {
+        "width": 390,
+        "theme": "light",
+        "tab": "Perfil",
+        "samples": 143,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 74
+      },
+      {
+        "width": 390,
+        "theme": "dark",
+        "tab": "Inicio",
+        "samples": 142,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 74
+      },
+      {
+        "width": 390,
+        "theme": "dark",
+        "tab": "Datos",
+        "samples": 152,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 79
+      },
+      {
+        "width": 390,
+        "theme": "dark",
+        "tab": "Perfil",
+        "samples": 157,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 92
+      }
+    ]
+  },
+  "fallbackChrome": {
+    "browser": "158.0.8127.108",
+    "results": [
+      {
+        "mode": "optics",
+        "media": {
+          "reducedTransparency": false,
+          "reducedMotion": false,
+          "forcedColors": false,
+          "webgl2": true
+        },
+        "lensObserved": true,
+        "targetSizes": [
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ]
+        ],
+        "keyboard": true,
+        "appearance": true,
+        "pageErrors": 0
+      },
+      {
+        "mode": "reduced-motion",
+        "media": {
+          "reducedTransparency": false,
+          "reducedMotion": true,
+          "forcedColors": false,
+          "webgl2": true
+        },
+        "lensObserved": false,
+        "targetSizes": [
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ]
+        ],
+        "keyboard": true,
+        "appearance": true,
+        "pageErrors": 0
+      },
+      {
+        "mode": "reduced-transparency",
+        "media": {
+          "reducedTransparency": true,
+          "reducedMotion": false,
+          "forcedColors": false,
+          "webgl2": true
+        },
+        "lensObserved": false,
+        "targetSizes": [
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ]
+        ],
+        "keyboard": true,
+        "appearance": true,
+        "pageErrors": 0
+      },
+      {
+        "mode": "no-webgl2",
+        "media": {
+          "reducedTransparency": false,
+          "reducedMotion": false,
+          "forcedColors": false,
+          "webgl2": false
+        },
+        "lensObserved": false,
+        "targetSizes": [
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ]
+        ],
+        "keyboard": true,
+        "appearance": true,
+        "pageErrors": 0
+      },
+      {
+        "mode": "chunk-unavailable",
+        "media": {
+          "reducedTransparency": false,
+          "reducedMotion": false,
+          "forcedColors": false,
+          "webgl2": true
+        },
+        "lensObserved": false,
+        "targetSizes": [
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ]
+        ],
+        "keyboard": true,
+        "appearance": true,
+        "pageErrors": 0
+      },
+      {
+        "mode": "forced-colors",
+        "media": {
+          "reducedTransparency": false,
+          "reducedMotion": false,
+          "forcedColors": true,
+          "webgl2": true
+        },
+        "lensObserved": false,
+        "targetSizes": [
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ],
+          [
+            115,
+            44
+          ]
+        ],
+        "keyboard": true,
+        "appearance": true,
+        "pageErrors": 0
+      }
+    ]
+  },
+  "settlingMethod": "Tiempos aproximados desde clic o pointerup, en 1440 px. cssAt detecta opacidad de canvas inferior a .05. canvasClearedAt identifica la entrega del contorno al CSS después del primer cuadro. lastDelta sólo cuenta cuadros visibles con una diferencia de al menos 2 px. La cancelación en Playwright WebKit no dejó un desplazamiento medible en el cuadro posterior a soltar y no se usa como medida de duración de un arrastre nativo.",
+  "candidatePlaywrightWebKitMatrix": {
+    "browser": "27.2",
+    "measurements": [
+      {
+        "width": 1440,
+        "theme": "light",
+        "tab": "Inicio",
+        "samples": 127,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 64
+      },
+      {
+        "width": 1440,
+        "theme": "light",
+        "tab": "Datos",
+        "samples": 116,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 45
+      },
+      {
+        "width": 1440,
+        "theme": "light",
+        "tab": "Perfil",
+        "samples": 118,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 54
+      },
+      {
+        "width": 1440,
+        "theme": "dark",
+        "tab": "Inicio",
+        "samples": 136,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 64
+      },
+      {
+        "width": 1440,
+        "theme": "dark",
+        "tab": "Datos",
+        "samples": 139,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 64
+      },
+      {
+        "width": 1440,
+        "theme": "dark",
+        "tab": "Perfil",
+        "samples": 128,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 67
+      },
+      {
+        "width": 390,
+        "theme": "light",
+        "tab": "Inicio",
+        "samples": 117,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 49
+      },
+      {
+        "width": 390,
+        "theme": "light",
+        "tab": "Datos",
+        "samples": 144,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 71
+      },
+      {
+        "width": 390,
+        "theme": "light",
+        "tab": "Perfil",
+        "samples": 135,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 66
+      },
+      {
+        "width": 390,
+        "theme": "dark",
+        "tab": "Inicio",
+        "samples": 142,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 67
+      },
+      {
+        "width": 390,
+        "theme": "dark",
+        "tab": "Datos",
+        "samples": 139,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 71
+      },
+      {
+        "width": 390,
+        "theme": "dark",
+        "tab": "Perfil",
+        "samples": 150,
+        "duplicates": 0,
+        "misaligned": 0,
+        "travel": 80
+      }
+    ]
+  }
+}

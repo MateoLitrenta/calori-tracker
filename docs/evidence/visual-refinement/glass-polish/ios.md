@@ -1,0 +1,7 @@
+# Liquid Glass en Calori Lab instalado
+
+Se usó un iPhone 17 Pro simulado con iOS 26.5 a 402 × 874 px. Los recursos web de la base `c9b028f` y del candidato se compilaron en modo móvil y se instalaron en una copia auxiliar de Calori Lab. Los toques y arrastres se ejecutaron con XCUITest. Un observador temporal registró rectángulos, opacidades y estado de la pintura por cuadro. La medición incluye los SHA-256 de las fuentes del candidato compilado. [Resultados](wkwebview.json) · [Captura en oscuro](wkwebview-oscuro.png)
+
+La base mostró cuadros con canvas e indicador CSS visibles a la vez en los tres selectores. En el candidato final se observaron cero cuadros de esa clase en la muestra de Actividad, Datos y Apariencia. En Datos se comprobó el cambio del período y su contenido, el arrastre hasta Año y la cancelación táctil que conservó Año. Apariencia aplicó el tema oscuro y Actividad volvió a su período de partida.
+
+La navegación registró 148 cuadros con el canvas activo y dimensionado. XCUITest recorrió Inicio, Perfil, Datos, Perfil, Coach e Inicio. El arrastre de Perfil a Coach activó su destino una vez y un gesto vertical cancelado mantuvo Coach. Los botones midieron 48 px y la barra conservó 56 px hasta el borde inferior del viewport. La prueba en iOS con «Aumentar contraste» mostró la selección opaca, conservó la navegación y dejó el canvas óptico fuera del recorrido. Se registraron cero errores JS.

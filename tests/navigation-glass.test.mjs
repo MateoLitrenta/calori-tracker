@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import postcss from 'postcss';
 
 const readCSS = async file => postcss.parse(await readFile(new URL('../src/' + file, import.meta.url), 'utf8'));
-const [styles, palette] = await Promise.all([readCSS('components/NavigationGlass.css'), readCSS('FitnessSystem.css')]);
+const [styles, palette, home] = await Promise.all([
+  readCSS('components/NavigationGlass.css'), readCSS('FitnessSystem.css'), readCSS('components/FitnessHome.css'),
+]);
 const surfaces = ['.bottom-nav-track', '.app-sidebar'];
 const indicators = ['.bottom-nav-indicator', '.sidebar-nav-indicator'];
 const root = parent => parent.type === 'root';
@@ -12,6 +14,7 @@ const query = (name, condition) => parent => parent.type === 'atrule' && parent.
 const glassSupport = query('supports', /backdrop-filter.*color-mix/);
 const contrastPreference = query('media', /prefers-contrast: more.*prefers-reduced-transparency: reduce/);
 const forcedColors = query('media', /forced-colors: active/);
+const selectionMaterial = query('supports', /background: color-mix/);
 
 function value(css, selector, property, inScope = root) {
   let result;
@@ -55,6 +58,21 @@ test('navigation selection has a solid fallback and pairs system colors in force
   assert.equal(value(styles, ':is(.bottom-nav-item, .sidebar-nav-item):focus-visible', 'outline-color', forcedColors), 'ButtonText');
 });
 
+test('dark navigation reuses the day gradient and its single border with an opaque accessibility fallback', () => {
+  const nav = ':where(html.dark) :is(.bottom-nav-indicator, .sidebar-nav-indicator)';
+  const day = '.fitness-home .home-week-indicator';
+  for (const property of ['background', 'border-color']) {
+    const datePaint = value(home, day, property, selectionMaterial);
+    assert.ok(datePaint);
+    assert.equal(value(styles, nav, property, selectionMaterial), datePaint);
+  }
+  assert.equal(value(styles, nav, 'box-shadow'), 'none');
+  const fallback = ':where(html.dark .bottom-nav-track:not([data-glass-controlled], [data-dragging], [data-drag-release])) > .bottom-nav-indicator';
+  assert.equal(value(styles, fallback, 'background-color', selectionMaterial), 'var(--fit-surface)');
+  assert.equal(value(styles, nav, 'background', contrastPreference), 'var(--fit-selection-fill)');
+  assert.equal(value(styles, nav, 'border-color', contrastPreference), 'var(--fit-selection-edge)');
+});
+
 const rgb = hex => {
   assert.match(hex, /^#[\da-f]{6}$/i);
   return hex.slice(1).match(/../g).map(channel => Number.parseInt(channel, 16) / 255);
@@ -83,12 +101,16 @@ test('navigation tokens retain text, icon, focus and selection contrast across b
   for (const theme of ['Claro', 'Oscuro']) {
     const token = (css, property) => (theme === 'Oscuro' ? value(css, 'html.dark', property) : undefined)
       ?? value(css, ':root', property);
-    const color = property => rgb(token(palette, property));
+    const color = property => {
+      const raw = token(palette, property);
+      const reference = raw.match(/^var\((--[\w-]+)\)$/);
+      return reference ? color(reference[1]) : rgb(raw);
+    };
     const ink = color('--fit-ink'), focus = color('--fit-focus');
     const surface = color('--fit-surface'), soft = color('--fit-soft');
     const selectedEdge = color('--fit-accent'), selected = color('--fit-selection-fill');
     assert.equal(token(palette, '--fit-selection-edge'), 'var(--fit-accent)');
-    assert.equal(token(palette, '--fit-selection-ink'), 'var(--fit-ink)');
+    const selectedInk = color('--fit-selection-ink');
     assert.equal(value(styles, ':is(.bottom-nav-item, .sidebar-nav-item)[aria-current="page"]', 'color'), 'var(--fit-selection-ink)');
     const reflection = token(styles, '--glass-nav-reflection').match(/^rgb\(255 255 255 \/ ([.\d]+)\)$/)?.[1];
     assert.ok(reflection);
@@ -108,10 +130,15 @@ test('navigation tokens retain text, icon, focus and selection contrast across b
           }
         }
       }
-      for (const backdrop of [selected, soft]) {
-        assert.ok(contrast(ink, backdrop) >= 4.5, theme + ' selection/hover label/icon');
-        assert.ok(contrast(focus, backdrop) >= 3, theme + ' selection/hover focus');
+      assert.ok(contrast(selectedInk, selected) >= 4.5, theme + ' selected label/icon');
+      if (theme === 'Oscuro') {
+        const gradient = value(styles, ':root', '--calori-date-selection-background');
+        const minimumOpacity = percent(/var\(--fit-orange\) (\d+%), transparent\)\)$/.exec(gradient)[1]);
+        assert.ok(contrast(selectedInk, mix(selected, [0, 0, 0], minimumOpacity)) >= 4.5, target + ' date material ink');
       }
+      assert.ok(contrast(selectedInk, selected) >= 3, theme + ' selected inset focus');
+      assert.ok(contrast(ink, soft) >= 4.5, theme + ' hover label/icon');
+      assert.ok(contrast(focus, soft) >= 3, theme + ' hover focus');
     }
   }
 });

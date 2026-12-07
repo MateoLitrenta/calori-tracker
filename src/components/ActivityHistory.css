@@ -1046,8 +1046,11 @@ html.dark .activity-history-v2 {
   background: var(--ah-track-light), var(--ah-glass-surface);
   box-shadow: inset 0 -1px 0 var(--glass-nav-edge-shade), 0 2px 4px var(--glass-nav-contact);
 }
-.home-variants.fitness-home .home-history .ah-view-switch {
-  --segment-narrow-padding-inline: var(--space-small);
+@container (max-width: 12em) {
+  .activity-history-v2 .ah-view-switch {
+    grid-template-columns: minmax(44px, 1.4fr) repeat(2, minmax(44px, 1fr));
+  }
+  .activity-history-v2 .ah-view-switch > button { padding-inline: 3px; }
 }
 .home-variants.fitness-home .home-history .ah-nav-actions > button:active:not(:disabled) {
   background: color-mix(in srgb, var(--fit-ink) 7%, transparent);

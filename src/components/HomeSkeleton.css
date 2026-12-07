@@ -30,7 +30,7 @@
 .placeholder-footnote { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; height: 44px; }
 .placeholder-footnote i:first-child { width: 8rem; height: .5rem; }
 .placeholder-footnote i:last-child { width: 4rem; }
-.home-placeholder-journal { display: grid; gap: 26px; padding: 18px 16px 0; }
+.home-placeholder-journal { display: grid; gap: 18px; padding: 14px 16px 0; }
 .home-placeholder-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr)); gap: 10px; }
 .home-placeholder-actions > span {
   display: grid; place-items: center; min-height: 48px; padding: 10px; overflow-wrap: anywhere;
@@ -96,7 +96,7 @@
   .home-placeholder-balance { padding-inline: 13px; }
 }
 @media (min-width: 768px) {
-  .home-placeholder-journal { padding: 22px 0 0; }
+  .home-placeholder-journal { padding: 18px 0 0; }
 }
 @media (min-width: 1024px) {
   .home-placeholder-balance {
@@ -106,7 +106,7 @@
 }
 @media (min-width: 1280px) {
   .placeholder-week > span { min-block-size: 52px; }
-  .home-placeholder-journal { grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); grid-template-rows: auto 1fr; align-items: start; gap: 22px 32px; }
+  .home-placeholder-journal { grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: auto 1fr; align-items: start; gap: 16px 24px; }
   .home-placeholder-records { grid-column: 2; grid-row: 1 / span 2; }
   .home-placeholder-habits { grid-column: 1; grid-row: 2; }
 }

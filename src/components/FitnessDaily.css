@@ -10,7 +10,11 @@
 .fitness-home .daily-panel[data-period='day'] > .daily-heading {
   position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.home-variants.fitness-home .daily-panel .daily-summary { width: 100%; display: block; }
+.home-variants.fitness-home .daily-panel .daily-summary {
+  width: 100%;
+  display: block;
+  container: daily-energy / inline-size;
+}
 /* Energy has one reading order at every width: balance, comparison, disclosure. */
 .home-variants.fitness-home .daily-panel .fitness-score {
   --score-inline-inset: 16px;
@@ -35,7 +39,7 @@
 .fitness-home .fitness-readout h4 { margin: 0 0 4px; color: var(--fit-board-ink); font-family: inherit; font-size: .875rem; font-weight: 650; line-height: 1.3; }
 .home-variants.fitness-home .daily-panel .fitness-score .energy-number {
   min-width: 0; margin: 0; font: italic 700 clamp(3.25rem,12vw,4.5rem)/1 var(--fit-face);
-  letter-spacing: -.035em; color: var(--fit-score); text-align: left;
+  letter-spacing: -.035em; color: var(--fit-board-ink); text-align: left;
   overflow-wrap: anywhere; font-variant-numeric: lining-nums tabular-nums;
 }
 .fitness-home .fitness-score .energy-number small { color: var(--fit-board-muted); font: 700 .35em/1 var(--fit-face); letter-spacing: 0; }
@@ -112,12 +116,31 @@
   }
 }
 
+/* The empty readout keeps its disclosure reachable beside the prompt. */
+.home-variants.fitness-home .daily-panel[data-period='day'] .fitness-score[data-energy-state='empty'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 10px;
+  padding-block-start: 8px;
+}
+.fitness-home .fitness-score[data-energy-state='empty'] .fitness-breakdown:not([open]) { grid-column: 2; }
+.fitness-home .fitness-score[data-energy-state='empty'] .fitness-readout h4 { margin-block-end: 2px; }
+.home-variants.fitness-home .daily-panel .fitness-score[data-energy-state='empty'] .energy-number { font-size: 1.25rem; }
+.home-variants.fitness-home .daily-panel .fitness-score[data-energy-state='empty'] .energy-qualifier { margin-block-start: 3px; }
+
+@container daily-energy (max-width: 16em) {
+  .home-variants.fitness-home .daily-panel[data-period='day'] .fitness-score[data-energy-state='empty'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fitness-home .fitness-score[data-energy-state='empty'] .fitness-breakdown:not([open]) { grid-column: 1; }
+}
+
 /* In reading order, actions lead to habits and then to the day's entries. */
 .home-variants.fitness-home .daily-panel .daily-journal {
   display: grid; grid-template-columns: minmax(0,1fr); align-items: start; width: 100%;
-  gap: 26px; padding: 18px 16px 0; border: 0; border-radius: 0; background: transparent;
+  gap: 18px; padding: 14px 16px 0; border: 0; border-radius: 0; background: transparent;
 }
-.home-variants.fitness-home .daily-panel .daily-entry { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 14px; }
+.home-variants.fitness-home .daily-panel .daily-entry { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 10px; }
 .home-variants.fitness-home .daily-panel .daily-quick-actions {
   display: grid; grid-column: 1 / -1; grid-row: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em),1fr));
   gap: 10px; margin: 0;
@@ -321,10 +344,10 @@
   }
 }
 .home-variants.fitness-home .daily-panel .daily-logs-empty {
-  min-height: 0; margin: 0; padding: 14px 16px; border-radius: var(--shape-card);
-  border: 1px solid var(--fit-rule); background: var(--fit-surface);
-  color: var(--fit-quiet); font-size: .9375rem; line-height: 1.45; text-align: start;
+  margin: 0;
+  color: var(--fit-quiet); font-size: .875rem; line-height: 1.45;
 }
+.home-variants.fitness-home .daily-panel .daily-logs--empty .daily-logs-heading { padding-block-end: 4px; }
 /* Each column can fit two 44px buttons, their gap and side padding. The
    container uses em so enlarging text also raises the column threshold. */
 @container habit-band (min-width: 20.75em) {
@@ -347,12 +370,12 @@
   .daily-record-open > svg { grid-area: more; }
 }
 @media (min-width: 768px) {
-  .home-variants.fitness-home .daily-panel .daily-journal { padding: 22px 0 0; }
+  .home-variants.fitness-home .daily-panel .daily-journal { padding: 18px 0 0; }
 }
 @media (min-width: 1280px) {
   .home-variants.fitness-home .daily-panel .daily-journal {
-    grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); grid-template-rows: auto 1fr;
-    grid-template-areas: "entry records" "habits records"; gap: 22px 32px;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: "entry records" "habits records"; gap: 16px 24px;
   }
   .fitness-home .daily-entry { grid-area: entry; }
   .fitness-home .daily-habits-block { grid-area: habits; }

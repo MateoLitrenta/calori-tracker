@@ -5,8 +5,15 @@ import { formatHomeDate, home, homeDateLocale } from '../i18n/home.ts';
 import type { Language } from '../i18n/language.ts';
 import { formatDateStr } from '../utils/helpers';
 import { homeDateBounds, homeWeek, isHomeDate, moveHomeWeek } from '../utils/homeDateNavigation';
+import CaloriGlassLens from './CaloriGlassLens';
 import SelectionIndicator from './SelectionIndicator';
 import './WeeklyDateNav.css';
+
+const calendarLens = {
+  optionSelector: 'button[data-day]:not(:disabled)',
+  selectedSelector: 'button[aria-pressed="true"]',
+  clipInline: true,
+};
 
 export default function WeeklyDateNav({ selectedDateStr, today, onSelectDate, onOpenCalendar, language = 'es' }: {
   selectedDateStr: string;
@@ -93,18 +100,21 @@ export default function WeeklyDateNav({ selectedDateStr, today, onSelectDate, on
         <CaretRight size={19} aria-hidden="true" />
       </button>
     </div>
-    <div ref={stripRef} className="home-week-scroll" role="region" aria-label={copy.weekDays} tabIndex={0}>
-    <div className="home-week-days" role="group" aria-labelledby={titleId}>
-      <SelectionIndicator value={selectedDateStr} selector='button[aria-pressed="true"]' className="home-week-indicator" />
-      {days.map(day => <button type="button" key={day} data-day={day}
-        disabled={!isHomeDate(day, today)} aria-pressed={day === selectedDateStr}
-        aria-current={day === today ? 'date' : undefined}
-        aria-label={`${formatHomeDate(language, day, 'full')}${day === today ? ` · ${todayLabel}` : ''}${day > today ? ` · ${copy.future}` : ''}`}
-        onKeyDown={event => moveFocus(event, day)} onClick={() => onSelectDate(day)}>
-        <span>{format(parseISO(day), 'EEE', { locale: homeDateLocale[language] })}</span>
-        <strong>{format(parseISO(day), 'd')}</strong>
-      </button>)}
-    </div>
+    <div className="home-week-rail">
+      <div ref={stripRef} className="home-week-scroll" role="region" aria-label={copy.weekDays} tabIndex={0}>
+        <div className="home-week-days" role="group" aria-labelledby={titleId}>
+          <SelectionIndicator value={selectedDateStr} selector={calendarLens.selectedSelector} className="home-week-indicator" lens />
+          <CaloriGlassLens value={selectedDateStr} control={calendarLens} className="calori-week-glass-lens" />
+          {days.map(day => <button type="button" key={day} data-day={day}
+            disabled={!isHomeDate(day, today)} aria-pressed={day === selectedDateStr}
+            aria-current={day === today ? 'date' : undefined}
+            aria-label={`${formatHomeDate(language, day, 'full')}${day === today ? ` · ${todayLabel}` : ''}${day > today ? ` · ${copy.future}` : ''}`}
+            onKeyDown={event => moveFocus(event, day)} onClick={() => onSelectDate(day)}>
+            <span>{format(parseISO(day), 'EEE', { locale: homeDateLocale[language] })}</span>
+            <strong>{format(parseISO(day), 'd')}</strong>
+          </button>)}
+        </div>
+      </div>
     </div>
   </section>;
 }

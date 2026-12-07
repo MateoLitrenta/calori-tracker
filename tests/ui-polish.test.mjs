@@ -70,16 +70,23 @@ test('numbered monthly selection is a preview; only the explicit open action cha
   assert.equal(document.documentElement.scrollTop, 123);
   const selector = document.querySelector('[aria-label="Período del historial"]');
   assert.deepEqual([...selector.querySelectorAll('button')].map(button => button.textContent.trim()), ['Semana', 'Mes', 'Año']);
-  const indicator = selector.querySelector('.segmented-control-indicator');
-  assert.ok(indicator);
+  assert.equal(selector.getAttribute('role'), 'radiogroup');
+  assert.equal(selector.querySelector('canvas'), null);
   for (const label of ['Semana', 'Año', 'Semana', 'Mes', 'Año', 'Mes']) {
     const button = [...selector.querySelectorAll('button')].find(button => button.textContent.trim() === label);
     await act(() => button.click());
-    assert.equal(selector.querySelectorAll('[aria-pressed="true"]').length, 1);
-    assert.equal(selector.querySelector('.segmented-control-indicator'), indicator);
-    assert.equal(selector.style.getPropertyValue('--active-index'), String(['Semana', 'Mes', 'Año'].indexOf(label)));
+    assert.equal(selector.querySelectorAll('[aria-checked="true"]').length, 1);
+    assert.equal(button.getAttribute('aria-checked'), 'true');
+    assert.ok(button.querySelector('[data-glass-highlight]'));
     assert.equal(opens, 0);
     assert.equal(document.documentElement.scrollTop, 123);
+  }
+  for (const [key, label] of [['Home', 'Semana'], ['ArrowRight', 'Mes'], ['End', 'Año'], ['ArrowLeft', 'Mes']]) {
+    selector.querySelector('[aria-checked="true"]').focus();
+    await act(() => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+    assert.equal(document.activeElement.textContent.trim(), label);
+    assert.equal(document.activeElement.getAttribute('aria-checked'), 'true');
+    assert.equal(opens, 0);
   }
   const open = document.querySelector('[data-history-open]');
   await act(() => open.click());

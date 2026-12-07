@@ -1,0 +1,2540 @@
+{
+  "environment": "Safari para iOS en iPhone 17 Pro simulado con iOS 26.5",
+  "phases": [
+    {
+      "revision": "base",
+      "themeState": [
+        {
+          "theme": "light",
+          "minimumDayTapSize": 48,
+          "minimumNavigationTapSize": 48,
+          "navigationReserveCssPx": 20.265625,
+          "restingCalendarMaterial": [
+            "rgba(0, 0, 0, 0)",
+            "radial-gradient(72% 7px at 26% 0%, rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+            "color(srgb 0.572549 0.254902 0.066667 / 0.64)",
+            "none",
+            1,
+            "visible"
+          ],
+          "restingNavigationMaterial": [
+            "rgb(255, 171, 114)",
+            "none",
+            "rgb(146, 65, 17)",
+            "rgba(255, 255, 255, 0.35) 0px 1px 0px 0px inset, rgba(36, 27, 20, 0.14) 0px -1px 0px 0px inset",
+            1,
+            "visible"
+          ],
+          "futureButtonsDisabled": 5,
+          "todayHeadingSynchronized": true,
+          "reducedEffects": [
+            false,
+            false,
+            false,
+            false
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "scenario": "light Inicio → Datos",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 169,
+          "opticalFrames": 31,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Inicio",
+          "finalSelection": "Datos",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.33,
+          "afterClickTimeToSettleMs": 768,
+          "heightAtFirstArrival": 1.229,
+          "heightAtLastOpticalFrame": 1.0,
+          "heightPeak": 1.333,
+          "arrivalFramesWithin4CssPx": 15,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 31,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 181,
+              "width": 1.08,
+              "height": 1.25,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 302,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 395,
+              "width": 1.075,
+              "height": 1.229,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 449,
+              "width": 1.027,
+              "height": 1.083,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 495,
+              "width": 1.011,
+              "height": 1.021,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 566,
+              "width": 1.005,
+              "height": 1.021,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 612,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 662,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 715,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 768,
+              "width": 0.995,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            }
+          ]
+        },
+        {
+          "scenario": "light Semana → Año",
+          "control": "insights",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 188,
+          "opticalFrames": 40,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Semana",
+          "finalSelection": "Año",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 694,
+          "heightAtFirstArrival": 1.318,
+          "heightAtLastOpticalFrame": 1.0,
+          "heightPeak": 1.341,
+          "arrivalFramesWithin4CssPx": 15,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 15,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 94,
+              "width": 1.06,
+              "height": 1.182,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 144,
+              "width": 1.094,
+              "height": 1.273,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 194,
+              "width": 1.115,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 244,
+              "width": 1.119,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 294,
+              "width": 1.098,
+              "height": 1.273,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 344,
+              "width": 1.052,
+              "height": 1.159,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 394,
+              "width": 1.027,
+              "height": 1.068,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 444,
+              "width": 1.014,
+              "height": 1.045,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 494,
+              "width": 1.006,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 544,
+              "width": 1.006,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 594,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 644,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 694,
+              "width": 0.997,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            }
+          ]
+        },
+        {
+          "scenario": "light Lunes → Viernes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 193,
+          "opticalFrames": 0,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-23",
+          "finalSelection": "2026-11-27",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": null,
+          "heightAtLastOpticalFrame": null,
+          "heightPeak": null,
+          "arrivalFramesWithin4CssPx": 0,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": null,
+          "sampledRelativeContour": []
+        },
+        {
+          "scenario": "light Viernes → Lunes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 193,
+          "opticalFrames": 0,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-27",
+          "finalSelection": "2026-11-23",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": null,
+          "heightAtLastOpticalFrame": null,
+          "heightPeak": null,
+          "arrivalFramesWithin4CssPx": 0,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": null,
+          "sampledRelativeContour": []
+        }
+      ],
+      "javascriptErrors": []
+    },
+    {
+      "revision": "base",
+      "themeState": [
+        {
+          "theme": "dark",
+          "minimumDayTapSize": 48,
+          "minimumNavigationTapSize": 48,
+          "navigationReserveCssPx": 20.265625,
+          "restingCalendarMaterial": [
+            "rgba(0, 0, 0, 0)",
+            "radial-gradient(72% 7px at 26% 0%, rgba(255, 213, 178, 0.16), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+            "color(srgb 1 0.67451 0.447059 / 0.64)",
+            "none",
+            1,
+            "visible"
+          ],
+          "restingNavigationMaterial": [
+            "rgba(0, 0, 0, 0)",
+            "radial-gradient(72% 7px at 26% 0%, rgba(255, 213, 178, 0.16), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+            "color(srgb 1 0.67451 0.447059 / 0.64)",
+            "none",
+            1,
+            "visible"
+          ],
+          "futureButtonsDisabled": 5,
+          "todayHeadingSynchronized": true,
+          "reducedEffects": [
+            false,
+            false,
+            false,
+            false
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "scenario": "dark Inicio → Datos",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 180,
+          "opticalFrames": 32,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Inicio",
+          "finalSelection": "Datos",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.33,
+          "afterClickTimeToSettleMs": 682,
+          "heightAtFirstArrival": 1.25,
+          "heightAtLastOpticalFrame": 1.0,
+          "heightPeak": 1.333,
+          "arrivalFramesWithin4CssPx": 16,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 20,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 109,
+              "width": 1.075,
+              "height": 1.208,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 159,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 207,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 297,
+              "width": 1.086,
+              "height": 1.25,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 393,
+              "width": 1.016,
+              "height": 1.062,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 433,
+              "width": 1.005,
+              "height": 1.021,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 480,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 530,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 606,
+              "width": 0.995,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 663,
+              "width": 0.995,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            }
+          ]
+        },
+        {
+          "scenario": "dark Semana → Año",
+          "control": "insights",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 192,
+          "opticalFrames": 44,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Semana",
+          "finalSelection": "Año",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 693,
+          "heightAtFirstArrival": 1.318,
+          "heightAtLastOpticalFrame": 0.977,
+          "heightPeak": 1.341,
+          "arrivalFramesWithin4CssPx": 16,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 35,
+              "width": 1.043,
+              "height": 1.136,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 76,
+              "width": 1.081,
+              "height": 1.227,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 126,
+              "width": 1.106,
+              "height": 1.318,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 176,
+              "width": 1.115,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 229,
+              "width": 1.115,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 276,
+              "width": 1.094,
+              "height": 1.273,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 326,
+              "width": 1.052,
+              "height": 1.159,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 376,
+              "width": 1.022,
+              "height": 1.068,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 426,
+              "width": 1.014,
+              "height": 1.045,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 476,
+              "width": 1.006,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 526,
+              "width": 1.006,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 576,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 626,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 676,
+              "width": 0.997,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            }
+          ]
+        },
+        {
+          "scenario": "dark Lunes → Viernes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 193,
+          "opticalFrames": 0,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-23",
+          "finalSelection": "2026-11-27",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": null,
+          "heightAtLastOpticalFrame": null,
+          "heightPeak": null,
+          "arrivalFramesWithin4CssPx": 0,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": null,
+          "sampledRelativeContour": []
+        },
+        {
+          "scenario": "dark Viernes → Lunes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 193,
+          "opticalFrames": 0,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-27",
+          "finalSelection": "2026-11-23",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": null,
+          "heightAtLastOpticalFrame": null,
+          "heightPeak": null,
+          "arrivalFramesWithin4CssPx": 0,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": null,
+          "sampledRelativeContour": []
+        }
+      ],
+      "javascriptErrors": []
+    },
+    {
+      "revision": "candidate",
+      "themeState": [
+        {
+          "theme": "light",
+          "minimumDayTapSize": 48,
+          "minimumNavigationTapSize": 48,
+          "navigationReserveCssPx": 20.265625,
+          "restingCalendarMaterial": [
+            "rgba(0, 0, 0, 0)",
+            "radial-gradient(72% 7px at 26% 0%, rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+            "color(srgb 0.572549 0.254902 0.066667 / 0.64)",
+            "none",
+            1,
+            "visible"
+          ],
+          "restingNavigationMaterial": [
+            "rgb(255, 171, 114)",
+            "none",
+            "rgb(146, 65, 17)",
+            "rgba(255, 255, 255, 0.35) 0px 1px 0px 0px inset, rgba(36, 27, 20, 0.14) 0px -1px 0px 0px inset",
+            1,
+            "visible"
+          ],
+          "futureButtonsDisabled": 5,
+          "todayHeadingSynchronized": true,
+          "reducedEffects": [
+            false,
+            false,
+            false,
+            false
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "scenario": "light arrastre invertido a Coach",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 0,
+          "sampledFrames": 183,
+          "opticalFrames": 68,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Inicio",
+          "finalSelection": "Coach",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.17,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": 1.292,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 25,
+          "settlingFrames": 26,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.333
+          ],
+          "minimumSignedSettleDeformation": -0.095,
+          "maximumSignedSettleDeformation": 0.968,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 706,
+              "width": 1.118,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.997
+            },
+            {
+              "ms": 751,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1
+            },
+            {
+              "ms": 801,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1.001
+            },
+            {
+              "ms": 851,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "settle",
+              "deformation": 0.968
+            },
+            {
+              "ms": 901,
+              "width": 1.07,
+              "height": 1.208,
+              "phase": "settle",
+              "deformation": 0.643
+            },
+            {
+              "ms": 951,
+              "width": 1.027,
+              "height": 1.083,
+              "phase": "settle",
+              "deformation": 0.267
+            },
+            {
+              "ms": 1002,
+              "width": 0.995,
+              "height": 1.0,
+              "phase": "settle",
+              "deformation": 0.019
+            },
+            {
+              "ms": 1055,
+              "width": 0.979,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.093
+            },
+            {
+              "ms": 1101,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.09
+            },
+            {
+              "ms": 1151,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.057
+            },
+            {
+              "ms": 1201,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.023
+            },
+            {
+              "ms": 1251,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": 0
+            }
+          ]
+        },
+        {
+          "scenario": "light cancelación fuera de la barra",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 0,
+          "sampledFrames": 193,
+          "opticalFrames": 83,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Coach",
+          "finalSelection": "Coach",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.17,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": 1.0,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 31,
+          "settlingFrames": 26,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.333
+          ],
+          "minimumSignedSettleDeformation": -0.095,
+          "maximumSignedSettleDeformation": 0.971,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 0,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": "press",
+              "deformation": 0.032
+            },
+            {
+              "ms": 45,
+              "width": 1.032,
+              "height": 1.104,
+              "phase": "drag",
+              "deformation": 0.316
+            },
+            {
+              "ms": 95,
+              "width": 1.075,
+              "height": 1.229,
+              "phase": "drag",
+              "deformation": 0.698
+            },
+            {
+              "ms": 145,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.962
+            },
+            {
+              "ms": 195,
+              "width": 1.123,
+              "height": 1.375,
+              "phase": "drag",
+              "deformation": 1.078
+            },
+            {
+              "ms": 245,
+              "width": 1.128,
+              "height": 1.375,
+              "phase": "drag",
+              "deformation": 1.092
+            },
+            {
+              "ms": 295,
+              "width": 1.118,
+              "height": 1.354,
+              "phase": "drag",
+              "deformation": 1.061
+            },
+            {
+              "ms": 345,
+              "width": 1.112,
+              "height": 1.354,
+              "phase": "drag",
+              "deformation": 1.026
+            },
+            {
+              "ms": 395,
+              "width": 1.112,
+              "height": 1.344,
+              "phase": "drag",
+              "deformation": 1.002
+            },
+            {
+              "ms": 445,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.992
+            },
+            {
+              "ms": 495,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.991
+            },
+            {
+              "ms": 545,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.995
+            },
+            {
+              "ms": 595,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.998
+            },
+            {
+              "ms": 645,
+              "width": 1.107,
+              "height": 1.344,
+              "phase": "drag",
+              "deformation": 1
+            },
+            {
+              "ms": 695,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 1.001
+            },
+            {
+              "ms": 745,
+              "width": 1.112,
+              "height": 1.344,
+              "phase": "travel",
+              "deformation": 1.001
+            },
+            {
+              "ms": 795,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1
+            },
+            {
+              "ms": 845,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1
+            },
+            {
+              "ms": 895,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1
+            },
+            {
+              "ms": 952,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "settle",
+              "deformation": 0.971
+            },
+            {
+              "ms": 995,
+              "width": 1.075,
+              "height": 1.208,
+              "phase": "settle",
+              "deformation": 0.65
+            },
+            {
+              "ms": 1045,
+              "width": 1.027,
+              "height": 1.083,
+              "phase": "settle",
+              "deformation": 0.274
+            },
+            {
+              "ms": 1095,
+              "width": 0.995,
+              "height": 1.0,
+              "phase": "settle",
+              "deformation": 0.023
+            },
+            {
+              "ms": 1145,
+              "width": 0.979,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.082
+            },
+            {
+              "ms": 1195,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.09
+            },
+            {
+              "ms": 1245,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.058
+            },
+            {
+              "ms": 1295,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.023
+            },
+            {
+              "ms": 1345,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.001
+            }
+          ]
+        },
+        {
+          "scenario": "light Inicio → Datos",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 192,
+          "opticalFrames": 43,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Inicio",
+          "finalSelection": "Datos",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.33,
+          "afterClickTimeToSettleMs": 669,
+          "heightAtFirstArrival": 1.333,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.354,
+          "arrivalFramesWithin4CssPx": 20,
+          "settlingFrames": 27,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.333
+          ],
+          "minimumSignedSettleDeformation": -0.101,
+          "maximumSignedSettleDeformation": 0.998,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 35,
+              "width": 1.048,
+              "height": 1.146,
+              "phase": "travel",
+              "deformation": 0.437
+            },
+            {
+              "ms": 74,
+              "width": 1.086,
+              "height": 1.25,
+              "phase": "travel",
+              "deformation": 0.747
+            },
+            {
+              "ms": 119,
+              "width": 1.107,
+              "height": 1.312,
+              "phase": "travel",
+              "deformation": 0.923
+            },
+            {
+              "ms": 169,
+              "width": 1.118,
+              "height": 1.354,
+              "phase": "travel",
+              "deformation": 1.044
+            },
+            {
+              "ms": 219,
+              "width": 1.123,
+              "height": 1.354,
+              "phase": "travel",
+              "deformation": 1.073
+            },
+            {
+              "ms": 269,
+              "width": 1.102,
+              "height": 1.312,
+              "phase": "settle",
+              "deformation": 0.931
+            },
+            {
+              "ms": 319,
+              "width": 1.059,
+              "height": 1.188,
+              "phase": "settle",
+              "deformation": 0.542
+            },
+            {
+              "ms": 378,
+              "width": 1.005,
+              "height": 1.021,
+              "phase": "settle",
+              "deformation": 0.096
+            },
+            {
+              "ms": 419,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.032
+            },
+            {
+              "ms": 469,
+              "width": 0.979,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.1
+            },
+            {
+              "ms": 519,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.087
+            },
+            {
+              "ms": 569,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.043
+            },
+            {
+              "ms": 619,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.014
+            },
+            {
+              "ms": 669,
+              "width": 0.995,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": 0.004
+            }
+          ]
+        },
+        {
+          "scenario": "light Semana → Año",
+          "control": "insights",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 188,
+          "opticalFrames": 39,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Semana",
+          "finalSelection": "Año",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 679,
+          "heightAtFirstArrival": 1.318,
+          "heightAtLastOpticalFrame": 0.977,
+          "heightPeak": 1.341,
+          "arrivalFramesWithin4CssPx": 16,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 10,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 95,
+              "width": 1.073,
+              "height": 1.205,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 145,
+              "width": 1.106,
+              "height": 1.318,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 195,
+              "width": 1.115,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 245,
+              "width": 1.115,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 295,
+              "width": 1.077,
+              "height": 1.227,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 345,
+              "width": 1.035,
+              "height": 1.114,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 395,
+              "width": 1.018,
+              "height": 1.045,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 445,
+              "width": 1.014,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 495,
+              "width": 1.01,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 545,
+              "width": 1.006,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 595,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 645,
+              "width": 0.997,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            }
+          ]
+        },
+        {
+          "scenario": "light Lunes → Viernes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 194,
+          "opticalFrames": 52,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-23",
+          "finalSelection": "2026-11-27",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 881,
+          "heightAtFirstArrival": 1.354,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 31,
+          "settlingFrames": 28,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.354
+          ],
+          "minimumSignedSettleDeformation": -0.087,
+          "maximumSignedSettleDeformation": 1.061,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 42,
+              "width": 0.996,
+              "height": 1.0,
+              "phase": "travel",
+              "deformation": 0.032
+            },
+            {
+              "ms": 81,
+              "width": 1.026,
+              "height": 1.104,
+              "phase": "travel",
+              "deformation": 0.355
+            },
+            {
+              "ms": 131,
+              "width": 1.076,
+              "height": 1.25,
+              "phase": "travel",
+              "deformation": 0.731
+            },
+            {
+              "ms": 181,
+              "width": 1.106,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 0.98
+            },
+            {
+              "ms": 231,
+              "width": 1.116,
+              "height": 1.375,
+              "phase": "travel",
+              "deformation": 1.083
+            },
+            {
+              "ms": 281,
+              "width": 1.106,
+              "height": 1.333,
+              "phase": "settle",
+              "deformation": 0.978
+            },
+            {
+              "ms": 331,
+              "width": 1.086,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.799
+            },
+            {
+              "ms": 381,
+              "width": 1.086,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.809
+            },
+            {
+              "ms": 431,
+              "width": 1.086,
+              "height": 1.292,
+              "phase": "travel",
+              "deformation": 0.887
+            },
+            {
+              "ms": 481,
+              "width": 1.086,
+              "height": 1.292,
+              "phase": "settle",
+              "deformation": 0.85
+            },
+            {
+              "ms": 531,
+              "width": 1.056,
+              "height": 1.167,
+              "phase": "settle",
+              "deformation": 0.519
+            },
+            {
+              "ms": 581,
+              "width": 1.006,
+              "height": 1.062,
+              "phase": "settle",
+              "deformation": 0.19
+            },
+            {
+              "ms": 631,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.01
+            },
+            {
+              "ms": 681,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.083
+            },
+            {
+              "ms": 731,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.078
+            },
+            {
+              "ms": 781,
+              "width": 0.975,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.046
+            },
+            {
+              "ms": 831,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.016
+            },
+            {
+              "ms": 881,
+              "width": 0.996,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": 0.002
+            }
+          ]
+        },
+        {
+          "scenario": "light Viernes → Lunes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 194,
+          "opticalFrames": 52,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-27",
+          "finalSelection": "2026-11-23",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 881,
+          "heightAtFirstArrival": 1.354,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 38,
+          "settlingFrames": 28,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.354
+          ],
+          "minimumSignedSettleDeformation": -0.087,
+          "maximumSignedSettleDeformation": 1.061,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 36,
+              "width": 0.996,
+              "height": 1.0,
+              "phase": "travel",
+              "deformation": 0.032
+            },
+            {
+              "ms": 81,
+              "width": 1.026,
+              "height": 1.104,
+              "phase": "travel",
+              "deformation": 0.355
+            },
+            {
+              "ms": 131,
+              "width": 1.076,
+              "height": 1.25,
+              "phase": "travel",
+              "deformation": 0.731
+            },
+            {
+              "ms": 181,
+              "width": 1.097,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 0.98
+            },
+            {
+              "ms": 231,
+              "width": 1.127,
+              "height": 1.375,
+              "phase": "travel",
+              "deformation": 1.083
+            },
+            {
+              "ms": 281,
+              "width": 1.036,
+              "height": 1.333,
+              "phase": "settle",
+              "deformation": 0.972
+            },
+            {
+              "ms": 331,
+              "width": 0.936,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.791
+            },
+            {
+              "ms": 381,
+              "width": 0.936,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.803
+            },
+            {
+              "ms": 431,
+              "width": 0.966,
+              "height": 1.292,
+              "phase": "travel",
+              "deformation": 0.885
+            },
+            {
+              "ms": 481,
+              "width": 1.006,
+              "height": 1.292,
+              "phase": "settle",
+              "deformation": 0.843
+            },
+            {
+              "ms": 531,
+              "width": 1.006,
+              "height": 1.167,
+              "phase": "settle",
+              "deformation": 0.512
+            },
+            {
+              "ms": 581,
+              "width": 0.996,
+              "height": 1.062,
+              "phase": "settle",
+              "deformation": 0.186
+            },
+            {
+              "ms": 631,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.012
+            },
+            {
+              "ms": 681,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.083
+            },
+            {
+              "ms": 731,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.078
+            },
+            {
+              "ms": 781,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.045
+            },
+            {
+              "ms": 831,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.015
+            },
+            {
+              "ms": 881,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": 0.002
+            }
+          ]
+        },
+        {
+          "scenario": "light arrastre vertical cancelado",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 0,
+          "sampledFrames": 193,
+          "opticalFrames": 1,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-24",
+          "finalSelection": "2026-11-24",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": 0.979,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 0.979,
+          "arrivalFramesWithin4CssPx": 1,
+          "settlingFrames": 1,
+          "relativeHeightDuringSettle": [
+            0.979,
+            0.979
+          ],
+          "minimumSignedSettleDeformation": 0.002,
+          "maximumSignedSettleDeformation": 0.002,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 0,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": 0.002
+            }
+          ]
+        }
+      ],
+      "javascriptErrors": []
+    },
+    {
+      "revision": "candidate",
+      "themeState": [
+        {
+          "theme": "dark",
+          "minimumDayTapSize": 48,
+          "minimumNavigationTapSize": 48,
+          "navigationReserveCssPx": 20.265625,
+          "restingCalendarMaterial": [
+            "rgba(0, 0, 0, 0)",
+            "radial-gradient(72% 7px at 26% 0%, rgba(255, 213, 178, 0.16), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+            "color(srgb 1 0.67451 0.447059 / 0.64)",
+            "none",
+            1,
+            "visible"
+          ],
+          "restingNavigationMaterial": [
+            "rgba(0, 0, 0, 0)",
+            "radial-gradient(72% 7px at 26% 0%, rgba(255, 213, 178, 0.16), rgba(0, 0, 0, 0)), linear-gradient(155deg, color(srgb 1 0.603922 0.32549 / 0.96), color(srgb 1 0.603922 0.32549 / 0.78))",
+            "color(srgb 1 0.67451 0.447059 / 0.64)",
+            "none",
+            1,
+            "visible"
+          ],
+          "futureButtonsDisabled": 5,
+          "todayHeadingSynchronized": true,
+          "reducedEffects": [
+            false,
+            false,
+            false,
+            false
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "scenario": "dark arrastre invertido a Coach",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 0,
+          "sampledFrames": 190,
+          "opticalFrames": 68,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Inicio",
+          "finalSelection": "Coach",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.17,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": 1.312,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 25,
+          "settlingFrames": 25,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.312
+          ],
+          "minimumSignedSettleDeformation": -0.095,
+          "maximumSignedSettleDeformation": 0.918,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 720,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1.001
+            },
+            {
+              "ms": 758,
+              "width": 1.086,
+              "height": 1.25,
+              "phase": "settle",
+              "deformation": 0.774
+            },
+            {
+              "ms": 808,
+              "width": 1.043,
+              "height": 1.125,
+              "phase": "settle",
+              "deformation": 0.385
+            },
+            {
+              "ms": 858,
+              "width": 1.0,
+              "height": 1.021,
+              "phase": "settle",
+              "deformation": 0.086
+            },
+            {
+              "ms": 908,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.062
+            },
+            {
+              "ms": 958,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.095
+            },
+            {
+              "ms": 1023,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.066
+            },
+            {
+              "ms": 1075,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.023
+            },
+            {
+              "ms": 1125,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.001
+            }
+          ]
+        },
+        {
+          "scenario": "dark cancelación fuera de la barra",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 0,
+          "sampledFrames": 192,
+          "opticalFrames": 82,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Coach",
+          "finalSelection": "Coach",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.17,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": 1.0,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 30,
+          "settlingFrames": 26,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.323
+          ],
+          "minimumSignedSettleDeformation": -0.095,
+          "maximumSignedSettleDeformation": 0.967,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 0,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": "press",
+              "deformation": 0.032
+            },
+            {
+              "ms": 47,
+              "width": 1.048,
+              "height": 1.146,
+              "phase": "drag",
+              "deformation": 0.451
+            },
+            {
+              "ms": 97,
+              "width": 1.086,
+              "height": 1.271,
+              "phase": "drag",
+              "deformation": 0.805
+            },
+            {
+              "ms": 147,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 1.016
+            },
+            {
+              "ms": 196,
+              "width": 1.123,
+              "height": 1.375,
+              "phase": "drag",
+              "deformation": 1.091
+            },
+            {
+              "ms": 247,
+              "width": 1.128,
+              "height": 1.375,
+              "phase": "drag",
+              "deformation": 1.084
+            },
+            {
+              "ms": 297,
+              "width": 1.118,
+              "height": 1.354,
+              "phase": "drag",
+              "deformation": 1.049
+            },
+            {
+              "ms": 347,
+              "width": 1.118,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 1.016
+            },
+            {
+              "ms": 397,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.997
+            },
+            {
+              "ms": 447,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.991
+            },
+            {
+              "ms": 497,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.992
+            },
+            {
+              "ms": 547,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 0.996
+            },
+            {
+              "ms": 597,
+              "width": 1.107,
+              "height": 1.344,
+              "phase": "drag",
+              "deformation": 0.999
+            },
+            {
+              "ms": 647,
+              "width": 1.107,
+              "height": 1.344,
+              "phase": "drag",
+              "deformation": 1
+            },
+            {
+              "ms": 699,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "drag",
+              "deformation": 1.001
+            },
+            {
+              "ms": 746,
+              "width": 1.112,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1.001
+            },
+            {
+              "ms": 796,
+              "width": 1.112,
+              "height": 1.344,
+              "phase": "travel",
+              "deformation": 1
+            },
+            {
+              "ms": 846,
+              "width": 1.112,
+              "height": 1.344,
+              "phase": "travel",
+              "deformation": 1
+            },
+            {
+              "ms": 896,
+              "width": 1.112,
+              "height": 1.344,
+              "phase": "travel",
+              "deformation": 1
+            },
+            {
+              "ms": 947,
+              "width": 1.096,
+              "height": 1.292,
+              "phase": "settle",
+              "deformation": 0.882
+            },
+            {
+              "ms": 996,
+              "width": 1.053,
+              "height": 1.167,
+              "phase": "settle",
+              "deformation": 0.507
+            },
+            {
+              "ms": 1046,
+              "width": 1.016,
+              "height": 1.042,
+              "phase": "settle",
+              "deformation": 0.165
+            },
+            {
+              "ms": 1096,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.03
+            },
+            {
+              "ms": 1146,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.093
+            },
+            {
+              "ms": 1196,
+              "width": 0.984,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.08
+            },
+            {
+              "ms": 1246,
+              "width": 0.984,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.045
+            },
+            {
+              "ms": 1296,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.013
+            },
+            {
+              "ms": 1346,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": 0.004
+            }
+          ]
+        },
+        {
+          "scenario": "dark Inicio → Datos",
+          "control": "nav",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 173,
+          "opticalFrames": 30,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Inicio",
+          "finalSelection": "Datos",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.33,
+          "afterClickTimeToSettleMs": 742,
+          "heightAtFirstArrival": 1.333,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 17,
+          "settlingFrames": 21,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.333
+          ],
+          "minimumSignedSettleDeformation": -0.103,
+          "maximumSignedSettleDeformation": 1.017,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 30,
+              "width": 1.0,
+              "height": 1.0,
+              "phase": "press",
+              "deformation": 0.032
+            },
+            {
+              "ms": 157,
+              "width": 1.08,
+              "height": 1.25,
+              "phase": "travel",
+              "deformation": 0.731
+            },
+            {
+              "ms": 220,
+              "width": 1.118,
+              "height": 1.354,
+              "phase": "travel",
+              "deformation": 1.041
+            },
+            {
+              "ms": 298,
+              "width": 1.118,
+              "height": 1.333,
+              "phase": "settle",
+              "deformation": 1.017
+            },
+            {
+              "ms": 441,
+              "width": 1.037,
+              "height": 1.104,
+              "phase": "settle",
+              "deformation": 0.359
+            },
+            {
+              "ms": 497,
+              "width": 0.989,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.017
+            },
+            {
+              "ms": 539,
+              "width": 0.979,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.096
+            },
+            {
+              "ms": 595,
+              "width": 0.979,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.089
+            },
+            {
+              "ms": 655,
+              "width": 0.984,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.046
+            },
+            {
+              "ms": 718,
+              "width": 0.995,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.005
+            }
+          ]
+        },
+        {
+          "scenario": "dark Semana → Año",
+          "control": "insights",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 190,
+          "opticalFrames": 40,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "Semana",
+          "finalSelection": "Año",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 679,
+          "heightAtFirstArrival": 1.318,
+          "heightAtLastOpticalFrame": 0.977,
+          "heightPeak": 1.341,
+          "arrivalFramesWithin4CssPx": 15,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 17,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 79,
+              "width": 1.06,
+              "height": 1.182,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 129,
+              "width": 1.094,
+              "height": 1.273,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 179,
+              "width": 1.115,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 229,
+              "width": 1.115,
+              "height": 1.341,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 279,
+              "width": 1.094,
+              "height": 1.273,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 329,
+              "width": 1.052,
+              "height": 1.159,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 379,
+              "width": 1.027,
+              "height": 1.068,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 429,
+              "width": 1.014,
+              "height": 1.045,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 479,
+              "width": 1.01,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 529,
+              "width": 1.006,
+              "height": 1.023,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 579,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 629,
+              "width": 1.001,
+              "height": 1.0,
+              "phase": null,
+              "deformation": null
+            },
+            {
+              "ms": 679,
+              "width": 0.997,
+              "height": 0.977,
+              "phase": null,
+              "deformation": null
+            }
+          ]
+        },
+        {
+          "scenario": "dark Lunes → Viernes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 193,
+          "opticalFrames": 52,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-23",
+          "finalSelection": "2026-11-27",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 881,
+          "heightAtFirstArrival": 1.354,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 30,
+          "settlingFrames": 28,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.354
+          ],
+          "minimumSignedSettleDeformation": -0.087,
+          "maximumSignedSettleDeformation": 1.061,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 47,
+              "width": 0.996,
+              "height": 1.0,
+              "phase": "travel",
+              "deformation": 0.032
+            },
+            {
+              "ms": 81,
+              "width": 1.026,
+              "height": 1.125,
+              "phase": "travel",
+              "deformation": 0.371
+            },
+            {
+              "ms": 131,
+              "width": 1.076,
+              "height": 1.25,
+              "phase": "travel",
+              "deformation": 0.724
+            },
+            {
+              "ms": 181,
+              "width": 1.106,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 0.98
+            },
+            {
+              "ms": 231,
+              "width": 1.116,
+              "height": 1.375,
+              "phase": "travel",
+              "deformation": 1.082
+            },
+            {
+              "ms": 281,
+              "width": 1.106,
+              "height": 1.333,
+              "phase": "settle",
+              "deformation": 0.979
+            },
+            {
+              "ms": 331,
+              "width": 1.086,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.8
+            },
+            {
+              "ms": 381,
+              "width": 1.086,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.809
+            },
+            {
+              "ms": 431,
+              "width": 1.096,
+              "height": 1.292,
+              "phase": "travel",
+              "deformation": 0.887
+            },
+            {
+              "ms": 481,
+              "width": 1.086,
+              "height": 1.292,
+              "phase": "settle",
+              "deformation": 0.85
+            },
+            {
+              "ms": 531,
+              "width": 1.056,
+              "height": 1.167,
+              "phase": "settle",
+              "deformation": 0.519
+            },
+            {
+              "ms": 581,
+              "width": 1.006,
+              "height": 1.062,
+              "phase": "settle",
+              "deformation": 0.19
+            },
+            {
+              "ms": 631,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.013
+            },
+            {
+              "ms": 681,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.083
+            },
+            {
+              "ms": 731,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.078
+            },
+            {
+              "ms": 781,
+              "width": 0.975,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.046
+            },
+            {
+              "ms": 831,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.016
+            },
+            {
+              "ms": 881,
+              "width": 0.996,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": 0.002
+            }
+          ]
+        },
+        {
+          "scenario": "dark Viernes → Lunes",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 1,
+          "sampledFrames": 189,
+          "opticalFrames": 50,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-27",
+          "finalSelection": "2026-11-23",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": 931,
+          "heightAtFirstArrival": 1.375,
+          "heightAtLastOpticalFrame": 0.979,
+          "heightPeak": 1.375,
+          "arrivalFramesWithin4CssPx": 37,
+          "settlingFrames": 27,
+          "relativeHeightDuringSettle": [
+            0.958,
+            1.354
+          ],
+          "minimumSignedSettleDeformation": -0.084,
+          "maximumSignedSettleDeformation": 1.059,
+          "acceptedLabelExcursionCssPx": 0.0,
+          "sampledRelativeContour": [
+            {
+              "ms": 105,
+              "width": 0.996,
+              "height": 1.0,
+              "phase": "travel",
+              "deformation": 0.032
+            },
+            {
+              "ms": 152,
+              "width": 1.046,
+              "height": 1.167,
+              "phase": "travel",
+              "deformation": 0.485
+            },
+            {
+              "ms": 198,
+              "width": 1.087,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.789
+            },
+            {
+              "ms": 248,
+              "width": 1.107,
+              "height": 1.333,
+              "phase": "travel",
+              "deformation": 1.009
+            },
+            {
+              "ms": 298,
+              "width": 1.127,
+              "height": 1.375,
+              "phase": "travel",
+              "deformation": 1.09
+            },
+            {
+              "ms": 348,
+              "width": 1.006,
+              "height": 1.333,
+              "phase": "settle",
+              "deformation": 0.967
+            },
+            {
+              "ms": 398,
+              "width": 0.926,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.785
+            },
+            {
+              "ms": 448,
+              "width": 0.936,
+              "height": 1.271,
+              "phase": "travel",
+              "deformation": 0.796
+            },
+            {
+              "ms": 498,
+              "width": 0.976,
+              "height": 1.292,
+              "phase": "travel",
+              "deformation": 0.88
+            },
+            {
+              "ms": 548,
+              "width": 0.996,
+              "height": 1.25,
+              "phase": "settle",
+              "deformation": 0.732
+            },
+            {
+              "ms": 598,
+              "width": 1.006,
+              "height": 1.125,
+              "phase": "settle",
+              "deformation": 0.39
+            },
+            {
+              "ms": 648,
+              "width": 0.996,
+              "height": 1.021,
+              "phase": "settle",
+              "deformation": 0.107
+            },
+            {
+              "ms": 698,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.043
+            },
+            {
+              "ms": 758,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.084
+            },
+            {
+              "ms": 815,
+              "width": 0.986,
+              "height": 0.958,
+              "phase": "settle",
+              "deformation": -0.056
+            },
+            {
+              "ms": 865,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.024
+            },
+            {
+              "ms": 915,
+              "width": 0.986,
+              "height": 0.979,
+              "phase": "settle",
+              "deformation": -0.002
+            }
+          ]
+        },
+        {
+          "scenario": "dark arrastre vertical cancelado",
+          "control": "date",
+          "trustedPointerDowns": 1,
+          "trustedButtonClicks": 0,
+          "sampledFrames": 192,
+          "opticalFrames": 0,
+          "dualContourFrames": 0,
+          "opticalFramesWithout90PercentAlphaBody": 0,
+          "initialSelection": "2026-11-24",
+          "finalSelection": "2026-11-24",
+          "restVisible": true,
+          "settledWithCanvasOff": true,
+          "restCenterDeltaCssPx": 0.0,
+          "afterClickTimeToSettleMs": null,
+          "heightAtFirstArrival": null,
+          "heightAtLastOpticalFrame": null,
+          "heightPeak": null,
+          "arrivalFramesWithin4CssPx": 0,
+          "settlingFrames": 0,
+          "relativeHeightDuringSettle": null,
+          "minimumSignedSettleDeformation": null,
+          "maximumSignedSettleDeformation": null,
+          "acceptedLabelExcursionCssPx": null,
+          "sampledRelativeContour": []
+        }
+      ],
+      "javascriptErrors": []
+    }
+  ],
+  "baselineCommit": "a47c15f40ba397706b35b3fe7c6bdece1f5943c7",
+  "sampling": "Entradas táctiles confiables de XCUITest. El contorno se estima en líneas del canvas 2D con alfa ≥ 229/255; escala normalizada por el objetivo DOM. El estado de fase y la deformación firmada proceden de la lente controlada. Se excluyen de esa métrica los selectores aprobados que no instrumentan sus resortes.",
+  "candidateSourcesSha256": {
+    "src/components/CaloriGlassLens.tsx": "91a0b3760641b55c607891876e42128f0009a96b10bbbab47b00e709c99339a6",
+    "src/components/CaloriNavGlass.tsx": "4e551d98f2c7a0e2605c91753918e1cfa485508a4eee1db3850201a9cc023c80",
+    "src/components/FitnessHome.css": "043cdaf31f818cf7b872882aee85889352a8f43913d4b961a5f10c563fea849e",
+    "src/components/SelectionIndicator.tsx": "7d6922add70ecaa5576aeab4c2ba1af5fae74fb9315ef021e29e8c5eac4f7758",
+    "src/components/WeeklyDateNav.css": "c6ecbfff965852cf538f163755fa85b0a3fb3bdb96da18ddaf800f1d4d881f5e",
+    "src/components/WeeklyDateNav.tsx": "dcd0b48240b6f588864385db00ec8ac95d273e1f5e5a021d5068164aaa4c98ef",
+    "src/vendor/liquid-glass/glass-lens.tsx": "3f1075023792f5e2feedda8c63c5aeb456cca548fdc28c0d2492afa8ea82fb3d"
+  }
+}

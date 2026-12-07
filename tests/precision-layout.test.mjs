@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 
 // CSS contracts only. JSDOM has no layout/container-query engine: these fixtures
 // explicitly select a container width. Browser geometry is verified separately.
-const files = ['index.css', 'DesktopExperience.css', 'components/HomeVariants.css', 'components/HomeMobile.css', 'components/FitnessHome.css', 'components/FitnessDaily.css', 'components/HomeSkeleton.css', 'FitnessSystem.css', 'components/CoachFitness.css', 'components/FitnessCharts.css', 'components/FitnessProfile.css', 'components/SegmentedControl.css', 'components/ActivityHistory.css', 'components/ActivityHistoryMotion.css'];
+const files = ['index.css', 'DesktopExperience.css', 'components/HomeVariants.css', 'components/HomeMobile.css', 'components/FitnessHome.css', 'components/FitnessDaily.css', 'components/HomeSkeleton.css', 'FitnessSystem.css', 'components/CoachFitness.css', 'components/FitnessCharts.css', 'components/FitnessProfile.css', 'components/CaloriGlassSelector.css', 'components/SegmentedControl.css', 'components/ActivityHistory.css', 'components/ActivityHistoryMotion.css'];
 const source = (await Promise.all(files.map(file => readFile(new URL('../src/' + file, import.meta.url), 'utf8')))).join('\n');
 function stylesAt(width, height = 900, containerWidth = width) {
   const css = postcss.parse(source);
@@ -39,7 +39,7 @@ function view(t, width, height = 900, containerWidth = width) {
     '</ul><button class="daily-records-toggle">Ver todos los registros (5)</button></div>' +
     '<section class="daily-habits-block"><div class="daily-habits"><div class="habit-card"><div class="habit-reading"><div class="habit-header"><span class="habit-label">Agua</span></div>' +
     '<div class="habit-metric"><button class="habit-value">1.500 <small class="habit-unit">ml</small></button></div></div><div class="habit-controls"><button>−250</button><button>+250</button></div></div></div></section></div></div>' +
-    '<section class="activity-history-v2"><header class="ah-header"><div><h2>Tu actividad</h2></div><div class="ah-view-switch segmented-control"><button aria-pressed="true">Mes</button></div></header>' +
+    '<section class="activity-history-v2"><header class="ah-header"><div><h2>Tu actividad</h2></div><div class="ah-view-switch calori-glass-selector"><button role="radio" aria-checked="true">Mes</button></div></header>' +
     '<div class="ah-layout"><div class="ah-calendar"><div class="ah-navigation"><h3>Noviembre 2026</h3><div class="ah-nav-actions"><button>←</button><button>Hoy</button><button>→</button></div></div>' +
     '<div class="ah-compact-week"><p>Semana 2 de 5</p><div><button>←</button><button>→</button></div></div>' +
     '<div class="ah-calendar-surface ah-calendar-surface--month"><div class="ah-weekdays"><span>Dom</span></div><div class="ah-week" data-active="true"><button class="ah-day" aria-pressed="true"><span class="ah-day-number">12</span></button></div><div class="ah-week" data-active="false"><button class="ah-day"><span class="ah-day-number">19</span></button></div></div>' +
@@ -151,7 +151,8 @@ test('numbered history retains seven columns and accessible target sizes across 
     assert.ok(parseInt(style('.ah-day').minHeight) >= 44);
     const dayFontSize = style('.ah-day-number').fontSize;
     assert.ok(parseFloat(dayFontSize) * (dayFontSize.endsWith('rem') ? 16 : 1) >= 14);
-    assert.ok(parseInt(style('.ah-view-switch button').minHeight) >= 44);
+    assert.equal(style('.ah-view-switch button').minBlockSize, 'var(--fit-target)');
+    assert.ok(parseInt(style('html').getPropertyValue('--fit-target')) >= 44);
     assert.ok(parseInt(style('.ah-nav-actions button').minWidth) >= 44);
     assert.ok(parseInt(style('.ah-nav-actions button').minHeight) >= 44);
     assert.ok(parseInt(style('.ah-open').minHeight) >= 44);

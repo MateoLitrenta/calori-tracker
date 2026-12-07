@@ -105,7 +105,7 @@ function CurrentLanguage({ onRender }) {
   return React.createElement('output', { 'data-preference': preference }, language);
 }
 
-function selectorFixture(t, { browserLanguage, blocked = false, onRender }) {
+function selectorFixture(t, { browserLanguage, blocked = false, showPreference, onRender }) {
   const dom = new JSDOM('<main></main>', { url: 'https://calori.test/' });
   const previous = Object.fromEntries(['window', 'document', 'Node', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, globalThis[key]]));
   const window = dom.window;
@@ -114,7 +114,7 @@ function selectorFixture(t, { browserLanguage, blocked = false, onRender }) {
   if (blocked) Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
   const root = createRoot(window.document.querySelector('main'));
   const render = key => act(async () => root.render(React.createElement(LanguageProvider, { key },
-    React.createElement(LanguageSelector), React.createElement(CurrentLanguage, { onRender }))));
+    React.createElement(LanguageSelector, { showPreference }), React.createElement(CurrentLanguage, { onRender }))));
   const click = element => act(async () => element.click());
   const trigger = () => window.document.querySelector('.language-trigger');
   const option = name => [...window.document.querySelectorAll('.language-options button')].find(node => node.textContent.trim() === name);
@@ -161,6 +161,20 @@ test('language selector applies and persists a choice, follows System again, and
   assert.equal(window.localStorage.getItem(LANGUAGE_STORAGE_KEY), 'auto');
   await changeBrowser('es-MX');
   assert.equal(output(), 'es');
+});
+
+test('profile language displays the effective automatic language and a manual preference', async t => {
+  const { render, click, trigger, option, changeBrowser } = selectorFixture(t, {
+    browserLanguage: 'en-GB', showPreference: true,
+  });
+  await render('profile');
+  assert.match(trigger().textContent, /Automatic · English/);
+  await changeBrowser('es-AR');
+  assert.match(trigger().textContent, /Automático · Español/);
+  await click(trigger());
+  await click(option('English'));
+  assert.equal(trigger().textContent, 'English');
+  assert.equal(trigger().getAttribute('aria-label'), 'Change language (English)');
 });
 
 test('language selector remains functional in memory when storage is blocked', async t => {

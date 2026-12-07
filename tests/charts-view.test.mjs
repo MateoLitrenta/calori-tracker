@@ -29,6 +29,7 @@ const imports = {
   './ThemeToggle': stub('export default () => null;'),
   './SignOutButton': stub('export default () => null;'),
   './UserAvatar': stub('export default () => null;'),
+  './CaloriNavGlass': stub('export default () => null;'),
 };
 
 async function moduleURL(path) {
@@ -265,7 +266,7 @@ test('only activation opens the detail while each focusable bar names its exact 
   const view = render(weeklyRecords);
   const initialDetail = nodes(view.tree, element => element.props.id === 'charts-bucket-detail')[0];
   assert.equal(initialDetail.props['data-selected'], false);
-  assert.equal(nodes(initialDetail, element => element.type === 'dd')[0].props.children, '—');
+  assert.equal(nodes(initialDetail, element => element.type === 'dd').length, 0);
   assert.match(view.html, /Elegí un período del gráfico para ver su detalle/);
   const monday = nodes(view.tree, element => element.type === 'button' &&
     element.props['aria-label']?.startsWith('Lunes, 28 sep 2026.'))[0];
@@ -317,20 +318,18 @@ test('only activation opens the detail while each focusable bar names its exact 
   assert.equal(nodes(summary, element => element.props.className === 'charts-kpis')[0].key, 'summary-Año');
 });
 
-test('chart selection uses the reserved detail and keeps its inactive controls inaccessible', () => {
+test('chart selection reveals detail without reserving its controls or reading space', () => {
   for (const period of ['Semana', 'Mes', 'Año']) {
     const initial = render(weeklyRecords, period);
     const strip = nodes(initial.tree, element => element.props.id === 'charts-bucket-detail')[0];
     assert.ok(strip);
     assert.equal(strip.props['data-selected'], false);
-    assert.equal(strip.props['aria-hidden'], true);
-    assert.equal(strip.props.inert, true);
+    assert.equal(strip.props.hidden, true);
     const slot = nodes(initial.tree, element => element.props.className === 'charts-detail-slot')[0];
     assert.ok(slot);
     assert.equal(nodes(slot, element => element.props.className === 'charts-detail-prompt')[0].props.hidden, false);
-    assert.equal(nodes(strip, element => element.type === 'dd').length, 3);
-    const clear = nodes(strip, element => element.props['aria-label'] === 'Quitar selección del gráfico')[0];
-    assert.equal(clear.props.disabled, true);
+    assert.equal(nodes(strip, element => element.type === 'dd').length, 0);
+    assert.equal(nodes(strip, element => element.type === 'button').length, 0);
     const bucket = nodes(initial.tree, element => element.type === 'button' && element.props.className === 'charts-bucket')[0];
     bucket.props.onClick();
     const selected = render(weeklyRecords, period, globalThis.__chartsHarness.selectedBucket);
@@ -338,8 +337,7 @@ test('chart selection uses the reserved detail and keeps its inactive controls i
     assert.equal(selectedStrip.type, strip.type);
     assert.equal(selectedStrip.key, strip.key);
     assert.equal(selectedStrip.props['data-selected'], true);
-    assert.equal(selectedStrip.props['aria-hidden'], false);
-    assert.equal(selectedStrip.props.inert, false);
+    assert.equal(selectedStrip.props.hidden, false);
     assert.equal(nodes(selected.tree, element => element.props.className === 'charts-detail-prompt')[0].props.hidden, true);
     assert.equal(nodes(selectedStrip, element => element.type === 'dd').length, 3);
     assert.equal(nodes(selectedStrip, element => element.type === 'h3').length, 1);
@@ -347,7 +345,6 @@ test('chart selection uses the reserved detail and keeps its inactive controls i
     assert.equal(html(activity(selected.tree)), html(activity(initial.tree)));
     assert.deepEqual(kpis(selected.tree), kpis(initial.tree));
     const selectedClear = nodes(selectedStrip, element => element.props['aria-label'] === 'Quitar selección del gráfico')[0];
-    assert.equal(selectedClear.props.disabled, false);
     selectedClear.props.onClick();
     assert.equal(globalThis.__chartsHarness.selectedBucket, null);
     const selectedBucket = nodes(selected.tree, element => element.type === 'button' && element.props.className === 'charts-bucket')[0];
@@ -464,19 +461,20 @@ for (const [period, intro, subtitle, count] of [
 }
 
 for (const [calories, balance, label, tone] of [
-  [1279, '-501', 'Déficit Alto', 'charts-deficit'],
-  [1407, '-373', 'Déficit Moderado', 'charts-deficit'],
-  [1711, '-69', 'Déficit Leve', 'charts-deficit'],
-  [1780, '0', 'Mantenimiento', 'charts-neutral'],
-  [1865, '+85', 'Superávit Leve', 'charts-surplus'],
-  [2100, '+320', 'Superávit Moderado', 'charts-surplus'],
-  [2400, '+620', 'Superávit Alto', 'charts-surplus'],
+  [1279, '-501', 'Déficit Alto', 'deficit'],
+  [1407, '-373', 'Déficit Moderado', 'deficit'],
+  [1711, '-69', 'Déficit Leve', 'deficit'],
+  [1780, '0', 'Mantenimiento', 'neutral'],
+  [1865, '+85', 'Superávit Leve', 'surplus'],
+  [2100, '+320', 'Superávit Moderado', 'surplus'],
+  [2400, '+620', 'Superávit Alto', 'surplus'],
 ]) {
   test(`${label} hero and insight preserve signed balance semantics`, () => {
     const { tree } = render({ '2026-09-30': record('2026-09-30', { meals: [meal(calories)] }) });
     const hero = nodes(tree, element => element.props.className === 'charts-summary-balance')[0];
     assert.equal(kpis(tree)[0].value, balance);
-    assert.match(html(hero), new RegExp(tone));
+    assert.equal(nodes(hero, element => element.props.className?.includes('fit-balance-text'))[0].props['data-balance-tone'], tone);
+    assert.equal(nodes(hero, element => element.props.className === 'charts-summary-note').length, 1);
     assert.ok(html(hero).includes(label));
     const insight = nodes(tree, element => element.props.className === 'charts-insight')[0];
     assert.equal(insight.props.children, `Esta semana tu balance promedio fue de ${balance} kcal/día · ${label}.`);
@@ -692,7 +690,8 @@ test('English Insights localizes controls, details, date ranges, coverage, and c
   const detail = find('charts-detail');
   assert.equal(detail.props['aria-label'], 'Chart details');
   assert.equal(find('charts-detail-clear', detail).props['aria-label'], 'Clear chart selection');
-  assert.match(text(detail), /No comparable balance0 days with meals/);
+  assert.match(text(detail), /Daily balance/);
+  assert.match(text(detail), /No comparable balance0 days with meals1 day with activity and no meals/);
 
   const comparison = find('charts-panel charts-comparison');
   assert.match(text(comparison), /Current · Sep 28, 2026 – Sep 30, 2026/);

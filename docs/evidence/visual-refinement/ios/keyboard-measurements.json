@@ -1,0 +1,860 @@
+{
+  "baseline": {
+    "cycles": [
+      {
+        "cycle": 1,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 0
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 0
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 2,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": -376,
+          "headingTop": -314,
+          "inputTop": 65,
+          "inputBottom": 109,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 3,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      }
+    ],
+    "animationFrames": [
+      {
+        "cycle": 1,
+        "transition": "focus",
+        "sampleCount": 108,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 1,
+        "transition": "blur",
+        "sampleCount": 120,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 2,
+        "transition": "focus",
+        "sampleCount": 122,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 2,
+        "transition": "blur",
+        "sampleCount": 124,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 3,
+        "transition": "focus",
+        "sampleCount": 122,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 3,
+        "transition": "blur",
+        "sampleCount": 125,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      }
+    ]
+  },
+  "before-fix": {
+    "cycles": [
+      {
+        "cycle": 1,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 0
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 0
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 2,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 3,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": -376,
+          "headingTop": -314,
+          "inputTop": 65,
+          "inputBottom": 109,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      }
+    ],
+    "animationFrames": [
+      {
+        "cycle": 1,
+        "transition": "focus",
+        "sampleCount": 112,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 1,
+        "transition": "blur",
+        "sampleCount": 123,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 2,
+        "transition": "focus",
+        "sampleCount": 121,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 2,
+        "transition": "blur",
+        "sampleCount": 126,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 3,
+        "transition": "focus",
+        "sampleCount": 123,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 3,
+        "transition": "blur",
+        "sampleCount": 125,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      }
+    ]
+  },
+  "candidate": {
+    "cycles": [
+      {
+        "cycle": 1,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 0
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 0
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 2,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 3,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 4,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 5,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      },
+      {
+        "cycle": 6,
+        "before": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        },
+        "opened": {
+          "viewportHeight": 498,
+          "viewportTop": 376,
+          "scrollY": 376,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 441,
+          "inputBottom": 485,
+          "focus": true,
+          "draftLength": 21
+        },
+        "after": {
+          "viewportHeight": 874,
+          "viewportTop": 0,
+          "scrollY": 0,
+          "shellTop": 0,
+          "headingTop": 62,
+          "inputTop": 703,
+          "inputBottom": 747,
+          "focus": false,
+          "draftLength": 21
+        }
+      }
+    ],
+    "animationFrames": [
+      {
+        "cycle": 1,
+        "transition": "focus",
+        "sampleCount": 106,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 1,
+        "transition": "blur",
+        "sampleCount": 125,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 2,
+        "transition": "focus",
+        "sampleCount": 122,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 2,
+        "transition": "blur",
+        "sampleCount": 124,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 3,
+        "transition": "focus",
+        "sampleCount": 122,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 3,
+        "transition": "blur",
+        "sampleCount": 126,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 4,
+        "transition": "focus",
+        "sampleCount": 123,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 4,
+        "transition": "blur",
+        "sampleCount": 124,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 5,
+        "transition": "focus",
+        "sampleCount": 123,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 5,
+        "transition": "blur",
+        "sampleCount": 125,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 6,
+        "transition": "focus",
+        "sampleCount": 123,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      },
+      {
+        "cycle": 6,
+        "transition": "blur",
+        "sampleCount": 124,
+        "headingTopRange": [
+          62,
+          62
+        ],
+        "inputTopRange": [
+          441,
+          703
+        ],
+        "viewportHeightRange": [
+          498,
+          874
+        ]
+      }
+    ]
+  }
+}

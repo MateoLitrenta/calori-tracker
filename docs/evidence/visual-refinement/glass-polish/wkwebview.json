@@ -1,0 +1,580 @@
+{
+  "source": {
+    "base": "c9b028f4bafb3a3f49aaf9d3914dd42bb2feaa24",
+    "candidate": {
+      "src/components/BottomNav.tsx": "899bc5cdf70509175ead872aa012ea2c381d96255f9a97a05e47655152d206cd",
+      "src/components/CaloriGlassSelector.css": "425761f4e61b6185cecbb5d54b65f716574d10f1f0b4132e7f2da77329553025",
+      "src/components/CaloriGlassSelector.tsx": "37eb5acf1fb2248d5ab72899c70b343316c33cca7050794f18a86b4aaa628963",
+      "src/components/CaloriNavGlass.css": "ca41713651bf74617a8442ec2057d17a0b15d504f2f76faee1cba5b944fd0dbc",
+      "src/components/CaloriNavGlass.tsx": "087442742eed4dd65ac97533746275ab4ae57852d8d9a340e23814f5f8d7ad17",
+      "src/components/NavigationGlass.css": "223686296b7f3b533a5d231191ba7018691f393f48bdddde14f47c3f6f3ae225",
+      "src/vendor/liquid-glass/glass-lens.tsx": "785138aebd61b61f356b46fc57a6fe686e74ea4825fadd6c74e23a1d22df4254"
+    }
+  },
+  "environment": {
+    "device": "iPhone 17 Pro",
+    "runtime": "iOS 26.5",
+    "renderer": "WKWebView de Calori Lab",
+    "gestureDriver": "XCUITest",
+    "archiveMethod": "The mobile asset bundle was rebuilt for each source snapshot and installed in an isolated copy of the same Calori Lab native shell."
+  },
+  "measurements": {
+    "base": {
+      "selectors": {
+        "activity": {
+          "sampled": 213,
+          "moving": 159,
+          "overlap": 19,
+          "overlapExample": [
+            [
+              0.116211,
+              0.883789
+            ],
+            [
+              0.298177,
+              0.701823
+            ],
+            [
+              0.45454,
+              0.54546
+            ]
+          ],
+          "canvasMounted": true
+        },
+        "period": {
+          "sampled": 345,
+          "moving": 229,
+          "overlap": 29,
+          "overlapExample": [
+            [
+              0.193195,
+              0.806805
+            ],
+            [
+              0.35848,
+              0.64152
+            ],
+            [
+              0.518413,
+              0.481587
+            ]
+          ],
+          "canvasMounted": true
+        },
+        "theme": {
+          "sampled": 442,
+          "moving": 169,
+          "overlap": 24,
+          "overlapExample": [
+            [
+              0.193195,
+              0.806805
+            ],
+            [
+              0.35848,
+              0.64152
+            ],
+            [
+              0.518413,
+              0.481587
+            ]
+          ],
+          "canvasMounted": true
+        }
+      },
+      "nativePointerCancels": 1,
+      "recordedTrustedPointerDowns": 17,
+      "nav": {
+        "sampled": 1060,
+        "activeReadyWithCanvas": 136,
+        "stageTransitions": [
+          "home",
+          "charts",
+          "profile",
+          "chat",
+          "profile"
+        ],
+        "restingBackground": "rgb(255, 171, 114)"
+      },
+      "runtimeScriptErrors": [],
+      "results": [
+        {
+          "phase": "base",
+          "step": "installed",
+          "width": 402,
+          "height": 874,
+          "dark": true,
+          "policy": [
+            false,
+            false,
+            false,
+            false
+          ]
+        },
+        {
+          "phase": "base",
+          "step": "activity-initial",
+          "choice": "Month"
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "activity",
+          "before": "Month",
+          "after": "Week",
+          "dark": true
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "activity",
+          "before": "Week",
+          "after": "Year",
+          "dark": true
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "activity",
+          "before": "Year",
+          "after": "Month",
+          "dark": true
+        },
+        {
+          "phase": "base",
+          "step": "nav",
+          "target": "charts",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "period",
+          "before": "Week",
+          "after": "Month",
+          "dark": true,
+          "outcome": "Monthly summary"
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "period",
+          "before": "Month",
+          "after": "Year",
+          "dark": true,
+          "outcome": "Annual summary"
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "period",
+          "before": "Year",
+          "after": "Week",
+          "dark": true,
+          "outcome": "Weekly summary"
+        },
+        {
+          "phase": "base",
+          "step": "selector-drag",
+          "kind": "period",
+          "selected": "Year"
+        },
+        {
+          "phase": "base",
+          "step": "selector-cancel-gesture",
+          "kind": "period",
+          "selected": "Year"
+        },
+        {
+          "phase": "base",
+          "step": "nav",
+          "target": "profile",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "theme",
+          "before": "Dark",
+          "after": "Light",
+          "dark": false,
+          "outcome": false
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "theme",
+          "before": "Light",
+          "after": "Dark",
+          "dark": true,
+          "outcome": true
+        },
+        {
+          "phase": "base",
+          "step": "option",
+          "kind": "theme",
+          "before": "Dark",
+          "after": "Light",
+          "dark": false,
+          "outcome": false
+        },
+        {
+          "phase": "base",
+          "step": "nav-drag",
+          "target": "chat",
+          "sectionVisible": "Coach"
+        },
+        {
+          "phase": "base",
+          "step": "nav-cancel-gesture",
+          "target": "chat"
+        },
+        {
+          "phase": "base",
+          "step": "nav",
+          "target": "profile",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "selectors": {
+        "activity": {
+          "sampled": 176,
+          "moving": 49,
+          "overlap": 0,
+          "overlapExample": [],
+          "canvasMounted": true
+        },
+        "period": {
+          "sampled": 454,
+          "moving": 190,
+          "overlap": 0,
+          "overlapExample": [],
+          "canvasMounted": true
+        },
+        "theme": {
+          "sampled": 301,
+          "moving": 38,
+          "overlap": 0,
+          "overlapExample": [],
+          "canvasMounted": true
+        }
+      },
+      "nativePointerCancels": 1,
+      "recordedTrustedPointerDowns": 15,
+      "nav": {
+        "sampled": 980,
+        "activeReadyWithCanvas": 148,
+        "stageTransitions": [
+          "home",
+          "profile",
+          "charts",
+          "profile",
+          "chat",
+          "home"
+        ],
+        "restingBackground": "rgba(0, 0, 0, 0)"
+      },
+      "runtimeScriptErrors": [],
+      "results": [
+        {
+          "phase": "candidate",
+          "step": "installed",
+          "width": 402,
+          "height": 874,
+          "dark": false,
+          "policy": [
+            false,
+            false,
+            false,
+            false
+          ]
+        },
+        {
+          "phase": "candidate",
+          "step": "nav",
+          "target": "profile",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "candidate",
+          "step": "option",
+          "kind": "theme",
+          "before": "Light",
+          "after": "Dark",
+          "dark": true,
+          "outcome": true
+        },
+        {
+          "phase": "candidate",
+          "step": "nav",
+          "target": "charts",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "candidate",
+          "step": "option",
+          "kind": "period",
+          "before": "Week",
+          "after": "Month",
+          "dark": true,
+          "outcome": "Monthly summary"
+        },
+        {
+          "phase": "candidate",
+          "step": "option",
+          "kind": "period",
+          "before": "Month",
+          "after": "Year",
+          "dark": true,
+          "outcome": "Annual summary"
+        },
+        {
+          "phase": "candidate",
+          "step": "option",
+          "kind": "period",
+          "before": "Year",
+          "after": "Week",
+          "dark": true,
+          "outcome": "Weekly summary"
+        },
+        {
+          "phase": "candidate",
+          "step": "selector-drag",
+          "kind": "period",
+          "selected": "Year"
+        },
+        {
+          "phase": "candidate",
+          "step": "selector-cancel-gesture",
+          "kind": "period",
+          "selected": "Year"
+        },
+        {
+          "phase": "candidate",
+          "step": "nav",
+          "target": "profile",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "candidate",
+          "step": "nav-drag",
+          "target": "chat",
+          "sectionVisible": "Coach"
+        },
+        {
+          "phase": "candidate",
+          "step": "nav-cancel-gesture",
+          "target": "chat"
+        },
+        {
+          "phase": "candidate",
+          "step": "nav",
+          "target": "home",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "candidate",
+          "step": "option",
+          "kind": "activity",
+          "before": "Month",
+          "after": "Week",
+          "dark": true
+        },
+        {
+          "phase": "candidate",
+          "step": "option",
+          "kind": "activity",
+          "before": "Week",
+          "after": "Month",
+          "dark": true
+        },
+        {
+          "phase": "candidate",
+          "step": "complete"
+        }
+      ]
+    },
+    "fallback": {
+      "selectors": {
+        "activity": {
+          "sampled": 127,
+          "moving": 0,
+          "overlap": 0,
+          "overlapExample": [],
+          "canvasMounted": false
+        },
+        "period": {
+          "sampled": 314,
+          "moving": 0,
+          "overlap": 0,
+          "overlapExample": [],
+          "canvasMounted": false
+        },
+        "theme": {
+          "sampled": 34,
+          "moving": 0,
+          "overlap": 0,
+          "overlapExample": [],
+          "canvasMounted": false
+        }
+      },
+      "nativePointerCancels": 0,
+      "recordedTrustedPointerDowns": 6,
+      "nav": {
+        "sampled": 439,
+        "activeReadyWithCanvas": 0,
+        "stageTransitions": [
+          "home",
+          "charts",
+          "profile",
+          "home"
+        ],
+        "restingBackground": "rgb(255, 154, 83)"
+      },
+      "runtimeScriptErrors": [],
+      "results": [
+        {
+          "phase": "fallback",
+          "step": "installed",
+          "width": 402,
+          "height": 874,
+          "dark": true,
+          "policy": [
+            false,
+            false,
+            true,
+            false
+          ]
+        },
+        {
+          "phase": "fallback",
+          "step": "nav",
+          "target": "charts",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "fallback",
+          "step": "option",
+          "kind": "period",
+          "before": "Week",
+          "after": "Month",
+          "dark": true,
+          "outcome": "Monthly summary"
+        },
+        {
+          "phase": "fallback",
+          "step": "option",
+          "kind": "period",
+          "before": "Month",
+          "after": "Year",
+          "dark": true,
+          "outcome": "Annual summary"
+        },
+        {
+          "phase": "fallback",
+          "step": "option",
+          "kind": "period",
+          "before": "Year",
+          "after": "Week",
+          "dark": true,
+          "outcome": "Weekly summary"
+        },
+        {
+          "phase": "fallback",
+          "step": "nav",
+          "target": "profile",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "fallback",
+          "step": "nav",
+          "target": "home",
+          "areaBelowPx": 56,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ]
+        },
+        {
+          "phase": "fallback",
+          "step": "complete"
+        }
+      ]
+    }
+  },
+  "earlierCandidateRapidReversal": {
+    "verified": {
+      "phase": "candidate",
+      "step": "selector-rapid-reversal",
+      "kind": "period",
+      "selected": "Month"
+    },
+    "sourceSHA256": {
+      "src/components/BottomNav.tsx": "899bc5cdf70509175ead872aa012ea2c381d96255f9a97a05e47655152d206cd",
+      "src/components/CaloriGlassSelector.css": "425761f4e61b6185cecbb5d54b65f716574d10f1f0b4132e7f2da77329553025",
+      "src/components/CaloriGlassSelector.tsx": "f087aa1b0e5a91aa03f7b77e750d5855f2dd9d57f5401e8489f2b95a5997c95d",
+      "src/components/CaloriNavGlass.css": "761c238fa916cc780b2f7248fdc9669d3a6366ab17ed602a8c6736401becef9f",
+      "src/components/CaloriNavGlass.tsx": "d622306f82b8a0bfed00794079348689ba755dc730427c17df1751328137e866",
+      "src/components/NavigationGlass.css": "223686296b7f3b533a5d231191ba7018691f393f48bdddde14f47c3f6f3ae225",
+      "src/vendor/liquid-glass/glass-lens.tsx": "97e605391308b3c09c82e9259121970552444c292267ac7184cc5d3151fcdcb8"
+    }
+  }
+}

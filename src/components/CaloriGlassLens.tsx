@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import type { GlassLens } from '../vendor/liquid-glass/glass-lens';
 
 const plainMaterial = '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)';
 
-export default function CaloriGlassLens({ value }: { value: string }) {
+export default function CaloriGlassLens(props: ComponentProps<typeof GlassLens>) {
   const [Lens, setLens] = useState<typeof GlassLens | null>(null);
 
   useEffect(() => {
@@ -15,7 +15,7 @@ export default function CaloriGlassLens({ value }: { value: string }) {
         setLens(null);
         return;
       }
-      // Keep the radio group interactive while the decorative module loads, or if its chunk is unavailable.
+      // The CSS indicator stays active while the optional renderer loads.
       void import('../vendor/liquid-glass/glass-lens').then(module => {
         if (mounted && !preference.matches) setLens(() => module.GlassLens);
       }).catch(() => {});
@@ -28,5 +28,5 @@ export default function CaloriGlassLens({ value }: { value: string }) {
     };
   }, []);
 
-  return Lens ? <Lens value={value} /> : null;
+  return Lens ? <Lens {...props} /> : null;
 }

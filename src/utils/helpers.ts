@@ -137,6 +137,13 @@ export const getBalanceCategory = (balance: number | null): BalanceCategory => {
   return 'surplus-high';
 };
 
+export const getBalanceTone = (balance: number | null) => {
+  const category = getBalanceCategory(balance);
+  if (category.startsWith('deficit')) return 'deficit';
+  if (category.startsWith('surplus')) return 'surplus';
+  return 'neutral';
+};
+
 const balanceColors: Record<BalanceCategory, string> = {
   empty: 'bg-slate-200 dark:bg-[#2d333b]',
   'deficit-high': 'bg-heatmap-deficit-high',

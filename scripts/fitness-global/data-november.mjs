@@ -1,4 +1,4 @@
-import { chartPeriod } from './segmented-options.mjs';
+import { chartPeriod, segmentOption } from './segmented-options.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -95,7 +95,7 @@ async function sample(width, theme) {
     const toggle = page.locator('.home-history-toggle');
     if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded')==='false') await toggle.click();
     const periods=page.locator('.ah-view-switch');
-    await button(periods,'Mes').click();
+    await segmentOption(periods, 'Mes').click();
     await day('12').click(); await observe();
     await align(page,'.ah-calendar-surface'); await observe();
     row.detailGap = Math.round((await selected.boundingBox()).y - ((await rect(page,'.ah-calendar-surface')).y+(await rect(page,'.ah-calendar-surface')).height));
@@ -124,7 +124,7 @@ async function sample(width, theme) {
       assert.match(await selected.locator('h3').innerText(),/8 de noviembre/);
       await page.setViewportSize({width,height:812}); await page.emulateMedia({colorScheme:theme}); await observe();
     }
-    await button(periods,'Año').click(); await align(page,'.ah-navigation'); await observe();
+    await segmentOption(periods, 'Año').click(); await align(page,'.ah-navigation'); await observe();
     const months=page.locator('button.ah-month');
     assert.equal(await months.count(),12);
     row.year=Math.round((await rect(page,'.ah-year')).height);
@@ -175,7 +175,7 @@ async function enlargedAndReceipt(theme) {
 
     const toggle=page.locator('.home-history-toggle');
     if(await toggle.isVisible() && await toggle.getAttribute('aria-expanded')==='false') await toggle.click();
-    await page.locator('.ah-view-switch').getByRole('button',{name:'Año'}).click();
+    await segmentOption(page.locator('.ah-view-switch'), 'Año').click();
     await doubleText('.activity-history-v2');
     await align(page,'.ah-year');
     await page.screenshot({path:path.join(out,'320-'+theme+'-año-200.jpg'),quality:82});

@@ -54,13 +54,15 @@
   --fit-danger: #9f302c;
   --fit-danger-soft: #f9eae5;
   --fit-success: #266941;
-  --fit-balance-deficit-high: #375678;
-  --fit-balance-deficit-medium: #597b9b;
-  --fit-balance-deficit-low: #94aec1;
+  --fit-balance-deficit-text: var(--fit-success);
+  --fit-balance-surplus-text: var(--fit-danger);
+  --fit-balance-deficit-high: #407555;
+  --fit-balance-deficit-medium: #538366;
+  --fit-balance-deficit-low: #689278;
   --fit-balance-neutral: #747b77;
-  --fit-balance-surplus-low: #d2a375;
-  --fit-balance-surplus-medium: #aa7445;
-  --fit-balance-surplus-high: #80512f;
+  --fit-balance-surplus-low: #b6746c;
+  --fit-balance-surplus-medium: #ab6158;
+  --fit-balance-surplus-high: #a24f46;
   --fit-balance-empty: var(--fit-soft);
 }
 html.dark {
@@ -76,7 +78,8 @@ html.dark {
   --fit-board-ink: #f7f6ed;
   --fit-board-muted: #c8d0cb;
   --fit-accent: #ffac72;
-  --fit-selection-fill: #824116;
+  --fit-selection-fill: var(--fit-orange);
+  --fit-selection-ink: var(--fit-on-orange);
   --fit-score: var(--fit-orange);
   --fit-focus: #ffc28d;
   --fit-track: #424c49;
@@ -84,13 +87,15 @@ html.dark {
   --fit-danger: #ffaaa0;
   --fit-danger-soft: #392624;
   --fit-success: #98d4a4;
-  --fit-balance-deficit-high: #9abde1;
-  --fit-balance-deficit-medium: #789bbd;
-  --fit-balance-deficit-low: #577490;
+  --fit-balance-deficit-text: var(--fit-success);
+  --fit-balance-surplus-text: var(--fit-danger);
+  --fit-balance-deficit-high: #9bc8aa;
+  --fit-balance-deficit-medium: #8eb79c;
+  --fit-balance-deficit-low: #80a58d;
   --fit-balance-neutral: #8c9690;
-  --fit-balance-surplus-low: #8a6d51;
-  --fit-balance-surplus-medium: #b08b67;
-  --fit-balance-surplus-high: #ddae7c;
+  --fit-balance-surplus-low: #b68a82;
+  --fit-balance-surplus-medium: #cb9990;
+  --fit-balance-surplus-high: #dfa69c;
   --fit-balance-empty: var(--fit-soft);
 }
 /* Editors, the date chooser and session confirmation inherit the app spacing in body portals. */
@@ -104,6 +109,8 @@ body > .home-variants:has([data-entry-glass], .home-date-picker) {
 }
 
 .app-shell, .app-main { background: var(--fit-page); color: var(--fit-ink); }
+.fit-balance-text[data-balance-tone='deficit'] { color: var(--fit-balance-deficit-text); }
+.fit-balance-text[data-balance-tone='surplus'] { color: var(--fit-balance-surplus-text); }
 .appearance-picker {
   background: var(--fit-surface); border-color: var(--fit-rule); color: var(--fit-ink);
 }

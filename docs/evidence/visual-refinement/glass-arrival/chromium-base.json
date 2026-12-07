@@ -1,0 +1,1000 @@
+{
+  "phase": "base",
+  "browser": "158.0.8127.108",
+  "reports": [
+    {
+      "theme": "light",
+      "reference": {
+        "target": [
+          194.99,
+          115.33,
+          44
+        ],
+        "frames": 87,
+        "opticalFrames": 40,
+        "doubleFrames": 0,
+        "emptyFrames": 0,
+        "onTargetFrames": 25,
+        "peakHeightAtArrivalPercent": 31.8,
+        "visibleHeightAtArrivalPercent": 31.8,
+        "paintedCompressionPx": 0,
+        "signedCompression": 0,
+        "settleAfterAcceptanceMs": 612,
+        "labelPositions": 1,
+        "arrivalSamples": [
+          {
+            "ms": 212,
+            "x": 188.5,
+            "w": 129,
+            "h": 58,
+            "visibleHeight": 58,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 229,
+            "x": 192.5,
+            "w": 127,
+            "h": 58,
+            "visibleHeight": 58,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 245,
+            "x": 194.5,
+            "w": 125,
+            "h": 56,
+            "visibleHeight": 56,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 262,
+            "x": 196.5,
+            "w": 123,
+            "h": 54,
+            "visibleHeight": 54,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 278,
+            "x": 198,
+            "w": 122,
+            "h": 52,
+            "visibleHeight": 52,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 294,
+            "x": 198.5,
+            "w": 121,
+            "h": 50,
+            "visibleHeight": 50,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 312,
+            "x": 199.5,
+            "w": 119,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 328,
+            "x": 199,
+            "w": 118,
+            "h": 46,
+            "visibleHeight": 46,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 345,
+            "x": 199.5,
+            "w": 117,
+            "h": 46,
+            "visibleHeight": 46,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 362,
+            "x": 199,
+            "w": 116,
+            "h": 46,
+            "visibleHeight": 46,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 378,
+            "x": 199,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 395,
+            "x": 198.5,
+            "w": 115,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 412,
+            "x": 198,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 428,
+            "x": 198,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 445,
+            "x": 197.5,
+            "w": 115,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 461,
+            "x": 197,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 478,
+            "x": 197,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 495,
+            "x": 197,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 512,
+            "x": 196.5,
+            "w": 115,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 528,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 545,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 562,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 579,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 595,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 612,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          }
+        ]
+      },
+      "navigation": {
+        "target": [
+          149.75,
+          90.5,
+          48
+        ],
+        "frames": 90,
+        "opticalFrames": 38,
+        "doubleFrames": 0,
+        "emptyFrames": 0,
+        "onTargetFrames": 18,
+        "peakHeightAtArrivalPercent": 25,
+        "visibleHeightAtArrivalPercent": 25,
+        "paintedCompressionPx": 0,
+        "signedCompression": 0,
+        "settleAfterAcceptanceMs": 517,
+        "labelPositions": 1,
+        "arrivalSamples": [
+          {
+            "ms": 234,
+            "x": 147,
+            "w": 98,
+            "h": 60,
+            "visibleHeight": 60,
+            "opening": 0.72,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 250,
+            "x": 148.5,
+            "w": 97,
+            "h": 58,
+            "visibleHeight": 58,
+            "opening": 0.6,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 268,
+            "x": 150,
+            "w": 96,
+            "h": 56,
+            "visibleHeight": 56,
+            "opening": 0.48,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 284,
+            "x": 151,
+            "w": 94,
+            "h": 54,
+            "visibleHeight": 54,
+            "opening": 0.37,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 303,
+            "x": 152,
+            "w": 94,
+            "h": 52,
+            "visibleHeight": 52,
+            "opening": 0.26,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 318,
+            "x": 152,
+            "w": 92,
+            "h": 52,
+            "visibleHeight": 52,
+            "opening": 0.18,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 333,
+            "x": 152,
+            "w": 92,
+            "h": 50,
+            "visibleHeight": 50,
+            "opening": 0.11,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 350,
+            "x": 152.5,
+            "w": 91,
+            "h": 50,
+            "visibleHeight": 50,
+            "opening": 0.06,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 367,
+            "x": 152.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0.02,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 383,
+            "x": 152,
+            "w": 90,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 400,
+            "x": 151.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 417,
+            "x": 151.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 434,
+            "x": 151,
+            "w": 90,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 449,
+            "x": 151,
+            "w": 90,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 467,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 482,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 500,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0.01,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 517,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0.01,
+            "deformation": null,
+            "phase": null
+          }
+        ]
+      },
+      "date": {
+        "target": [
+          146,
+          48,
+          48
+        ],
+        "frames": 89,
+        "opticalFrames": 0,
+        "doubleFrames": 0,
+        "emptyFrames": 0,
+        "onTargetFrames": 0,
+        "peakHeightAtArrivalPercent": 0,
+        "visibleHeightAtArrivalPercent": 0,
+        "paintedCompressionPx": 0,
+        "signedCompression": 0,
+        "settleAfterAcceptanceMs": null,
+        "labelPositions": 1,
+        "arrivalSamples": []
+      }
+    },
+    {
+      "theme": "dark",
+      "reference": {
+        "target": [
+          194.99,
+          115.33,
+          44
+        ],
+        "frames": 90,
+        "opticalFrames": 44,
+        "doubleFrames": 0,
+        "emptyFrames": 0,
+        "onTargetFrames": 26,
+        "peakHeightAtArrivalPercent": 31.8,
+        "visibleHeightAtArrivalPercent": 31.8,
+        "paintedCompressionPx": 0,
+        "signedCompression": 0,
+        "settleAfterAcceptanceMs": 633,
+        "labelPositions": 1,
+        "arrivalSamples": [
+          {
+            "ms": 217,
+            "x": 189,
+            "w": 128,
+            "h": 58,
+            "visibleHeight": 58,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 234,
+            "x": 192.5,
+            "w": 127,
+            "h": 56,
+            "visibleHeight": 56,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 250,
+            "x": 194.5,
+            "w": 125,
+            "h": 56,
+            "visibleHeight": 56,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 266,
+            "x": 196.5,
+            "w": 123,
+            "h": 54,
+            "visibleHeight": 54,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 284,
+            "x": 198,
+            "w": 122,
+            "h": 52,
+            "visibleHeight": 52,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 299,
+            "x": 198.5,
+            "w": 121,
+            "h": 50,
+            "visibleHeight": 50,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 317,
+            "x": 199.5,
+            "w": 119,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 332,
+            "x": 199,
+            "w": 118,
+            "h": 46,
+            "visibleHeight": 46,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 350,
+            "x": 199.5,
+            "w": 117,
+            "h": 46,
+            "visibleHeight": 46,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 366,
+            "x": 199,
+            "w": 116,
+            "h": 46,
+            "visibleHeight": 46,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 384,
+            "x": 199,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 400,
+            "x": 198.5,
+            "w": 115,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 417,
+            "x": 198,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 432,
+            "x": 198,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 450,
+            "x": 197.5,
+            "w": 115,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 467,
+            "x": 197,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 483,
+            "x": 197,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 501,
+            "x": 197,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 517,
+            "x": 196.5,
+            "w": 115,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 533,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 550,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 567,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 582,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 600,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 616,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 633,
+            "x": 196,
+            "w": 116,
+            "h": 44,
+            "visibleHeight": 44,
+            "opening": null,
+            "deformation": null,
+            "phase": null
+          }
+        ]
+      },
+      "navigation": {
+        "target": [
+          149.75,
+          90.5,
+          48
+        ],
+        "frames": 90,
+        "opticalFrames": 37,
+        "doubleFrames": 0,
+        "emptyFrames": 0,
+        "onTargetFrames": 18,
+        "peakHeightAtArrivalPercent": 25,
+        "visibleHeightAtArrivalPercent": 25,
+        "paintedCompressionPx": 0,
+        "signedCompression": 0,
+        "settleAfterAcceptanceMs": 518,
+        "labelPositions": 1,
+        "arrivalSamples": [
+          {
+            "ms": 232,
+            "x": 146.5,
+            "w": 99,
+            "h": 60,
+            "visibleHeight": 60,
+            "opening": 0.74,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 250,
+            "x": 148.5,
+            "w": 97,
+            "h": 58,
+            "visibleHeight": 58,
+            "opening": 0.61,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 266,
+            "x": 150,
+            "w": 96,
+            "h": 56,
+            "visibleHeight": 56,
+            "opening": 0.49,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 283,
+            "x": 151,
+            "w": 94,
+            "h": 54,
+            "visibleHeight": 54,
+            "opening": 0.37,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 306,
+            "x": 152,
+            "w": 94,
+            "h": 52,
+            "visibleHeight": 52,
+            "opening": 0.27,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 318,
+            "x": 152,
+            "w": 92,
+            "h": 52,
+            "visibleHeight": 52,
+            "opening": 0.18,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 334,
+            "x": 152,
+            "w": 92,
+            "h": 50,
+            "visibleHeight": 50,
+            "opening": 0.11,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 351,
+            "x": 152.5,
+            "w": 91,
+            "h": 50,
+            "visibleHeight": 50,
+            "opening": 0.06,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 368,
+            "x": 152.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0.02,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 384,
+            "x": 152,
+            "w": 90,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 400,
+            "x": 151.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 417,
+            "x": 151.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 434,
+            "x": 151,
+            "w": 90,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 451,
+            "x": 151,
+            "w": 90,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 469,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 484,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 501,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0.01,
+            "deformation": null,
+            "phase": null
+          },
+          {
+            "ms": 518,
+            "x": 150.5,
+            "w": 91,
+            "h": 48,
+            "visibleHeight": 48,
+            "opening": 0.01,
+            "deformation": null,
+            "phase": null
+          }
+        ]
+      },
+      "date": {
+        "target": [
+          146,
+          48,
+          48
+        ],
+        "frames": 89,
+        "opticalFrames": 0,
+        "doubleFrames": 0,
+        "emptyFrames": 0,
+        "onTargetFrames": 0,
+        "peakHeightAtArrivalPercent": 0,
+        "visibleHeightAtArrivalPercent": 0,
+        "paintedCompressionPx": 0,
+        "signedCompression": 0,
+        "settleAfterAcceptanceMs": null,
+        "labelPositions": 1,
+        "arrivalSamples": []
+      }
+    }
+  ]
+}

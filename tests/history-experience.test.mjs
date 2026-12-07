@@ -448,7 +448,7 @@ for (const width of [320, 375, 393, 430, 1440]) for (const dark of [false, true]
     assert.equal(month('2026-12').disabled, true);
 
     await view.click(september);
-    assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-pressed="true"]').textContent.trim(), 'Mes');
+    assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-checked="true"]').textContent.trim(), 'Mes');
     await view.selectDay(septemberDate);
     assert.match(view.detail().textContent, /Fútbol.*60.*Gimnasio.*45.*Natación.*35/s);
     assert.match(view.detail().textContent, /-123.*kcal/s);
@@ -499,7 +499,7 @@ test('history defaults to a numbered month with three periods, today and an imme
   assert.match(history.querySelector('h2').textContent, /Tu actividad/);
   const selector = history.querySelector('[aria-label="Período del historial"]');
   assert.deepEqual([...selector.querySelectorAll('button')].map(button => button.textContent.trim()), ['Semana', 'Mes', 'Año']);
-  assert.equal(selector.querySelector('[aria-pressed="true"]').textContent.trim(), 'Mes');
+  assert.equal(selector.querySelector('[aria-checked="true"]').textContent.trim(), 'Mes');
   assert.equal(history.querySelector('.history-annual-calendar'), null);
   const days = [...history.querySelectorAll('.history-day[data-date]')];
   assert.ok(days.length >= 28 && days.length <= 42, 'The main calendar is a month, not 365 miniature selectors');
@@ -713,7 +713,7 @@ test('the year exposes twelve real months and one activation drills into the cho
     'Activity coverage includes the water/weight day; energy averages retain their separate existing denominator');
   assert.match(november.getAttribute('aria-label'), /3 de 12 días con comidas/i);
   await view.click(november);
-  assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-pressed="true"]').textContent.trim(), 'Mes');
+  assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-checked="true"]').textContent.trim(), 'Mes');
   const detail = view.detail();
   const periodSummary = document.querySelector('.ah-period-summary');
   assert.ok(detail.compareDocumentPosition(periodSummary) & 4, 'Day detail precedes period aggregates');
@@ -796,7 +796,7 @@ test('mobile activity heading toggles the calendar without resetting its selecte
   assert.equal(panel.hidden, true);
   await view.click(toggle);
   assert.equal(panel.hidden, false);
-  assert.equal(view.button('Semana').getAttribute('aria-pressed'), 'true');
+  assert.equal(view.button('Semana').getAttribute('aria-checked'), 'true');
   assert.equal(view.day(mealDay).getAttribute('aria-pressed'), 'true');
   assert.equal(view.heading(), today);
   assert.equal(view.saves.length, 0);
@@ -997,7 +997,7 @@ test('returning to activity restores the explored date and view, with focus inst
   assert.match(document.activeElement.textContent, /Registros del día/);
   assert.equal(view.scrolls.at(-1).node, document.activeElement);
   await view.click(view.button('← Volver a Tu actividad'));
-  assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-pressed="true"]').textContent.trim(), 'Semana');
+  assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-checked="true"]').textContent.trim(), 'Semana');
   assert.equal(view.day(yesterday).getAttribute('aria-pressed'), 'true');
   assert.equal(document.activeElement, document.querySelector('[data-history-root]'));
   assert.equal(view.heading(), yesterday);
@@ -1016,7 +1016,7 @@ test('controlled activity context survives a Home unmount and return from anothe
   await view.click(view.button('Regresar a Inicio de prueba'));
   assert.equal(view.heading(), yesterday);
   assert.equal(view.day(yesterday).getAttribute('aria-pressed'), 'true');
-  assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-pressed="true"]').textContent.trim(), 'Semana');
+  assert.equal(document.querySelector('[aria-label="Período del historial"] [aria-checked="true"]').textContent.trim(), 'Semana');
   assert.match(view.detail().textContent, /Comida de ayer/);
   assert.equal(view.saves.length, 0);
 });

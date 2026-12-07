@@ -1,0 +1,113 @@
+{
+  "browser": "158.0.8127.108",
+  "measurements": [
+    {
+      "width": 1440,
+      "theme": "light",
+      "tab": "Inicio",
+      "samples": 139,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 71
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "tab": "Datos",
+      "samples": 142,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 70
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "tab": "Perfil",
+      "samples": 146,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 79
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "tab": "Inicio",
+      "samples": 136,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 69
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "tab": "Datos",
+      "samples": 143,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 71
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "tab": "Perfil",
+      "samples": 154,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 97
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "tab": "Inicio",
+      "samples": 146,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 77
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "tab": "Datos",
+      "samples": 145,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 77
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "tab": "Perfil",
+      "samples": 142,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 72
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "tab": "Inicio",
+      "samples": 149,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 78
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "tab": "Datos",
+      "samples": 148,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 78
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "tab": "Perfil",
+      "samples": 151,
+      "duplicates": 0,
+      "misaligned": 0,
+      "travel": 86
+    }
+  ]
+}

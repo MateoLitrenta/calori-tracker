@@ -6,9 +6,15 @@ import './LanguageSelector.css';
 
 const options = ['auto', 'es', 'en'] as const;
 
-export default function LanguageSelector({ beforeChange }: { beforeChange?: () => void } = {}) {
+export default function LanguageSelector({ beforeChange, showPreference = false }: {
+  beforeChange?: () => void;
+  showPreference?: boolean;
+} = {}) {
   const { language, preference, setPreference } = useLanguage();
   const labels = common[language].language;
+  const currentLabel = preference === 'auto'
+    ? `${labels.options.auto} · ${labels.options[language]}`
+    : labels.options[preference];
   const [open, setOpen] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -28,7 +34,7 @@ export default function LanguageSelector({ beforeChange }: { beforeChange?: () =
     trigger.current?.focus({ preventScroll: true });
   };
 
-  return <div className="language-selector" ref={picker} onBlur={event => {
+  return <div className="language-selector" data-show-preference={showPreference || undefined} ref={picker} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }} onKeyDown={event => {
     if (event.key !== 'Escape' || !open) return;
@@ -37,9 +43,10 @@ export default function LanguageSelector({ beforeChange }: { beforeChange?: () =
     closeAndFocus();
   }}>
     <button type="button" ref={trigger} className="appearance-trigger language-trigger"
-      aria-label={labels.change} title={labels.change} aria-expanded={open} aria-controls={open ? choicesId : undefined}
+      aria-label={showPreference ? `${labels.change} (${currentLabel})` : labels.change} title={labels.change} aria-expanded={open} aria-controls={open ? choicesId : undefined}
       onClick={() => setOpen(value => !value)}>
       <Globe size={20} aria-hidden="true" />
+      {showPreference && <span>{currentLabel}</span>}
     </button>
     {open && <div id={choicesId} role="group" aria-label={labels.change} className="appearance-picker language-options">
       {options.map(option => <button key={option} type="button" aria-pressed={option === preference}

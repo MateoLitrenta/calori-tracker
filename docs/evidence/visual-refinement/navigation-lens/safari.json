@@ -1,0 +1,562 @@
+{
+  "environment": {
+    "renderer": "Safari para iOS",
+    "simulator": "iPhone 17 Pro",
+    "runtime": "iOS 26.5",
+    "gestureDriver": "XCUITest con entradas DOM confiables",
+    "website": "Fixture local, sin red externa"
+  },
+  "sourceSha256": {
+    "src/components/BottomNav.tsx": "06e6e3f1b740ad88484db969f5852248bdf15563a406255a3b900b73fbe9ba7f",
+    "src/components/CaloriNavGlass.tsx": "2907a746b2a985914a489a2a8dece97dafe3375b99c8ea798536b743932fff2d",
+    "src/components/CaloriNavGlass.css": "9cc28a803cb220d8926c5da3ea8b23f650f449be598bc2f36a7435fdfbc176a8",
+    "src/components/NavigationGlass.css": "32d81b140736791d4ab71d15a3885155db78a80ccc4b56146160eb16c080951d",
+    "src/components/FitnessHome.css": "a2ca3974391732a97d67c97ef88031e840fff8bc30ed7758a5f125a50fd444d2",
+    "src/FitnessSystem.css": "b9480045666af9167ffe58695001631638b828da1b81e5f1ce0a8e8d9844bee6",
+    "src/components/CaloriGlassSelector.tsx": "37eb5acf1fb2248d5ab72899c70b343316c33cca7050794f18a86b4aaa628963",
+    "src/components/CaloriGlassSelector.css": "425761f4e61b6185cecbb5d54b65f716574d10f1f0b4132e7f2da77329553025",
+    "src/vendor/liquid-glass/glass-lens.tsx": "9afd8c5f622a8fdab6409d6aa121f55049ca7cfa38d7d17e51a83fec89b6252a"
+  },
+  "checks": {
+    "light": {
+      "frames": 369,
+      "doubleFrames": 0,
+      "events": [
+        {
+          "phase": "candidate",
+          "section": "Safari light",
+          "name": "tap Inicio → Coach",
+          "visits": [
+            "home",
+            "chat"
+          ],
+          "visible": 31,
+          "dual": 0,
+          "uniqueCenters": 18,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Coach",
+              "touch",
+              2395
+            ],
+            [
+              "pointerup",
+              true,
+              "Coach",
+              "touch",
+              2457
+            ],
+            [
+              "click",
+              true,
+              "Coach",
+              "mouse",
+              2458
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari light",
+          "name": "toques rápidos",
+          "visits": [
+            "profile",
+            "home",
+            "profile",
+            "charts",
+            "home"
+          ],
+          "visible": 122,
+          "dual": 0,
+          "uniqueCenters": 69,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Inicio",
+              "touch",
+              176
+            ],
+            [
+              "pointerup",
+              true,
+              "Inicio",
+              "touch",
+              225
+            ],
+            [
+              "click",
+              true,
+              "Inicio",
+              "mouse",
+              237
+            ],
+            [
+              "pointerdown",
+              true,
+              "Perfil",
+              "touch",
+              693
+            ],
+            [
+              "pointerup",
+              true,
+              "Perfil",
+              "touch",
+              742
+            ],
+            [
+              "click",
+              true,
+              "Perfil",
+              "mouse",
+              754
+            ],
+            [
+              "pointerdown",
+              true,
+              "Datos",
+              "touch",
+              1176
+            ],
+            [
+              "pointerup",
+              true,
+              "Datos",
+              "touch",
+              1225
+            ],
+            [
+              "click",
+              true,
+              "Datos",
+              "mouse",
+              1236
+            ],
+            [
+              "pointerdown",
+              true,
+              "Inicio",
+              "touch",
+              1676
+            ],
+            [
+              "pointerup",
+              true,
+              "Inicio",
+              "touch",
+              1725
+            ],
+            [
+              "click",
+              true,
+              "Inicio",
+              "mouse",
+              1737
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari light",
+          "name": "arrastre con inversión",
+          "visits": [
+            "home",
+            "chat"
+          ],
+          "visible": 70,
+          "dual": 0,
+          "uniqueCenters": 49,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Inicio",
+              "touch",
+              631
+            ],
+            [
+              "pointerup",
+              true,
+              "Inicio",
+              "touch",
+              1446
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari light",
+          "name": "cancelación vertical",
+          "visits": [
+            "chat"
+          ],
+          "visible": 78,
+          "dual": 0,
+          "uniqueCenters": 41,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Coach",
+              "touch",
+              336
+            ],
+            [
+              "pointerup",
+              true,
+              "Coach",
+              "touch",
+              1137
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari light",
+          "name": "regreso al origen",
+          "visits": [
+            "chat"
+          ],
+          "visible": 68,
+          "dual": 0,
+          "uniqueCenters": 48,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Coach",
+              "touch",
+              472
+            ],
+            [
+              "pointerup",
+              true,
+              "Coach",
+              "touch",
+              1270
+            ]
+          ]
+        }
+      ],
+      "successiveTapIntervalsMs": [
+        517,
+        482,
+        501
+      ]
+    },
+    "dark": {
+      "frames": 372,
+      "doubleFrames": 0,
+      "events": [
+        {
+          "phase": "candidate",
+          "section": "Safari dark",
+          "name": "tap Inicio → Coach",
+          "visits": [
+            "home",
+            "chat"
+          ],
+          "visible": 32,
+          "dual": 0,
+          "uniqueCenters": 19,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Coach",
+              "touch",
+              79
+            ],
+            [
+              "pointerup",
+              true,
+              "Coach",
+              "touch",
+              127
+            ],
+            [
+              "click",
+              true,
+              "Coach",
+              "mouse",
+              131
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari dark",
+          "name": "toques rápidos",
+          "visits": [
+            "profile",
+            "home",
+            "profile",
+            "charts",
+            "home"
+          ],
+          "visible": 120,
+          "dual": 0,
+          "uniqueCenters": 67,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Inicio",
+              "touch",
+              193
+            ],
+            [
+              "pointerup",
+              true,
+              "Inicio",
+              "touch",
+              259
+            ],
+            [
+              "click",
+              true,
+              "Inicio",
+              "mouse",
+              269
+            ],
+            [
+              "pointerdown",
+              true,
+              "Perfil",
+              "touch",
+              679
+            ],
+            [
+              "pointerup",
+              true,
+              "Perfil",
+              "touch",
+              743
+            ],
+            [
+              "click",
+              true,
+              "Perfil",
+              "mouse",
+              754
+            ],
+            [
+              "pointerdown",
+              true,
+              "Datos",
+              "touch",
+              1177
+            ],
+            [
+              "pointerup",
+              true,
+              "Datos",
+              "touch",
+              1242
+            ],
+            [
+              "click",
+              true,
+              "Datos",
+              "mouse",
+              1254
+            ],
+            [
+              "pointerdown",
+              true,
+              "Inicio",
+              "touch",
+              1636
+            ],
+            [
+              "pointerup",
+              true,
+              "Inicio",
+              "touch",
+              1709
+            ],
+            [
+              "click",
+              true,
+              "Inicio",
+              "mouse",
+              1719
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari dark",
+          "name": "arrastre con inversión",
+          "visits": [
+            "home",
+            "chat"
+          ],
+          "visible": 69,
+          "dual": 0,
+          "uniqueCenters": 47,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Inicio",
+              "touch",
+              190
+            ],
+            [
+              "pointerup",
+              true,
+              "Inicio",
+              "touch",
+              989
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari dark",
+          "name": "cancelación vertical",
+          "visits": [
+            "chat"
+          ],
+          "visible": 78,
+          "dual": 0,
+          "uniqueCenters": 41,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Coach",
+              "touch",
+              165
+            ],
+            [
+              "pointerup",
+              true,
+              "Coach",
+              "touch",
+              966
+            ]
+          ]
+        },
+        {
+          "phase": "candidate",
+          "section": "Safari dark",
+          "name": "regreso al origen",
+          "visits": [
+            "chat"
+          ],
+          "visible": 73,
+          "dual": 0,
+          "uniqueCenters": 54,
+          "maxOpening": 1,
+          "pointer": [
+            [
+              "pointerdown",
+              true,
+              "Coach",
+              "touch",
+              145
+            ],
+            [
+              "pointerup",
+              true,
+              "Coach",
+              "touch",
+              960
+            ]
+          ]
+        }
+      ],
+      "successiveTapIntervalsMs": [
+        485,
+        500,
+        465
+      ]
+    }
+  },
+  "selectors": {
+    "light": {
+      "activationActivity": [
+        "Mes",
+        "Año",
+        "Semana"
+      ],
+      "activationInsights": [
+        "Mes",
+        "Año",
+        "Semana"
+      ],
+      "appearanceReturned": true,
+      "insightsMotion": {
+        "name": "Semana → Mes de Datos",
+        "visible": 35,
+        "dual": 0,
+        "uniqueCenters": 1,
+        "pointer": [
+          [
+            "click",
+            true,
+            "Mes",
+            "mouse",
+            228
+          ]
+        ],
+        "visits": [
+          "charts"
+        ],
+        "maxOpening": 0
+      },
+      "jsErrors": [],
+      "minTargetHeight": 48,
+      "oneCurrentAtRest": true
+    },
+    "dark": {
+      "activationActivity": [
+        "Mes",
+        "Año",
+        "Semana"
+      ],
+      "activationInsights": [
+        "Mes",
+        "Año",
+        "Semana"
+      ],
+      "appearanceReturned": true,
+      "insightsMotion": {
+        "name": "Semana → Mes de Datos",
+        "visible": 35,
+        "dual": 0,
+        "uniqueCenters": 1,
+        "pointer": [
+          [
+            "click",
+            true,
+            "Mes",
+            "mouse",
+            212
+          ]
+        ],
+        "visits": [
+          "charts"
+        ],
+        "maxOpening": 0
+      },
+      "jsErrors": [],
+      "minTargetHeight": 48,
+      "oneCurrentAtRest": true
+    }
+  }
+}
