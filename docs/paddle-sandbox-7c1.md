@@ -2,6 +2,8 @@
 
 La aplicación abre un checkout de prueba para una única línea recurrente. Calori verifica el precio y la identidad autenticada, guarda la relación y solicita que Paddle marque la transacción como facturada para bloquear los ítems antes de abrirla. La interfaz vuelve a consultar el estado después del checkout. El permiso cambia cuando el servidor confirma el cobro y aplica el período facturado en el catálogo de 7A. Preview y Production tienen las ventas deshabilitadas. [Checkout basado en una transacción](https://developer.paddle.com/build/transactions/pass-transaction-checkout/) · [Sandbox oficial](https://developer.paddle.com/sdks/sandbox/)
 
+Las cifras y referencias v1 de esta guía describen el ensayo original. Para instalar los cuatro precios nuevos del laboratorio y conservar los vínculos históricos, consultá la versión aprobada. [Catálogo Sandbox de la etapa 3](suscripciones-landing.md#precios-y-asociaciones-de-paddle-sandbox)
+
 ## 1. Preparar Paddle
 
 1. Creá una cuenta dedicada de Paddle Sandbox. En **Catalog → Products**, creá `Calori Pro` y `Calori Ultra`. Anotá los identificadores de ambos productos.

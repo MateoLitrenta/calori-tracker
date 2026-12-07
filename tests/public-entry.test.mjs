@@ -340,8 +340,11 @@ test('landing renders the product, FAQ and working account links before effects 
   assert.ok(product.filter(image => image.alt.trim()).length >= 4);
   const plans = document.querySelector('#planes');
   assert.deepEqual([...plans.querySelectorAll('[data-plan]')].map(card => card.dataset.plan), ['free', 'pro', 'ultra']);
-  assert.equal(plans.querySelectorAll('.lp-plan-rates').length, 0);
-  assert.equal(plans.querySelectorAll('.lp-plan-cost-unavailable').length, 2);
+  assert.equal(plans.querySelectorAll('.lp-plan-rates').length, 2);
+  assert.match(plans.textContent, /USD\s4,99/);
+  assert.match(plans.textContent, /USD\s9,99/);
+  assert.match(plans.textContent, /La contratación de planes pagos todavía no está disponible/);
+  assert.deepEqual([...plans.querySelectorAll('input[type=radio]')].map(input => input.checked), [true, false]);
   assert.match(plans.textContent, /2 al día · 30 al mes/);
   assert.equal(plans.querySelectorAll('button, a').length, 0);
   const faq = [...document.querySelectorAll('#preguntas details')];

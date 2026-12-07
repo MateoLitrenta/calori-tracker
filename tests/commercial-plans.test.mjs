@@ -30,7 +30,7 @@ function statusFor(activePlan = 'pro') {
   ].map(({ plan, analysisDays, planning, ...limits }) => ({ plan, limits, capabilities: { coach: plan !== 'free', mealEstimate: true,
     workoutEstimate: plan !== 'free', dictation: plan !== 'free', analysisDays, planning, goals: plan !== 'free' } }));
   const prices = [
-    ['free', 'month', 0], ['free', 'year', 0], ['pro', 'month', 399], ['pro', 'year', 1699], ['ultra', 'month', 599], ['ultra', 'year', 2299],
+    ['free', 'month', 0], ['free', 'year', 0], ['pro', 'month', 499], ['pro', 'year', 3593], ['ultra', 'month', 999], ['ultra', 'year', 7193],
   ].map(([plan, billingPeriod, amountCents]) => ({ id: `${plan}-${billingPeriod}`, plan, billingPeriod, amountCents, currency: 'USD', market: 'GLOBAL' }));
   const current = catalog.find(({ plan }) => plan === activePlan);
   return { enabled: true, entitlements: { ...current, enabled: true, subscription: null, catalog, prices } };
@@ -74,15 +74,15 @@ test('plan comparison shows current plan, monthly and yearly totals, equivalents
   assert.equal(dialog.querySelector('[data-current="true"]').dataset.plan, 'pro');
   assert.match(card('pro').textContent, /Plan vigente/);
   assert.match(card('free').textContent, /Gratis/);
-  assert.match(card('pro').textContent, /USD\s3,99/);
-  assert.match(card('ultra').textContent, /USD\s5,99/);
+  assert.match(card('pro').textContent, /USD\s4,99/);
+  assert.match(card('ultra').textContent, /USD\s9,99/);
   assert.deepEqual(buttons.map(button => button.getAttribute('aria-pressed')), ['true', 'false']);
 
   act(() => buttons[1].click());
   assert.deepEqual(buttons.map(button => button.getAttribute('aria-pressed')), ['false', 'true']);
   assert.match(card('free').textContent, /Gratis/);
-  assert.match(card('pro').textContent, /USD\s16,99.*por año.*Pago anual por adelantado.*USD\s1,42.*64,5\s?%/);
-  assert.match(card('ultra').textContent, /USD\s22,99.*por año.*Pago anual por adelantado.*USD\s1,92.*68\s?%/);
+  assert.match(card('pro').textContent, /USD\s35,93.*por año.*Pago anual por adelantado.*USD\s2,99.*Aproximadamente 40\s?%/);
+  assert.match(card('ultra').textContent, /USD\s71,93.*por año.*Pago anual por adelantado.*USD\s5,99.*Aproximadamente 40\s?%/);
   assert.doesNotMatch(dialog.textContent, /Planificación avanzada/);
   assert.equal(dialog.querySelector('form, a'), null);
   const actions = [...dialog.querySelectorAll('.commercial-plan-action')];
@@ -94,15 +94,15 @@ test('plan comparison shows current plan, monthly and yearly totals, equivalents
   assert.match(review.textContent, /Coach conversacionalIncluido/);
 
   render(sandbox, 'en');
-  assert.match(card('pro').textContent, /USD\s16\.99.*a year.*Annual payment upfront.*USD\s1\.42.*64\.5%/);
-  assert.match(card('ultra').textContent, /USD\s22\.99.*a year.*USD\s1\.92.*68%/);
+  assert.match(card('pro').textContent, /USD\s35\.93.*a year.*Annual payment upfront.*USD\s2\.99.*About 40%/);
+  assert.match(card('ultra').textContent, /USD\s71\.93.*a year.*USD\s5\.99.*About 40%/);
   const status = statusFor('ultra');
   status.paddleSandbox = { checkout: true, portal: false };
   status.entitlements.prices.find(price => price.id === 'pro-month').amountCents = 500;
   status.entitlements.prices.find(price => price.id === 'pro-year').amountCents = 1500;
   render(status, 'en');
   assert.equal(dialog.querySelector('[data-current="true"]').dataset.plan, 'ultra');
-  assert.match(card('pro').textContent, /USD\s15\.00.*USD\s1\.25.*75%/);
+  assert.match(card('pro').textContent, /USD\s35\.93.*USD\s2\.99.*About 40%/);
 });
 
 test('plan matrix uses the comparable catalog and the modal restores its launcher on Escape', t => {
@@ -153,16 +153,33 @@ test('Sandbox enables the available paid offers and the owned portal while plan 
   assert.deepEqual(actions(), [['Review change to Free', false], ['Review upgrade to Ultra', false]]);
 });
 
-test('a disabled installation can review the catalog without a current plan, prices or payment actions', t => {
+test('a disabled installation shows approved rates without a current plan or payment actions', t => {
   const { render } = setup(t);
   const dialog = render(null, 'en');
   assert.match(dialog.textContent, /Reference catalog/);
   assert.equal(dialog.querySelector('[data-current="true"]'), null);
   assert.equal(dialog.querySelector('.commercial-plan-action'), null);
-  assert.doesNotMatch(dialog.textContent, /USD|Subscribe to|Manage plan/);
+  assert.match(dialog.textContent, /USD\s4\.99/);
+  assert.doesNotMatch(dialog.textContent, /Subscribe to|Manage plan/);
   const [month, annual] = dialog.querySelectorAll('.commercial-plan-period button');
   assert.equal(month.getAttribute('aria-pressed'), 'true');
   act(() => annual.click());
   assert.equal(annual.getAttribute('aria-pressed'), 'true');
-  assert.match(dialog.textContent, /Price to be confirmed/);
+  assert.match(dialog.textContent, /USD\s35\.93.*Annual payment upfront.*About 40%/);
+});
+
+test('checkout stays hidden for stale or incompatible Paddle offers even if the sales flag is on', t => {
+  const { render } = setup(t);
+  const status = statusFor('free');
+  status.paddleSandbox = { checkout: true, portal: false };
+  const monthlyPro = status.entitlements.prices.find(price => price.id === 'pro-month');
+  const monthlyUltra = status.entitlements.prices.find(price => price.id === 'ultra-month');
+  monthlyPro.amountCents = 399;
+  monthlyUltra.market = 'US';
+  const dialog = render(status, 'en');
+  assert.match(dialog.textContent, /USD\s4\.99/);
+  assert.doesNotMatch(dialog.textContent, /Subscribe to/);
+  act(() => dialog.querySelectorAll('.commercial-plan-period button')[1].click());
+  assert.deepEqual([...dialog.querySelectorAll('.commercial-plan-action')].map(button => button.textContent),
+    ['Subscribe to Pro', 'Subscribe to Ultra']);
 });

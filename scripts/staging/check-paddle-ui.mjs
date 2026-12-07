@@ -130,7 +130,7 @@ async function emptyCoach(browser, engine) {
 
 async function portal(browser, engine) {
   const language = 'es';
-  const { context, page, state } = await openFixture(browser, catalog, origin, { account: 'pro', language, theme: 'dark', width: 390 });
+  const { context, page, state } = await openFixture(browser, catalog, origin, { account: 'pro', language, theme: 'dark', width: evidence && engine === 'chrome' ? 1440 : 390 });
   state.statuses.pro.paddleSandbox = { checkout: true, portal: true };
   state.statuses.pro.entitlements.subscription.source = 'web';
   try {
@@ -147,7 +147,18 @@ async function portal(browser, engine) {
     await noOverflow(subscription);
     const manage = subscription.getByRole('button', { name: 'Gestionar suscripción' });
     await manage.evaluate(button => button.scrollIntoView({ block: 'center' }));
-    if (evidence && engine === 'chrome') await page.screenshot({ path: join(evidence, '04-gestion-perfil-es.jpg') });
+    if (evidence && engine === 'chrome') {
+      await page.evaluate(() => document.fonts.ready);
+      await subscription.screenshot({ path: join(evidence, 'perfil-pro-oscuro-es.png'), animations: 'disabled' });
+      await subscription.getByRole('button', { name: 'Comparar planes', exact: true }).click();
+      const comparison = page.getByRole('dialog', { name: 'Planes de Calori' });
+      await comparison.getByRole('button', { name: 'Anual', exact: true }).click();
+      await comparison.locator('.commercial-plan-cards').screenshot({
+        path: join(evidence, 'comparador-anual-oscuro-es.png'), animations: 'disabled',
+      });
+      await page.keyboard.press('Escape');
+      await comparison.waitFor({ state: 'hidden' });
+    }
     await manage.click();
     await page.waitForURL(portalUrl);
     await page.getByText('Portal simulado').waitFor();
@@ -175,6 +186,17 @@ async function disabled(browser, engine) {
     await dialog.getByText('Reference catalog. Limits are shown to compare the plans.').waitFor();
     assert.ok(await dialog.getByRole('heading', { name: 'Calori plans', exact: true }).evaluate(el => el.ownerDocument.activeElement === el));
     assert.equal(await dialog.locator('[data-current="true"], .commercial-plan-action').count(), 0);
+    await dialog.getByRole('button', { name: 'Annual', exact: true }).click();
+    const pro = dialog.locator('.commercial-plan-card[data-plan="pro"]');
+    const ultra = dialog.locator('.commercial-plan-card[data-plan="ultra"]');
+    assert.match(await pro.innerText(), /USD\s35\.93[\s\S]*USD\s2\.99[\s\S]*About 40%/);
+    assert.match(await ultra.innerText(), /USD\s71\.93[\s\S]*USD\s5\.99[\s\S]*About 40%/);
+    assert.equal(await dialog.getByRole('button', { name: /^Subscribe to/ }).count(), 0);
+    if (evidence && engine === 'webkit') {
+      await page.evaluate(() => document.fonts.ready);
+      await pro.screenshot({ path: join(evidence, 'comparador-pro-anual-claro-en.png'), animations: 'disabled' });
+      await ultra.screenshot({ path: join(evidence, 'comparador-ultra-anual-claro-en.png'), animations: 'disabled' });
+    }
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert.ok(await compareButton.evaluate(el => el.ownerDocument.activeElement === el));

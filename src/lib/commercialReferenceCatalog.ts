@@ -1,12 +1,7 @@
 import type { CommercialPlanSummary } from '../types/commercial.ts';
 import type { CommercialOffer } from './commercialOffers.ts';
 
-declare const __CALORI_REFERENCE_PRICING__: boolean;
-
-export const commercialReferencePricingVisible =
-  typeof __CALORI_REFERENCE_PRICING__ !== 'undefined' && __CALORI_REFERENCE_PRICING__;
-
-// Display-only snapshot of the GLOBAL USD laboratory catalog. The server owns user entitlements.
+// Informational GLOBAL USD catalog. The server owns user entitlements and checkout.
 export const commercialReferencePlans: CommercialPlanSummary[] = [
   {
     "plan": "free",
@@ -76,8 +71,8 @@ export const commercialReferencePlans: CommercialPlanSummary[] = [
 export const commercialReferencePrices: CommercialOffer[] = [
   { plan: 'free', billingPeriod: 'month', currency: 'USD', market: 'GLOBAL', amountCents: 0 },
   { plan: 'free', billingPeriod: 'year', currency: 'USD', market: 'GLOBAL', amountCents: 0 },
-  { plan: 'pro', billingPeriod: 'month', currency: 'USD', market: 'GLOBAL', amountCents: 399 },
-  { plan: 'pro', billingPeriod: 'year', currency: 'USD', market: 'GLOBAL', amountCents: 1699 },
-  { plan: 'ultra', billingPeriod: 'month', currency: 'USD', market: 'GLOBAL', amountCents: 599 },
-  { plan: 'ultra', billingPeriod: 'year', currency: 'USD', market: 'GLOBAL', amountCents: 2299 },
+  { plan: 'pro', billingPeriod: 'month', currency: 'USD', market: 'GLOBAL', amountCents: 499 },
+  { plan: 'pro', billingPeriod: 'year', currency: 'USD', market: 'GLOBAL', amountCents: 3593 },
+  { plan: 'ultra', billingPeriod: 'month', currency: 'USD', market: 'GLOBAL', amountCents: 999 },
+  { plan: 'ultra', billingPeriod: 'year', currency: 'USD', market: 'GLOBAL', amountCents: 7193 },
 ];

@@ -8,7 +8,7 @@ export function renderLandingStartup(language: Language) {
   return renderToStaticMarkup(
     <ThemeProvider defaultTheme="light">
       <LanguageProvider initialLanguage={language}>
-        <LandingPage onNavigate={() => {}} />
+        <LandingPage startup onNavigate={() => {}} />
       </LanguageProvider>
     </ThemeProvider>,
   );

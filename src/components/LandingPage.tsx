@@ -14,6 +14,7 @@ type PublicPath = '/login' | '/register';
 
 type LandingPageProps = {
   onNavigate: (path: PublicPath) => void;
+  startup?: boolean;
 };
 
 const shots = {
@@ -103,7 +104,7 @@ function BrandLink({ label }: { label: string }) {
   </a>;
 }
 
-export default function LandingPage({ onNavigate }: LandingPageProps) {
+export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
   const { theme } = useTheme();
   const { language } = useLanguage();
   const copy = landing[language];
@@ -229,7 +230,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
           </figure>
         </section>
 
-        <LandingPlans language={language} />
+        <LandingPlans language={language} startup={startup} />
 
         <section id="preguntas" tabIndex={-1} className="lp-faq lp-container" aria-labelledby="lp-faq-title">
           <h2 id="lp-faq-title">{copy.faq.title}</h2>

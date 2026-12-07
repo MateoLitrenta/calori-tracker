@@ -2,9 +2,9 @@
 
 ## Tercera entrega de diseño · Mi suscripción y landing en revisión
 
-Perfil presenta el plan, los beneficios, la vigencia y el consumo confirmados por Calori. El comparador permite consultar las diferencias de límites y la disponibilidad de Coach al considerar otro plan. La landing explica Gratis, Pro y Ultra en español e inglés. Preview y el laboratorio identifican los importes de referencia Sandbox. Los precios públicos mensuales y anuales siguen pendientes de aprobación.
+Perfil y la landing permiten comparar Gratis, Pro y Ultra en español e inglés, con selección mensual o anual. Pro tiene precios aprobados de USD 4,99 al mes y USD 35,93 al año. Ultra tiene precios aprobados de USD 9,99 al mes y USD 71,93 al año. El cobro anual es anticipado y ahorra aproximadamente 40 %. Gratis mantiene el registro manual ilimitado, dos solicitudes de IA diarias y acceso a Coach desactivado.
 
-El portal de Paddle sigue disponible en el laboratorio para la cuenta web habilitada. Las acciones nativas de Apple y Google corresponden a una entrega posterior. Las ventas permanecen desactivadas y la configuración comercial y SQL conserva su alcance de laboratorio. [Alcance y decisiones de la etapa](suscripciones-landing.md) · [Evidencia de revisión](evidence/subscriptions-landing/README.md)
+El catálogo Sandbox incorpora las nuevas versiones debajo de los productos vigentes. Calori conserva los vínculos de precios anteriores para suscripciones y cobros históricos. La propuesta SQL y el portal web permanecen limitados al laboratorio. Apple y Google siguen pendientes de integración nativa. Las ventas continúan desactivadas. [Precios, asociaciones y alcance](suscripciones-landing.md) · [Rentabilidad y costes](monetizacion-7a.md) · [Evidencia del PR #125](evidence/subscriptions-landing/README.md)
 
 ## Retoques visuales · Segunda entrega integrada
 

@@ -14,14 +14,13 @@ const previewCommit = process.env.VERCEL_ENV === 'preview' && /^[a-f0-9]{40}$/.t
 
 if (previewCommit) console.info('Calori Preview · ' + previewCommit)
 
-function landingStartup(define: Record<string, string>): Plugin {
+function landingStartup(): Plugin {
   return {
     name: 'calori-landing-startup',
     apply: 'build',
     async transformIndexHtml(html) {
       const renderer = await build({
         configFile: false,
-        define,
         logLevel: 'error',
         plugins: [react()],
         build: { ssr: 'src/components/LandingStartup.tsx', minify: false, write: false },
@@ -58,15 +57,8 @@ export default defineConfig(({ mode }) => {
     throw new Error('Use npm run mobile:build for the Calori laboratory bundle')
   }
 
-  const localCommercialReview = !environment.VERCEL && !environment.VERCEL_ENV
-    && environment.VITE_CALORI_COMMERCIAL_REFERENCE === 'true'
-  const define = {
-    __CALORI_PREVIEW_COMMIT__: JSON.stringify(previewCommit),
-    __CALORI_REFERENCE_PRICING__: JSON.stringify(!mobile && (Boolean(previewCommit) || localCommercialReview)),
-  }
-
   return {
-    define,
+    define: { __CALORI_PREVIEW_COMMIT__: JSON.stringify(previewCommit) },
     build: { outDir: mobile ? 'dist-mobile' : 'dist' },
     plugins: [
       react(),
@@ -80,7 +72,7 @@ export default defineConfig(({ mode }) => {
             .replace('width=device-width, initial-scale=1.0', 'width=device-width, initial-scale=1.0, viewport-fit=cover')
             .replace(/<title>[^<]*<\/title>/, '<title>Calori Lab</title>')
         },
-      } : landingStartup(define),
+      } : landingStartup(),
     ],
   }
 })

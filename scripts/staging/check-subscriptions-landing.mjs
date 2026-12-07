@@ -4,12 +4,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildCatalogData } from './commercial-ui-catalog.mjs';
 
-const variants = [
-  { mode: 'reference', origin: process.env.CALORI_LANDING_REFERENCE_ORIGIN },
-  { mode: 'default', origin: process.env.CALORI_LANDING_DEFAULT_ORIGIN },
-].filter(({ origin }) => origin);
-assert.ok(variants.length, 'Set at least one CALORI_LANDING_*_ORIGIN to a loopback server');
-for (const { origin } of variants) assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+const origin = process.env.CALORI_LANDING_ORIGIN ?? 'http://127.0.0.1:4336';
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const { PLAYWRIGHT_MODULE: playwrightModule } = process.env;
 assert.ok(playwrightModule, 'Set PLAYWRIGHT_MODULE to the Playwright index.mjs file');
 
@@ -37,23 +33,16 @@ function matchesPlan(cards, language) {
   for (const { plan, title } of cards) assert.equal(title, planNames[language][plan]);
 }
 
-function verifyReferenceAmounts(cards, language) {
+function checkAmounts(cards, period, language) {
   for (const { plan, text } of cards.filter(card => card.plan !== 'free')) {
-    for (const interval of intervals) {
-      const offer = prices.find(price => price.plan === plan && price.billingPeriod === interval);
-      assert.ok(offer, 'Internal Sandbox catalog has a matching offer');
-      assert.match(text, pricePattern(offer, language), plan + ' ' + interval + ' reflects SQL Sandbox price');
+    const offer = prices.find(price => price.plan === plan && price.billingPeriod === period);
+    assert.ok(offer, 'The published offer must exist in the isolated SQL catalog');
+    assert.match(text, pricePattern(offer, language), plan + ' ' + period + ' price');
+    if (period === 'year') {
+      assert.match(text, pricePattern({ amountCents: Math.round(offer.amountCents / 12) }, language));
+      assert.match(text, language === 'es' ? /Pago anual por adelantado/ : /Annual payment upfront/);
+      assert.match(text, language === 'es' ? /Aproximadamente 40\s?%/ : /About 40%/);
     }
-  }
-}
-
-function verifyNoPublishedAmounts(cards, language) {
-  for (const { plan, text } of cards.filter(card => card.plan !== 'free')) {
-    for (const price of prices.filter(price => price.plan === plan)) {
-      assert.doesNotMatch(text, pricePattern(price, language), 'Sandbox prices stay out of default public rendering');
-    }
-    assert.doesNotMatch(text, /(?:USD|US\$|\$)\s*\d|\d+[.,]\d{2}\s*USD/i,
-      'Default landing cannot present a priced offer before approval');
   }
 }
 
@@ -101,9 +90,7 @@ function verifyLimits(cards, language) {
   }
 }
 
-async function check(browser, engine, variant, { width, language, theme }) {
-  const { origin, mode } = variant;
-  const reference = mode === 'reference';
+async function check(browser, engine, { width, language, theme }) {
   const context = await browser.newContext({
     locale: language === 'es' ? 'es-AR' : 'en-US',
     viewport: { width, height: width < 641 ? 852 : 960 },
@@ -163,19 +150,30 @@ async function check(browser, engine, variant, { width, language, theme }) {
     const cards = await summaries(section);
     matchesPlan(cards, language);
     verifyLimits(cards, language);
-    if (reference) {
-      verifyReferenceAmounts(cards, language);
-      assert.match(await section.innerText(), /sandbox/i, 'Illustrative amounts must be labeled');
-    } else {
-      verifyNoPublishedAmounts(cards, language);
-    }
+    checkAmounts(cards, 'month', language);
+    assert.match(await section.innerText(), language === 'es'
+      ? /La contratación de planes pagos todavía no está disponible/ : /Paid subscriptions are not available yet/);
+
+    const monthly = section.getByRole('radio', { name: language === 'es' ? 'Mensual' : 'Monthly' });
+    const annual = section.getByRole('radio', { name: language === 'es' ? 'Anual' : 'Annual' });
+    assert.ok(await monthly.isChecked());
+    const touchTarget = await annual.boundingBox();
+    assert.ok(touchTarget && touchTarget.height >= 44);
+    await monthly.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.ok(await annual.isChecked(), 'Arrow key changes the billing period');
+    const annualCards = await summaries(section);
+    checkAmounts(annualCards, 'year', language);
+    verifyLimits(annualCards, language);
+    await annual.press('ArrowLeft');
+    assert.ok(await monthly.isChecked());
+    checkAmounts(await summaries(section), 'month', language);
 
     const startup = await startupCards(page, await response.text(), language);
     if (process.argv.includes('--require-startup')) assert.ok(startup, 'Boot templates must be present in a build');
     if (startup) {
       matchesPlan(startup, language);
-      if (reference) verifyReferenceAmounts(startup, language);
-      else verifyNoPublishedAmounts(startup, language);
+      checkAmounts(startup, 'month', language);
     }
     const overflow = await section.evaluate(element => Math.max(
       document.documentElement.scrollWidth - innerWidth,
@@ -194,11 +192,15 @@ async function check(browser, engine, variant, { width, language, theme }) {
     assert.deepEqual(dangerous, [], 'No attempted provider or checkout requests');
     assert.deepEqual(errors, [], 'No uncaught browser errors');
 
-    const file = reference && engine === 'Chromium' && width === 1440 && language === 'es' && theme === 'light'
+    const file = engine === 'Chromium' && width === 1440 && language === 'es' && theme === 'light'
       ? 'landing-es-claro-escritorio.jpg'
-      : reference && engine === 'WebKit' && width === 390 && language === 'en' && theme === 'dark'
+      : engine === 'WebKit' && width === 390 && language === 'en' && theme === 'dark'
         ? 'landing-en-oscuro-movil.jpg' : undefined;
     if (evidence && file) {
+      if (width < 641) {
+        await annual.check();
+        assert.ok(await annual.isChecked());
+      }
       await page.evaluate(() => document.fonts.ready);
       const clip = await section.evaluate(element => {
         element.blur();
@@ -213,7 +215,7 @@ async function check(browser, engine, variant, { width, language, theme }) {
       await page.screenshot({ path: resolve(evidence, file), quality: 89, animations: 'disabled',
         fullPage: true, clip, style: '[data-landing-navigation] { visibility: hidden !important; }' });
     }
-    return { mode, engine, width, language, theme, overflow, keyboardAnchor: true, stagedPrices: reference,
+    return { engine, width, language, theme, overflow, keyboardAnchor: true, keyboardBillingPeriod: true,
       billingPeriods: intervals, limitsMatchSql: true, startupChecked: Boolean(startup), externalRequestsBlocked: blocked.length,
       billingRequests: dangerous.length, screenshot: evidence ? file ?? null : null };
   } finally {
@@ -221,23 +223,17 @@ async function check(browser, engine, variant, { width, language, theme }) {
   }
 }
 
-const referenceCases = [320, 390, 1440].flatMap(width => ['es', 'en'].flatMap(language =>
+const scenarios = [320, 390, 1440].flatMap(width => ['es', 'en'].flatMap(language =>
   ['light', 'dark'].map(theme => ({ width, language, theme }))));
-const defaultCases = [
-  { width: 320, language: 'en', theme: 'dark' },
-  { width: 1440, language: 'es', theme: 'light' },
-];
 const report = [];
 for (const [engine, type, options] of [['Chromium', chromium, { channel: 'chrome' }], ['WebKit', webkit, {}]]) {
   if (process.env.CALORI_QA_ENGINE && process.env.CALORI_QA_ENGINE !== engine) continue;
   const browser = await type.launch(options);
   try {
-    for (const variant of variants) {
-      for (const scenario of variant.mode === 'reference' ? referenceCases : defaultCases) {
-        const result = await check(browser, engine, variant, scenario);
-        report.push(result);
-        console.log(JSON.stringify(result));
-      }
+    for (const scenario of scenarios) {
+      const result = await check(browser, engine, scenario);
+      report.push(result);
+      console.log(JSON.stringify(result));
     }
   } finally {
     await browser.close();

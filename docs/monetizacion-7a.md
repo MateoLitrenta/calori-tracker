@@ -1,8 +1,6 @@
 # Monetización 7A · costes y transición
 
-Modelo económico v1, 4 de diciembre de 2026. Los importes comerciales en esta proyección corresponden al catálogo inicial en USD. Las cifras de uso, conversión, mezcla de planes e infraestructura variable son supuestos para decidir si procede la activación comercial.
-
-La propuesta de precios y límites para la tercera entrega está en revisión. Esta especificación conserva los valores del catálogo del laboratorio que sustentan el modelo. [Suscripciones y landing](suscripciones-landing.md)
+Modelo económico v2, 7 de diciembre de 2026. La proyección usa los precios comerciales aprobados en USD, los límites vigentes y los supuestos de uso, conversión, mezcla de planes e infraestructura de 7A. La aprobación de los importes es independiente de la activación de las ventas. [Suscripciones y landing](suscripciones-landing.md)
 
 ## Capacidades comprobadas en la base de Calori
 
@@ -16,10 +14,10 @@ El historial propio sigue disponible desde Inicio, Datos y Perfil con cualquier 
 
 ## Catálogo y contrato comercial
 
-| Capacidad | Free | Pro | Ultra |
+| Capacidad | Gratis | Pro | Ultra |
 | --- | ---: | ---: | ---: |
-| Precio mensual en USD | 0 | 3,99 | 5,99 |
-| Precio anual anticipado en USD | 0 | 16,99 | 22,99 |
+| Precio mensual aprobado en USD | 0 | 4,99 | 9,99 |
+| Precio anual anticipado aprobado en USD | 0 | 35,93 | 71,93 |
 | Solicitudes de IA por día UTC | 2 | 10 | 30 |
 | Solicitudes de IA por mes calendario UTC | 30 | 100 | 200 |
 | Fotografías por día UTC | 1 | 2 | 6 |
@@ -29,7 +27,7 @@ El historial propio sigue disponible desde Inicio, Datos y Perfil con cualquier 
 | Ventanas de análisis de Coach | — | 7 días | 7, 14 y 30 días |
 | Planificación comercial acordada | — | Básica | Avanzada |
 
-Las estimaciones de comidas de Free incluyen texto y foto dentro del mismo cupo total. El registro manual y el historial completo, los gráficos de Semana, Mes y Año, perfil, idiomas y temas están incluidos en todos los planes. El catálogo en PostgreSQL fija capacidades, identificadores internos y precios iniciales en centavos enteros con moneda, mercados, versión y vigencia. La tabla de esta página describe ese catálogo para revisión. [Catálogo y permisos](../supabase/proposals/commercial-v7-a/001_catalog.sql) · [Tipos compartidos](../src/types/commercial.ts)
+Las estimaciones de comidas de Gratis incluyen texto y foto dentro del mismo cupo total. El registro manual ilimitado y el historial completo, los gráficos de Semana, Mes y Año, perfil, idiomas y temas están incluidos en todos los planes. La tabla combina los precios aprobados con las capacidades vigentes del servidor. La propuesta original de PostgreSQL conserva los importes históricos de Sandbox, Pro a USD 3,99 y 16,99 y Ultra a USD 5,99 y 22,99. Cada precio tiene moneda, mercado, versión y vigencia. [Catálogo original y permisos](../supabase/proposals/commercial-v7-a/001_catalog.sql) · [Precios y estado de la etapa](suscripciones-landing.md) · [Tipos compartidos](../src/types/commercial.ts)
 
 `GET /api/commercial/status?lang=es` verifica el JWT con Auth. Devuelve `{ enabled: false }` durante la etapa compatible o bien `{ enabled: true, entitlements, usage }`. `entitlements` contiene plan, suscripción vigente o histórica más reciente, límites, capacidades y precios. `usage` contiene las cuatro bolsas `daily`, `monthly`, `photoDaily` y `audioDaily` con límite, utilizado y restante, más `nextDailyReset` y `nextMonthlyReset`. Los límites diarios y mensuales operan simultáneamente. Los valores restantes pueden ser cero aun cuando el consumo histórico supere el límite tras un downgrade. Los lectores privados pueden usar este contrato para mostrar información comercial sin decidir permisos en el navegador. [API de consulta](../api/commercial/status.ts) · [Cliente autenticado](../src/services/commercial.ts) · [Catálogo bilingüe](../src/i18n/commercial.ts)
 
@@ -43,7 +41,7 @@ En un laboratorio independiente, instalar primero el esquema de la rama base y c
 
 ## Medición de Gemini
 
-Se usa la tarifa Standard de pago de Gemini Developer API para `gemini-3.5-flash-lite`, verificada el 4 de diciembre de 2026. Por millón de tokens, la entrada de texto, imagen, vídeo o audio cuesta USD 0,30, la lectura de entrada en caché USD 0,03 y la salida con pensamiento USD 2,50. La tabla oficial también lista USD 1,00 por millón de tokens-hora para almacenar caché de contexto. La proyección usa la tarifa de pago, sin depender de créditos, cupo gratuito, Batch o Flex. Las solicitudes actuales usan `generateContent` sin aprovisionar caché explícita ni habilitar búsquedas. [Tarifas de Google](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+Se usa la tarifa Standard de pago de Gemini Developer API para `gemini-3.5-flash-lite`, revalidada el 7 de diciembre de 2026. Por millón de tokens, la entrada de texto, imagen, vídeo o audio cuesta USD 0,30, la lectura de entrada en caché USD 0,03 y la salida con pensamiento USD 2,50. La tabla oficial también lista USD 1,00 por millón de tokens-hora para almacenar caché de contexto. La proyección usa la tarifa de pago, sin depender de créditos, cupo gratuito, Batch o Flex. Las solicitudes actuales usan `generateContent` sin aprovisionar caché explícita ni habilitar búsquedas. [Tarifas de Google](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
 `gemini-developer-standard-2026-12-04-v1` expresa cada estimación en nanoUSD enteros, con un nanoUSD igual a una milmillonésima de dólar. Cuenta la entrada en caché como parte del prompt y descuenta esa porción antes de aplicarle su tarifa. La salida suma candidatos y pensamiento una vez. Cuando falta uno de esos dos contadores, el total coherente menos el prompt y la entrada de herramientas permite recuperar la salida conjunta. Los subcontadores ausentes conservan el valor nulo. La caché sin informar se valora como entrada ordinaria. Si faltan datos para valorar la salida, el total es inconsistente, el modelo difiere o se reporta otro nivel de servicio, el coste queda sin estimar. Cada intento técnico medido tiene su propia estimación. [Referencia de uso de Google](https://aistudio.google.com/api-reference/generate-content#Resource:GenerateContentResponse) · [Cálculo versionado](../server/aiCost.ts)
 
@@ -51,17 +49,23 @@ El coste monetario se estima con el precio versionado y los contadores informado
 
 ## Ingreso equivalente y comisiones
 
-La mensualidad se cobra mes a mes. El anual se cobra por adelantado y otorga doce meses. Dividir el cobro anual por 12 da el equivalente mensual para comparar costes, mientras el flujo de caja conserva el cobro al comienzo del período. Esta tabla usa porcentajes hipotéticos aplicados proporcionalmente al bruto y redondea sólo al presentar importes.
+El cobro anual se hace por adelantado y otorga doce meses. El equivalente mensual distribuye ingreso y comisión sobre doce meses para compararlos con los costes. El flujo de caja conserva el cobro completo al comienzo del período. Doce mensualidades cuestan USD 59,88 en Pro y USD 119,88 en Ultra. El descuento anual es aproximadamente 40 % en ambos casos.
 
-| Plan y período | Cobro USD | Equivalente mensual bruto | Neto con 5 % | Neto con 15 % | Neto con 30 % |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Free | 0,00 | 0,00 | 0,00 | 0,00 | 0,00 |
-| Pro mensual | 3,99 | 3,99 | 3,79 | 3,39 | 2,79 |
-| Pro anual | 16,99 | 1,42 | 1,35 | 1,20 | 0,99 |
-| Ultra mensual | 5,99 | 5,99 | 5,69 | 5,09 | 4,19 |
-| Ultra anual | 22,99 | 1,92 | 1,82 | 1,63 | 1,34 |
+Las condiciones públicas de los proveedores se consultaron el 7 de diciembre de 2026. El modelo aplica el mismo precio en USD a los tres canales antes de impuestos y usa el cálculo teórico de la comisión sin redondear por transacción. Los escalones de precios, impuestos, conversión monetaria, condiciones regionales y términos de cada cuenta se confirman antes de configurar las tiendas.
 
-Las doce mensualidades cuestan USD 47,88 para Pro y USD 71,88 para Ultra. Los anuales ahorran 64,5 % y 68,0 % respectivamente sobre esos importes.
+- **Paddle web.** Tarifa pública estándar de 5 % más USD 0,50 por cobro. El fijo se aplica una vez al cobro anual. Paddle ofrece cotizaciones para transacciones inferiores a USD 10, por lo que los dos importes mensuales requieren confirmar la tarifa contractual. [Precios de Paddle](https://www.paddle.com/pricing)
+- **Apple App Store.** En las condiciones estándar, Calori recibe 70 % en el primer año de servicio pago de cada suscriptor y 85 % una vez acumulado el año, neto de impuestos aplicables. Small Business Program aplica 15 % de comisión desde el primer cobro si la cuenta está inscrita y califica según sus ingresos y los de sus cuentas asociadas. El modelo presenta ambos porcentajes y deja los regímenes regionales alternativos fuera de la proyección. [Suscripciones de Apple](https://developer.apple.com/app-store/subscriptions/) · [Small Business Program](https://developer.apple.com/app-store/small-business-program/)
+- **Google Play.** Para las suscripciones autorrenovables con Play Billing, el modelo aplica 15 % total. En Australia, EEE, Japón, Reino Unido y EE. UU., el cuadro publicado desglosa 10 % de servicio y 5 % de procesamiento para suscripciones. En los demás mercados, el cuadro mantiene el 15 % de suscripciones, independiente del ingreso anual. Las opciones de facturación alternativa se rigen por programas regionales y quedan fuera de la proyección. [Comisiones de Google Play](https://support.google.com/googleplay/android-developer/answer/112622?hl=en)
+
+| Plan y período | Cobro bruto | Bruto mensual equivalente | Neto Paddle | Neto Apple 15 % | Neto Apple 30 % | Neto Google 15 % |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gratis | 0,00 | 0,00 | 0,00 | 0,00 | 0,00 | 0,00 |
+| Pro mensual | 4,99 | 4,99 | 4,24 | 4,24 | 3,49 | 4,24 |
+| Pro anual | 35,93 | 2,99 | 2,80 | 2,55 | 2,10 | 2,55 |
+| Ultra mensual | 9,99 | 9,99 | 8,99 | 8,49 | 6,99 | 8,49 |
+| Ultra anual | 71,93 | 5,99 | 5,65 | 5,10 | 4,20 | 5,10 |
+
+Los importes de las cuatro columnas de neto son equivalentes mensuales en USD. El modelo presenta las comisiones del canal y deja separado el coste de RevenueCat. La tarifa pública Pro de RevenueCat toma el ingreso rastreado del mes antes de la comisión de tienda, con 1 % del total al superar el umbral publicado de USD 2.500. Si las 100 altas del caso central ocurren en un mes, los primeros cobros suman USD 2.661 aun cuando su equivalente mensual es USD 519,21. Si el acuerdo público se aplicara a todos esos cobros, la comisión adicional de ese mes sería USD 26,61. Las compras anuales hacen relevante esa diferencia entre cobros y equivalentes. [Tarifas y definición de MTR de RevenueCat](https://www.revenuecat.com/pricing/)
 
 ## Supuestos reproducibles
 
@@ -75,9 +79,9 @@ Los tokens por intento se indican como entrada / candidatos / pensamiento. Para 
 | Coach | 6000 / 350 / 70 | 11000 / 500 / 240 | 22000 / 1000 / 650 | 35000 / 1500 / 548 |
 | Dictado | 200 / 120 / 40 | 650 / 200 / 110 | 1800 / 350 / 250 | 3200 / 600 / 424 |
 
-En los tres primeros niveles, la mezcla porcentual por modalidad sigue el orden de la tabla. Para Free es 75 / 25 / 0 / 0 / 0, para Pro 25 / 15 / 10 / 40 / 10 y para Ultra 18 / 15 / 12 / 45 / 10. En el máximo, Free usa una foto diaria y Pro y Ultra dedican el cupo a Coach, la opción más cara de la muestra. El factor de intentos técnicos incluye reintentos y trabajo que pudo ser facturado aunque la solicitud comercial se haya devuelto. Es un multiplicador esperado en la proyección. En operación, los reintentos internos de una misma acción comparten su solicitud comercial.
+En los tres primeros niveles, la mezcla porcentual por modalidad sigue el orden de la tabla. Para Gratis es 75 / 25 / 0 / 0 / 0, para Pro 25 / 15 / 10 / 40 / 10 y para Ultra 18 / 15 / 12 / 45 / 10. En el máximo, Gratis usa una foto diaria y Pro y Ultra dedican el cupo a Coach, la opción más cara de la muestra. El factor de intentos técnicos incluye reintentos y trabajo que pudo ser facturado aunque la solicitud comercial se haya devuelto. Es un multiplicador esperado en la proyección. En operación, los reintentos internos de una misma acción comparten su solicitud comercial.
 
-| Uso | Solicitudes Free / Pro / Ultra al mes | Intentos por solicitud Free / Pro / Ultra | Foto y archivos retenidos por 1000 usuarios activos | IA por Free / Pro / Ultra, USD |
+| Uso | Solicitudes Gratis / Pro / Ultra al mes | Intentos por solicitud Gratis / Pro / Ultra | Foto y archivos retenidos por 1000 usuarios activos | IA por Gratis / Pro / Ultra, USD |
 | --- | --- | --- | ---: | --- |
 | Bajo | 5 / 15 / 25 | 1,02 / 1,02 / 1,02 | 50 GB | 0,0018 / 0,0209 / 0,0381 |
 | Medio | 12 / 40 / 75 | 1,05 / 1,05 / 1,05 | 150 GB | 0,0112 / 0,1097 / 0,2229 |
@@ -89,37 +93,68 @@ Calcular cada fila con estas expresiones, usando importes antes de redondear:
 ```text
 USD/intento = (tokens_entrada × 0,30 + (tokens_candidatos + tokens_pensamiento) × 2,50) / 1.000.000
 IA por usuario = solicitudes × intentos_por_solicitud × suma(peso_modalidad × USD/intento)
-Ingreso bruto = suma(usuarios_plan × (precio_mensual × fracción_mensual + precio_anual / 12 × fracción_anual))
-Ingreso neto = bruto × (1 - comisión)
+Neto por cobro = precio × (1 - comisión_porcentual) - cargo_fijo
+Neto mensual equivalente de una oferta = neto por cobro / meses facturados
+Ingreso neto de la cohorte = suma(cuentas de cada oferta × neto mensual equivalente de la oferta)
 Infraestructura = 45 + 0,02 × usuarios_activos + máximo(0, GB_archivos - 100) × 0,0213
-Contribución = ingreso neto - infraestructura - suma(usuarios_plan × IA por usuario)
-Margen de contribución = contribución / ingreso neto
+Contribución de una cuenta = neto_mensual_de_su_oferta - IA por usuario - infraestructura / usuarios_activos
+Contribución de la cohorte = ingreso neto - infraestructura - suma(usuarios_plan × IA por usuario)
+Margen de contribución = contribución de la cohorte / ingreso neto
 ```
 
-Una consulta media de Coach estima USD 0,00515 por intento a partir de 11.000 tokens de entrada y 740 de salida conjunta. Los USD 45 fijos son una referencia de Vercel Pro de un asiento más un proyecto Supabase Pro inicial. El modelo añade USD 0,02 por usuario activo como supuesto de sobrecostes variables de cómputo, base de datos y transferencia. Los archivos están separados de esos sobrecostes. Supabase incluye 100 GB en Pro y calcula exceso según GB-hora, aproximado aquí con GB medios durante el mes. En la operación real hay que medir el inventario total, incluidos archivos conservados de cuentas inactivas. El modelo cubre proveedor, comisión, infraestructura y archivos. Quedan fuera de la contribución proyectada impuestos, reembolsos, soporte, adquisición, salarios y otros gastos de operación. [Vercel Pro](https://vercel.com/docs/plans/pro-plan) · [Supabase Pro](https://supabase.com/pricing) · [Almacenamiento Supabase](https://supabase.com/docs/guides/platform/manage-your-usage/storage-size)
+Una consulta media de Coach estima USD 0,00515 por intento a partir de 11.000 tokens de entrada y 740 de salida conjunta. Los USD 45 fijos son una referencia de Vercel Pro de un asiento más un proyecto Supabase Pro inicial. El modelo añade USD 0,02 por usuario activo como supuesto de sobrecostes variables de cómputo, base de datos y transferencia. Los archivos están separados de esos sobrecostes. Supabase incluye 100 GB en Pro y calcula exceso según GB-hora, aproximado aquí con GB medios durante el mes. En la operación real hay que medir el inventario total, incluidos archivos conservados de cuentas inactivas. La contribución proyectada cubre IA, comisión del canal, infraestructura y archivos. Quedan fuera los costes netos de RevenueCat, impuestos, reembolsos, licencias de desarrollador, soporte, adquisición y salarios. [Vercel Pro](https://vercel.com/docs/plans/pro-plan) · [Supabase Pro](https://supabase.com/pricing) · [Almacenamiento Supabase](https://supabase.com/docs/guides/platform/manage-your-usage/storage-size)
 
-## Resultados para 1000 usuarios activos
+## Contribución por cuenta y canal
 
-El caso central tiene 900 Free, 70 Pro y 30 Ultra, con mitad de suscriptores anuales en cada plan de pago. Genera USD 307,79 brutos mensuales equivalentes y USD 292,40 / 261,62 / 215,45 después de comisiones de 5 % / 15 % / 30 %.
+Los valores son USD mensuales equivalentes después de IA y de repartir la infraestructura de la cohorte de 1.000 cuentas por partes iguales. Se redondea sólo para presentar. Bajo, medio y alto mantienen la mezcla de modalidades. Máximo supone agotar las cuotas con dos intentos por solicitud de Coach para los planes pagos, según la tabla anterior.
 
-| Uso | IA total | Infraestructura y archivos | Contribución 5 % | Contribución 15 % | Contribución 30 % |
+| Plan y período | Canal | Bajo | Medio | Alto | Cupo máximo |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Gratis | Todos | −0,07 | −0,08 | −0,12 | −0,22 |
+| Pro mensual | Paddle | 4,15 | 4,06 | 3,68 | 1,04 |
+| Pro mensual | Apple 15 % o Google 15 % | 4,16 | 4,07 | 3,68 | 1,04 |
+| Pro mensual | Apple 30 % | 3,41 | 3,32 | 2,93 | 0,29 |
+| Pro anual | Paddle | 2,72 | 2,63 | 2,24 | −0,40 |
+| Pro anual | Apple 15 % o Google 15 % | 2,46 | 2,37 | 1,98 | −0,66 |
+| Pro anual | Apple 30 % | 2,01 | 1,92 | 1,54 | −1,11 |
+| Ultra mensual | Paddle | 8,89 | 8,70 | 7,85 | 2,66 |
+| Ultra mensual | Apple 15 % o Google 15 % | 8,39 | 8,20 | 7,36 | 2,16 |
+| Ultra mensual | Apple 30 % | 6,89 | 6,70 | 5,86 | 0,67 |
+| Ultra anual | Paddle | 5,55 | 5,36 | 4,52 | −0,68 |
+| Ultra anual | Apple 15 % o Google 15 % | 4,99 | 4,81 | 3,96 | −1,23 |
+| Ultra anual | Apple 30 % | 4,09 | 3,91 | 3,06 | −2,13 |
+
+Cada nivel de uso de Gratis requiere financiación. Los planes pagos dejan contribución positiva en los escenarios bajo, medio y alto. Con el coste máximo supuesto, todas las variantes mensuales siguen positivas y ambos planes anuales generan pérdida en los tres canales. Los anuales ya pierden antes de asignarles infraestructura. Pro con Apple al 30 % tiene el margen mensual más estrecho en ese escenario.
+
+## Resultados para 1.000 usuarios activos
+
+El caso central tiene 900 cuentas Gratis, 70 Pro y 30 Ultra, con la mitad anual en cada plan pago. Genera USD 519,21 brutos al mes equivalentes. El ingreso neto mensual equivalente es USD 466,16 con Paddle, USD 441,33 con Apple o Google al 15 % y USD 363,45 con Apple al 30 %. Cada columna supone que todas las ventas pasan por ese canal.
+
+| Uso | IA total | Infraestructura y archivos | Contribución Paddle | Contribución Apple o Google 15 % | Contribución Apple 30 % |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Bajo | 4,19 | 65,00 | 223,22 | 192,44 | 146,27 |
-| Medio | 24,40 | 66,07 | 201,94 | 171,16 | 124,99 |
-| Alto | 106,42 | 71,39 | 114,59 | 83,81 | 37,64 |
-| Cupo máximo | 535,38 | 79,91 | −322,89 | −353,67 | −399,84 |
+| Bajo | 4,19 | 65,00 | 396,98 | 372,14 | 294,26 |
+| Medio | 24,40 | 66,07 | 375,70 | 350,86 | 272,98 |
+| Alto | 106,42 | 71,39 | 288,35 | 263,52 | 185,64 |
+| Cupo máximo | 535,38 | 79,91 | −149,13 | −173,97 | −251,85 |
 
-Con comisión de 15 %, el margen de contribución del caso central es 73,6 % en uso bajo, 65,4 % en medio, 32,0 % en alto y −135,2 % en el máximo. La siguiente sensibilidad mantiene uso medio y las mismas tarifas e infraestructura. La proporción anual se aplica a ambas categorías pagas.
+La sensibilidad mantiene uso medio e infraestructura. La proporción anual se aplica tanto a Pro como a Ultra.
 
-| Conversión y mezcla | Free / Pro / Ultra | Anuales | USD bruto mensual | Contribución 5 % | Contribución 15 % | Contribución 30 % |
+| Conversión | Gratis / Pro / Ultra | Anuales | Bruto mensual | Contribución Paddle | Contribución Apple o Google 15 % | Contribución Apple 30 % |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 3 % | 970 / 24 / 6 | 70 % | 71,34 | −13,08 | −20,21 | −30,91 |
-| 10 % | 900 / 70 / 30 | 50 % | 307,79 | 201,94 | 171,16 | 124,99 |
-| 20 % | 800 / 120 / 80 | 80 % | 450,13 | 321,64 | 276,63 | 209,11 |
+| 3 % | 970 / 24 / 6 | 70 % | 129,39 | 36,69 | 29,13 | 9,72 |
+| 10 % | 900 / 70 / 30 | 50 % | 519,21 | 375,70 | 350,86 | 272,98 |
+| 20 % | 800 / 120 / 80 | 80 % | 950,67 | 770,48 | 702,08 | 559,48 |
 
-El punto de equilibrio de conversión del caso central es cerca de 3,1 % con uso medio y 5,8 % con uso alto, manteniendo el reparto de pago 70 % Pro y 30 % Ultra, mitad anual y comisión de 15 %. Sale de dividir el coste de cada cuenta Free más infraestructura por usuario por la diferencia entre el ingreso neto medio de cada suscriptor y su coste de IA, añadiendo el coste Free evitado al convertir. En el estrés máximo el coste de IA del usuario pago medio supera su ingreso neto aun antes de financiar el grupo Free.
+Con 70 % de Pro y 30 % de Ultra entre cuentas pagas y la mitad anual, el punto de equilibrio de conversión en uso medio es aproximadamente 1,70 % con Paddle, 1,80 % con canales al 15 % y 2,20 % con Apple al 30 %. En uso alto sube a 2,87 %, 3,06 % y 3,85 %. Se divide el coste de IA de Gratis más infraestructura por cuenta entre el ingreso neto medio por suscriptor, menos su coste medio de IA, más el coste de IA evitado de una cuenta Gratis. En el máximo con Apple al 30 %, el ingreso neto del suscriptor medio queda por debajo de su coste de IA y la conversión por sí sola no resuelve la pérdida.
 
-Los precios y límites pueden sostener la mezcla central con demanda moderada. Los anuales tienen riesgo de pérdida con uso intensivo. En el estrés máximo, un único intento de Coach por solicitud ya costaría USD 1,56 por Pro y USD 3,12 por Ultra, por encima de sus ingresos anuales equivalentes con una comisión de 15 %, antes de infraestructura. Antes de la activación, medir percentiles de tokens, casos con costes ausentes, intentos por operación, consumo de fotos y audio, tasa de conversión y coste por cohorte. Si se confirma el riesgo, revisar junto al equipo la compactación de contexto, el uso de respuestas determinísticas cuando corresponda y el crecimiento gradual de la cohorte de lanzamiento. Cualquier ajuste de precios o límites requiere decisión explícita y comunicación en el catálogo.
+## Reducir el coste de IA con las cuotas vigentes
+
+- Compactar antecedentes de Coach y agrupar registros en resúmenes determinísticos con fechas, cobertura y origen explícitos. Evaluar regresiones de exactitud antes de reducir el contexto.
+- Resolver cálculos y consultas simples con los datos de Calori. Ajustar tamaños de salida y presupuesto de pensamiento por modalidad y controlar el tamaño de fotos y audio con pruebas de calidad de las estimaciones.
+- Revisar la frecuencia de reintentos por operación y los intentos facturados sin resultado. Aprovechar la idempotencia existente y reservar los reintentos internos para fallos recuperables. Conciliar la telemetría de p50, p95 y p99 con la factura de Gemini y contabilizar los intentos sin recuento.
+- Probar la reutilización de prefijos estables donde el proveedor pueda aplicar caché y medir ahorro neto de lectura y almacenamiento. Mantener aislado el contexto de cada cuenta.
+
+Con un intento por solicitud y el mismo perfil de tokens de estrés, la IA de un Pro al máximo cuesta USD 1,56 por mes y la de un Ultra USD 3,12. El equilibrio anual del escenario máximo exige reducir el coste de IA un 12,8 % para Pro y un 10,8 % para Ultra en Paddle, un 21,1 % y un 19,7 % con 15 %, y un 35,5 % y un 34,1 % con 30 %. Esos umbrales conservan el reparto de infraestructura y las cuotas actuales. La autorización comercial de las solicitudes permanece en el servidor.
 
 ## Transición comercial y proveedores futuros
 
@@ -134,7 +169,7 @@ Los precios y límites pueden sostener la mezcla central con demanda moderada. L
 - Medir el gasto real de Gemini por plan y cohorte, incluidos reintentos, modalidades y recuentos ausentes. Confirmar la rentabilidad anual con consumo observado, conversión, comisiones y costes de operación.
 - Completar la planificación avanzada estructurada de Ultra. Mantener la descripción comercial de 7B limitada a las capacidades comprobadas.
 - Elegir los proveedores de pago y comprobar la compatibilidad con Apple App Store y Google Play. Vincular las compras, renovaciones, cambios de plan, cancelaciones y restauraciones en entornos de prueba.
-- Aprobar la transición de usuarios existentes y el calendario de activación. El laboratorio de 7B usa cuentas sintéticas. Los controles de contratación, gestión y restauración quedan preparados para 7C.
+- Aprobar la transición de usuarios existentes y el calendario de activación. El laboratorio usa cuentas sintéticas. Paddle y RevenueCat se comprueban en Sandbox, y la integración nativa queda pendiente.
 
 ## Publicidad como opción futura
 

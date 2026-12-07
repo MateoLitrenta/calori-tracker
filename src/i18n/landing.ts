@@ -76,9 +76,7 @@ const es = {
   },
   plans: {
     title: 'Planes de Calori',
-    sandbox: 'Precios de Paddle Sandbox para esta revisión. Las ventas están desactivadas y los importes de lanzamiento siguen pendientes de aprobación.',
-    upcoming: 'Compará los planes del catálogo de prueba. La contratación está en preparación.',
-    pricePending: 'Importes mensuales y anuales por confirmar',
+    salesUnavailable: 'La contratación de planes pagos todavía no está disponible.',
     noCharge: 'Sin cargo',
     aiRequests: 'Solicitudes de IA',
     requestLimits: '{day} al día · {month} al mes',
@@ -205,9 +203,7 @@ const en = {
   },
   plans: {
     title: 'Calori plans',
-    sandbox: 'Paddle Sandbox prices for this review. Sales are disabled and launch prices are pending approval.',
-    upcoming: 'Compare the plans in the test catalog. Subscriptions are in preparation.',
-    pricePending: 'Monthly and annual prices to be confirmed',
+    salesUnavailable: 'Paid subscriptions are not available yet.',
     noCharge: 'No charge',
     aiRequests: 'AI requests',
     requestLimits: '{day} a day · {month} a month',

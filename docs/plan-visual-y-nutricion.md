@@ -19,7 +19,7 @@ La revisión estética menor previa al lanzamiento queda como deuda visual no bl
 
 En revisión. `SubscriptionProfile` presenta el plan, los beneficios, la vigencia y el consumo que confirma el servidor. `CommercialPlans` compara los planes y permite revisar cómo cambiarían sus límites. En el laboratorio, el portal de Paddle se habilita para la cuenta web correspondiente. La fecha efectiva de los cambios, el prorrateo y la integración de gestión y restauración de Apple y Google siguen pendientes. [Mi suscripción](../src/components/SubscriptionProfile.tsx) · [Comparador](../src/components/CommercialPlans.tsx)
 
-La landing presenta Gratis, Pro y Ultra. Los precios mensuales y anuales y sus equivalentes se muestran como referencia Sandbox en la Preview y el laboratorio. Antes de publicar precios Live quedan por aprobar los importes, el descuento anual y el alcance de la propuesta de dos comidas para Gratis. [Alcance comercial y decisiones](suscripciones-landing.md) · [Evidencia](evidence/subscriptions-landing/README.md)
+La landing presenta Gratis, Pro y Ultra. Muestra los precios aprobados y el ahorro anual aproximado de 40 %. Gratis conserva el registro manual ilimitado, dos solicitudes diarias de IA y un acceso a Coach desactivado. La activación de ventas y la política de cambios de plan siguen pendientes. [Alcance comercial y decisiones](suscripciones-landing.md) · [Evidencia](evidence/subscriptions-landing/README.md)
 
 ## Cuarta entrega · Macronutrientes
 

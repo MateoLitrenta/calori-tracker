@@ -1,28 +1,22 @@
 # Mi suscripción
 
-Perfil toma el plan, la vigencia y el consumo de la respuesta autenticada de Calori. Presenta el período de facturación junto al proveedor y muestra renovación o fin de cobertura según los datos disponibles. El comparador usa el catálogo devuelto por el servidor cuando hay una cuenta comercial habilitada. Si el servidor desactiva ese contexto, Perfil indica que la cuenta carece de asignación comercial en ese entorno. Desde ahí se puede abrir un catálogo de referencia de solo lectura.
-
-La previsión de un cambio muestra cómo variarían los límites y si el nuevo plan incluye Coach. Abrirla conserva las cuotas de la cuenta. La acción de gestión web abre el portal existente cuando el servidor confirma el acceso a Paddle Sandbox para esa suscripción. Las suscripciones de App Store y Google Play muestran dónde corresponde gestionar o cancelar el plan y explican que la restauración en Calori queda pendiente. Para una asignación manual se muestra la fecha de cobertura disponible.
-
-## Capturas sintéticas
+Perfil muestra el estado que confirma Calori con la sesión autenticada. El precio del comparador corresponde a suscripciones nuevas. Un cambio de período modifica la comparación y conserva el plan vigente, el acceso y las cuotas del usuario. El servidor autoriza de forma separada el checkout de prueba y el portal del titular.
 
 | Captura | Estado revisado |
 | --- | --- |
-| [Perfil Pro en escritorio](perfil-pro-oscuro-es.png) | ES, oscuro, 1440 px, proveedor Web, renovación y consumo |
-| [Identidad y beneficios de Perfil Ultra](perfil-ultra-claro-en.png) | EN, claro, 390 px, App Store, fin de cobertura |
-| [Cuotas y gestión de Perfil Ultra](perfil-ultra-cuotas-claro-en.png) | Misma sesión que la captura anterior, al desplazar el panel |
-| [Comparador anual de Perfil](comparador-anual-oscuro-es.png) | ES, oscuro, 1440 px, Pro y previsión de mejora a Ultra. Los importes se identifican como referencia |
+| [Perfil Pro en escritorio](perfil-pro-oscuro-es.png) | Cuenta sintética, proveedor Web, ES, tema oscuro |
+| [Comparador anual en escritorio](comparador-anual-oscuro-es.png) | Las dos ofertas anuales y el plan vigente, ES, tema oscuro |
+| [Pro anual en móvil](comparador-pro-anual-claro-en.png) | Ventas desactivadas, EN, tema claro, 390 px |
+| [Ultra anual en móvil](comparador-ultra-anual-claro-en.png) | Ventas desactivadas, EN, tema claro, 390 px |
+| [Vigencia y beneficios de Ultra App Store](perfil-ultra-claro-en.png) y [cuotas](perfil-ultra-cuotas-claro-en.png) | Capturas de la primera revisión con una cuenta sintética, EN, tema claro |
 
-## Validación
+Chromium y WebKit verificaron los cuatro recorridos de checkout simulado, rechazo y abandono, actualización del estado sólo después de confirmación del servidor, el portal de la cuenta propia, el historial de Coach en Gratis y navegación por teclado al abrir y cerrar el comparador. La regresión también verifica que el estado de ventas desactivadas muestra los precios sin acciones de compra y que una oferta Paddle anterior o de otro mercado no activa el botón.
 
-- Las 15 pruebas enfocadas de `commercial-profile` y `commercial-plans` cubren catálogo, vigencia, límites consumidos, excesos, expiración, separación de cuentas y gestión habilitada por proveedor.
-- En Chromium y Playwright WebKit, el ensayo verificó cuatro combinaciones de compra sintética, rechazo/abandono, ausencia de acceso concedido por la interfaz, gestión del titular Web, e ingreso y cierre del comparador mediante Enter y Escape con retorno del foco. Las respuestas de Paddle y Auth se interceptaron en el navegador.
-- En Chromium, la vista de App Store a 390 px usa dos columnas para los datos principales y reserva la fila completa para la vigencia. A 320 px y con el tamaño base del texto aumentado al 125 % a 390 px, los datos se apilan sin desbordar. En el caso de Google Play a 320 px también se verificó la vigencia y la ausencia de acciones con Paddle.
-- Durante la captura se verificó que abrir Perfil y comparar planes conserve el consumo y que la navegación de esas pantallas carezca de llamadas a checkout o al portal. La asociación y restauración reales de Apple y Google quedan para una etapa posterior.
+El ejecutor intercepta Paddle y Auth. La instalación y restauración real de Apple y Google sigue pendiente.
 
-El laboratorio de revisión existente admite `--account=pro --plans` y `--account=legacy --plans`. Con Vite local, `VITE_CALORI_COMMERCIAL_REFERENCE=true` muestra los importes del catálogo de referencia. Usá `PLAYWRIGHT_MODULE` apuntando a tu instalación local de Playwright y `CALORI_COMMERCIAL_QA_ORIGIN` con la URL de bucle local.
-
-```sh
-node scripts/staging/review-commercial-ui.mjs --account=pro --plans --language=es --theme=dark --width=1440
+~~~sh
+PLAYWRIGHT_MODULE=/ruta/local/playwright/index.mjs \
+CALORI_COMMERCIAL_QA_ORIGIN=http://127.0.0.1:4336 \
+CALORI_PADDLE_UI_EVIDENCE=/tmp/calori-precios-perfil \
 node scripts/staging/check-paddle-ui.mjs
-```
+~~~

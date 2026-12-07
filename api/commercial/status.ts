@@ -1,5 +1,6 @@
 import { authenticateAIRequest, aiErrorResponse, AIError } from '../../server/aiSecurity.ts';
 import { getCommercialStatus } from '../../server/commercial.ts';
+import { isPaddleSandboxCheckoutReady } from '../../server/paddle/checkout.ts';
 import { getPaddleSandboxConfig, paddleEntityId } from '../../server/paddle/client.ts';
 import { readPaddleCustomer } from '../../server/paddle/portal.ts';
 
@@ -13,10 +14,13 @@ export default {
       const config = status.enabled && getPaddleSandboxConfig();
       const headers = { 'Cache-Control': 'no-store' };
       if (!config) return Response.json(status, { headers });
-      const customer = await readPaddleCustomer(userId).catch(() => ({ customerId: null }));
+      const [customer, checkout] = await Promise.all([
+        readPaddleCustomer(userId).catch(() => ({ customerId: null })),
+        isPaddleSandboxCheckoutReady(config),
+      ]);
       return Response.json({
         ...status,
-        paddleSandbox: { checkout: config.salesEnabled, portal: paddleEntityId(customer.customerId, 'ctm') },
+        paddleSandbox: { checkout, portal: paddleEntityId(customer.customerId, 'ctm') },
       }, { headers });
     } catch (error) { return aiErrorResponse(error); }
   },
