@@ -1,17 +1,75 @@
-.calori-nav-glass {
-  position: absolute;
-  inset: 0;
-  isolation: isolate;
-  border-radius: inherit;
-  background: var(--fit-selection-fill);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 140ms ease-out;
+@property --calori-nav-glass-opacity {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
 }
 
-/* A new gesture owns the lens immediately; the orange CSS indicator stays below it. */
-.calori-nav-glass[data-active] { opacity: 1; transition: none; }
+.calori-nav-glass {
+  --glass-tint: var(--fit-selection-fill);
+  position: absolute;
+  inset: -1px;
+  isolation: isolate;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* The geometry stays with BottomNav. A drawn lens can replace the paint on it. */
+@supports (opacity: round(down, .6, 1)) {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .bottom-nav-track:has(.calori-nav-glass[data-glass-ready]) {
+      transition: --calori-nav-glass-opacity 110ms var(--motion-ease-control);
+    }
+    .bottom-nav-track:has(.calori-nav-glass[data-glass-ready][data-active]) { --calori-nav-glass-opacity: 1; }
+
+    .bottom-nav-track > .bottom-nav-indicator:has(> .calori-nav-glass[data-glass-ready]) {
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .bottom-nav-track > .bottom-nav-indicator:has(> .calori-nav-glass[data-glass-ready])::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border: 1px solid var(--fit-selection-edge);
+      border-radius: inherit;
+      background: var(--fit-selection-fill);
+      box-shadow: inset 0 1px 0 var(--glass-nav-tint-glint), inset 0 -1px 0 var(--glass-nav-edge-shade);
+      opacity: calc(1 - var(--calori-nav-glass-opacity));
+    }
+
+    .calori-nav-glass[data-glass-ready] { opacity: var(--calori-nav-glass-opacity); }
+
+    /* Switch between the two inks as the blend crosses the contrast threshold. */
+    :where(html.dark) .bottom-nav-track:has(.calori-nav-glass[data-glass-ready])
+      > .bottom-nav-item[aria-current="page"]:not([data-nav-ink]) { --fit-selection-ink: var(--fit-ink); }
+
+    :where(html.dark) .bottom-nav-track:has(.calori-nav-glass[data-glass-ready])
+      > .bottom-nav-item[data-nav-ink] {
+      --calori-nav-light-ink: round(down, calc(var(--calori-nav-glass-opacity) + .68), 1);
+      --fit-selection-ink: color-mix(in srgb, var(--fit-ink) calc(var(--calori-nav-light-ink) * 100%), var(--fit-on-orange));
+      color: var(--fit-selection-ink);
+    }
+  }
+}
+
+/* The solid alternative keeps dark ink on orange only at the actual destination. */
+@media (forced-colors: none) {
+  .bottom-nav-track:not(:has(.calori-nav-glass[data-glass-ready]), [data-drag-release]) > .bottom-nav-indicator {
+    transition: none;
+  }
+
+  :where(html.dark) .bottom-nav-track:is([data-dragging], [data-drag-release]):not(:has(.calori-nav-glass[data-glass-ready]))
+    > .bottom-nav-indicator {
+    background: color-mix(in srgb, var(--fit-selection-fill) 30%, var(--fit-surface));
+    box-shadow: none;
+  }
+
+  :where(html.dark) .bottom-nav-track:is([data-dragging], [data-drag-release]):not(:has(.calori-nav-glass[data-glass-ready]))
+    > .bottom-nav-item[aria-current="page"] { --fit-selection-ink: var(--fit-ink); }
+}
 
 @media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .calori-nav-glass { display: none; transition: none; }
+  .calori-nav-glass { display: none; }
 }

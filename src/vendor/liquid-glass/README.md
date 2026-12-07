@@ -1,6 +1,8 @@
 # Liquid Glass en Calori
 
-Snapshot del 6 de diciembre de 2026. La versión publicada en el historial del proyecto para este commit es 3.1.5. Los cuatro archivos TypeScript son copias literales del árbol `src/components/liquid-glass` en el commit `6dedc5d0e7f54b04740bf250d82dab23f9f0a72e`. [Origen fijado](https://github.com/bilalgursen/liquid-glass/tree/6dedc5d0e7f54b04740bf250d82dab23f9f0a72e/src/components/liquid-glass) · [Licencia MIT distribuida con Calori](../../../public/licenses/liquid-glass.txt)
+Snapshot del 6 de diciembre de 2026. La versión publicada en el historial del proyecto para este commit es 3.1.5. Los cuatro módulos se tomaron del árbol `src/components/liquid-glass` en el commit `6dedc5d0e7f54b04740bf250d82dab23f9f0a72e`. [Origen fijado](https://github.com/bilalgursen/liquid-glass/tree/6dedc5d0e7f54b04740bf250d82dab23f9f0a72e/src/components/liquid-glass) · [Licencia MIT distribuida con Calori](../../../public/licenses/liquid-glass.txt)
+
+Calori adaptó `glass-lens.tsx` para que el indicador plano entregue el contorno al primer cuadro dibujado. El mismo resorte controla el desplazamiento, el material y el retorno al naranja. Se retiró la aparición de una segunda lente bajo la pulsación y el desvanecimiento independiente de 140 ms. Al arrastrar, un único controlador acepta una opción al soltar dentro del grupo y recupera la anterior al cancelar. El motor WebGL2, el renderizador de capas y la captura del DOM conservan el snapshot original.
 
 `CaloriGlassSelector` usa el patrón de marcado propio que admite `GlassLens`. Calori controla las opciones, el foco, el valor y los colores. El motor y sus dos módulos auxiliares se cargan junto con la lente cuando el navegador admite la mejora. La integración usa React 19 y CSS local compatible con Tailwind 3. [Documentación de Tabs y GlassLens](https://liquidglass.onemorethink.dev/docs/tabs)
 

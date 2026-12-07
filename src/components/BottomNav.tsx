@@ -70,8 +70,9 @@ export default function BottomNav({ activeTab, onTabChange, language = 'es' }: B
     suppressClick.current = interrupted || current.moved;
     const { track, button, pointerId, frame } = current;
     if (frame !== null) window.cancelAnimationFrame(frame);
-    glassRef.current?.end(!interrupted && current.moved ? 240 : 0);
-    if (track.hasAttribute('data-dragging')) {
+    const returning = track.hasAttribute('data-dragging');
+    glassRef.current?.end(returning ? 240 : 0);
+    if (returning) {
       track.dataset.dragRelease = '';
       track.removeAttribute('data-dragging');
       dragStyles.forEach(property => track.style.removeProperty(property));

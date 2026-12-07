@@ -11,12 +11,13 @@ export type CaloriNavGlassHandle = {
 
 const plainMaterial = '(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)';
 const optics: GlassOptics = {
-  tintColor: 'var(--fit-selection-fill)',
-  refraction: 1.1,
-  dispersion: 0.04,
-  light: 0.45,
+  refraction: 1.2,
+  dispersion: 0.07,
+  light: 0.72,
+  rim: 0.82,
+  fresnel: 0.85,
+  mirror: 0.25,
   shadow: 0,
-  mirror: 0,
   cursorLight: false,
 };
 
@@ -58,8 +59,37 @@ export default function CaloriNavGlass({ value, ref }: { value: string; ref?: Re
     end(240);
   }, [value, start, end]);
 
+  useLayoutEffect(() => {
+    const element = host.current;
+    const buttons = element?.closest('.bottom-nav-track')?.querySelectorAll<HTMLButtonElement>('.bottom-nav-item');
+    const first = buttons?.[0];
+    if (!element || !kit || !first) return;
+
+    // The marker can still be over the previous destination after aria-current changes.
+    let covered: HTMLButtonElement | undefined;
+    const syncInk = () => {
+      const left = first.getBoundingClientRect();
+      const marker = element.getBoundingClientRect();
+      const index = Math.floor((marker.left + marker.width / 2 - left.left) / left.width);
+      const next = buttons?.[index];
+      if (covered === next) return;
+      covered?.removeAttribute('data-nav-ink');
+      if (next) next.dataset.navInk = '';
+      covered = next;
+    };
+    syncInk();
+    element.addEventListener('glass-measure', syncInk);
+    const observer = new ResizeObserver(syncInk);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      element.removeEventListener('glass-measure', syncInk);
+      covered?.removeAttribute('data-nav-ink');
+    };
+  }, [kit]);
+
   useEffect(() => {
-    if (!window.matchMedia || !window.WebGL2RenderingContext || !window.ResizeObserver || !window.IntersectionObserver) return;
+    if (!window.CSS?.supports('opacity', 'round(down, .6, 1)') || !window.matchMedia || !window.WebGL2RenderingContext || !window.ResizeObserver || !window.IntersectionObserver) return;
     const preference = window.matchMedia(plainMaterial);
     let mounted = true;
     const update = () => {
@@ -89,7 +119,7 @@ export default function CaloriNavGlass({ value, ref }: { value: string; ref?: Re
   const { GlassLayer } = kit;
   return (
     <span ref={host} className="calori-nav-glass" data-glass-host="" aria-hidden="true">
-      <GlassLayer material="clear" tint={0.88} optics={optics} swell={false} pull={false}
+      <GlassLayer material="clear" tint={0.34} optics={optics} swell={false} pull={false}
         backdrop=".bottom-nav-track" except=".bottom-nav-indicator, .bottom-nav-item"
         live={false} slack={{ x: 320, y: 8, fixedWidth: true }} />
     </span>

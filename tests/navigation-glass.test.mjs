@@ -49,6 +49,7 @@ test('navigation selection has a solid fallback and pairs system colors in force
     assert.equal(value(styles, indicator, 'border'), '1px solid var(--fit-selection-edge)');
     assert.equal(value(styles, indicator, 'background', forcedColors), 'Highlight');
   }
+  assert.equal(value(styles, ':where(html.dark) .sidebar-nav-indicator', 'box-shadow'), 'inset 0 1px 0 var(--glass-nav-tint-glint)');
   const current = ':is(.bottom-nav-item, .sidebar-nav-item)[aria-current="page"]';
   assert.equal(value(styles, current, 'color', forcedColors), 'HighlightText');
   assert.equal(value(styles, current + ':focus-visible', 'outline-color', forcedColors), 'HighlightText');

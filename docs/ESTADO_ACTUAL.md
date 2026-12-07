@@ -6,6 +6,8 @@ El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el d
 
 La revisión de color y movimiento del 6 de diciembre restaura verde para déficit y rojizo para superávit en Inicio, Actividad y Datos. La selección oscura usa el naranja de la fecha superior; el naranja claro se conserva. Los selectores funden la lente al indicador sólido al llegar y el menú inferior incorpora una capa Liquid Glass decorativa sobre su gesto existente. El PR #124 permanece en Draft para revisar esta actualización. [Cambios y alcance de la comprobación](evidence/visual-refinement/user-feedback.md)
 
+El candidato del PR #124 ajusta la continuidad de los selectores de Actividad, Datos y Apariencia, el vidrio de la barra móvil y el borde del indicador de la sidebar oscura. [Grabaciones, capturas y recorridos](evidence/visual-refinement/glass-polish/README.md)
+
 ## Retoques visuales · Primera entrega integrada
 
 El PR #123 se integró en `main` mediante `3b7570faa2499d8f4f01390c31f2e74a91419d88` y Vercel Production registró el despliegue READY para ese commit. [PR #123](https://github.com/MateoLitrenta/calori-tracker/pull/123) · [Despliegue](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/2zt1CarxfBaXUDKuE8mJx41ZCCVt)

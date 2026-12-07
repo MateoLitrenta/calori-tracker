@@ -1,0 +1,284 @@
+{
+  "before": {
+    "phase": "before",
+    "surface": "Safari, iPhone 17 Pro, iOS 26.5 Simulator",
+    "themes": [
+      {
+        "theme": "light",
+        "activity": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "insights": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "profile": {
+          "title": "Light",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "animated": {
+          "canvasFrames": 20,
+          "doubleFrames": 7
+        },
+        "navigation": {
+          "title": "Profile",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        }
+      },
+      {
+        "theme": "dark",
+        "activity": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "insights": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "profile": {
+          "title": "Dark",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "animated": {
+          "canvasFrames": 19,
+          "doubleFrames": 6
+        },
+        "navigation": {
+          "title": "Profile",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        }
+      }
+    ],
+    "errors": []
+  },
+  "after": {
+    "phase": "after",
+    "surface": "Safari, iPhone 17 Pro, iOS 26.5 Simulator",
+    "themes": [
+      {
+        "theme": "light",
+        "activity": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "insights": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "profile": {
+          "title": "Light",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "animated": {
+          "canvasFrames": 103,
+          "doubleFrames": 0,
+          "samples": [
+            {
+              "canvasFrames": 32,
+              "doubleFrames": 0
+            },
+            {
+              "canvasFrames": 33,
+              "doubleFrames": 0
+            },
+            {
+              "canvasFrames": 38,
+              "doubleFrames": 0
+            }
+          ]
+        },
+        "navigation": {
+          "title": "Profile",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ],
+          "htmlTheme": "light",
+          "highlighted": 1,
+          "webgl": true
+        }
+      },
+      {
+        "theme": "dark",
+        "activity": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "insights": {
+          "title": "Week",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "profile": {
+          "title": "Dark",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            44,
+            44,
+            44
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        },
+        "animated": {
+          "canvasFrames": 74,
+          "doubleFrames": 0,
+          "samples": [
+            {
+              "canvasFrames": 0,
+              "doubleFrames": 0
+            },
+            {
+              "canvasFrames": 35,
+              "doubleFrames": 0
+            },
+            {
+              "canvasFrames": 39,
+              "doubleFrames": 0
+            }
+          ]
+        },
+        "navigation": {
+          "title": "Profile",
+          "canvas": true,
+          "width": 402,
+          "targetHeights": [
+            48,
+            48,
+            48,
+            48
+          ],
+          "htmlTheme": "dark",
+          "highlighted": 1,
+          "webgl": true
+        }
+      }
+    ],
+    "errors": []
+  }
+}
