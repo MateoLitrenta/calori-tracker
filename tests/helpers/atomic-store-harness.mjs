@@ -2,13 +2,17 @@ import {readFile} from 'node:fs/promises';
 import React,{act} from 'react';
 import {JSDOM} from 'jsdom';
 import ts from 'typescript';
+import { createRecordIntent, createResetIntent, RecordPersistenceError, recordIntentDbUrl } from './record-intent-db.mjs';
 const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const methods=['fetchUserData','syncProfile','syncAvatarPath','completeOnboarding','fetchRecordSnapshot','commitRecordIntent','createRecordIntent','createResetIntent'];
 const imports={react:import.meta.resolve('react'),'../utils/helpers':new URL('../../src/utils/helpers.ts',import.meta.url).href,
  '../lib/habitDraft':new URL('../../src/lib/habitDraft.ts',import.meta.url).href,
  '../lib/coachConversation':new URL('../../src/lib/coachConversation.ts',import.meta.url).href,
  '../lib/supabase':url('export const supabase={auth:{getSession:()=>globalThis.__atomicStore.session(),onAuthStateChange:cb=>{globalThis.__atomicStore.emit=cb;return{data:{subscription:{unsubscribe(){}}}}}}};'),
- '../lib/db':url(methods.map(n=>`export const ${n}=(...a)=>globalThis.__atomicStore.db.${n}(...a);`).join('\n')),
+ '../lib/db':url([
+  `export { intentHasMealMacros, mealMacrosUnavailableMessage, RecordPersistenceError } from ${JSON.stringify(recordIntentDbUrl)};`,
+  ...methods.map(n=>`export const ${n}=(...a)=>globalThis.__atomicStore.db.${n}(...a);`),
+ ].join('\n')),
  'react-hot-toast':url('export default {error:(m,o)=>{globalThis.__atomicStore.errors.push(m);globalThis.__atomicStore.notifications.push({message:m,id:o?.id});},success(){}};')};
 const source=await readFile(new URL('../../src/hooks/useAppStore.ts',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2023}}).outputText
@@ -19,20 +23,19 @@ export const generation='22222222-2222-4222-8222-222222222222';
 export const nextGeneration='33333333-3333-4333-8333-333333333333';
 export const record={generation,version:null,dateStr:'2026-11-11',date:new Date('2026-11-11T12:00:00'),meals:[],workouts:[],water:0,steps:0};
 export const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
-export const failure=kind=>Object.assign(Error(kind),{kind});
-export async function mount(t,session=async()=>({data:{session:{user:{id:'A'}}}})){
+export const failure=kind=>new RecordPersistenceError(kind,kind);
+export async function mount(t,session=async()=>({data:{session:{user:{id:'A'}}}}),{mealMacrosWritable=false}={}){
  const dom=new JSDOM('<div id="root"></div>',{pretendToBeVisual:true});const saved={};
  for(const n of ['window','document','IS_REACT_ACT_ENVIRONMENT'])saved[n]=globalThis[n];
  globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
- const state={errors:[],notifications:[],session,calls:[],receipts:new Map(),mutationCount:0,server:{protocol:'atomic',generation,records:{}}};
+ const state={errors:[],notifications:[],session,calls:[],receipts:new Map(),mutationCount:0,server:{protocol:'atomic',mealMacrosWritable,generation,records:{}}};
  let sequence=0;
  state.db={
-  fetchUserData:async id=>({id,user_id:id,name:id,activity:'Activo',recordProtocol:'atomic',recordGeneration:state.server.generation,records:structuredClone(state.server.records)}),
+  fetchUserData:async id=>({id,user_id:id,name:id,activity:'Activo',recordProtocol:'atomic',mealMacrosWritable:state.server.mealMacrosWritable,recordGeneration:state.server.generation,records:structuredClone(state.server.records)}),
   syncProfile:async()=>{},syncAvatarPath:async()=>{},completeOnboarding:async()=>{},
   fetchRecordSnapshot:async()=>structuredClone(state.server),
-  createRecordIntent:r=>({kind:'save',operationId:crypto.randomUUID(),date:r.dateStr,generation:r.generation,expectedVersion:r.version??null,
-   fingerprint:JSON.stringify({date:r.dateStr,steps:r.steps,water:r.water,weight:r.weight,meals:r.meals,workouts:r.workouts}),record:structuredClone(r)}),
-  createResetIntent:gen=>({kind:'reset',operationId:crypto.randomUUID(),generation:gen,fingerprint:'reset'}),
+  createRecordIntent:(record,...args)=>({...createRecordIntent(record,...args),record:structuredClone(record)}),
+  createResetIntent,
   commitRecordIntent:async(owner,intent)=>{
    state.calls.push({owner,intent:structuredClone(intent)});
    if(state.receipts.has(intent.operationId))return state.receipts.get(intent.operationId);

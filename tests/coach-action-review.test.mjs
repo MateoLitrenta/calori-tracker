@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findRecordedCoachAction, parseRecordedCoachActions } from '../src/lib/coachActionReview.ts';
+import { findRecordedCoachAction, mealActionHasMacros, parseRecordedCoachActions, prepareCoachActionsForRecordWriter } from '../src/lib/coachActionReview.ts';
 
 const date = '2026-11-08';
 const mealId = '00000000-0000-4000-8000-000000000001';
@@ -54,4 +54,17 @@ test('Coach repeat detection compares known macros including zero and keeps lega
   assert.deepEqual(findRecordedCoachAction(withMacros({ fatG: 5 }), records, [receipt]), receipt);
   assert.equal(findRecordedCoachAction(withMacros({ proteinG: 15.3 }), days, [receipt]), undefined);
   assert.equal(findRecordedCoachAction(withMacros({ carbsG: 0.1 }), days, [receipt]), undefined);
+});
+
+test('only a fresh meal proposal drops nutrition keys when the record writer lacks macro support', () => {
+  const proposal = { ...action, payload: { ...action.payload, proteinG: 0, fatG: null, carbsG: 'untrusted' } };
+  const workout = { type: 'add_workout', payload: { calories: 42 } };
+  const source = [proposal, null, workout];
+  const reviewed = prepareCoachActionsForRecordWriter(source, false);
+  assert.deepEqual(reviewed, [action, null, workout]);
+  assert.equal(mealActionHasMacros(reviewed[0]), false);
+  assert.equal(mealActionHasMacros(proposal), true);
+  assert.equal(prepareCoachActionsForRecordWriter(source, true), source);
+  assert.equal(proposal.payload.proteinG, 0);
+  assert.equal(proposal.payload.fatG, null);
 });

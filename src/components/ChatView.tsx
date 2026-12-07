@@ -4,7 +4,8 @@ import './CoachComposer.css';
 import './CoachPhotos.css';
 import './CoachRecords.css';
 import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
-import { MealMacroFields } from './MealMacroFields';
+import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
+import { mealMacrosCopy } from '../i18n/mealMacros';
 import { mealMacroDraftsFromValues, parseMealMacroDraft, type MealMacroDrafts } from '../lib/mealMacroDrafts';
 import { readMealMacros } from '../lib/mealMacros';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
@@ -41,7 +42,7 @@ import { buildDailyEnergyContext, formatDateStr, generateUUID } from '../utils/h
 import type { UserProfile, MealType } from '../types';
 import { reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
 import type { RecordWriter } from '../lib/recordFeedback';
-import { findRecordedCoachAction, parseRecordedCoachActions, type RecordedCoachAction } from '../lib/coachActionReview';
+import { findRecordedCoachAction, mealActionHasMacros, parseRecordedCoachActions, prepareCoachActionsForRecordWriter, type RecordedCoachAction } from '../lib/coachActionReview';
 import { prepareCoachMealAction } from '../lib/coachMealNames';
 import { coachHistoryKey, readStoredCoachMessages, type ActionCommitDraft, type CoachConversationStore, type CoachMessage as Message, type PendingCoachRecord } from '../lib/coachConversation';
 import { getFocusedCoachProposalField } from '../lib/coachViewport';
@@ -422,6 +423,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const mounted = useRef(true);
   const confirmedActions = messages.flatMap(message => message.role === 'bot' ? message.recordedActions ?? [] : []);
   const recordedAction = (action: DataAction) => findRecordedCoachAction(action, activeProfile?.records ?? {}, confirmedActions);
+  const mealMacrosWritable = activeProfile?.mealMacrosWritable === true;
   const repeatedActions = pending?.actions.map(recordedAction) ?? [];
   const actionsToSave = pending?.actions.filter((_, index) => !repeatedActions[index] || pending.registerAgain.includes(index)) ?? [];
   const lastMessage = messages.at(-1);
@@ -700,6 +702,10 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!conversation.isCurrent(token) || !profile || isPastConversation || dateStr !== currentToday ||
       !isValidDateStr(actionDate) || actionDate > currentToday) {
       throw new Error(copy.error.recordDate);
+    }
+    if (profile.mealMacrosWritable !== true && actions.some((action, index) =>
+      (!included || included[index]) && mealActionHasMacros(action))) {
+      throw new Error(mealMacrosCopy[language].writePaused);
     }
     if (validActions(actions, currentToday).length !== actions.length ||
       actions.some(action => action.payload.dateStr !== actionDate)) {
@@ -1119,8 +1125,10 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       // naming policy cannot disguise a record already confirmed in this chat.
       const latestConfirmed = conversation.getSnapshot().messages.flatMap(message =>
         message.role === 'bot' ? message.recordedActions ?? [] : []);
-      const latestRecords = conversation.getProfile()?.records ?? {};
-      const actions = validActions(response.actions, todayStr).map(action =>
+      const latestProfile = conversation.getProfile();
+      const latestRecords = latestProfile?.records ?? {};
+      const proposedActions = prepareCoachActionsForRecordWriter(response.actions, latestProfile?.mealMacrosWritable === true);
+      const actions = validActions(proposedActions, todayStr).map(action =>
         findRecordedCoachAction(action, latestRecords, latestConfirmed) ? action : prepareCoachMealAction(action));
       const requestedActions = Array.isArray(response.actions) && response.actions.length > 0;
       const nextDecision = attachment ? current.goalDecision : requestedActions ? null : response.goalDecision ?? null;
@@ -1554,10 +1562,10 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                         </select>
                       </label>
                     )}
-                    {action.type === 'add_meal' ? <MealMacroFields language={language}
+                    {action.type === 'add_meal' && (mealMacrosWritable || mealActionHasMacros(action)) ? <MealMacroFields language={language}
                       drafts={{ ...mealMacroDraftsFromValues(language, readMealMacros(action.payload)), ...pending.macroDrafts?.[index] }}
                       onChange={(key, draft) => editProposal(index, key, parseMealMacroDraft(draft), { macros: { [key]: draft } })}
-                      disabled={isTyping || isPastConversation} inputClassName="chat-field" /> : null}
+                      disabled={!mealMacrosWritable || isTyping || isPastConversation} inputClassName="chat-field" /> : null}
                     <label className="flex flex-col gap-1 sm:col-span-2">
                       {copy.proposal.details}
                       <textarea value={String(action.payload.details ?? '')} disabled={isTyping || isPastConversation} onChange={e => editProposal(index, 'details', e.target.value)}
@@ -1565,8 +1573,11 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     </label>
                   </div>
                 ) : (
-                  <ProposedEntrySummary language={language} action={action} reviewed={!!pending.editedEntries?.includes(index)} />
+                  <ProposedEntrySummary language={language} action={action} reviewed={!!pending.editedEntries?.includes(index)}
+                    showMacros={mealMacrosWritable || mealActionHasMacros(action)} />
                 )}
+                {action.type === 'add_meal' && !mealMacrosWritable
+                  ? <MealMacroWriteNotice language={language} pending={mealActionHasMacros(action)} /> : null}
               </div>
             ))}
             {pending.needsValidation && !isPastConversation && <p className="chat-proposal-validation" role="alert">

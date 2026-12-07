@@ -45,6 +45,7 @@ export type DailyRecordsMap = Record<string, DailyRecord>;
 export interface UserProfile {
   recordGeneration?: string;
   recordProtocol?: 'unavailable' | 'prepared' | 'atomic' | 'read_only';
+  mealMacrosWritable?: boolean;
   id: string;
   user_id?: string;
   avatar_path?: string | null;

@@ -12,7 +12,8 @@
   font-weight: 650;
 }
 .meal-macro-portion,
-.meal-macro-validation {
+.meal-macro-validation,
+.meal-macro-write-notice {
   margin: .25rem 0 .55rem;
   color: var(--fit-quiet);
   font-size: .8125rem;
@@ -38,3 +39,4 @@
 .meal-macro-fields .meal-macro-field input[aria-invalid="true"] { outline: 1px solid var(--fit-danger); outline-offset: -1px; }
 .meal-macro-fields .meal-macro-field input[aria-invalid="true"]:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: 1px; }
 .meal-macro-validation { margin: .35rem 0 0; color: var(--fit-danger); }
+.meal-macro-write-notice { grid-column: 1 / -1; margin: 0; }

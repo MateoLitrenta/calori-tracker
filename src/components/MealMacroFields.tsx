@@ -5,6 +5,11 @@ import { parseMealMacroDraft, type MealMacroDrafts } from '../lib/mealMacroDraft
 import { MEAL_MACRO_KEYS, type MealMacroKey } from '../lib/mealMacros.ts';
 import './MealMacroFields.css';
 
+export function MealMacroWriteNotice({ language, pending = false }: { language: Language; pending?: boolean }) {
+  const copy = mealMacrosCopy[language];
+  return <p className="meal-macro-write-notice" role="status">{pending ? copy.writePaused : copy.writeUnavailable}</p>;
+}
+
 interface FieldsProps {
   language: Language;
   drafts: MealMacroDrafts;

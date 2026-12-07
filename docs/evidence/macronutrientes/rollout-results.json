@@ -1,0 +1,288 @@
+{
+  "database": "Supabase local aislado, Auth, PostgREST y PostgreSQL reales",
+  "browser": "Chromium en escritorio y viewport móvil; fixtures separados en Chromium y WebKit",
+  "ai": "Respuestas simuladas en el navegador; sin llamadas a Gemini",
+  "stages": [
+    {
+      "schema": "old",
+      "description": "Snapshot y escritor previos, sin columnas nutricionales",
+      "physicalColumns": false,
+      "declaredWriter": false,
+      "acknowledgedWrites": 6,
+      "runs": [
+        {
+          "mode": "ai-photo",
+          "language": "en",
+          "theme": "dark",
+          "viewport": 390,
+          "checks": {
+            "explicitCapability": false,
+            "providerReplySimulated": true,
+            "realRecordWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "ai-text",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": false,
+            "providerReplySimulated": true,
+            "realRecordWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "coach-photo",
+          "language": "en",
+          "theme": "dark",
+          "viewport": 390,
+          "checks": {
+            "explicitCapability": false,
+            "syntheticPhotoPreview": true,
+            "simulatedCoachWithRealWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "coach-text",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": false,
+            "simulatedCoachWithRealWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "manual",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": false,
+            "baseWriteAndEditReload": true
+          },
+          "writes": 2,
+          "simulations": 0
+        }
+      ]
+    },
+    {
+      "schema": "columns",
+      "description": "Columnas nutricionales presentes, snapshot y escritor previos",
+      "physicalColumns": true,
+      "declaredWriter": false,
+      "acknowledgedWrites": 6,
+      "runs": [
+        {
+          "mode": "ai-photo",
+          "language": "en",
+          "theme": "dark",
+          "viewport": 390,
+          "checks": {
+            "explicitCapability": false,
+            "providerReplySimulated": true,
+            "realRecordWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "ai-text",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": false,
+            "providerReplySimulated": true,
+            "realRecordWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "coach-photo",
+          "language": "en",
+          "theme": "dark",
+          "viewport": 390,
+          "checks": {
+            "explicitCapability": false,
+            "syntheticPhotoPreview": true,
+            "simulatedCoachWithRealWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "coach-text",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": false,
+            "simulatedCoachWithRealWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "manual",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": false,
+            "baseWriteAndEditReload": true
+          },
+          "writes": 2,
+          "simulations": 0
+        }
+      ]
+    },
+    {
+      "schema": "full",
+      "description": "Propuesta 005 con columnas, escritor y señal de capacidad",
+      "physicalColumns": true,
+      "declaredWriter": true,
+      "acknowledgedWrites": 7,
+      "runs": [
+        {
+          "mode": "ai-photo",
+          "language": "en",
+          "theme": "dark",
+          "viewport": 390,
+          "checks": {
+            "explicitCapability": true,
+            "protectedManualMacros": true,
+            "providerReplySimulated": true,
+            "realRecordWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "ai-text",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": true,
+            "protectedManualMacros": true,
+            "providerReplySimulated": true,
+            "noStaleAutoFill": true,
+            "realRecordWrite": true
+          },
+          "writes": 1,
+          "simulations": 2
+        },
+        {
+          "mode": "coach-photo",
+          "language": "en",
+          "theme": "dark",
+          "viewport": 390,
+          "checks": {
+            "explicitCapability": true,
+            "syntheticPhotoPreview": true,
+            "simulatedCoachWithRealWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "coach-text",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": true,
+            "simulatedCoachWithRealWrite": true
+          },
+          "writes": 1,
+          "simulations": 1
+        },
+        {
+          "mode": "legacy-zero",
+          "language": "en",
+          "theme": "dark",
+          "viewport": 390,
+          "checks": {
+            "explicitCapability": true,
+            "realLegacyZeroEditAndReload": true
+          },
+          "writes": 1,
+          "simulations": 0
+        },
+        {
+          "mode": "manual",
+          "language": "es",
+          "theme": "light",
+          "viewport": 1280,
+          "checks": {
+            "explicitCapability": true,
+            "createAlreadyAcknowledged": true,
+            "realCreateAndReload": true,
+            "realEditAndReload": true
+          },
+          "writes": 1,
+          "simulations": 0
+        }
+      ]
+    }
+  ],
+  "simulatedBrowserMatrix": [
+    {
+      "engine": "chromium",
+      "width": 393,
+      "language": "es",
+      "theme": "dark",
+      "writes": 2,
+      "errors": 0
+    },
+    {
+      "engine": "chromium",
+      "width": 1440,
+      "language": "en",
+      "theme": "light",
+      "writes": 2,
+      "errors": 0
+    },
+    {
+      "engine": "chromium",
+      "source": "manual",
+      "writerRemoved": true,
+      "pendingPreserved": true,
+      "writes": 0
+    },
+    {
+      "engine": "chromium",
+      "source": "coach",
+      "writerRemoved": true,
+      "pendingPreserved": true,
+      "writes": 0
+    },
+    {
+      "engine": "webkit",
+      "width": 393,
+      "language": "es",
+      "theme": "dark",
+      "writes": 2,
+      "errors": 0
+    },
+    {
+      "engine": "webkit",
+      "width": 1440,
+      "language": "en",
+      "theme": "light",
+      "writes": 2,
+      "errors": 0
+    }
+  ]
+}

@@ -19,6 +19,7 @@ create or replace function calori_records_private.validate_day(p_day jsonb) retu
 language plpgsql set search_path='' as $$
 declare item jsonb;k text;v jsonb;grams numeric;
 begin
+ -- calori_meal_macros_v1_validator
  if jsonb_typeof(p_day) is distinct from 'object'
   or (p_day-array['steps','water_ml','weight','meals','workouts'])<>'{}'::jsonb
   or not(p_day ?& array['steps','water_ml','weight','meals','workouts'])
@@ -37,6 +38,16 @@ begin
  if (select count(*)<>count(distinct value->>'id') from jsonb_array_elements(p_day->'meals'))
   or (select count(*)<>count(distinct value->>'id') from jsonb_array_elements(p_day->'workouts')) then
   raise exception 'MISSING_OR_DUPLICATE_ENTRY_ID' using errcode='22023';
+ end if;
+ -- An open browser may have read the flag before a partial SQL rollback.
+ -- The previous writer also invokes this validator, so it cannot acknowledge
+ -- a new macro payload while omitting the values.
+ if exists(select 1 from jsonb_array_elements(p_day->'meals') where value ?| array['protein_g','carbs_g','fat_g'])
+  and (not exists(select 1 from pg_catalog.pg_proc where oid=to_regprocedure('public.calori_save_daily_record_v1(uuid,date,bigint,uuid,jsonb)')
+    and strpos(prosrc,'calori_meal_macros_v1_writer')>0)
+   or (select count(*)<>3 from pg_catalog.pg_attribute where attrelid='public.meals'::regclass
+    and attname in ('protein_g','carbs_g','fat_g') and atttypid='pg_catalog.numeric'::regtype and not attisdropped)) then
+  raise exception 'MEAL_MACRO_WRITE_UNAVAILABLE' using errcode='PT503';
  end if;
  for item in select value from jsonb_array_elements(p_day->'meals') loop
   if jsonb_typeof(item) is distinct from 'object'
@@ -87,6 +98,7 @@ language plpgsql security definer set search_path='' as $$
 declare owner_id uuid;g uuid;next_g uuid;h bytea;prior calori_records_private.record_operations;
  d public.daily_logs;item jsonb;meal public.meals;workout public.workouts;existing_day uuid;existing_date date;r jsonb;
 begin
+ -- calori_meal_macros_v1_writer
  if p_operation_id is null or p_generation is null or p_date is null or not isfinite(p_date) or p_expected_version<=0 then
   raise exception 'INVALID_RECORD_REQUEST' using errcode='22023';
  end if;
@@ -167,6 +179,31 @@ begin
 end;
 $$;
 
--- The existing snapshot serializes the meal row, including the added columns.
+-- Keep the existing read shape and advertise the write contract only when the
+-- columns, validator and writer agree. In particular, a partial rollback can
+-- retain and expose stored grams without allowing new writes of grams.
+create or replace function public.calori_record_snapshot_v1() returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare owner_id uuid;g uuid;m text;records jsonb;macro_contract boolean;
+begin
+ owner_id:=calori_records_private.lock_owner();
+ select generation into strict g from calori_records_private.owner_state where user_id=owner_id;
+ select mode into strict m from calori_records_private.protocol_config where singleton;
+ select coalesce(jsonb_agg(to_jsonb(d)||jsonb_build_object('version',d.version::text,
+  'meals',(select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) from public.meals x where x.daily_log_id=d.id and x.user_id=owner_id),
+  'workouts',(select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) from public.workouts x where x.daily_log_id=d.id and x.user_id=owner_id)) order by d.date,d.id),'[]'::jsonb)
+ into records from public.daily_logs d where d.user_id=owner_id;
+ select m='atomic'
+  and (select count(*)=3 from pg_catalog.pg_attribute where attrelid='public.meals'::regclass
+    and attname in ('protein_g','carbs_g','fat_g') and atttypid='pg_catalog.numeric'::regtype and not attisdropped)
+  and exists(select 1 from pg_catalog.pg_proc where oid=to_regprocedure('calori_records_private.validate_day(jsonb)')
+    and strpos(prosrc,'calori_meal_macros_v1_validator')>0)
+  and exists(select 1 from pg_catalog.pg_proc where oid=to_regprocedure('public.calori_save_daily_record_v1(uuid,date,bigint,uuid,jsonb)')
+    and strpos(prosrc,'calori_meal_macros_v1_writer')>0)
+ into macro_contract;
+ return jsonb_build_object('protocol',m,'generation',g,'records',records,'mealMacrosWritable',macro_contract);
+end;
+$$;
+
 notify pgrst,'reload schema';
 commit;

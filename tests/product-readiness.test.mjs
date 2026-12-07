@@ -39,6 +39,56 @@ test('an ambiguous intention is retained across a later failed authentication at
  s.db.commitRecordIntent=async(owner,intent)=>{assert.equal(intent.operationId,original);return commit(owner,intent);};
  await act(async()=>assert.equal(await s.store.updateRecord(record.dateStr,record),true));assert.equal(s.mutationCount,1);
 });
+test('a pending macro write waits for write capability without resending or losing its original intent', async t => {
+  const s = await mount(t, undefined, { mealMacrosWritable: true });
+  const meal = { id: 'meal', type: 'Almuerzo', name: 'Lentejas', calories: 250, proteinG: 12.5, fatG: 0 };
+  const draft = { ...record, meals: [meal] };
+  const originalDraft = structuredClone(draft);
+  const attempts = [], errors = [], confirmations = [];
+  const commit = s.db.commitRecordIntent;
+  s.db.commitRecordIntent = async (owner, intent) => {
+    attempts.push(structuredClone(intent));
+    if (attempts.length === 1) throw failure('ambiguous');
+    if (attempts.length === 2) {
+      s.server.mealMacrosWritable = false;
+      throw failure('inactive');
+    }
+    return commit(owner, intent);
+  };
+
+  const save = value => act(async () => assert.equal(await s.store.updateRecord(record.dateStr, value, {
+    feedback: 'contextual',
+    onFailure: error => errors.push(error.kind),
+    onConfirmed: canonical => confirmations.push(canonical),
+  }), false));
+
+  await save(draft);
+  await save(draft);
+  assert.equal(s.store.activeProfile.mealMacrosWritable, false);
+  await save(draft);
+  // A legacy draft would normally try to resolve the existing intent first.
+  await save({ ...record, steps: 300 });
+  assert.deepEqual(errors, ['ambiguous', 'ambiguous', 'inactive', 'inactive']);
+  assert.equal(attempts.length, 2);
+  assert.equal(s.mutationCount, 0);
+  assert.deepEqual(s.store.activeProfile.records, {});
+  assert.deepEqual(confirmations, []);
+  assert.deepEqual(draft, originalDraft);
+
+  s.server.mealMacrosWritable = true;
+  await act(async () => s.emit('TOKEN_REFRESHED', { user: { id: 'A', email: 'user@example.test' } }));
+  assert.equal(s.store.activeProfile.mealMacrosWritable, true);
+  await act(async () => assert.equal(await s.store.updateRecord(record.dateStr, draft), true));
+
+  assert.equal(attempts.length, 3);
+  assert.equal(s.mutationCount, 1);
+  assert.equal(new Set(attempts.map(intent => intent.operationId)).size, 1);
+  assert.deepEqual(attempts[0].payload, attempts[2].payload);
+  assert.equal(attempts[0].payload.meals[0].protein_g, 12.5);
+  assert.equal(attempts[0].payload.meals[0].fat_g, 0);
+  assert.deepEqual(s.store.activeProfile.records[record.dateStr].meals, originalDraft.meals);
+});
+
 test('a changed draft first resolves the previous ambiguous intention, never claims the new content was saved',async t=>{
  const s=await mount(t),commit=s.db.commitRecordIntent;let id;
  s.db.commitRecordIntent=async(_owner,intent)=>{id=intent.operationId;throw failure('ambiguous');};

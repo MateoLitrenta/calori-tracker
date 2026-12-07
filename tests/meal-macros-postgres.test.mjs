@@ -57,6 +57,10 @@ test('meal macros preserve legacy records and use the existing owner-scoped atom
   const legacyMeal = { id: mealId, description: 'Legacy meal', calories: 375 };
   const beforeProposal = await snapshot(owner);
   assert.deepEqual(macros(beforeProposal.records[0].meals[0]), [undefined, undefined, undefined]);
+  assert.equal(beforeProposal.mealMacrosWritable, undefined);
+  const definition = async signature => (await db.query('select pg_get_functiondef($1::regprocedure) as ddl', [signature])).rows[0].ddl;
+  const oldWriter = await definition('public.calori_save_daily_record_v1(uuid,date,bigint,uuid,jsonb)');
+  const oldValidator = await definition('calori_records_private.validate_day(jsonb)');
   // Preview against the old schema rejects new data instead of silently discarding it.
   await assert.rejects(save(owner, beforeProposal, [{ ...legacyMeal, protein_g: 12.3 }]), { code: '22023' });
   assert.deepEqual(await snapshot(owner), beforeProposal);
@@ -66,6 +70,8 @@ test('meal macros preserve legacy records and use the existing owner-scoped atom
   await db.exec(expandSql(new URL('005_meal_macronutrients.sql', recordProposals)));
   assert.deepEqual(await save(owner, beforeProposal, [legacyMeal], legacyOperation), legacyReceipt);
   const initial = await snapshot(owner);
+  assert.equal(initial.mealMacrosWritable, true);
+  assert.equal((await snapshot(control)).mealMacrosWritable, true, 'capability does not depend on existing meals');
   assert.equal(initial.generation, legacyReceipt.generation);
   assert.deepEqual(macros(initial.records[0].meals[0]), [null, null, null]);
   assert.equal(initial.records[0].meals[0].calories, 375);
@@ -114,4 +120,35 @@ test('meal macros preserve legacy records and use the existing owner-scoped atom
   await assert.rejects(asAuthenticated(db, owner, () => db.query('update public.meals set protein_g=4 where id=$1', [mealId])), { code: '42501' });
   await assert.rejects(db.query('update public.meals set protein_g=-0.01 where id=$1', [mealId]), { code: '23514' });
   assert.deepEqual(await snapshot(owner), cleared);
+
+  for (const partial of [oldWriter, oldValidator, 'alter table public.meals drop column fat_g']) {
+    await db.exec('begin');
+    try {
+      await db.exec(partial);
+      const degraded = await snapshot(owner);
+      assert.equal(degraded.mealMacrosWritable, false);
+      assert.equal(degraded.generation, cleared.generation);
+      assert.equal(degraded.records[0].meals.find(row => row.id === mealId).carbs_g, 0);
+      await asAuthenticated(db, owner, async () => {
+        await db.exec('savepoint stale_macro_form');
+        try {
+          await assert.rejects(db.query('select public.calori_save_daily_record_v1($1,$2,$3,$4,$5::jsonb)',
+            [randomUUID(), date, cleared.records[0].version, cleared.generation, JSON.stringify({
+              meals: [{ ...legacyMeal, protein_g: 7 }, newMeal], workouts: [], steps: 500, water_ml: null, weight: null,
+            })]), { code: partial === oldValidator ? '22023' : 'PT503' });
+        } finally {
+          await db.exec('rollback to savepoint stale_macro_form');
+        }
+      });
+      assert.deepEqual(await snapshot(owner), degraded);
+    } finally {
+      await db.exec('rollback');
+    }
+    assert.equal((await snapshot(owner)).mealMacrosWritable, true);
+  }
+
+  await db.exec("update calori_records_private.protocol_config set mode='read_only'");
+  const readOnly = await snapshot(owner);
+  assert.equal(readOnly.mealMacrosWritable, false);
+  assert.equal(readOnly.records[0].meals.find(row => row.id === mealId).carbs_g, 0);
 });

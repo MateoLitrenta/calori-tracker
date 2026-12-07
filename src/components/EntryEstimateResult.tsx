@@ -10,13 +10,14 @@ interface Props {
   language?: Language;
   estimate: { calories: number; assumptions: string[]; context: EstimateContext; macros?: MealMacros };
   calories: number | '';
+  showMacros?: boolean;
   adjusted: boolean;
   outdated: boolean;
   reclassifiedFrom?: MealType;
 }
 
 /** Generated assumptions and user descriptions are shown verbatim. */
-export default function EntryEstimateResult({ language = 'es', estimate, calories, adjusted, outdated, reclassifiedFrom }: Props) {
+export default function EntryEstimateResult({ language = 'es', estimate, calories, adjusted, outdated, reclassifiedFrom, showMacros = true }: Props) {
   const copy = recordsCopy[language].estimate;
   const original = formatNumber(language, estimate.calories);
   const valid = typeof calories === 'number' && Number.isInteger(calories) && calories > 0;
@@ -36,7 +37,7 @@ export default function EntryEstimateResult({ language = 'es', estimate, calorie
         : outdated ? interpolate(copy.outdatedNote, { amount: original })
           : reclassifiedFrom ? interpolate(copy.categoryNote, { category: mealTypeLabel(language, reclassifiedFrom) }) : copy.basedOn}</p>
     </div>
-    {context.kind === 'meal' && estimate.macros && !outdated ? <MealMacroReadout language={language} meals={[estimate.macros]} estimated /> : null}
+    {showMacros && context.kind === 'meal' && estimate.macros && !outdated ? <MealMacroReadout language={language} meals={[estimate.macros]} estimated /> : null}
     {estimate.assumptions.length > 0 && <details className="entry-estimate-details">
       <summary>{copy.how}</summary>
       <p className="entry-estimate-note">{copy.providerText}</p>

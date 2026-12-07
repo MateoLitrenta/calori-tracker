@@ -101,7 +101,7 @@ test('record intents and snapshots preserve zero, explicit unknown and omitted m
  reset();
  const record=draft();
  Object.assign(record.meals[0],{proteinG:0,carbsG:22.1,fatG:null});
- const intent=db.createRecordIntent(record);
+ const intent=db.createRecordIntent(record,true);
  await db.commitRecordIntent(owner,intent);
  const sent=state.calls[0].args.p_day.meals[0];
  assert.equal(sent.protein_g,0);assert.equal(sent.carbs_g,22.1);assert.equal(sent.fat_g,null);
@@ -109,8 +109,9 @@ test('record intents and snapshots preserve zero, explicit unknown and omitted m
  assert.ok(!('protein_g' in legacy)&&!('carbs_g' in legacy)&&!('fat_g' in legacy));
  const row={id,user_id:owner,date:record.dateStr,version:'2',
   meals:[{...sent,user_id:owner,daily_log_id:id}],workouts:[]};
- state.respond=()=>({data:{protocol:'atomic',generation,records:[row]},error:null,status:200});
+ state.respond=()=>({data:{protocol:'atomic',mealMacrosWritable:true,generation,records:[row]},error:null,status:200});
  const snapshot=await db.fetchRecordSnapshot(owner);
+ assert.equal(snapshot.mealMacrosWritable,true);
  const meal=snapshot.records[record.dateStr].meals[0];
  assert.equal(meal.proteinG,0);assert.equal(meal.carbsG,22.1);assert.equal(meal.fatG,null);
  delete row.meals[0].protein_g;
@@ -120,7 +121,53 @@ test('record intents and snapshots preserve zero, explicit unknown and omitted m
 test('invalid meal macros cannot be serialized as a clear or dispatched to PostgREST', () => {
  for(const proteinG of [NaN,Infinity,-0.01,1.25,100000.1]){
   reset();const record=draft();record.meals[0].proteinG=proteinG;
-  assert.throws(()=>db.createRecordIntent(record),e=>e.kind==='invalid');
+  assert.throws(()=>db.createRecordIntent(record,true),e=>e.kind==='invalid');
   assert.equal(state.calls.length,0);
  }
+});
+
+test('only the current atomic writer can advertise macro writes on an empty account', async () => {
+ for(const [protocol,marker,expected] of [
+  ['atomic',undefined,false],['atomic','true',false],['atomic',false,false],
+  ['prepared',true,false],['read_only',true,false],['atomic',true,true]
+ ]){
+  reset();
+  state.respond=()=>({data:{protocol,mealMacrosWritable:marker,generation,records:[]},error:null,status:200});
+  assert.equal((await db.fetchRecordSnapshot(owner)).mealMacrosWritable,expected);
+ }
+});
+
+test('without the writer contract, compatible edits omit old macro keys and new values cannot dispatch', async () => {
+ reset();
+ const record=draft();
+ Object.assign(record.meals[0],{proteinG:0,carbsG:12.3,fatG:null});
+ const baseline=structuredClone(record.meals);
+ record.steps=900;
+ const compatible=db.createRecordIntent(record,false,baseline);
+ assert.equal(db.intentHasMealMacros(compatible),false);
+ await db.commitRecordIntent(owner,compatible);
+ const sent=state.calls[0].args.p_day.meals[0];
+ assert.equal(sent.calories,400);
+ assert.ok(!('protein_g' in sent)&&!('carbs_g' in sent)&&!('fat_g' in sent));
+ assert.equal(state.calls[0].args.p_day.steps,900);
+ assert.equal(db.intentHasMealMacros(db.createRecordIntent(record,true)),true);
+ for(const [key,value] of [['carbsG',null],['carbsG',12.4],['fatG',0]]){
+  const changed=structuredClone(record);
+  changed.meals[0][key]=value;
+  assert.throws(()=>db.createRecordIntent(changed,false,baseline),e=>e.kind==='inactive');
+ }
+ assert.throws(()=>db.createRecordIntent(record),e=>e.kind==='inactive');
+ assert.equal(state.calls.length,1);
+ assert.deepEqual(record.meals,baseline);
+});
+
+test('a stale macro form gets a definite contract rejection without legacy fallback or replay', async () => {
+ reset();
+ const record=draft();
+ record.meals[0].proteinG=0;
+ const intent=db.createRecordIntent(record,true);
+ state.respond=()=>({data:null,error:{code:'PT503',message:'MEAL_MACRO_WRITE_UNAVAILABLE'},status:503});
+ await assert.rejects(db.commitRecordIntent(owner,intent),e=>e.kind==='inactive'&&e.message===db.mealMacrosUnavailableMessage);
+ assert.equal(state.calls.length,1);
+ assert.equal(state.calls[0].args.p_day.meals[0].protein_g,0);
 });

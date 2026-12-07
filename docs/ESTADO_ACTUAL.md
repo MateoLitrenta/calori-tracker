@@ -4,6 +4,10 @@
 
 La rama de etapa 4 incorpora proteínas, carbohidratos y grasas en el registro y edición de comidas, las estimaciones por texto y foto, las propuestas del Coach, el detalle, el resumen diario y Datos. El contexto del Coach y los gráficos distinguen cantidades conocidas, ceros y cobertura parcial. Las calorías y el historial conservan sus valores originales. La propuesta SQL 005 se verifica en el laboratorio local. [Contrato y pruebas](macronutrientes.md)
 
+La auditoría de Production fue de sólo lectura. Confirmó que el protocolo de registros está en modo atómico con el escritor anterior y que las tres columnas de macronutrientes están pendientes. El cliente habilita su guardado sólo cuando el snapshot confirma el contrato completo. Los guardados compatibles conservan el formato anterior y una edición de gramos ya iniciada conserva el borrador si se cierra el contrato. El orden previsto es comprobar respaldo y preflight, aplicar 005 con autorización, verificar el contrato en producción y recién entonces publicar el cliente. La propuesta y los precios comerciales conservan su alcance. [Orden exacto y recuperación](macronutrientes-despliegue.md)
+
+El contraste con Gemini real está pendiente de una clave autorizada de un proyecto de prueba. Texto, foto sintética y propuesta de Coach pasaron por el handler con respuestas simuladas. El ensayo de persistencia, revisión y cobertura usa cuentas sintéticas. [Validación y alcance de Gemini](evidence/macronutrientes/gemini-real.md)
+
 ## Tercera entrega de diseño · Mi suscripción y landing integradas
 
 El PR #125 se integró en `main` mediante `fc83a93ec22c2726f85eac808a108f6260d68c0b`. Se verificó Vercel Production READY para ese commit, el acceso a la pantalla de inicio de sesión y que la landing mantiene la contratación desactivada. [PR #125](https://github.com/MateoLitrenta/calori-tracker/pull/125) · [Despliegue](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/7jpJi86ispkdM4S6GrCUWYgbQkmY)

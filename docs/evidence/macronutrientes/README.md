@@ -38,3 +38,9 @@ node --test tests/meal-macros.test.mjs tests/meal-macros-postgres.test.mjs tests
 ```
 
 El ensayo de persistencia local parte de 001 y 002 de las propuestas de registros atómicos y aplica 005 sobre una base aislada con cuentas sintéticas. La Preview de Vercel y el laboratorio cumplen funciones distintas. El build remoto permite comprobar que la rama despliega y carga. El laboratorio local tiene el esquema necesario para guardar los macronutrientes. [Contrato](../../macronutrientes.md)
+
+## Verificación del orden de despliegue
+
+Un segundo laboratorio con Auth y PostgREST locales pasó por el esquema V9.2 anterior, por las tres columnas presentes con los RPC anteriores y por 005 completa. En los dos primeros estados, Chromium confirmó alta, edición y recarga con el formato previo. Los recorridos de texto, foto y Coach usaron respuestas simuladas y sus registros base se guardaron sin claves de macronutrientes. En el esquema completo se confirmaron los gramos revisados, el cero, los valores desconocidos y la recarga. [Matriz saneada](rollout-results.json)
+
+Con el navegador abierto, una simulación de pérdida del contrato mantuvo el borrador manual y la propuesta de Coach. El intento posterior se detuvo antes de otro RPC. Las regresiones SQL verificaron que, si reaparece un escritor o validador anterior, una petición con el contrato vigente bloqueado se rechaza sin alterar el registro ni su versión. [Ejecutor de navegador](../../../scripts/staging/check-meal-macros-ui.mjs) · [Orden de despliegue](../../macronutrientes-despliegue.md) · [Contraste de Gemini](gemini-real.md)

@@ -45,7 +45,8 @@ export async function openFixture(browser, catalog, origin, settings, recordVide
   const { account, language, theme, width } = settings;
   const accounts = Object.fromEntries(Object.keys(accountIds).map(key => [key, fixtureFor(key)]));
   const state = { statuses: structuredClone(catalog.statuses), accounts, calls: [], blocked: [], errors: [], writes: [],
-    statusOverrides: new Map(), nextAI: null, nextGoal: null };
+    statusOverrides: new Map(), nextAI: null, nextGoal: null, mealMacrosWritable: settings.mealMacrosWritable === true,
+    recordWriteAttempts: 0, nextRecordWriteConflict: false };
   const height = width === 320 ? 720 : width <= 640 ? 852 : 940;
   const context = await browser.newContext({ locale:language === 'es' ? 'es-AR' : 'en-US', colorScheme:theme,
     timezoneId:'America/Buenos_Aires', viewport:{width,height}, reducedMotion:'reduce', serviceWorkers:'block',
@@ -122,8 +123,14 @@ export async function openFixture(browser, catalog, origin, settings, recordVide
         if (url.pathname === '/auth/v1/user' && method === 'GET') return answer(data.session.user);
         if (url.pathname === '/rest/v1/profiles' && method === 'GET') return answer([data.profile]);
         if (url.pathname === '/rest/v1/rpc/calori_record_snapshot_v1' && method === 'POST')
-          return answer({ protocol:'atomic', generation:data.generation, records:data.records });
+          return answer({ protocol:'atomic', generation:data.generation, records:data.records,
+            ...(state.mealMacrosWritable ? { mealMacrosWritable: true } : {}) });
         if (url.pathname === '/rest/v1/rpc/calori_save_daily_record_v1' && method === 'POST') {
+          state.recordWriteAttempts += 1;
+          if (state.nextRecordWriteConflict) {
+            state.nextRecordWriteConflict = false;
+            return answer({ code:'PT409' },409);
+          }
           const { p_operation_id, p_date, p_expected_version, p_generation, p_day } = request.postDataJSON();
           const record = data.records.find(row => row.date === p_date);
           assert.ok(record && p_expected_version === record.version && p_generation === data.generation);
