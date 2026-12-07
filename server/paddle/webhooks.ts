@@ -13,7 +13,7 @@ const supported = new Set([
 
 type Entity = Record<string, unknown>;
 type Source = 'transaction' | 'subscription' | 'adjustment';
-type PaymentState = 'pending' | 'paid' | 'failed' | 'canceled' | 'revoked' | 'noop';
+type PaymentState = 'pending' | 'paid' | 'credited' | 'failed' | 'canceled' | 'revoked' | 'noop';
 interface BillingPeriod {
   periodStartsAt: string;
   periodEndsAt: string;
@@ -26,6 +26,12 @@ interface Item {
   frequency: 1;
   quantity: 1;
   unitAmountCents: number;
+}
+interface CreditSettlement {
+  subtotalCents: number;
+  taxCents: number;
+  creditCents: number;
+  capturedCents: 0;
 }
 interface Snapshot extends Partial<Item>, Partial<BillingPeriod> {
   source: Source;
@@ -41,8 +47,10 @@ interface Snapshot extends Partial<Item>, Partial<BillingPeriod> {
   checkoutId?: string;
   adjustmentId?: string;
   subscriptionStatus?: string;
+  subscriptionCanceledAt?: string;
   scheduledCancelAt?: string | null;
   paymentRevoked?: boolean;
+  creditSettlement?: CreditSettlement;
 }
 interface Notification {
   id: string;
@@ -153,6 +161,30 @@ function verifiedCapture(value: Entity, unitAmountCents: number): boolean {
     !Array.isArray(value.payments)) return false;
   const captured = value.payments.map(asObject).filter(entry => entry.status === 'captured');
   return captured.reduce((sum, payment) => sum + (amount(payment.amount) ?? 0), 0) === total;
+}
+
+function verifiedCredit(value: Entity, item: Item): CreditSettlement | undefined {
+  const details = asObject(value.details);
+  const gross = asObject(details.totals);
+  const lines = details.line_items;
+  const line = asObject(Array.isArray(lines) && lines.length === 1 ? lines[0] : undefined);
+  const lineTotals = asObject(line.totals);
+  const subtotalCents = amount(lineTotals.subtotal);
+  const taxCents = amount(lineTotals.tax);
+  const pricedTotal = amount(lineTotals.total);
+  const creditCents = amount(gross.credit);
+
+  // The same recurring line can carry tax-inclusive or tax-exclusive unit pricing.
+  if (!isId(line.id, 'txnitm') || line.price_id !== item.priceId || line.quantity !== item.quantity ||
+    subtotalCents === undefined || taxCents === undefined || pricedTotal === undefined || creditCents === undefined ||
+    (item.unitAmountCents !== subtotalCents && item.unitAmountCents !== pricedTotal) ||
+    pricedTotal !== subtotalCents + taxCents || creditCents !== pricedTotal ||
+    gross.currency_code !== item.currency || gross.subtotal !== lineTotals.subtotal ||
+    gross.tax !== lineTotals.tax || gross.total !== lineTotals.total || lineTotals.discount !== '0' || gross.discount !== '0' ||
+    gross.grand_total !== '0' || gross.grand_total_tax !== '0' || gross.balance !== '0' || gross.credit_to_balance !== '0' ||
+    !Array.isArray(value.payments) || value.payments.length !== 0) return undefined;
+
+  return { subtotalCents, taxCents, creditCents, capturedCents: 0 };
 }
 
 function matchesTransaction(adjustment: Entity, transaction: Entity, adjustmentId?: string): adjustment is Entity & { id: string } {
@@ -300,12 +332,31 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
   }
   if (event.type !== 'transaction.completed') return { ...snapshot, paymentState: 'pending' };
 
-  if (!customerId || !subscriptionId || !verifiedCapture(transaction, item.unitAmountCents)) throw new ReconciliationPending();
+  const cash = verifiedCapture(transaction, item.unitAmountCents);
+  const credit = !cash && origin === 'subscription_recurring' && transactionPeriod ? verifiedCredit(transaction, item) : undefined;
+  if (!customerId || !subscriptionId || (!cash && !credit)) throw new ReconciliationPending();
   const subscription = await read(`/subscriptions/${subscriptionId}`);
   const sub = subscriptionMetadata(subscription, subscriptionId);
   if (!sub || sub.customerId !== customerId || sub.priceId !== item.priceId || sub.productId !== item.productId ||
     sub.unitAmountCents !== item.unitAmountCents || sub.interval !== item.interval) return noop('transaction');
-  const paymentRevoked = paymentReversed(transaction, item, adjustments);
+  if (credit && adjustments.some(entry => matchesTransaction(entry, transaction) &&
+      entry.status === 'approved' && (entry.action === 'chargeback' || entry.action === 'refund'))) return noop('transaction');
+  const paymentRevoked = cash && paymentReversed(transaction, item, adjustments);
+  if (credit && transactionPeriod && sub.subscriptionStatus === 'canceled') {
+    const canceledAt = subscription.canceled_at;
+    if (!timestamp(canceledAt) || !sub.subscriptionUpdatedAt ||
+      Date.parse(canceledAt) > Date.parse(sub.subscriptionUpdatedAt)) throw new ReconciliationPending();
+    const canceledTime = Date.parse(canceledAt);
+    const startsAt = Date.parse(transactionPeriod.periodStartsAt);
+    const eventTime = Date.parse(event.occurredAt);
+    if (startsAt >= canceledTime || eventTime < startsAt || eventTime > canceledTime) {
+      return noop('transaction');
+    }
+    // A canceled subscription can have no current billing period. Return the historical
+    // credited transaction period without substituting it into the provider's calendar.
+    return { ...sub, ...snapshot, ...transactionPeriod, paymentState: 'credited', creditSettlement: credit,
+      subscriptionCanceledAt: canceledAt };
+  }
   if (sub.subscriptionStatus !== 'active' && sub.subscriptionStatus !== 'past_due') {
     // Paddle can clear the calendar on cancellation or pause. A verified
     // reversal can still revoke the exact recorded payment without granting access.
@@ -329,7 +380,9 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
   if (paidStart > cycleStart) throw new ReconciliationPending();
   if (origin === 'api' && paidStart === cycleStart && Date.parse(paidPeriod.periodEndsAt) !== Date.parse(canonicalPeriod.periodEndsAt) &&
     (!timestamp(subscription.first_billed_at) || Date.parse(subscription.first_billed_at) !== paidStart)) return noop('transaction');
-  return { ...sub, ...snapshot, ...paidPeriod, paymentState: 'paid', paymentRevoked };
+  return credit
+    ? { ...sub, ...snapshot, ...paidPeriod, paymentState: 'credited', creditSettlement: credit }
+    : { ...sub, ...snapshot, ...paidPeriod, paymentState: 'paid', paymentRevoked };
 }
 
 interface WebhookDependencies {

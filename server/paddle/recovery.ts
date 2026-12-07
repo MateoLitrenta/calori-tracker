@@ -8,11 +8,13 @@ type Rpc = (name: string, params: Entity) => Promise<unknown>;
 
 // An operator selects one signed event already recorded by the webhook. Its
 // identity comes from the inbox and its settlement comes from Paddle now.
-export async function recoverIgnoredPaddleEvent(eventId: string, read: Read, rpc: Rpc) {
+export async function recoverRecordedPaddleEvent(eventId: string, read: Read, rpc: Rpc) {
   if (!paddleEntityId(eventId, 'evt')) return 'ineligible';
   const event = paddleObject(await rpc('get_paddle_recovery_event', { p_event_id: eventId }));
   if (event.status !== 'eligible') return event.status === 'duplicate' ? 'duplicate' : 'ineligible';
-  const { eventType, entityId, occurredAt } = event;
+  const { eventType, entityId, occurredAt, outcome } = event;
+  const pending = outcome === 'pending';
+  if (pending && eventType !== 'transaction.completed') return 'ineligible';
   if (typeof occurredAt !== 'string' || !Number.isFinite(Date.parse(occurredAt))) return 'ineligible';
 
   let notification: Notification;
@@ -29,9 +31,11 @@ export async function recoverIgnoredPaddleEvent(eventId: string, read: Read, rpc
   }
 
   const snapshot = await reconcilePaddleEvent(notification, read);
-  if (notification.source === 'transaction'
-    ? snapshot.paymentState !== 'paid' || snapshot.transactionOrigin !== 'subscription_recurring'
-    : snapshot.paymentState !== 'revoked') {
+  if (notification.source === 'transaction') {
+    if (snapshot.transactionOrigin !== 'subscription_recurring') return 'ineligible';
+    if (pending && snapshot.paymentState !== 'credited') return 'ineligible';
+    if (snapshot.paymentState !== 'paid' && snapshot.paymentState !== 'credited') return 'ineligible';
+  } else if (snapshot.paymentState !== 'revoked') {
     return 'ineligible';
   }
   const { status } = paddleObject(await rpc('recover_paddle_event', { p_event_id: eventId, p_snapshot: snapshot }));
