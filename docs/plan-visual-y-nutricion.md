@@ -4,14 +4,16 @@
 
 El PR #123 partió del cierre móvil 8A y quedó publicado desde el merge `3b7570faa2499d8f4f01390c31f2e74a91419d88`. El primer bloque ajustó la composición de carga de Inicio, Coach, Datos y Perfil, el espacio final de Datos y los colores de selección de Calori. El selector de período de Datos y el de Apariencia en Perfil incorporan la lente de Liquid Glass. Las ventas siguen desactivadas. [Integración y licencia](../src/vendor/liquid-glass/README.md) · [Comparativas y laboratorio](evidence/visual-foundation/README.md)
 
-## Segunda entrega · Refinamiento de pantallas
+## Segunda entrega · Refinamiento aprobado
 
-La rama de revisión parte del merge del PR #123. [Comparativas y comprobaciones](evidence/visual-refinement/README.md)
+El PR #124 parte del merge del PR #123. La versión revisada es `89886a12b662ffeca800b3c242962c729587826e`. [PR #124](https://github.com/MateoLitrenta/calori-tracker/pull/124) · [Comparativas y comprobaciones](evidence/visual-refinement/README.md)
 
-- **Inicio.** Compactar el estado vacío y equilibrar la acción de agregar comida con los registros.
-- **Coach.** Acercar resumen, sugerencias y campo de escritura. Reproducir el salto transitorio al abrir el teclado en el simulador y medir las posiciones del campo y del área visible. Preservar el compositor de escritorio arriba durante la bienvenida y al pie durante la conversación, junto con las áreas seguras y el acceso al formulario de 8A.
-- **Datos.** Afinar el espacio que ocupa el gráfico antes de seleccionar un punto. Unificar el significado del color del balance con Inicio y mostrar la cobertura junto al valor. Distinguir el saldo diario del promedio e identificar los días con comidas y los días que aportan sólo actividad.
-- **Perfil.** Reequilibrar identidad, peso registrado y peso base. Aclarar el objetivo vigente y el idioma elegido. Revisar bordes, espaciado y jerarquía entre pantallas y evaluar la lente para el selector de Actividad.
+- **Inicio.** El estado vacío ocupa menos espacio y el calendario superior conserva sus siete botones con la selección de Liquid Glass.
+- **Coach.** El resumen, las sugerencias y el campo de escritura están más cerca. El ajuste del teclado en iOS conserva el borrador y mantiene visible el campo durante el desplazamiento de WebKit.
+- **Datos.** El detalle del gráfico se compactó antes de seleccionar un punto. La cobertura acompaña al balance y distingue los días con comidas de los días con actividad sola. El déficit usa verde y el superávit rojizo, como en Inicio y Actividad.
+- **Perfil y navegación.** Perfil distingue el peso registrado del peso base y muestra el objetivo, el idioma y la apariencia. Se aprobaron los selectores de Liquid Glass de Actividad, Datos y Apariencia y el asentamiento de la barra móvil.
+
+La revisión estética menor previa al lanzamiento queda como deuda visual no bloqueante. La siguiente entrega continúa con suscripciones y landing.
 
 ## Tercera entrega · Mi suscripción y landing
 

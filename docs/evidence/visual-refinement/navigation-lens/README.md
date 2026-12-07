@@ -1,6 +1,6 @@
 # PR #124 · Material de la fecha y lente en navegación
 
-La base revisada fue `4ae697188014e89671f5e43e08e36fa721121248`. Las comparativas usan la misma cuenta sintética, el mismo día de Inicio y los mismos tamaños en ambas versiones. La fixture muestra «MAR 1» y permite cambiar el día para comprobar el material de referencia. La grabación usa dos vistas de 390 px y reproduce pulsación, arrastre con inversión y reposo a velocidad normal en diez segundos. [Oscuro](material-dark.png) · [Claro](material-light.png) · [Video](lentes-a-velocidad-normal.webm)
+Esta revisión compara `4ae697188014e89671f5e43e08e36fa721121248` con `a47c15f40ba397706b35b3fe7c6bdece1f5943c7`. La revisión aprobada completó el asentamiento de la barra e incorporó la lente al calendario de Inicio. [Comportamiento aprobado](../glass-arrival/README.md) Las comparativas usan la misma cuenta sintética, el mismo día de Inicio y los mismos tamaños en ambas versiones. La fixture muestra «MAR 1» y permite cambiar el día para comprobar el material de referencia. La grabación usa dos vistas de 390 px y reproduce pulsación, arrastre con inversión y reposo a velocidad normal en diez segundos. [Oscuro](material-dark.png) · [Claro](material-light.png) · [Video](lentes-a-velocidad-normal.webm)
 
 ## Pintura de reposo
 

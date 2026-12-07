@@ -1,14 +1,16 @@
 # Estado actual de Calori
 
-## Retoques visuales · Segunda entrega
+## Retoques visuales · Segunda entrega aprobada
 
-El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad usa el selector Liquid Glass con foco visible, teclado y objetivos táctiles de 44 px. En Calori Lab para iOS, Coach mantiene el campo por encima del teclado durante el desplazamiento de WebKit y conserva el borrador al cerrarlo. [Comparativas y laboratorio](evidence/visual-refinement/README.md) · [Plan de entregas](plan-visual-y-nutricion.md)
+El cierre del PR #124 conserva el código del candidato revisado `89886a12b662ffeca800b3c242962c729587826e`. El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad usa el selector Liquid Glass con foco visible, teclado y objetivos táctiles de 44 px. En Calori Lab para iOS, Coach mantiene el campo por encima del teclado durante el desplazamiento de WebKit y conserva el borrador al cerrarlo. [PR #124](https://github.com/MateoLitrenta/calori-tracker/pull/124) · [Comparativas y laboratorio](evidence/visual-refinement/README.md)
 
 La revisión de color del 6 de diciembre restaura verde para déficit y rojizo para superávit en Inicio, Actividad y Datos. Actividad, Datos y Apariencia conservan la continuidad y los controles de sus selectores Liquid Glass. [Revisión de color](evidence/visual-refinement/user-feedback.md) · [Validación de los selectores](evidence/visual-refinement/glass-polish/README.md)
 
-El PR #124 sigue en Draft para la revisión visual. En oscuro, la sidebar y el menú inferior en reposo comparten el degradado, el reflejo superior y el borde translúcido de la fecha seleccionada de Inicio. El menú inferior usa el mismo motor GlassLens de los selectores. BottomNav controla la pulsación, el arrastre, la cancelación y la activación de secciones. El contorno vuelve al material de reposo una vez que se asienta. [Comparativas y validación de la navegación](evidence/visual-refinement/navigation-lens/README.md)
+En oscuro, la sidebar y el menú inferior en reposo comparten el degradado, el reflejo superior y el borde translúcido de la fecha seleccionada de Inicio. El menú inferior usa el mismo motor GlassLens de los selectores. BottomNav controla la pulsación, el arrastre, la cancelación y la activación de secciones. El contorno vuelve al material de reposo una vez que se asienta. [Comparativas y validación de la navegación](evidence/visual-refinement/navigation-lens/README.md)
 
 La revisión de llegada de GlassLens mantiene abierta la lente de navegación hasta el contacto y usa la compresión del mismo resorte antes de devolver la pintura naranja de reposo. El calendario superior de Inicio usa esa lente sobre los siete botones existentes. Los selectores de Actividad, Datos y Apariencia conservan su recorrido. [Comparativas a velocidad normal y validación](evidence/visual-refinement/glass-arrival/README.md)
+
+Los retoques estéticos menores quedan como deuda visual no bloqueante para revisar antes del lanzamiento. El cierre de la entrega permite avanzar a suscripciones y landing con las ventas desactivadas. [Plan de entregas](plan-visual-y-nutricion.md)
 
 ## Retoques visuales · Primera entrega integrada
 

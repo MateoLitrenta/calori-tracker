@@ -1,6 +1,6 @@
 # Acabado visual de Liquid Glass en el PR #124
 
-La base de las comparativas es `c9b028f4bafb3a3f49aaf9d3914dd42bb2feaa24`. Ambos recorridos usan los datos sintéticos de la misma fixture. Las grabaciones de Chromium muestran escritorio a 1000 px y viewport móvil a 390 px. Se grabaron a velocidad normal con movimiento habilitado. Cada toma dura unos 17 segundos. [Antes](antes.webm) · [Después](despues.webm)
+Esta revisión histórica compara `c9b028f4bafb3a3f49aaf9d3914dd42bb2feaa24` con `4ae697188014e89671f5e43e08e36fa721121248`. El candidato aprobado incorpora el cambio posterior a GlassLens en la barra inferior y el calendario. [Comportamiento aprobado](../glass-arrival/README.md) Ambos recorridos usan los datos sintéticos de la misma fixture. Las grabaciones de Chromium muestran escritorio a 1000 px y viewport móvil a 390 px. Se grabaron a velocidad normal con movimiento habilitado. Cada toma dura unos 17 segundos. [Antes](antes.webm) · [Después](despues.webm)
 
 ## Causas comprobadas y correcciones
 

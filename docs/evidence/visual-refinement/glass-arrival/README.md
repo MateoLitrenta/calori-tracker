@@ -1,6 +1,6 @@
 # PR #124 · Llegada de Liquid Glass
 
-La base revisada fue `a47c15f40ba397706b35b3fe7c6bdece1f5943c7`. Los videos muestran Datos, navegación inferior y calendario superior con el mismo tamaño de viewport de 390 px y la misma cuenta sintética. Cada grabación recorre la ida y la vuelta en oscuro y claro en unos 17 segundos. [Antes](antes.webm) · [Después](despues.webm)
+El candidato aprobado fue `89886a12b662ffeca800b3c242962c729587826e`, sobre la base `a47c15f40ba397706b35b3fe7c6bdece1f5943c7`. Los videos muestran Datos, navegación inferior y calendario superior con el mismo tamaño de viewport de 390 px y la misma cuenta sintética. Cada grabación recorre la ida y la vuelta en oscuro y claro en unos 17 segundos. [Antes](antes.webm) · [Después](despues.webm)
 
 ## Llegada y reposo
 
