@@ -290,9 +290,10 @@ function App() {
       {isAuthOpen && (
         <AuthModal onClose={() => setIsAuthOpen(false)} />
       )}
-      {commercialOwner && plansOwner === commercialOwner && commercialResource.status === 'ready' && (
+      {commercialOwner && plansOwner === commercialOwner && (commercialResource.status === 'ready' || commercialResource.status === 'disabled') && (
         <Suspense fallback={null}>
-          <CommercialPlans key={commercialOwner} userId={commercialOwner} status={commercialResource.value} language={language} onClose={closePlans} />
+          <CommercialPlans key={commercialOwner + ':' + commercialResource.status} userId={commercialOwner}
+            status={commercialResource.status === 'ready' ? commercialResource.value : null} language={language} onClose={closePlans} />
         </Suspense>
       )}
     </div>

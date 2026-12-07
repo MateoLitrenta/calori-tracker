@@ -11,7 +11,8 @@ const local = registerHooks({
   load(url, context, next) {
     if (url === configPath) return {
       format: 'module', shortCircuit: true,
-      source: 'export const supabaseUrl = ' + JSON.stringify(database) + '; export const supabasePublishableKey = "fixture";',
+      source: 'export let supabaseUrl = ' + JSON.stringify(database)
+        + '; export function setSupabaseUrl(value) { supabaseUrl = value; } export const supabasePublishableKey = "fixture";',
     };
     return next(url, context);
   },
@@ -20,6 +21,7 @@ const { default: checkout } = await import('../api/commercial/checkout.ts');
 const { default: portal } = await import('../api/commercial/portal.ts');
 const { default: webhook } = await import('../api/commercial/paddle/webhook.ts');
 const { getPaddleSandboxConfig } = await import('../server/paddle/client.ts');
+const { setSupabaseUrl } = await import(configPath);
 local.deregister();
 
 const environment = {
@@ -38,6 +40,33 @@ const addressId = entity('add', 'a');
 const transactionId = entity('txn', 't');
 const subscriptionId = entity('sub', 'u');
 const expiresAt = Math.floor(Date.now() / 1000) + 600;
+
+test('the separate loopback database requires explicit Sandbox opt-in and never accepts Vercel or remote URLs', t => {
+  fixture(t);
+  const key = 'CALORI_PADDLE_LAB_LOCAL_SUPABASE_URL';
+  const original = [process.env[key], process.env.VERCEL];
+  t.after(() => {
+    setSupabaseUrl(database);
+    for (const [name, value] of [[key, original[0]], ['VERCEL', original[1]]]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  delete process.env[key];
+  const alternate = 'http://127.0.0.1:56321';
+  setSupabaseUrl(alternate);
+  assert.equal(getPaddleSandboxConfig(), null);
+  process.env[key] = alternate;
+  assert.ok(getPaddleSandboxConfig());
+  process.env.VERCEL = '1';
+  assert.equal(getPaddleSandboxConfig(), null);
+  delete process.env.VERCEL;
+  for (const url of ['http://127.0.0.1:56322', 'http://localhost:56321', 'https://a.supabase.co']) {
+    setSupabaseUrl(url);
+    process.env[key] = url;
+    assert.equal(getPaddleSandboxConfig(), null);
+  }
+});
 
 test('the actual Sandbox configuration preserves punctuation in an invented webhook signing key', async t => {
   fixture(t);
@@ -78,7 +107,7 @@ function post(path, data = {}, actor = owner, origin = app) {
   });
 }
 
-function fixture(t, { plan = 'pro', interval = 'month', amount = 399, existing = false } = {}) {
+function fixture(t, { plan = 'pro', interval = 'month', amount = 499, existing = false } = {}) {
   const original = Object.keys(environment).map(key => [key, process.env[key]]);
   Object.assign(process.env, environment);
   t.after(() => {
@@ -100,7 +129,8 @@ function fixture(t, { plan = 'pro', interval = 'month', amount = 399, existing =
   };
   const requests = [];
   const data = {
-    reservation: existing ? 'resume' : 'reserved', attach: true, transactionStatus: 201, billingStatus: 200,
+    reservation: existing ? 'resume' : 'reserved', catalogReady: true,
+    internalPriceId: plan + '-' + interval + '-usd-v2', attach: true, transactionStatus: 201, billingStatus: 200,
     sent: null, price, transaction, requests, reserved: null, portalBody: null, providerFailure: false,
     portalUrl: 'https://sandbox-customer-portal.paddle.com/cpl_fixture?action=overview&token=fixture',
   };
@@ -116,11 +146,12 @@ function fixture(t, { plan = 'pro', interval = 'month', amount = 399, existing =
           : auth === bearer(other) ? Response.json({ id: other }) : new Response(null, { status: 401 });
       }
       assert.equal(init.headers.apikey, environment.SUPABASE_AI_SECRET_KEY);
+      if (path.endsWith('/paddle_sandbox_catalog_ready')) return Response.json(data.catalogReady);
       if (path.endsWith('/reserve_paddle_checkout')) {
         data.reserved = body;
         return Response.json({
           status: data.reservation, checkoutId, appUserId: reference, productId: price.product_id,
-          priceId: price.id, amountCents: amount, currency: 'USD', market: 'GLOBAL', interval,
+          priceId: price.id, internalPriceId: data.internalPriceId, amountCents: amount, currency: 'USD', market: 'GLOBAL', interval,
           customerId: existing ? customerId : null, transactionId: existing ? transactionId : null,
         });
       }
@@ -169,7 +200,7 @@ function fixture(t, { plan = 'pro', interval = 'month', amount = 399, existing =
 }
 
 for (const [plan, interval, amount] of [
-  ['pro', 'month', 399], ['pro', 'year', 1699], ['ultra', 'month', 599], ['ultra', 'year', 2299],
+  ['pro', 'month', 499], ['pro', 'year', 3593], ['ultra', 'month', 999], ['ultra', 'year', 7193],
 ]) {
   test('opens exactly one Sandbox catalog item for ' + plan + '/' + interval, async t => {
     const data = fixture(t, { plan, interval, amount });
@@ -206,6 +237,22 @@ test('blocks sales by default and refuses non-Sandbox credentials even in the la
   process.env.CALORI_PADDLE_API_KEY = 'pdl_live_fixture';
   assert.equal(getPaddleSandboxConfig(), null);
   assert.equal(data.requests.some(request => request.includes('/rpc/')), false);
+});
+
+test('absent approved Sandbox mapping blocks an offer before any reservation or provider call', async t => {
+  const data = fixture(t);
+  data.catalogReady = false;
+  assert.equal((await checkout.fetch(post('checkout', { plan: 'pro', interval: 'month' }))).status, 503);
+  assert.equal(data.reserved, null);
+  assert.equal(data.requests.some(request => request.includes(sandbox)), false);
+});
+
+test('an open historical checkout stays on its old offer and is not returned as the new offer', async t => {
+  const data = fixture(t, { existing: true, amount: 399 });
+  data.internalPriceId = 'pro-month-usd-v1';
+  assert.equal((await checkout.fetch(post('checkout', { plan: 'pro', interval: 'month' }))).status, 503);
+  assert.equal(data.requests.some(request => request.includes(sandbox)), false);
+  assert.equal(data.requests.some(request => request.endsWith('/release_paddle_checkout')), false);
 });
 
 test('resumes the same abandoned billed transaction and blocks a second subscription', async t => {

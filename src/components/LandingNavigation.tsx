@@ -7,7 +7,7 @@ import { useLanguage } from '../i18n/languageContext.ts';
 import { landingAnchorTop, type AnchorBounds } from '../utils/landingAnchor';
 import './LandingNavigation.css';
 
-const sections = ['registro', 'coach', 'entrenamiento', 'objetivos', 'evolucion', 'preguntas'] as const;
+const sections = ['registro', 'coach', 'entrenamiento', 'objetivos', 'evolucion', 'planes', 'preguntas'] as const;
 const anchorGap = 12;
 type SectionId = typeof sections[number];
 

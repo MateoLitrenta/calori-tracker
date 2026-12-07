@@ -6,12 +6,15 @@ import { useLanguage } from '../i18n/languageContext';
 import { useTheme } from './ThemeProvider';
 import ThemeToggle from './ThemeToggle';
 import LandingNavigation from './LandingNavigation';
+import LandingPlans from './LandingPlans';
 import './LandingPage.css';
+import './LandingPlans.css';
 
 type PublicPath = '/login' | '/register';
 
 type LandingPageProps = {
   onNavigate: (path: PublicPath) => void;
+  startup?: boolean;
 };
 
 const shots = {
@@ -101,7 +104,7 @@ function BrandLink({ label }: { label: string }) {
   </a>;
 }
 
-export default function LandingPage({ onNavigate }: LandingPageProps) {
+export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
   const { theme } = useTheme();
   const { language } = useLanguage();
   const copy = landing[language];
@@ -227,6 +230,8 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
           </figure>
         </section>
 
+        <LandingPlans language={language} startup={startup} />
+
         <section id="preguntas" tabIndex={-1} className="lp-faq lp-container" aria-labelledby="lp-faq-title">
           <h2 id="lp-faq-title">{copy.faq.title}</h2>
           <div className="lp-faq-items">
@@ -250,6 +255,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
         <BrandLink label={copy.nav.brandHome} />
         <p>© {new Date().getFullYear()} Calori</p>
         <nav aria-label={copy.footer.linksLabel}>
+          <a href="#planes">{copy.nav.sections.planes}</a>
           <a href="#preguntas">{copy.faq.title}</a>
           <PublicLink path="/login" onNavigate={onNavigate}>{copy.nav.login}</PublicLink>
         </nav>

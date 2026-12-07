@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpRight, CaretDown, CreditCard } from '@phosphor-icons/react';
+import { ArrowRight, ArrowUpRight, Check, CreditCard } from '@phosphor-icons/react';
 import { commercialCopy } from '../i18n/commercial.ts';
 import { commercialPaymentsCopy } from '../i18n/commercialPayments.ts';
 import { commercialProfileCopy } from '../i18n/commercialProfile.ts';
 import { formatDate, formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
+import { hasPaddleSandboxPortal } from '../lib/commercialExperience.ts';
 import type { CommercialStatusResource } from '../lib/commercialStatusStore.ts';
 import { openPaddlePortal, PaddleActionError, type PaddleActionErrorCode } from '../services/paddleCheckout.ts';
 import type { CommercialSubscription } from '../types/commercial.ts';
@@ -24,7 +25,8 @@ function DateValue({ value, language }: { value: string; language: Language }) {
 function periodLabel(subscription: CommercialSubscription, copy: ProfileCopy) {
   if (subscription.status === 'expired') return copy.expiredAt;
   if (subscription.status !== 'active') return copy.periodEnd;
-  return subscription.autoRenew && !subscription.cancelAtPeriodEnd ? copy.renewsAt : copy.accessUntil;
+  return subscription.source !== 'manual' && subscription.autoRenew && !subscription.cancelAtPeriodEnd
+    ? copy.renewsAt : copy.accessUntil;
 }
 
 function UsageRow({ name, bucket, language, refreshing }: {
@@ -58,12 +60,19 @@ interface SubscriptionProfileProps {
 
 export default function SubscriptionProfile({ resource, userId, language, onOpenPlans }: SubscriptionProfileProps) {
   const headingId = useId();
-  if (!resource.availableContext || resource.status === 'disabled' || resource.status === 'inactive') return null;
+  const disabled = resource.status === 'disabled';
+  if (!disabled && (!resource.availableContext || resource.status === 'inactive')) return null;
   const copy = commercialProfileCopy[language];
 
   return <section className="profile-panel profile-subscription" aria-labelledby={headingId} data-status={resource.status}
     aria-busy={resource.status === 'loading' || undefined}>
     <h2 className="profile-section-title" id={headingId}><CreditCard size={21} aria-hidden="true" /> {copy.title}</h2>
+    {disabled && <div className="profile-subscription-feedback">
+      <p className="profile-muted">{copy.unavailablePlan}</p>
+      <button type="button" className="profile-button profile-button-primary" onClick={onOpenPlans}>
+        {copy.compare} <ArrowRight size={17} aria-hidden="true" />
+      </button>
+    </div>}
     {resource.status === 'loading' && <>
       <p className="sr-only" role="status">{copy.loading}</p>
       <div className="profile-subscription-skeleton" aria-hidden="true">
@@ -75,7 +84,9 @@ export default function SubscriptionProfile({ resource, userId, language, onOpen
       <p className="profile-muted" role="alert">{copy.loadError}</p>
       <button type="button" onClick={resource.refresh} className="profile-button profile-button-neutral">{copy.retry}</button>
     </div>}
-    {resource.status === 'ready' && <SubscriptionOverview key={userId} resource={resource} userId={userId} language={language} onOpenPlans={onOpenPlans} />}
+    {resource.status === 'ready' && <SubscriptionOverview
+      key={userId + ':' + (resource.value.entitlements.subscription?.source ?? '') + ':' + hasPaddleSandboxPortal(resource.value)}
+      resource={resource} userId={userId} language={language} onOpenPlans={onOpenPlans} />}
   </section>;
 }
 
@@ -85,21 +96,25 @@ type OverviewProps = Omit<SubscriptionProfileProps, 'resource'> & {
 
 function SubscriptionOverview({ resource, userId, language, onOpenPlans }: OverviewProps) {
   const managementId = useId();
-  const [showManagement, setShowManagement] = useState(false);
+  const benefitsId = useId();
   const [portalLoading, setPortalLoading] = useState(false);
   const [portalError, setPortalError] = useState<PaddleActionErrorCode | null>(null);
   const portalRequest = useRef<AbortController | null>(null);
   const copy = commercialProfileCopy[language];
   const payments = commercialPaymentsCopy[language];
   const commercial = commercialCopy[language];
-  const { entitlements: { plan, subscription }, usage } = resource.value;
+  const { entitlements: { plan, subscription, capabilities }, usage } = resource.value;
+  const benefits = [
+    commercial.capabilities.manual,
+    ...(['mealEstimate', 'coach', 'workoutEstimate', 'dictation', 'goals'] as const)
+      .flatMap(key => capabilities[key] ? [commercial.capabilities[key]] : []),
+  ];
   const previousSubscription = subscription && subscription.plan !== plan;
-  const hasPortal = resource.value.paddleSandbox?.portal === true;
+  const hasPortal = hasPaddleSandboxPortal(resource.value);
   useEffect(() => () => portalRequest.current?.abort(), [userId]);
 
   async function manageSubscription() {
-    if (!hasPortal) { setShowManagement(value => !value); return; }
-    if (portalRequest.current) return;
+    if (!hasPortal || portalRequest.current) return;
     const controller = new AbortController();
     portalRequest.current = controller;
     setPortalLoading(true);
@@ -122,13 +137,22 @@ function SubscriptionOverview({ resource, userId, language, onOpenPlans }: Overv
       </dd></div>
       <div><dt>{previousSubscription ? copy.previousBilling : copy.billing}</dt>
         <dd>{subscription ? commercial.periods[subscription.billingPeriod] : copy.noBilling}</dd></div>
-      {subscription && <div><dt>{periodLabel(subscription, copy)}</dt>
+      {subscription && <div><dt>{copy.provider}</dt><dd>{copy.providers[subscription.source]}</dd></div>}
+      {subscription && <div className="profile-subscription-date"><dt>{periodLabel(subscription, copy)}</dt>
         <dd><DateValue value={subscription.periodEndsAt} language={language} /></dd></div>}
     </dl>
     {subscription?.status === 'active' && subscription.cancelAtPeriodEnd && <p className="profile-muted">{commercial.notices.endsAtPeriodEnd}</p>}
 
+    <section className="profile-subscription-benefits" aria-labelledby={benefitsId}>
+      <h3 className="profile-subheading" id={benefitsId}>{copy.benefits}</h3>
+      <ul>
+        {benefits.map(benefit => <li key={benefit}><Check size={15} weight="bold" aria-hidden="true" />{benefit}</li>)}
+      </ul>
+    </section>
+
     <div className="profile-subscription-usage" aria-busy={resource.refreshing || undefined}>
       <h3 className="profile-subheading">{copy.usage}</h3>
+      <p className="profile-muted">{copy.usageNote}</p>
       <dl className="profile-subscription-usage-grid">
         {bucketKeys.map(name => <UsageRow key={name} name={name} bucket={usage[name]} language={language} refreshing={resource.refreshing} />)}
       </dl>
@@ -146,13 +170,13 @@ function SubscriptionOverview({ resource, userId, language, onOpenPlans }: Overv
       <button type="button" className="profile-button profile-button-primary" onClick={onOpenPlans}>
         {copy.compare} <ArrowRight size={17} aria-hidden="true" />
       </button>
-      <button type="button" className="profile-button profile-button-neutral" disabled={portalLoading}
-        aria-expanded={hasPortal ? undefined : showManagement} aria-controls={hasPortal ? undefined : managementId}
-        aria-describedby={hasPortal ? managementId : undefined} onClick={() => { void manageSubscription(); }}>
-        {copy.manage} {hasPortal ? <ArrowUpRight size={16} aria-hidden="true" /> : <CaretDown size={16} aria-hidden="true" />}
-      </button>
+      {hasPortal && <button type="button" className="profile-button profile-button-neutral" disabled={portalLoading}
+        aria-describedby={managementId} onClick={() => { void manageSubscription(); }}>
+        {copy.manage} <ArrowUpRight size={16} aria-hidden="true" />
+      </button>}
     </div>
-    <p id={managementId} className="profile-muted" hidden={!hasPortal && !showManagement}>{hasPortal ? payments.manageDetails : copy.manageDescription}</p>
+    {hasPortal ? <p id={managementId} className="profile-muted">{payments.manageDetails}</p>
+      : subscription && <p className="profile-muted">{copy.management[subscription.source]}</p>}
     {portalLoading && <p role="status" className="profile-muted">{payments.openingPortal}</p>}
     {portalError && <p role="alert" className="profile-muted">{payments.errors[portalError]}</p>}
   </>;

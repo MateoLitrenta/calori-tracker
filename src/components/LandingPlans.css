@@ -1,0 +1,171 @@
+.landing-page .lp-plans {
+  padding-block: var(--lp-space);
+}
+
+.landing-page .lp-plans-heading {
+  display: grid;
+  gap: .65rem;
+  margin-block-end: 1rem;
+}
+
+.landing-page .lp-plans-heading p,
+.landing-page .lp-plan-note {
+  max-inline-size: 64ch;
+  color: var(--fit-quiet);
+}
+
+.landing-page .lp-plan-period {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .25rem;
+  min-inline-size: 0;
+  margin: 0 0 clamp(1.25rem, 4vw, 2rem);
+  padding: .25rem;
+  border: 1px solid var(--fit-rule);
+  border-radius: .9rem;
+  background: var(--fit-surface);
+}
+
+.landing-page .lp-plan-period label {
+  position: relative;
+}
+
+.landing-page .lp-plan-period input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.landing-page .lp-plan-period span {
+  display: grid;
+  min-block-size: 44px;
+  padding-inline: .9rem;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  color: var(--fit-quiet);
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.landing-page .lp-plan-period input:checked + span {
+  border-color: var(--fit-rule);
+  color: var(--fit-ink);
+  background: color-mix(in srgb, var(--fit-orange) 17%, var(--fit-surface));
+}
+
+.landing-page .lp-plan-period input:focus-visible + span {
+  outline: 2px solid var(--fit-focus);
+  outline-offset: 2px;
+}
+
+.landing-page .lp-plan-savings {
+  margin-block-start: .2rem;
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.landing-page .lp-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.75rem, 2vw, 1.4rem);
+}
+
+.landing-page .lp-plan-card {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: 1rem;
+  min-inline-size: 0;
+  padding: clamp(1.05rem, 2.5vw, 1.75rem);
+  border: 1px solid var(--fit-rule);
+  border-radius: clamp(1rem, 2vw, 1.5rem);
+  background: var(--fit-surface);
+  box-shadow: inset 0 1px var(--lp-light);
+}
+
+.landing-page .lp-plan-card[data-plan="pro"] {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--fit-orange) 12%, transparent), transparent 55%), var(--fit-surface);
+}
+
+.landing-page .lp-plan-card[data-plan="ultra"] {
+  background: linear-gradient(155deg, var(--lp-cool), transparent 60%), var(--fit-surface);
+}
+
+.landing-page .lp-plan-card h3 {
+  margin: 0 0 .4rem;
+  font: italic 700 clamp(1.8rem, 3vw, 2.6rem)/1 var(--fit-face);
+}
+
+.landing-page :is(.lp-plan-card header p, .lp-plan-equivalent, .lp-plan-annual) {
+  color: var(--fit-quiet);
+  font-size: .9rem;
+}
+
+.landing-page .lp-plan-cost {
+  display: grid;
+  align-content: start;
+  padding-block-start: .85rem;
+  border-block-start: 1px solid var(--fit-rule);
+}
+
+.landing-page .lp-plan-rates {
+  display: grid;
+  gap: .3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.landing-page .lp-plan-rates strong {
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  line-height: 1.15;
+}
+
+.landing-page .lp-plan-rates span {
+  color: var(--fit-quiet);
+  font-size: .85rem;
+}
+
+.landing-page :is(.lp-plan-cost-free, .lp-plan-cost-unavailable) {
+  font-weight: 650;
+}
+
+.landing-page .lp-plan-features {
+  display: grid;
+  align-content: start;
+  font-size: .875rem;
+}
+
+.landing-page .lp-plan-features div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: baseline;
+  gap: .55rem;
+  padding-block: .5rem;
+  border-block-start: 1px solid var(--fit-rule);
+}
+
+.landing-page .lp-plan-features dt {
+  color: var(--fit-quiet);
+}
+
+.landing-page .lp-plan-features dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: end;
+}
+
+.landing-page .lp-plan-note {
+  display: grid;
+  gap: .35rem;
+  margin-block-start: clamp(1.25rem, 3vw, 2rem);
+  font-size: .9rem;
+}
+
+@media (max-width: 51rem) {
+  .landing-page .lp-plan-grid { grid-template-columns: minmax(0, 1fr); }
+  .landing-page .lp-plan-card { grid-row: auto; grid-template-rows: auto; }
+}

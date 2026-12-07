@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { recoverIgnoredPaddleEvent } from '../server/paddle/recovery.ts';
+import { recoverRecordedPaddleEvent } from '../server/paddle/recovery.ts';
 import { handlePaddleWebhook } from '../server/paddle/webhooks.ts';
 
 const id = (prefix, symbol) => `${prefix}_${symbol.repeat(26)}`;
@@ -424,7 +424,7 @@ test('Paddle signed delivery and audited recovery update only the bound owner an
     create table auth.users (id uuid primary key, email text);
   `);
   for (const file of ['001_catalog.sql', '004_paddle_checkout.sql', '005_paddle_events.sql',
-    '006_paddle_renewals.sql', '007_paddle_recovery.sql']) {
+    '006_paddle_renewals.sql', '007_paddle_recovery.sql', '010_paddle_credit_renewal.sql']) {
     await db.exec(await readFile(new URL(`../supabase/proposals/commercial-v7-a/${file}`, import.meta.url), 'utf8'));
   }
   const fixture = lab();
@@ -494,7 +494,7 @@ test('Paddle signed delivery and audited recovery update only the bound owner an
   fixture.provider.subscription.current_billing_period = renewal.billing_period;
   const renewalEvent = { ...event(), event_id: id('evt', 'n'), data: { id: renewal.id } };
   const oldRefundEvent = { ...event('adjustment.updated'), event_id: id('evt', 'r') };
-  const recover = id => recoverIgnoredPaddleEvent(id,
+  const recover = id => recoverRecordedPaddleEvent(id,
     path => dependencies.read(dependencies.getConfig(), path), dependencies.rpc);
   const checkRecovery = async (payload, paths) => {
     ignoredByPreviousVersion.add(payload.event_id);
@@ -539,4 +539,208 @@ test('Paddle signed delivery and audited recovery update only the bound owner an
     { event_type: 'transaction.completed', signed_outcome: 'ignored', recovery_outcome: 'applied' },
     { event_type: 'adjustment.updated', signed_outcome: 'ignored', recovery_outcome: 'applied' },
   ]);
+});
+
+function creditedRenewal(transaction, period, symbol) {
+  const credit = structuredClone(transaction);
+  credit.id = id('txn', symbol);
+  credit.origin = 'subscription_recurring';
+  credit.billing_period = period;
+  credit.payments = [];
+  const line = credit.details.line_items[0];
+  line.id = id('txnitm', symbol);
+  const { subtotal, tax, total } = line.totals;
+  credit.details.totals = {
+    ...credit.details.totals, subtotal, tax, total, credit: total, credit_to_balance: '0', grand_total: '0', grand_total_tax: '0',
+  };
+  return credit;
+}
+
+test('a full credit must settle the exact recurring line in USD with no discount, refund or cash capture', async () => {
+  const scenario = () => {
+    const fixture = lab({ cents: 499, tax: 44 });
+    fixture.provider.transaction = creditedRenewal(fixture.provider.transaction, fixture.provider.subscription.current_billing_period, 'c');
+    const payload = { ...event(), data: { id: fixture.provider.transaction.id } };
+    return { fixture, payload };
+  };
+  {
+    const { fixture, payload } = scenario();
+    assert.equal((await fixture.post(payload)).status, 200);
+    assert.equal(fixture.snapshot().paymentState, 'credited');
+    assert.deepEqual(fixture.snapshot().creditSettlement, { subtotalCents: 499, taxCents: 44, creditCents: 543, capturedCents: 0 });
+  }
+  for (const invalidate of [
+    transaction => { transaction.origin = 'api'; },
+    transaction => { transaction.billing_period = null; },
+    transaction => { transaction.payments.push({ status: 'captured', amount: '1' }); },
+    transaction => { transaction.details.totals.credit = '542'; },
+    transaction => { transaction.details.totals.discount = '1'; },
+    transaction => { transaction.details.totals.credit_to_balance = '1'; },
+    transaction => { transaction.details.totals.grand_total_tax = '44'; },
+    transaction => { transaction.details.totals.tax = '43'; },
+    transaction => { transaction.details.totals.balance = '1'; },
+    transaction => { transaction.details.totals.currency_code = 'EUR'; },
+    transaction => { transaction.details.line_items[0].quantity = 2; },
+  ]) {
+    const { fixture, payload } = scenario();
+    invalidate(fixture.provider.transaction);
+    assert.equal((await fixture.post(payload)).status, 503);
+    assert.equal(fixture.snapshot(), undefined);
+  }
+  {
+    const { fixture, payload } = scenario();
+    fixture.provider.transaction.adjustments = [refund(499,44,{ transaction_id: fixture.provider.transaction.id })];
+    assert.equal((await fixture.post(payload)).status, 200);
+    assert.equal(fixture.snapshot().paymentState, 'noop');
+  }
+});
+
+test('a credited event without a current calendar records only a cycle before canonical cancellation', async () => {
+  const fixture = lab({ cents: 499, tax: 44 });
+  fixture.provider.transaction = creditedRenewal(fixture.provider.transaction, { starts_at: starts, ends_at: monthEnd }, 'c');
+  const payload = { ...event(), data: { id: fixture.provider.transaction.id } };
+  Object.assign(fixture.provider.subscription, {
+    status: 'canceled', canceled_at: '2026-12-04T14:13:00.000Z', updated_at: '2026-12-04T14:13:01.000Z',
+    current_billing_period: null,
+  });
+  assert.equal((await fixture.post(payload)).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'credited');
+  assert.equal(fixture.snapshot().subscriptionCanceledAt, '2026-12-04T14:13:00.000Z');
+  assert.equal(fixture.snapshot().subscriptionPeriodStartsAt, undefined);
+  assert.equal(fixture.snapshot().periodEndsAt, monthEnd);
+  assert.equal((await fixture.post({ ...payload, occurred_at: '2026-12-04T14:12:00.000Z' })).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'noop');
+  fixture.provider.subscription.canceled_at = starts;
+  assert.equal((await fixture.post(payload)).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'noop');
+  fixture.provider.subscription.canceled_at = '2026-12-04T14:13:02.000Z';
+  assert.equal((await fixture.post(payload)).status, 503);
+});
+
+test('a signed credited renewal and audited historical replay protect cash, owner, cancellation and dedupe', async t => {
+  const db = await PGlite.create();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create table auth.users (id uuid primary key, email text);
+  `);
+  for (const file of ['001_catalog.sql', '004_paddle_checkout.sql', '005_paddle_events.sql', '006_paddle_renewals.sql',
+    '007_paddle_recovery.sql', '008_revenuecat_paddle.sql', '009_approved_prices.sql', '010_paddle_credit_renewal.sql']) {
+    await db.exec(await readFile(new URL(`../supabase/proposals/commercial-v7-a/${file}`, import.meta.url), 'utf8'));
+  }
+  const fixture = lab({ cents: 499, tax: 44 });
+  const actor = '00000000-0000-4000-8000-000000000001';
+  const control = '00000000-0000-4000-8000-000000000002';
+  const { price } = fixture.provider.transaction.items[0];
+  await db.query(`insert into auth.users(id,email) values ($1,'calori-staging-a@example.test'),($2,'calori-staging-b@example.test')`,
+    [actor,control]);
+  await db.query(`insert into commercial_private.paddle_prices values ('sandbox','pro-month-usd-v2',$1,$2)`, [price.product_id,price.id]);
+  await db.exec('update commercial_private.settings set enabled = true');
+  const { rows: [dates] } = await db.query(`select clock_timestamp()-interval '10 minutes' as first,
+    clock_timestamp()-interval '8 minutes' as second,clock_timestamp()-interval '6 minutes' as third,
+    clock_timestamp()-interval '2 minutes' as cancellation,
+    clock_timestamp()-interval '10 minutes'+interval '1 month' as first_end,
+    clock_timestamp()-interval '8 minutes'+interval '1 month' as second_end,
+    clock_timestamp()-interval '6 minutes'+interval '1 month' as third_end`);
+  const iso = Object.fromEntries(Object.entries(dates).map(([name,date]) => [name,date.toISOString()]));
+  const selected = async (sql, values) => (await db.query(sql, values)).rows[0].result;
+  const actorStatus = user => selected('select public.get_commercial_entitlements($1) as result',[user]);
+  const read = path => fixture.dependencies.read(fixture.dependencies.getConfig(), path);
+  const rpc = (name, params) => selected(
+    `select public.${name}(${Object.keys(params).map((_,index) => '$'+(index+1)).join(',')}) as result`, Object.values(params),
+  );
+  const dependencies = { ...fixture.dependencies, rpc };
+  const send = payload => {
+    const body = JSON.stringify(payload);
+    return handlePaddleWebhook(request(body,signed(body)),dependencies);
+  };
+  const payout = (symbol, occurredAt, entityId, type = 'transaction.completed') =>
+    ({ event_id: id('evt',symbol), event_type: type, occurred_at: occurredAt, data: { id: entityId } });
+  const period = (start,end) => ({ starts_at:iso[start], ends_at:iso[end] });
+  const period1 = period('first','first_end'), period2 = period('second','second_end'), period3 = period('third','third_end');
+
+  await db.exec('set role service_role');
+  const reservation = await selected("select public.reserve_paddle_checkout($1,'pro','month','GLOBAL') as result",[actor]);
+  assert.equal(reservation.internalPriceId,'pro-month-usd-v2');
+  assert.equal(await selected('select public.bind_paddle_customer($1,$2) as result',[reservation.checkoutId,customerId]),true);
+  assert.equal(await selected('select public.attach_paddle_checkout($1,$2,$3) as result',[reservation.checkoutId,customerId,transactionId]),true);
+  const first = fixture.provider.transaction;
+  fixture.provider.subscription.first_billed_at = iso.first;
+  fixture.provider.subscription.updated_at = iso.first;
+  fixture.provider.subscription.current_billing_period = period1;
+  first.updated_at = iso.first;
+  first.billing_period = period1;
+  assert.equal((await send(payout('1',iso.first,first.id))).status,200);
+  assert.equal((await actorStatus(actor)).plan,'pro');
+
+  const second = creditedRenewal(first,period2,'2');
+  second.updated_at = iso.second;
+  fixture.provider.transaction = second;
+  fixture.provider.subscription.updated_at = iso.second;
+  fixture.provider.subscription.current_billing_period = period2;
+  const creditedEvent = payout('2',iso.second,second.id);
+  assert.equal((await send(creditedEvent)).status,200);
+  assert.equal((await actorStatus(actor)).plan,'pro');
+  assert.equal(Date.parse((await actorStatus(actor)).subscription.periodStartsAt),Date.parse(iso.second));
+  assert.equal((await send(creditedEvent)).status,200);
+  const sync = await selected('select public.claim_revenuecat_paddle_sync($1) as result',[subscriptionId]);
+  assert.equal(sync.status,'claimed');
+  assert.equal(sync.attempt,1);
+  assert.equal(sync.appUserId,reservation.appUserId);
+  assert.deepEqual(await selected('select public.settle_revenuecat_paddle_sync($1,$2,$3) as result',
+    [subscriptionId,sync.leaseToken,'synced']),{status:'synced'});
+  assert.deepEqual(await selected('select public.claim_revenuecat_paddle_sync($1) as result',[subscriptionId]),{status:'empty'});
+
+  const third = creditedRenewal(first,period3,'3');
+  third.updated_at = iso.third;
+  fixture.provider.transaction = third;
+  fixture.provider.subscription.updated_at = iso.third;
+  fixture.provider.subscription.current_billing_period = period3;
+  third.details.totals.credit = '542'; // Old behavior left the signed inbox pending before reconciliation.
+  const pending = payout('3',iso.third,third.id);
+  assert.equal((await send(pending)).status,503);
+  const inadmissibleCashReplay = await rpc('recover_paddle_event',{
+    p_event_id:pending.event_id,p_snapshot:JSON.stringify({
+      source:'transaction',paymentState:'paid',transactionOrigin:'subscription_recurring',
+      transactionId:third.id,providerUpdatedAt:iso.third,
+    }),
+  });
+  assert.deepEqual(inadmissibleCashReplay,{status:'ineligible'});
+  third.details.totals.credit = '543';
+  Object.assign(fixture.provider.subscription,{
+    status:'canceled',updated_at:iso.cancellation,canceled_at:iso.cancellation,current_billing_period:null,
+  });
+  assert.equal((await send(payout('4',iso.cancellation,subscriptionId,'subscription.canceled'))).status,200);
+  assert.equal((await actorStatus(actor)).plan,'free');
+  third.updated_at = new Date(dates.cancellation.getTime() + 1000).toISOString();
+  assert.equal(await recoverRecordedPaddleEvent(pending.event_id,read,rpc),'applied');
+  const beforeReplay = fixture.calls.length;
+  assert.equal(await recoverRecordedPaddleEvent(pending.event_id,read,rpc),'duplicate');
+  assert.equal((await send(pending)).status,200);
+  assert.equal(fixture.calls.length,beforeReplay);
+  assert.equal((await actorStatus(actor)).plan,'free');
+  assert.equal((await actorStatus(control)).plan,'free');
+  assert.deepEqual(await selected('select public.claim_revenuecat_paddle_sync($1) as result',[subscriptionId]),{status:'empty'});
+  await db.exec('reset role');
+  const { rows: settlements } = await db.query(`
+    select p.settlement_kind, p.captured_amount_cents::int, p.credit_amount_cents::int,
+           s.status, p.user_id, p.internal_price_id, (p.superseded_at is not null) as superseded
+    from commercial_private.paddle_payments p join commercial_private.subscriptions s on p.membership_id=s.id
+    order by s.period_starts_at
+  `);
+  assert.deepEqual(settlements,[
+    {settlement_kind:'cash',captured_amount_cents:null,credit_amount_cents:null,status:'expired',user_id:actor,
+      internal_price_id:'pro-month-usd-v2',superseded:true},
+    {settlement_kind:'credit',captured_amount_cents:0,credit_amount_cents:543,status:'cancelled',user_id:actor,
+      internal_price_id:'pro-month-usd-v2',superseded:false},
+    {settlement_kind:'credit',captured_amount_cents:0,credit_amount_cents:543,status:'cancelled',user_id:actor,
+      internal_price_id:'pro-month-usd-v2',superseded:false},
+  ]);
+  const { rows: audit } = await db.query(`
+    select e.outcome as inbox_outcome,r.original_outcome,r.payment_state,r.outcome as reconciliation
+    from commercial_private.paddle_event_recoveries r join commercial_private.paddle_events e using(environment,event_id)
+  `);
+  assert.deepEqual(audit,[{inbox_outcome:null,original_outcome:'pending',payment_state:'credited',reconciliation:'applied'}]);
+  const agreement = await db.query('select provider_status,provider_period_starts_at,provider_period_ends_at from commercial_private.paddle_subscriptions');
+  assert.deepEqual(agreement.rows,[{provider_status:'canceled',provider_period_starts_at:null,provider_period_ends_at:null}]);
 });

@@ -7,7 +7,7 @@ const es = {
   openingPortal: 'Abriendo el portal de Paddle…',
   received: 'Paddle recibió el pago. El plan se actualiza cuando el servidor confirma la compra.',
   refresh: 'Actualizar estado',
-  manageDetails: 'En Paddle podés ver los pagos y las facturas, actualizar tu medio de pago y gestionar la renovación.',
+  manageDetails: 'El portal de prueba de Paddle permite consultar pagos y facturas, actualizar el medio de pago y gestionar o cancelar la renovación.',
   errors: {
     unavailable: 'No pudimos abrir el checkout. Volvé a intentarlo.',
     session: 'Tu sesión cambió. Volvé a iniciar sesión para continuar.',
@@ -26,7 +26,7 @@ export const commercialPaymentsCopy = {
     openingPortal: 'Opening the Paddle portal…',
     received: 'Paddle received your payment. Your plan updates when the server confirms the purchase.',
     refresh: 'Refresh status',
-    manageDetails: 'In Paddle you can view payments and invoices, update your payment method, and manage renewal.',
+    manageDetails: 'The Paddle test portal lets you view payments and invoices, update your payment method, and manage or cancel renewal.',
     errors: {
       unavailable: 'We couldn’t open checkout. Try again.',
       session: 'Your session changed. Sign in again to continue.',

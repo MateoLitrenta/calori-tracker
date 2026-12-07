@@ -181,3 +181,17 @@ test('staging: real PostgreSQL bootstrap sequence with explicit Auth/Storage SQL
   assert.equal(sql(snapshot,'stage'),before,'Administrative CASCADE recovery probe must roll back');
  });
 });
+
+test('alternate staging target is the single explicitly acknowledged Paddle Sandbox loopback', () => {
+ const url='http://127.0.0.1:56321';
+ const env={CALORI_STAGING_PROJECT_REF:'local',CALORI_STAGING_ALLOW_LOCAL:'1',CALORI_STAGING_ACK:'synthetic-only:local',
+  CALORI_STAGING_URL:url,CALORI_STAGING_PUBLISHABLE_KEY:'sb_publishable_synthetic',CALORI_PADDLE_LAB_LOCAL_SUPABASE_URL:url,
+  CALORI_PADDLE_ENVIRONMENT:'sandbox',CALORI_PADDLE_LAB_ACK:'synthetic-only'};
+ assert.equal(stagingTarget(env).url,url);
+ for(const overrides of [
+  {CALORI_PADDLE_LAB_LOCAL_SUPABASE_URL:undefined},{CALORI_PADDLE_LAB_ACK:undefined},{CALORI_PADDLE_ENVIRONMENT:'production'},
+  {CALORI_STAGING_URL:'http://127.0.0.1:56322',CALORI_PADDLE_LAB_LOCAL_SUPABASE_URL:'http://127.0.0.1:56322'},
+  {CALORI_STAGING_URL:'http://localhost:56321'},{CALORI_STAGING_URL:'https://calori.example.test'},
+  {VERCEL:'1'},{VERCEL_ENV:'preview'},
+ ]) assert.throws(()=>stagingTarget({...env,...overrides}));
+});

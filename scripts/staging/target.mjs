@@ -10,7 +10,13 @@ export function stagingTarget(env){
  assert.equal(env.CALORI_STAGING_ACK,'synthetic-only:'+ref,'Explicit staging acknowledgement required');
  let url;try{url=new URL(env.CALORI_STAGING_URL);}catch{throw Error('Invalid staging API URL');}
  assert.ok(!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname==='/','Unexpected API URL components');
- if(ref==='local')assert.ok(env.CALORI_STAGING_ALLOW_LOCAL==='1'&&url.origin==='http://127.0.0.1:54321','Local stack must be explicitly acknowledged');
+ if(ref==='local'){
+  const configured=env.CALORI_PADDLE_LAB_LOCAL_SUPABASE_URL;
+  const local= configured===undefined ? url.origin==='http://127.0.0.1:54321'
+   : configured==='http://127.0.0.1:56321' && url.origin===configured &&
+    env.CALORI_PADDLE_ENVIRONMENT==='sandbox' && env.CALORI_PADDLE_LAB_ACK==='synthetic-only' && !env.VERCEL && !env.VERCEL_ENV;
+  assert.ok(env.CALORI_STAGING_ALLOW_LOCAL==='1'&&local,'Local stack must be explicitly acknowledged');
+ }
  else assert.ok(/^[a-z0-9]{20}$/.test(ref)&&url.origin===`https://${ref}.supabase.co`,'API URL must match the approved staging ref');
  const key=env.CALORI_STAGING_PUBLISHABLE_KEY;
  assert.ok(typeof key==='string'&&!key.startsWith('sb_secret_'),'Browser publishable key required');

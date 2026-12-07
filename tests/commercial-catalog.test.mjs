@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { commercialReferencePlans, commercialReferencePrices } from '../src/lib/commercialReferenceCatalog.ts';
 import { fixtures } from '../scripts/staging/fixtures.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -83,6 +84,9 @@ test('commercial catalog upgrades the existing schema and preserves legacy data 
       assert.equal(result.plan, plan);
       assert.equal(result.subscription?.id ?? null, subscriptionId);
       assert.deepEqual(result.limits, limits);
+      assert.deepEqual(commercialReferencePlans.find(summary => summary.plan === plan), {
+        plan, limits: result.limits, capabilities: result.capabilities,
+      });
       assert.deepEqual(result.capabilities, { mealEstimate: true, coach: premium, workoutEstimate: premium, dictation: premium,
         analysisDays, planning, goals: premium });
       assert.deepEqual(result.prices.map(({ plan, billingPeriod, amountCents }) => [plan, billingPeriod, amountCents]), [
@@ -113,15 +117,21 @@ test('commercial catalog upgrades the existing schema and preserves legacy data 
   });
 
   await t.test('keeps the purchased price immutable when an offer changes or a regional price exists', async () => {
+    await db.exec(read('supabase/proposals/commercial-v7-a/004_paddle_checkout.sql'));
+    await db.exec(read('supabase/proposals/commercial-v7-a/009_approved_prices.sql'));
     await db.exec(`insert into commercial_private.prices (id, plan_id, billing_period, currency, market, amount_cents, version, effective_from) values
-      ('pro-month-usd-v2', 'pro', 'month', 'USD', 'GLOBAL', 449, 2, clock_timestamp()),
-      ('pro-month-usd-v3', 'pro', 'month', 'USD', 'GLOBAL', 499, 3, clock_timestamp() + interval '2 days'),
+      ('pro-month-usd-v3', 'pro', 'month', 'USD', 'GLOBAL', 599, 3, clock_timestamp() + interval '2 days'),
       ('pro-month-usd-ar-v1', 'pro', 'month', 'USD', 'AR', 319, 1, clock_timestamp());`);
     const result = await entitlements(db, pro);
     assert.equal(result.subscription.priceId, 'pro-month-usd-v1');
     const price = result.prices.find(price => price.plan === 'pro' && price.billingPeriod === 'month');
     assert.equal(price.id, 'pro-month-usd-v2');
-    assert.equal(price.amountCents, 449);
+    assert.equal(price.amountCents, 499);
+    assert.deepEqual(result.prices.map(({ plan, billingPeriod, amountCents }) => [plan, billingPeriod, amountCents]), [
+      ['free', 'month', 0], ['free', 'year', 0], ['pro', 'month', 499], ['pro', 'year', 3593], ['ultra', 'month', 999], ['ultra', 'year', 7193],
+    ]);
+    assert.deepEqual(commercialReferencePrices, result.prices.map(({ plan, billingPeriod, currency, market, amountCents }) =>
+      ({ plan, billingPeriod, currency, market, amountCents })));
     await assert.rejects(db.exec("update commercial_private.prices set amount_cents = 1 where id = 'pro-month-usd-v1'"), { code: '23514' });
     await assert.rejects(db.query('update commercial_private.subscriptions set period_ends_at = now() where user_id = $1', [pro]),
       { code: '23514' });

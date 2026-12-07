@@ -2,6 +2,8 @@
 
 Calori asocia una suscripción Paddle Sandbox con RevenueCat mediante el UUID comercial de `commercial_private.paddle_accounts.app_user_id`. La cuenta y el `pri_…` salen del vínculo guardado al confirmar el pago. Calori sigue calculando permisos y cuotas desde su propio historial de coberturas. Las ventas permanecen desactivadas. La creación de las aplicaciones móviles y las compras de Apple y Google quedan para las siguientes entregas.
 
+Las cifras y referencias v1 de esta guía describen el ensayo original. Para instalar los cuatro precios nuevos del laboratorio y conservar los vínculos históricos, consultá la versión aprobada. [Catálogo Sandbox de la etapa 3](suscripciones-landing.md#precios-y-asociaciones-de-paddle-sandbox)
+
 ## Configuración de RevenueCat
 
 1. En un proyecto RevenueCat dedicado al ensayo, agregá **Web → Paddle**. En la misma cuenta **Paddle Sandbox** que emitió la suscripción, creá una clave dedicada a RevenueCat en **My account → Settings → Authentication**. En RevenueCat, pegala en **Set secret** y elegí **Connect to Paddle**. RevenueCat documenta configurar esta clave sin vencimiento. Conservá la clave habitual de Calori en su entorno privado. [Conexión y permisos de Paddle](https://www.revenuecat.com/docs/web/integrations/paddle#add-a-new-api-key-and-define-permissions)

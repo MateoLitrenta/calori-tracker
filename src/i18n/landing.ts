@@ -17,6 +17,7 @@ const es = {
       entrenamiento: 'Entrenamiento',
       objetivos: 'Objetivos',
       evolucion: 'Evolución',
+      planes: 'Planes',
       preguntas: 'Preguntas',
     },
   },
@@ -24,7 +25,7 @@ const es = {
   hero: {
     headline: 'Más que contar calorías.',
     emphasis: 'Entendé tu progreso.',
-    intro: 'Registrá tus comidas y entrenamientos, entendé tu balance y pedile al Coach IA propuestas basadas en tus registros.',
+    intro: 'Registrá tus comidas y entrenamientos, entendé tu balance y conocé el Coach IA de los planes que lo incluyen.',
     howItWorks: 'Cómo funciona',
     demoCaption: 'Calori con datos de demostración.',
     desktopAlt: 'Inicio de Calori con el balance energético y los registros de pasos, agua y peso',
@@ -73,12 +74,24 @@ const es = {
     alt: 'Datos de Calori con los selectores Semana, Mes y Año y el gráfico de consumo frente a gasto comparable',
     caption: 'Balance y gráficos en Datos',
   },
+  plans: {
+    title: 'Planes de Calori',
+    salesUnavailable: 'La contratación de planes pagos todavía no está disponible.',
+    noCharge: 'Sin cargo',
+    aiRequests: 'Solicitudes de IA',
+    requestLimits: '{day} al día · {month} al mes',
+    descriptions: {
+      free: 'Registro manual y estimaciones de comidas por texto o foto.',
+      pro: 'Coach, estimaciones de comidas y entrenamientos, y dictado.',
+      ultra: 'Coach con períodos de análisis más amplios y mayor cupo de IA.',
+    },
+  },
   faq: {
     title: 'Preguntas frecuentes',
     questions: {
       introduction: {
         question: '¿Qué es Calori?',
-        answer: 'Calori es una app para registrar comidas y entrenamientos, consultar tu balance energético y seguir tus objetivos. También podés conversar con Coach sobre tus registros.',
+        answer: 'Calori es una app para registrar comidas y entrenamientos, consultar tu balance energético y seguir tus objetivos. Los planes con Coach permiten conversar sobre tus registros.',
       },
       estimation: {
         question: '¿Cómo funcionan las estimaciones mediante IA?',
@@ -94,7 +107,7 @@ const es = {
       },
       coach: {
         question: '¿Cómo funciona el Coach?',
-        answer: 'Coach usa el contexto de los registros disponibles para responder sobre tu evolución o preparar propuestas de comidas, entrenamientos y objetivos. Sus respuestas son orientativas.',
+        answer: 'En los planes que lo incluyen, Coach usa el contexto de los registros disponibles para responder sobre tu evolución o preparar propuestas de comidas, entrenamientos y objetivos. Sus respuestas son orientativas.',
       },
       start: {
         question: '¿Puedo empezar gratis?',
@@ -131,6 +144,7 @@ const en = {
       entrenamiento: 'Workouts',
       objetivos: 'Goals',
       evolucion: 'Progress',
+      planes: 'Plans',
       preguntas: 'FAQ',
     },
   },
@@ -138,7 +152,7 @@ const en = {
   hero: {
     headline: 'More than calorie counting.',
     emphasis: 'Understand your progress.',
-    intro: 'Log your meals and workouts, understand your energy balance, and ask your AI Coach for suggestions based on your logs.',
+    intro: 'Log your meals and workouts, understand your energy balance, and explore the AI Coach available on eligible plans.',
     howItWorks: 'How it works',
     demoCaption: 'Calori with sample data.',
     desktopAlt: 'Calori home screen with energy balance, steps, water and weight logs',
@@ -187,12 +201,24 @@ const en = {
     alt: 'Calori data screen with week, month and year controls and a chart of intake versus comparable energy expenditure',
     caption: 'Energy balance and charts in Data',
   },
+  plans: {
+    title: 'Calori plans',
+    salesUnavailable: 'Paid subscriptions are not available yet.',
+    noCharge: 'No charge',
+    aiRequests: 'AI requests',
+    requestLimits: '{day} a day · {month} a month',
+    descriptions: {
+      free: 'Manual logging and meal estimates from text or photos.',
+      pro: 'Coach, meal and workout estimates, and dictation.',
+      ultra: 'Coach with longer analysis periods and higher AI limits.',
+    },
+  },
   faq: {
     title: 'Frequently asked questions',
     questions: {
       introduction: {
         question: 'What is Calori?',
-        answer: 'Calori is an app for logging meals and workouts, checking your energy balance, and tracking your goals. You can also talk to Coach about what you’ve logged.',
+        answer: 'Calori is an app for logging meals and workouts, checking your energy balance, and tracking your goals. Plans with Coach let you talk about what you’ve logged.',
       },
       estimation: {
         question: 'How do AI estimates work?',
@@ -208,7 +234,7 @@ const en = {
       },
       coach: {
         question: 'How does Coach work?',
-        answer: 'Coach uses the records you’ve logged to answer questions about your progress or draft suggestions for meals, workouts and goals. Its answers are for guidance.',
+        answer: 'On eligible plans, Coach uses the records you’ve logged to answer questions about your progress or draft suggestions for meals, workouts and goals. Its answers are for guidance.',
       },
       start: {
         question: 'Can I get started for free?',

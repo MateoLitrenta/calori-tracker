@@ -2,7 +2,12 @@ import { AIError, aiServiceHeaders, authenticateAIRequest, timedJSON } from '../
 import { supabaseUrl } from '../../src/lib/supabaseConfig.ts';
 
 const sandboxAPI = 'https://sandbox-api.paddle.com';
-function isLocalDatabase(url: string) { return url === 'http://127.0.0.1:54321'; }
+function isLocalDatabase(url: string) {
+  const configured = process.env.CALORI_PADDLE_LAB_LOCAL_SUPABASE_URL;
+  if (configured === undefined) return url === 'http://127.0.0.1:54321';
+  // The retained mobile laboratory owns the default port. Keep the Paddle copy separate.
+  return configured === 'http://127.0.0.1:56321' && url === configured;
+}
 export const sandboxPortalOrigin = 'https://sandbox-customer-portal.paddle.com';
 
 export interface PaddleSandboxConfig {

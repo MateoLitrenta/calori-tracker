@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+export const focusedStagingTests = 15;
+
 export function validateManifest(files, historicalFiles) {
  assert.equal(new Set(files).size,files.length,'Discovered test files must be unique');
  const required=[...historicalFiles,'tests/staging-schema.test.mjs'];

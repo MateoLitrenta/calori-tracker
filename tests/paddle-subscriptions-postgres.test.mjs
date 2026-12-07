@@ -530,4 +530,71 @@ test('Paddle proposals preserve authenticated entitlement and billing state in d
     assert.deepEqual(await claim(), { status: 'empty' });
     assert.equal((await status(uid)).entitlements.subscription.status, 'refunded');
   });
+
+  await t.test('approved offers need separate Sandbox bindings and leave historical subscriptions on their purchased price', async () => {
+    const before = await status(first.uid);
+    await db.exec(read('supabase/proposals/commercial-v7-a/009_approved_prices.sql'));
+    const current = await status(first.uid);
+    assert.deepEqual(current.entitlements.subscription, before.entitlements.subscription);
+    assert.deepEqual(current.entitlements.limits, before.entitlements.limits);
+    assert.deepEqual(current.usage, before.usage);
+    assert.equal(current.entitlements.subscription.priceId, proMonth.internalId);
+    assert.equal(await one('select amount_cents as value from commercial_private.prices where id=$1', [proMonth.internalId]), 399);
+
+    const approved = offers.map((offer, index) => ({
+      ...offer, uid: randomUUID(), amount: [499, 3593, 999, 7193][index],
+      internalId: offer.internalId.replace(/v1$/, 'v2'), priceId: madeId('pri', 200 + index),
+    }));
+    for (const [index, offer] of approved.entries()) {
+      await db.query('insert into auth.users(id,email) values($1,$2)',
+        [offer.uid, `calori-staging-v2${index}@example.test`]);
+    }
+    const list = () => rpc('paddle_sandbox_catalog_ready');
+    const map = (environment, offer) => db.query('insert into commercial_private.paddle_prices values($1,$2,$3,$4)',
+      [environment, offer.internalId, offer.productId, offer.priceId]);
+    assert.equal(await list(), false);
+    assert.deepEqual(await reserve(approved[0], 'GLOBAL'), { status: 'unavailable' });
+    await map('production', approved[0]);
+    assert.equal(await list(), false);
+    await asRole('authenticated', () => assert.rejects(db.query('select public.paddle_sandbox_catalog_ready()'), /permission denied/));
+
+    await db.exec('begin');
+    try {
+      for (const [index, offer] of approved.entries()) {
+        await map('sandbox', index === 0 ? { ...offer, productId: madeId('pro', 15) } : offer);
+      }
+      assert.equal(await list(), false, 'An offer on a replacement product cannot open checkout.');
+    } finally {
+      await db.exec('rollback');
+    }
+    for (const [index, offer] of approved.entries()) {
+      await map('sandbox', offer);
+      assert.equal(await list(), index === approved.length - 1);
+    }
+
+    for (const offer of approved) {
+      const checkout = await openCheckout(offer);
+      const purchased = await snapshot(checkout);
+      assert.equal(await send({ ...purchased, paymentState: 'failed' }, 'transaction.payment_failed'), 'applied');
+      assert.equal((await status(offer.uid)).entitlements.plan, 'free');
+      const event = await record(purchased);
+      assert.equal(await apply(event, purchased), 'applied');
+      assert.equal(await apply(event, purchased), 'duplicate');
+      const paid = (await status(offer.uid)).entitlements;
+      assert.equal(paid.plan, offer.plan);
+      assert.equal(paid.capabilities.coach, true);
+      assert.equal(paid.subscription.priceId, offer.internalId);
+      assert.equal(await one('select count(*)::int as value from commercial_private.subscriptions where user_id=$1', [offer.uid]), 1);
+      const linked = await rpc('claim_revenuecat_paddle_sync', checkout.subscriptionId);
+      assert.deepEqual([linked.environment, linked.appUserId, linked.priceId], ['sandbox', checkout.appUserId, offer.priceId]);
+    }
+
+    const renewal = await snapshot(first, { transactionId: madeId('txn', 201), transactionOrigin: 'subscription_recurring',
+      periodStartsAt: await date('-30 minutes'), periodEndsAt: await date('1 month -30 minutes'),
+      providerUpdatedAt: clock(5), subscriptionUpdatedAt: clock(5) });
+    assert.equal(await send(renewal), 'applied');
+    assert.equal((await status(first.uid)).entitlements.subscription.priceId, first.internalId);
+    assert.equal((await status(first.uid)).usage.daily.used, before.usage.daily.used);
+    assert.deepEqual(await rpc('claim_revenuecat_paddle_sync', first.subscriptionId), { status: 'empty' });
+  });
 });

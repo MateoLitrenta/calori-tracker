@@ -2,7 +2,7 @@ import type { Catalog } from './language.ts';
 import type { BillingPeriod, PlanId, SubscriptionStatus } from '../types/commercial.ts';
 
 const es = {
-  plans: { free: 'Free', pro: 'Pro', ultra: 'Ultra' } satisfies Record<PlanId, string>,
+  plans: { free: 'Gratis', pro: 'Pro', ultra: 'Ultra' } satisfies Record<PlanId, string>,
   periods: { month: 'Mensual', year: 'Anual' } satisfies Record<BillingPeriod, string>,
   price: { free: 'Gratis', monthly: '{price} por mes', annual: '{price} por año, con pago por adelantado' },
   subscription: {

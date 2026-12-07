@@ -1,3 +1,4 @@
+import { commercialReferencePrices } from '../../src/lib/commercialReferenceCatalog.ts';
 import {
   paddleEntityId, paddleError, paddleList, paddleObject, paddleRequest, PaddleRequestError, paddleRpc,
   type PaddleSandboxConfig,
@@ -78,8 +79,13 @@ async function lockedCheckout(
   return { transactionId, clientToken: config.clientToken, environment: 'sandbox' as const };
 }
 
+export async function isPaddleSandboxCheckoutReady(config: PaddleSandboxConfig) {
+  if (!config.salesEnabled || config.market !== 'GLOBAL') return false;
+  return await paddleRpc('paddle_sandbox_catalog_ready', {}).catch(() => false) === true;
+}
+
 export async function openPaddleCheckout(config: PaddleSandboxConfig, userId: string, purchase: Purchase) {
-  if (!config.salesEnabled) throw paddleError('paddle_unavailable', 503);
+  if (!await isPaddleSandboxCheckoutReady(config)) throw paddleError('paddle_unavailable', 503);
   const reservation = paddleObject(await paddleRpc('reserve_paddle_checkout', {
     p_user_id: userId, p_plan: purchase.plan, p_interval: purchase.interval, p_market: config.market,
   }));
@@ -92,9 +98,12 @@ export async function openPaddleCheckout(config: PaddleSandboxConfig, userId: st
 
   let mayHaveTransaction = false;
   try {
-    if (!paddleEntityId(productId, 'pro') || !paddleEntityId(priceId, 'pri') || currency !== 'USD' ||
-      typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0 ||
-      market !== config.market || interval !== purchase.interval) throw paddleError('paddle_unavailable', 503);
+    const approved = commercialReferencePrices.find(offer => offer.plan === purchase.plan &&
+      offer.billingPeriod === purchase.interval && offer.market === config.market && offer.currency === 'USD');
+    const approvedId = purchase.plan + '-' + purchase.interval + '-usd-v2';
+    if (!approved || reservation.internalPriceId !== approvedId || amountCents !== approved.amountCents ||
+      !paddleEntityId(productId, 'pro') || !paddleEntityId(priceId, 'pri') || currency !== 'USD' ||
+      market !== approved.market || interval !== approved.billingPeriod) throw paddleError('paddle_unavailable', 503);
     const price = { productId, priceId, amountCents, currency, interval: purchase.interval } satisfies CheckoutPrice;
 
     const external = await paddleRequest(config, '/prices/' + priceId);

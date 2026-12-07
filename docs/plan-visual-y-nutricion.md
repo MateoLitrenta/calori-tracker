@@ -4,9 +4,9 @@
 
 El PR #123 partió del cierre móvil 8A y quedó publicado desde el merge `3b7570faa2499d8f4f01390c31f2e74a91419d88`. El primer bloque ajustó la composición de carga de Inicio, Coach, Datos y Perfil, el espacio final de Datos y los colores de selección de Calori. El selector de período de Datos y el de Apariencia en Perfil incorporan la lente de Liquid Glass. Las ventas siguen desactivadas. [Integración y licencia](../src/vendor/liquid-glass/README.md) · [Comparativas y laboratorio](evidence/visual-foundation/README.md)
 
-## Segunda entrega · Refinamiento aprobado
+## Segunda entrega · Refinamiento integrado
 
-El PR #124 parte del merge del PR #123. La versión revisada es `89886a12b662ffeca800b3c242962c729587826e`. [PR #124](https://github.com/MateoLitrenta/calori-tracker/pull/124) · [Comparativas y comprobaciones](evidence/visual-refinement/README.md)
+El PR #124 partió del merge del PR #123 y se integró en `445c847b31e125605b4ae1979ae508f3a015920b`. La versión revisada es `89886a12b662ffeca800b3c242962c729587826e`. [PR #124](https://github.com/MateoLitrenta/calori-tracker/pull/124) · [Comparativas y comprobaciones](evidence/visual-refinement/README.md)
 
 - **Inicio.** El estado vacío ocupa menos espacio y el calendario superior conserva sus siete botones con la selección de Liquid Glass.
 - **Coach.** El resumen, las sugerencias y el campo de escritura están más cerca. El ajuste del teclado en iOS conserva el borrador y mantiene visible el campo durante el desplazamiento de WebKit.
@@ -17,9 +17,9 @@ La revisión estética menor previa al lanzamiento queda como deuda visual no bl
 
 ## Tercera entrega · Mi suscripción y landing
 
-Extender `SubscriptionProfile` para consultar el plan, la vigencia y el consumo que confirme el servidor. Reutilizar `CommercialPlans` para comparar opciones y presentar el importe y la fecha efectiva antes de un upgrade o downgrade. Dirigir la gestión y cancelación al proveedor de la compra. Para Apple y Google, la gestión y restauración dependen de su integración nativa. [Mi suscripción](../src/components/SubscriptionProfile.tsx) · [Comparador](../src/components/CommercialPlans.tsx)
+En revisión. `SubscriptionProfile` presenta el plan, los beneficios, la vigencia y el consumo que confirma el servidor. `CommercialPlans` compara los planes y permite revisar cómo cambiarían sus límites. En el laboratorio, el portal de Paddle se habilita para la cuenta web correspondiente. La fecha efectiva de los cambios, el prorrateo y la integración de gestión y restauración de Apple y Google siguen pendientes. [Mi suscripción](../src/components/SubscriptionProfile.tsx) · [Comparador](../src/components/CommercialPlans.tsx)
 
-Publicar en la landing los beneficios de Gratis, Pro y Ultra con precios mensuales, totales anuales y equivalentes mensuales desde el catálogo público aprobado. La política de prorrateo y los precios Live requieren una decisión comercial antes de habilitar ventas. [Catálogo y alcance comercial](monetizacion-7a.md)
+La landing presenta Gratis, Pro y Ultra. Muestra los precios aprobados y el ahorro anual aproximado de 40 %. Gratis conserva el registro manual ilimitado, dos solicitudes diarias de IA y un acceso a Coach desactivado. La activación de ventas y la política de cambios de plan siguen pendientes. [Alcance comercial y decisiones](suscripciones-landing.md) · [Evidencia](evidence/subscriptions-landing/README.md)
 
 ## Cuarta entrega · Macronutrientes
 

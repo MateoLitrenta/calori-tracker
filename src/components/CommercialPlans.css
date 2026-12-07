@@ -293,3 +293,43 @@
   .commercial-plan-card { border-color: var(--fit-control-line); background: var(--plan-surface); }
   .commercial-plan-card[data-current='true'] { border-color: var(--fit-accent); }
 }
+
+.commercial-plan-preview {
+  display: grid;
+  gap: .5rem;
+  margin-block-start: auto;
+  justify-items: start;
+}
+
+.commercial-plan-change {
+  display: grid;
+  gap: .375rem;
+  inline-size: 100%;
+  padding: .625rem;
+  border: 1px solid var(--fit-rule);
+  border-radius: var(--shape-control);
+  color: var(--fit-ink);
+  background: var(--fit-surface);
+  font-size: .8125rem;
+}
+
+.commercial-plan-change > p { font-weight: 650; }
+
+.commercial-plan-change dl,
+.commercial-plan-change dd { margin: 0; }
+
+.commercial-plan-change dl { display: grid; gap: .25rem; }
+
+.commercial-plan-change dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+}
+
+.commercial-plan-change dt { color: var(--fit-quiet); }
+.commercial-plan-change dd { font-variant-numeric: tabular-nums; }
+
+@container commercial-plans (max-width: 37em) {
+  .commercial-plan-preview { grid-column: 1 / -1; }
+}

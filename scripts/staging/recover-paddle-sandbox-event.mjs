@@ -1,5 +1,5 @@
 import { getPaddleSandboxConfig, paddleEntityId, paddleRequest, paddleRpc } from '../../server/paddle/client.ts';
-import { recoverIgnoredPaddleEvent } from '../../server/paddle/recovery.ts';
+import { recoverRecordedPaddleEvent } from '../../server/paddle/recovery.ts';
 
 const [eventId, ack] = process.argv.slice(2);
 const config = getPaddleSandboxConfig();
@@ -9,7 +9,7 @@ if (!config || !process.env.SUPABASE_AI_SECRET_KEY ||
   process.exitCode = 2;
 } else {
   try {
-    const outcome = await recoverIgnoredPaddleEvent(eventId, path => paddleRequest(config, path), paddleRpc);
+    const outcome = await recoverRecordedPaddleEvent(eventId, path => paddleRequest(config, path), paddleRpc);
     console.log('Recuperación de Paddle Sandbox: ' + outcome);
     if (outcome !== 'applied' && outcome !== 'duplicate') process.exitCode = 1;
   } catch {
