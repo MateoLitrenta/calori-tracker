@@ -85,7 +85,7 @@ async function checkout(browser, engine) {
         await dialog.waitFor();
         if (completion) {
           await dialog.getByText('Paddle recibió el pago.', { exact: false }).waitFor();
-          assert.equal(await dialog.locator('.commercial-plan-card[data-current="true"] h3').textContent(), 'Free');
+          assert.equal(await dialog.locator('.commercial-plan-card[data-current="true"] h3').textContent(), 'Gratis');
         }
       }
     }
@@ -132,6 +132,7 @@ async function portal(browser, engine) {
   const language = 'es';
   const { context, page, state } = await openFixture(browser, catalog, origin, { account: 'pro', language, theme: 'dark', width: 390 });
   state.statuses.pro.paddleSandbox = { checkout: true, portal: true };
+  state.statuses.pro.entitlements.subscription.source = 'web';
   try {
     await context.route(origin + '/api/commercial/portal', async route => {
       assert.equal(route.request().headers().authorization, 'Bearer synthetic-session-pro');
@@ -163,13 +164,26 @@ async function disabled(browser, engine) {
     const nav = navigation(page, language);
     await nav.getByRole('button', { name: 'Profile', exact: true }).click();
     await page.getByRole('heading', { name: 'Appearance', exact: true }).waitFor();
-    assert.equal(await page.locator('.profile-subscription').count(), 0);
+    const subscription = page.locator('.profile-subscription');
+    await subscription.getByText('The server hasn’t assigned a subscription plan', { exact: false }).waitFor();
+    const compareButton = subscription.getByRole('button', { name: 'Compare plans' });
+    const target = await compareButton.boundingBox();
+    assert.ok(target && target.width >= 44 && target.height >= 44);
+    await compareButton.focus();
+    await compareButton.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Calori plans' });
+    await dialog.getByText('Reference catalog. Limits are shown to compare the plans.').waitFor();
+    assert.ok(await dialog.getByRole('heading', { name: 'Calori plans', exact: true }).evaluate(el => el.ownerDocument.activeElement === el));
+    assert.equal(await dialog.locator('[data-current="true"], .commercial-plan-action').count(), 0);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await compareButton.evaluate(el => el.ownerDocument.activeElement === el));
     await nav.getByRole('button', { name: 'Coach', exact: true }).click();
     await page.getByRole('heading', { name: 'Coach', exact: true }).waitFor();
     assert.equal(await page.locator('[data-coach-free-welcome]').count(), 0);
     assert.deepEqual(state.errors, []);
     assert.ok(!state.calls.some(call => /\/(checkout|portal)$/.test(call.path)));
-    console.log(`${engine} · monetización desactivada, sin operaciones de Paddle`);
+    console.log(`${engine} · monetización desactivada, apertura y cierre del comparador por teclado, sin operaciones de Paddle`);
   } finally { await context.close(); }
 }
 

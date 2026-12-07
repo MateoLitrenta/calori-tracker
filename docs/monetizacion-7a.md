@@ -2,6 +2,8 @@
 
 Modelo económico v1, 4 de diciembre de 2026. Los importes comerciales en esta proyección corresponden al catálogo inicial en USD. Las cifras de uso, conversión, mezcla de planes e infraestructura variable son supuestos para decidir si procede la activación comercial.
 
+La propuesta de precios y límites para la tercera entrega está en revisión. Esta especificación conserva los valores del catálogo del laboratorio que sustentan el modelo. [Suscripciones y landing](suscripciones-landing.md)
+
 ## Capacidades comprobadas en la base de Calori
 
 - **Registro e historial.** Inicio permite cargar comidas, entrenamientos, pasos, agua y peso y consultar el calendario. Datos incluye gráficos de Semana, Mes y Año. Perfil permite editar datos personales y la preferencia energética y consultar logros y objetivos históricos. El registro manual usa sus contratos de escritura y confirmación habituales sin consumir IA. [Inicio](../src/components/DailyPanel.tsx) · [Datos](../src/components/ChartsView.tsx) · [Perfil](../src/components/ProfileView.tsx)

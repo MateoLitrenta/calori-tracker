@@ -4,8 +4,11 @@ import { commercialCopy } from '../i18n/commercial.ts';
 import { commercialPaymentsCopy } from '../i18n/commercialPayments.ts';
 import { commercialPlansCopy } from '../i18n/commercialPlans.ts';
 import { formatNumber, interpolate, languageTags, translatePlural, type Language } from '../i18n/language.ts';
+import { hasPaddleSandboxPortal } from '../lib/commercialExperience.ts';
+import { annualCommercialTerms, formatCommercialAmount, type CommercialOffer } from '../lib/commercialOffers.ts';
+import { commercialReferencePlans, commercialReferencePrices, commercialReferencePricingVisible } from '../lib/commercialReferenceCatalog.ts';
 import { openPaddleCheckout, openPaddlePortal, PaddleActionError, refreshPaddleStatus, type PaddleActionErrorCode } from '../services/paddleCheckout.ts';
-import { commercialPlanOrder, type BillingPeriod, type CommercialPlanSummary, type CommercialPrice, type PlanId } from '../types/commercial.ts';
+import { commercialPlanOrder, type BillingPeriod, type CommercialPlanSummary, type PlanId } from '../types/commercial.ts';
 import type { ActiveCommercialStatus } from '../types/commercialUsage.ts';
 import SegmentedControl from './SegmentedControl';
 import './CommercialPlans.css';
@@ -13,39 +16,35 @@ import './CommercialPlans.css';
 const periods = ['month', 'year'] as const;
 
 interface CommercialPlansProps {
-  status: ActiveCommercialStatus;
+  status: ActiveCommercialStatus | null;
   userId: string;
   language: Language;
   onClose: () => void;
 }
 
-function priceText(language: Language, cents: number, currency: string) {
-  return formatNumber(language, cents / 100, { style: 'currency', currency, currencyDisplay: 'code' });
-}
-
-function PlanPrice({ language, period, plan, offers }: {
+function PlanPrice({ language, period, plan, offers, showAmounts }: {
   language: Language;
   period: BillingPeriod;
   plan: PlanId;
-  offers: CommercialPrice[];
+  offers: readonly CommercialOffer[];
+  showAmounts: boolean;
 }) {
   const copy = commercialPlansCopy[language];
+  if (plan === 'free') return <p className="commercial-plan-price"><strong>{commercialCopy[language].price.free}</strong></p>;
+  if (!showAmounts) return <p className="commercial-plan-price">{copy.pendingPrice}</p>;
   const offer = offers.find(price => price.plan === plan && price.billingPeriod === period);
   if (!offer) return <p className="commercial-plan-price">{copy.unavailablePrice}</p>;
-  if (offer.amountCents === 0) return <p className="commercial-plan-price"><strong>{commercialCopy[language].price.free}</strong></p>;
+  const { monthlyEquivalentCents, savings } = annualCommercialTerms(offer, offers);
 
-  const month = period === 'year' ? offers.find(price => price.plan === plan && price.billingPeriod === 'month'
-    && price.currency === offer.currency && price.market === offer.market) : undefined;
-  const savings = month?.amountCents ? 1 - offer.amountCents / (month.amountCents * 12) : 0;
   return (
     <div className="commercial-plan-pricing">
       <p className="commercial-plan-price">
-        <strong>{priceText(language, offer.amountCents, offer.currency)}</strong>
+        <strong>{formatCommercialAmount(language, offer.amountCents, offer.currency)}</strong>
         <span>{period === 'month' ? copy.perMonth : copy.perYear}</span>
       </p>
       {period === 'year' && <div className="commercial-plan-annual">
         <p>{copy.paidUpfront}</p>
-        <p>{interpolate(copy.monthlyEquivalent, { price: priceText(language, Math.round(offer.amountCents / 12), offer.currency) })}</p>
+        <p>{interpolate(copy.monthlyEquivalent, { price: formatCommercialAmount(language, monthlyEquivalentCents, offer.currency) })}</p>
         {savings > 0 && <p className="commercial-plan-savings">{interpolate(copy.savings, {
           percent: formatNumber(language, savings, { style: 'percent', maximumFractionDigits: 1 }),
         })}</p>}
@@ -117,8 +116,30 @@ function PlanComparison({ language, catalog, headingId }: { language: Language; 
   );
 }
 
+function PlanChangePreview({ id, current, next, language }: {
+  id: string;
+  current: CommercialPlanSummary;
+  next: CommercialPlanSummary;
+  language: Language;
+}) {
+  const copy = commercialPlansCopy[language];
+  return <div id={id} className="commercial-plan-change">
+    <p>{copy.projectedLimits}</p>
+    <dl>
+      {(['daily', 'monthly', 'activeGoals'] as const).map(key => <div key={key}>
+        <dt>{copy[key]}</dt>
+        <dd>{formatNumber(language, current.limits[key])} → {formatNumber(language, next.limits[key])}</dd>
+      </div>)}
+      <div><dt>{commercialCopy[language].capabilities.coach}</dt>
+        <dd>{next.capabilities.coach ? copy.included : copy.excluded}</dd>
+      </div>
+    </dl>
+  </div>;
+}
+
 export function CommercialPlans({ status, userId, language, onClose }: CommercialPlansProps) {
   const [period, setPeriod] = useState<BillingPeriod>('month');
+  const [reviewedPlan, setReviewedPlan] = useState<PlanId | null>(null);
   const [action, setAction] = useState<'checkout' | 'portal' | null>(null);
   const [feedback, setFeedback] = useState<PaddleActionErrorCode | 'completed' | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -127,13 +148,18 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
   const titleId = useId();
   const checkoutId = useId();
   const comparisonId = useId();
+  const changeId = useId();
   const copy = commercialPlansCopy[language];
   const payments = commercialPaymentsCopy[language];
   const shared = commercialCopy[language];
-  const { plan: currentPlan, catalog, prices } = status.entitlements;
+  const currentPlan = status?.entitlements.plan;
+  const catalog = status?.entitlements.catalog ?? commercialReferencePlans;
+  const prices = status?.entitlements.prices ?? commercialReferencePrices;
   const ordered = commercialPlanOrder.flatMap(plan => catalog.filter(summary => summary.plan === plan));
-  const checkoutEnabled = status.paddleSandbox?.checkout === true;
-  const portalEnabled = status.paddleSandbox?.portal === true;
+  const currentSummary = ordered.find(summary => summary.plan === currentPlan);
+  const checkoutEnabled = status?.paddleSandbox?.checkout === true;
+  const portalEnabled = status !== null && hasPaddleSandboxPortal(status);
+  const showAmounts = checkoutEnabled || commercialReferencePricingVisible;
 
   useLayoutEffect(() => {
     const surface = dialog.current;
@@ -195,6 +221,8 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
             <X size={20} weight="bold" aria-hidden="true" />
           </button>
         </header>
+        {!status && <p className="commercial-plans-unavailable">{copy.referenceCatalog}</p>}
+        {showAmounts && <p className="commercial-plans-unavailable">{checkoutEnabled ? copy.sandboxPrices : copy.referencePrices}</p>}
         <SegmentedControl className="commercial-plan-period segmented-control--glass" label={copy.billingPeriod}
           options={periods.map(value => ({ value, label: shared.periods[value] }))} value={period} onChange={setPeriod} />
         <div className="commercial-plan-cards">
@@ -202,20 +230,32 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
             const { plan } = summary;
             const current = plan === currentPlan;
             const name = shared.plans[plan];
-            const actionLabel = current ? copy.managePlan : interpolate(currentPlan === 'free' ? copy.subscribe : copy.changePlan, { plan: name });
             const canPurchase = checkoutEnabled && currentPlan === 'free' && !current && plan !== 'free' && feedback !== 'completed'
               && prices.some(price => price.plan === plan && price.billingPeriod === period && price.amountCents > 0);
             const canManage = portalEnabled && current && plan !== 'free';
+            const compared = !current && currentSummary;
+            const relation = currentPlan && commercialPlanOrder.indexOf(plan) > commercialPlanOrder.indexOf(currentPlan)
+              ? copy.reviewUpgrade : copy.reviewDowngrade;
+            const isReviewed = reviewedPlan === plan;
+            const previewId = changeId + '-' + plan;
             return <article className="commercial-plan-card" key={plan} data-plan={plan} data-current={current}>
               <div className="commercial-plan-card-heading">
                 <h3>{name}</h3>
                 {current && <span className="commercial-plan-current"><Check size={14} weight="bold" aria-hidden="true" />{copy.current}</span>}
               </div>
-              <PlanPrice language={language} period={period} plan={plan} offers={prices} />
+              <PlanPrice language={language} period={period} plan={plan} offers={prices} showAmounts={showAmounts} />
               <PlanHighlights summary={summary} language={language} />
-              {!(plan === 'free' && current) && <button className="commercial-plan-action" type="button"
-                disabled={Boolean(action) || !(canPurchase || canManage)} onClick={() => { void startPaddle(plan, canManage); }}
-                aria-describedby={checkoutId}>{actionLabel}</button>}
+              {canPurchase || canManage ? <button className="commercial-plan-action" type="button"
+                disabled={Boolean(action)} onClick={() => { void startPaddle(plan, canManage); }} aria-describedby={checkoutId}>
+                {canManage ? copy.managePlan : interpolate(copy.subscribe, { plan: name })}
+              </button> : compared && <div className="commercial-plan-preview">
+                <button className="commercial-plan-action" type="button" aria-expanded={isReviewed}
+                  aria-controls={isReviewed ? previewId : undefined}
+                  onClick={() => setReviewedPlan(value => value === plan ? null : plan)}>
+                  {interpolate(relation, { plan: name })}
+                </button>
+                {isReviewed && <PlanChangePreview id={previewId} current={compared} next={summary} language={language} />}
+              </div>}
             </article>;
           })}
         </div>

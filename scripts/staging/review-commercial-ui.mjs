@@ -27,18 +27,15 @@ try {
   assert.equal(response.status(),200);
   const nav = page.getByRole('navigation',{name:language === 'es' ? 'Navegación principal' : 'Main navigation'});
   await nav.getByRole('button',{name:language === 'es' ? 'Perfil' : 'Profile',exact:true}).click();
-  await page.locator('.profile-view').waitFor();
-  if (account !== 'legacy') {
-    const subscription = page.locator('.profile-subscription');
-    await subscription.locator('.profile-subscription-plan').waitFor();
-    if (process.argv.includes('--plans')) {
-      await subscription.getByRole('button',{name:language === 'es' ? 'Comparar planes' : 'Compare plans',exact:true}).click();
-      await page.locator('dialog.commercial-plans').waitFor();
-    } else {
-      await subscription.evaluate(node => node.scrollIntoView({block:'start'}));
-    }
+  const subscription = page.locator(`.profile-subscription[data-status="${account === 'legacy' ? 'disabled' : 'ready'}"]`);
+  await subscription.waitFor();
+  if (process.argv.includes('--plans')) {
+    await subscription.getByRole('button',{name:language === 'es' ? 'Comparar planes' : 'Compare plans',exact:true}).click();
+    await page.locator('dialog.commercial-plans').waitFor();
+  } else {
+    await subscription.evaluate(node => node.scrollIntoView({block:'start'}));
   }
-  console.log('Calori 7B · ' + account + ' · ' + language + ' · ' + theme + ' · ' + width + ' px');
+  console.log('Calori · revisión comercial · ' + account + ' · ' + language + ' · ' + theme + ' · ' + width + ' px');
   await closed;
 } finally {
   await browser.close();

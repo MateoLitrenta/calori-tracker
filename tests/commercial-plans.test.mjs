@@ -65,7 +65,9 @@ function setup(t) {
 
 test('plan comparison shows current plan, monthly and yearly totals, equivalents and localized savings', t => {
   const { render } = setup(t);
-  const dialog = render();
+  const sandbox = statusFor();
+  sandbox.paddleSandbox = { checkout: true, portal: false };
+  const dialog = render(sandbox);
   const card = plan => dialog.querySelector(`.commercial-plan-card[data-plan="${plan}"]`);
   const buttons = [...dialog.querySelectorAll('.commercial-plan-period button')];
   assert.equal(dialog.querySelector('h2').textContent, 'Planes de Calori');
@@ -83,15 +85,19 @@ test('plan comparison shows current plan, monthly and yearly totals, equivalents
   assert.match(card('ultra').textContent, /USD\s22,99.*por año.*Pago anual por adelantado.*USD\s1,92.*68\s?%/);
   assert.doesNotMatch(dialog.textContent, /Planificación avanzada/);
   assert.equal(dialog.querySelector('form, a'), null);
-  const unavailable = dialog.querySelector('.commercial-plans-unavailable');
   const actions = [...dialog.querySelectorAll('.commercial-plan-action')];
-  assert.equal(actions.length, 3);
-  assert.ok(actions.every(action => action.disabled && action.getAttribute('aria-describedby') === unavailable.id));
+  assert.deepEqual(actions.map(action => action.textContent), ['Ver cambio a Gratis', 'Ver mejora a Ultra']);
+  act(() => actions[1].click());
+  const review = card('ultra').querySelector('.commercial-plan-change');
+  assert.equal(actions[1].getAttribute('aria-expanded'), 'true');
+  assert.match(review.textContent, /Solicitudes de IA por día10 → 30/);
+  assert.match(review.textContent, /Coach conversacionalIncluido/);
 
-  render(statusFor(), 'en');
+  render(sandbox, 'en');
   assert.match(card('pro').textContent, /USD\s16\.99.*a year.*Annual payment upfront.*USD\s1\.42.*64\.5%/);
   assert.match(card('ultra').textContent, /USD\s22\.99.*a year.*USD\s1\.92.*68%/);
   const status = statusFor('ultra');
+  status.paddleSandbox = { checkout: true, portal: false };
   status.entitlements.prices.find(price => price.id === 'pro-month').amountCents = 500;
   status.entitlements.prices.find(price => price.id === 'pro-year').amountCents = 1500;
   render(status, 'en');
@@ -137,8 +143,26 @@ test('Sandbox enables the available paid offers and the owned portal while plan 
   assert.deepEqual(actions(), [['Subscribe to Pro', false], ['Subscribe to Ultra', false]]);
   assert.match(dialog.textContent, /Paddle test checkout/);
   const pro = statusFor('pro');
+  pro.entitlements.subscription = { source: 'web' };
   pro.paddleSandbox = { checkout: true, portal: true };
   dialog = render(pro, 'en');
-  assert.deepEqual(actions(), [['Switch to Free', true], ['Manage plan', false], ['Switch to Ultra', true]]);
+  assert.deepEqual(actions(), [['Review change to Free', false], ['Manage plan', false], ['Review upgrade to Ultra', false]]);
   assert.match(dialog.textContent, /Plan changes are not available yet/);
+  pro.entitlements.subscription.source = 'apple';
+  render(pro, 'en');
+  assert.deepEqual(actions(), [['Review change to Free', false], ['Review upgrade to Ultra', false]]);
+});
+
+test('a disabled installation can review the catalog without a current plan, prices or payment actions', t => {
+  const { render } = setup(t);
+  const dialog = render(null, 'en');
+  assert.match(dialog.textContent, /Reference catalog/);
+  assert.equal(dialog.querySelector('[data-current="true"]'), null);
+  assert.equal(dialog.querySelector('.commercial-plan-action'), null);
+  assert.doesNotMatch(dialog.textContent, /USD|Subscribe to|Manage plan/);
+  const [month, annual] = dialog.querySelectorAll('.commercial-plan-period button');
+  assert.equal(month.getAttribute('aria-pressed'), 'true');
+  act(() => annual.click());
+  assert.equal(annual.getAttribute('aria-pressed'), 'true');
+  assert.match(dialog.textContent, /Price to be confirmed/);
 });

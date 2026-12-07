@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { commercialReferencePlans, commercialReferencePrices } from '../src/lib/commercialReferenceCatalog.ts';
 import { fixtures } from '../scripts/staging/fixtures.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -83,11 +84,16 @@ test('commercial catalog upgrades the existing schema and preserves legacy data 
       assert.equal(result.plan, plan);
       assert.equal(result.subscription?.id ?? null, subscriptionId);
       assert.deepEqual(result.limits, limits);
+      assert.deepEqual(commercialReferencePlans.find(summary => summary.plan === plan), {
+        plan, limits: result.limits, capabilities: result.capabilities,
+      });
       assert.deepEqual(result.capabilities, { mealEstimate: true, coach: premium, workoutEstimate: premium, dictation: premium,
         analysisDays, planning, goals: premium });
       assert.deepEqual(result.prices.map(({ plan, billingPeriod, amountCents }) => [plan, billingPeriod, amountCents]), [
         ['free', 'month', 0], ['free', 'year', 0], ['pro', 'month', 399], ['pro', 'year', 1699], ['ultra', 'month', 599], ['ultra', 'year', 2299],
       ]);
+      assert.deepEqual(commercialReferencePrices, result.prices.map(({ plan, billingPeriod, currency, market, amountCents }) =>
+        ({ plan, billingPeriod, currency, market, amountCents })));
       assert.ok(result.prices.every(price => price.currency === 'USD' && price.market === 'GLOBAL' && price.version === 1));
     }
   });

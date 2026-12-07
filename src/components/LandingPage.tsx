@@ -6,7 +6,9 @@ import { useLanguage } from '../i18n/languageContext';
 import { useTheme } from './ThemeProvider';
 import ThemeToggle from './ThemeToggle';
 import LandingNavigation from './LandingNavigation';
+import LandingPlans from './LandingPlans';
 import './LandingPage.css';
+import './LandingPlans.css';
 
 type PublicPath = '/login' | '/register';
 
@@ -227,6 +229,8 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
           </figure>
         </section>
 
+        <LandingPlans language={language} />
+
         <section id="preguntas" tabIndex={-1} className="lp-faq lp-container" aria-labelledby="lp-faq-title">
           <h2 id="lp-faq-title">{copy.faq.title}</h2>
           <div className="lp-faq-items">
@@ -250,6 +254,7 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
         <BrandLink label={copy.nav.brandHome} />
         <p>© {new Date().getFullYear()} Calori</p>
         <nav aria-label={copy.footer.linksLabel}>
+          <a href="#planes">{copy.nav.sections.planes}</a>
           <a href="#preguntas">{copy.faq.title}</a>
           <PublicLink path="/login" onNavigate={onNavigate}>{copy.nav.login}</PublicLink>
         </nav>

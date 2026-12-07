@@ -1,8 +1,14 @@
 # Estado actual de Calori
 
-## Retoques visuales · Segunda entrega aprobada
+## Tercera entrega de diseño · Mi suscripción y landing en revisión
 
-El cierre del PR #124 conserva el código del candidato revisado `89886a12b662ffeca800b3c242962c729587826e`. El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad usa el selector Liquid Glass con foco visible, teclado y objetivos táctiles de 44 px. En Calori Lab para iOS, Coach mantiene el campo por encima del teclado durante el desplazamiento de WebKit y conserva el borrador al cerrarlo. [PR #124](https://github.com/MateoLitrenta/calori-tracker/pull/124) · [Comparativas y laboratorio](evidence/visual-refinement/README.md)
+Perfil presenta el plan, los beneficios, la vigencia y el consumo confirmados por Calori. El comparador permite consultar las diferencias de límites y la disponibilidad de Coach al considerar otro plan. La landing explica Gratis, Pro y Ultra en español e inglés. Preview y el laboratorio identifican los importes de referencia Sandbox. Los precios públicos mensuales y anuales siguen pendientes de aprobación.
+
+El portal de Paddle sigue disponible en el laboratorio para la cuenta web habilitada. Las acciones nativas de Apple y Google corresponden a una entrega posterior. Las ventas permanecen desactivadas y la configuración comercial y SQL conserva su alcance de laboratorio. [Alcance y decisiones de la etapa](suscripciones-landing.md) · [Evidencia de revisión](evidence/subscriptions-landing/README.md)
+
+## Retoques visuales · Segunda entrega integrada
+
+El PR #124 se integró en `main` mediante `445c847b31e125605b4ae1979ae508f3a015920b`. Vercel registró el despliegue de Production como READY para ese commit y se comprobó la navegación autenticada por Datos, Perfil e Inicio. El merge conserva el código del candidato revisado `89886a12b662ffeca800b3c242962c729587826e`. El refinamiento parte de `3b7570faa2499d8f4f01390c31f2e74a91419d88`. Abarca el día vacío y con registros de Inicio, la bienvenida y el teclado de Coach, la lectura de cobertura y detalle en Datos y la jerarquía de Perfil. El período de Actividad usa el selector Liquid Glass con foco visible, teclado y objetivos táctiles de 44 px. En Calori Lab para iOS, Coach mantiene el campo por encima del teclado durante el desplazamiento de WebKit y conserva el borrador al cerrarlo. [PR #124](https://github.com/MateoLitrenta/calori-tracker/pull/124) · [Comparativas y laboratorio](evidence/visual-refinement/README.md) · [Despliegue](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/wHPfHTFP639CKUJJCmAQ6kvqTssk)
 
 La revisión de color del 6 de diciembre restaura verde para déficit y rojizo para superávit en Inicio, Actividad y Datos. Actividad, Datos y Apariencia conservan la continuidad y los controles de sus selectores Liquid Glass. [Revisión de color](evidence/visual-refinement/user-feedback.md) · [Validación de los selectores](evidence/visual-refinement/glass-polish/README.md)
 

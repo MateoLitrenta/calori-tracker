@@ -15,6 +15,10 @@ export const CommercialExperience = createContext<{
 } | null>(null);
 export const useCommercialExperience = () => useContext(CommercialExperience);
 
+export function hasPaddleSandboxPortal(status: ActiveCommercialStatus) {
+  return status.paddleSandbox?.portal === true && status.entitlements.subscription?.source === 'web';
+}
+
 export function commercialIssueFrom(error: unknown, context: Context): CommercialIssue | null {
   if (!(error instanceof Error) || !('code' in error) || !isCommercialError(error.code)) return null;
   const seconds = 'retryAfterSeconds' in error ? error.retryAfterSeconds : undefined;

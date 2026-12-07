@@ -122,6 +122,11 @@ imports['./LandingNavigation'] = await moduleURL('../src/components/LandingNavig
   '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   '../utils/landingAnchor': new URL('../src/utils/landingAnchor.ts', import.meta.url).href,
 });
+imports['./LandingPlans'] = await moduleURL('../src/components/LandingPlans.tsx', {
+  ...imports,
+  '../lib/commercialOffers.ts': new URL('../src/lib/commercialOffers.ts', import.meta.url).href,
+  '../lib/commercialReferenceCatalog.ts': new URL('../src/lib/commercialReferenceCatalog.ts', import.meta.url).href,
+});
 const { default: LandingPage } = await loadModule('../src/components/LandingPage.tsx');
 const { AppStoreProvider } = await loadModule('../src/hooks/useAppStore.ts');
 // Exercise the provider's persistence methods with the existing hook harness.
@@ -333,6 +338,12 @@ test('landing renders the product, FAQ and working account links before effects 
   assert.ok(product.length >= 4, 'Show the current app in the commercial sections');
   assert.ok(product.every(image => image.hasAttribute('alt') && image.width > 0 && image.height > 0));
   assert.ok(product.filter(image => image.alt.trim()).length >= 4);
+  const plans = document.querySelector('#planes');
+  assert.deepEqual([...plans.querySelectorAll('[data-plan]')].map(card => card.dataset.plan), ['free', 'pro', 'ultra']);
+  assert.equal(plans.querySelectorAll('.lp-plan-rates').length, 0);
+  assert.equal(plans.querySelectorAll('.lp-plan-cost-unavailable').length, 2);
+  assert.match(plans.textContent, /2 al día · 30 al mes/);
+  assert.equal(plans.querySelectorAll('button, a').length, 0);
   const faq = [...document.querySelectorAll('#preguntas details')];
   assert.deepEqual(faq.map(item => text(item.firstElementChild)), [
     '¿Qué es Calori?',

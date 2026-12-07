@@ -9,6 +9,7 @@ import ts from 'typescript';
 import { createCommercialStatusStore } from '../src/lib/commercialStatusStore.ts';
 import { supabase } from '../src/lib/supabase.ts';
 import { CommercialStatusLoadError, fetchCommercialStatus } from '../src/services/commercial.ts';
+import { commercialReferencePlans } from '../src/lib/commercialReferenceCatalog.ts';
 
 const bucket = (limit, used = 0) => ({ limit, used, remaining: Math.max(0, limit - used) });
 const subscription = {
@@ -18,7 +19,8 @@ const subscription = {
 
 function status(plan, used = 0, previous = null) {
   const daily = plan === 'free' ? 2 : 30;
-  return { enabled: true, entitlements: { enabled: true, plan, subscription: previous }, usage: {
+  const summary = commercialReferencePlans.find(item => item.plan === plan);
+  return { enabled: true, entitlements: { ...summary, enabled: true, subscription: previous }, usage: {
     daily: bucket(daily, used), monthly: bucket(plan === 'free' ? 30 : 200, used), photoDaily: bucket(plan === 'free' ? 1 : 6),
     audioDaily: bucket(plan === 'free' ? 0 : 10), nextDailyReset: '2099-01-02T00:00:00Z', nextMonthlyReset: '2099-02-01T00:00:00Z',
   } };
@@ -204,7 +206,11 @@ function render(state, language = 'es') {
 
 test('the Profile distinguishes disabled, still loading, and retryable error states', () => {
   assert.equal(render({ status: 'inactive' }), '');
-  assert.equal(render({ status: 'disabled' }), '');
+  const disabled = render({ status: 'disabled' });
+  assert.match(disabled, /data-status="disabled"/);
+  assert.match(disabled, /El servidor todavía no asigna un plan comercial/);
+  assert.match(disabled, /Comparar planes/);
+  assert.doesNotMatch(disabled, /data-plan=|data-usage-bucket=|Gestionar suscripción/);
   assert.equal(render({ status: 'loading' }), '');
   assert.equal(render({ status: 'error' }, 'en'), '');
   assert.match(render({ status: 'loading', availableContext: true }), /aria-busy="true"/);
@@ -218,7 +224,7 @@ test('the Profile distinguishes disabled, still loading, and retryable error sta
 test('Profile displays the current plan separately from an expired subscription and retains over-limit usage', () => {
   const value = status('free', 8, { ...subscription, status: 'expired' });
   const markup = render({ status: 'ready', value, refreshError: true });
-  assert.match(markup, /<strong[^>]*data-plan="free">Free<\/strong>/);
+  assert.match(markup, /<strong[^>]*data-plan="free">Gratis<\/strong>/);
   assert.match(markup, /Vencida.*Ultra/);
   assert.match(markup, /Facturación anterior.*Anual/);
   assert.match(markup, /data-usage-bucket="daily" data-usage-state="over"/);
@@ -237,8 +243,29 @@ test('Profile localizes an active annual subscription that ends at the end of it
   assert.match(markup, /Ends at the end of the billing period/);
   assert.match(markup, /Daily requests.*Limit reached/);
   assert.match(markup, /Compare plans/);
-  assert.match(markup, /aria-expanded="false".*Manage subscription/);
+  assert.match(markup, /Your plan benefits/);
+  assert.match(markup, /Conversational Coach/);
+  assert.match(markup, /Calori manages the access period/);
+  assert.doesNotMatch(markup, /Manage subscription/);
   assert.doesNotMatch(markup, /Renews on/);
+});
+
+test('only an owned Paddle Sandbox web subscription offers a management action', () => {
+  const value = status('ultra', 1, { ...subscription, source: 'web', autoRenew: true, cancelAtPeriodEnd: false });
+  const state = { status: 'ready', value };
+  const unavailable = render(state, 'en');
+  assert.match(unavailable, /Renews on.*2027-12-01T00:00:00Z/);
+  assert.doesNotMatch(unavailable, /<button[^>]*>Manage subscription/);
+  value.paddleSandbox = { portal: true, checkout: false };
+  assert.match(render(state, 'en'), /<button[^>]*>Manage subscription/);
+
+  for (const [source, provider] of [['apple', 'App Store'], ['google', 'Google Play']]) {
+    value.entitlements.subscription.source = source;
+    const markup = render(state, 'en');
+    assert.match(markup, new RegExp('Manage or cancel this subscription in ' + (source === 'apple' ? 'the ' : '') + provider));
+    assert.match(markup, /Purchase restoration in Calori is pending/);
+    assert.doesNotMatch(markup, /<button[^>]*>Manage subscription|<button[^>]*>Restore/);
+  }
 });
 
 test('a known subscription keeps its title and shows the consumption skeleton during refresh', () => {
