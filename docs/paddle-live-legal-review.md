@@ -70,3 +70,16 @@ El 8 de diciembre de 2026 llegó una respuesta automática de Paddle que confirm
 - [ ] Definir exportación/acceso, eliminación integral y proceso de respuesta a derechos de titulares. Revisar archivos de Storage, copias de seguridad y periodos de retención verificables.
 - [ ] Revisar los datos enviados a Gemini, política de retención, transferencias internacionales, consentimiento informado y protección especial cuando haya datos de salud.
 - [ ] Validación legal independiente antes de publicar, retirar DRAFT/noindex y presentar las URLs a Paddle.
+
+## Iteración técnica: recepción persistente y solicitud de eliminación
+
+- [x] Código de formulario web para `/arrepentimiento`, `/baja` y `/delete-account`, desactivado hasta que el servidor confirme configuración segura.
+- [x] Endpoint privado con protección Turnstile, validación, persistencia idempotente y referencia de gestión tras guardar.
+- [x] Propuesta de esquema con RLS y acceso restringido al servidor; **NO aplicada**.
+- [x] UI en Perfil para distinguir borrado de registros y solicitud de eliminación total.
+- [ ] Configurar y probar Supabase, Turnstile y Resend en entorno aislado.
+- [ ] Garantizar operación de correo y notificación del soporte en un máximo de 24 horas.
+- [ ] Implementar el proceso de eliminación real de cuenta con respaldo, cancelaciones y limpieza de Storage y Auth.
+- [ ] Revisión legal antes de quitar DRAFT/noindex.
+
+[Arquitectura, plan de pruebas y eliminación](consumer-requests-account-deletion.md).
