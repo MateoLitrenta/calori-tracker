@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/delete-account",
+      "destination": "/legal/delete-account.html"
+    },
+    {
+      "source": "/delete-account-en",
+      "destination": "/legal/delete-account-en.html"
+    },
+    {
       "source": "/arrepentimiento",
       "destination": "/legal/withdrawal.html"
     },

@@ -647,6 +647,10 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
                 </form>
               )}
             </div>
+            <p className="profile-muted">{language === 'en' ? 'Deleting your daily logs does not delete your account. You can request full account deletion separately.' : 'Borrar tus registros diarios no elimina tu cuenta. Podés solicitar la eliminación completa por separado.'}</p>
+            <a href={language === 'en' ? '/delete-account-en' : '/delete-account'} className="profile-button profile-button-neutral">
+              {language === 'en' ? 'Request account deletion' : 'Solicitar eliminación de cuenta'}
+            </a>
             <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut} language={language}
               disabled={profileSaving || photoBusy || passwordBusy || isResetting}
               hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword)}

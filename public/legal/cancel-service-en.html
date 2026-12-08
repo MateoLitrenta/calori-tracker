@@ -22,6 +22,19 @@
 <article>
 <section><h2>Send your request</h2>
 <p>You don't need to register or sign in to Calori. Selecting the link below opens your email application with the type of request already filled in. <strong>You must send the message from your email application</strong>; simply opening the link does not submit your request.</p>
+<section class="legal-request-panel" id="request-online" hidden>
+<h2>Online request</h2>
+<p>The request is registered only after a successful submission; an email draft is not a submitted request.</p>
+<form class="legal-request-form" data-category="cancellation" data-language="en">
+<label>Email for the confirmation<input type="email" name="email" required autocomplete="email" maxlength="254"></label>
+<label>Purchase/subscription reference (optional)<input type="text" name="purchaseReference" maxlength="100" autocomplete="off"></label>
+<div class="legal-honeypot" aria-hidden="true"><label>Website<input name="website" type="text" autocomplete="off" tabindex="-1"></label></div>
+<div class="legal-turnstile" aria-label="Spam protection"></div>
+<button class="legal-action" type="submit" disabled>Submit request</button>
+<p class="legal-form-status" role="status" aria-live="polite"></p>
+</form>
+</section>
+<p>Alternatively, email support:</p>
 <a class="legal-action" href="mailto:mateolitrenta@tay-kay.com?subject=Service%20cancellation%20request%20-%20Calori&amp;body=Hello%2C%20I%20wish%20to%20submit%20this%20request%20about%20a%20Calori%20purchase%20or%20subscription.%0A%0APurchase%20email%20(if%20different%20from%20my%20sender%20address)%3A%0ATransaction%20or%20subscription%20reference%20(if%20available)%3A%0A%0APlease%20acknowledge%20receipt%20and%20send%20a%20case%20reference.%20I%20am%20not%20sending%20passwords%20or%20card%20details.">Email a cancellation request</a>
 <p>If your email application does not open, use the general <a href="mailto:mateolitrenta@tay-kay.com">Contact link</a> and state whether you request withdrawal or service cancellation. Do not send passwords, card numbers or health records.</p></section>
 <section><h2>Reference and acknowledgment</h2><p>Calori must acknowledge a valid request using the same channel and provide a case reference within 24 hours. <strong>This acknowledgment is not yet automated.</strong> Keep your sent email and any reply. If you do not receive an acknowledgment, contact support again.</p></section>
@@ -35,5 +48,6 @@
 <a href="/withdrawal">Withdrawal</a>
 <a href="/cancel-service" aria-current="page">Cancellation</a></nav><p>© 2026 Calori · Legal documentation under review</p></footer>
 </div>
+<script defer src="/legal/requests.js"></script>
 </body>
 </html>
