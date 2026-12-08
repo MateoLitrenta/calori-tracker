@@ -21,12 +21,16 @@ El PR #125 está integrado en `fc83a93ec22c2726f85eac808a108f6260d68c0b`. `Subsc
 
 La landing presenta Gratis, Pro y Ultra. Muestra los precios aprobados y el ahorro anual aproximado de 40 %. Gratis conserva el registro manual ilimitado, dos solicitudes diarias de IA y un acceso a Coach desactivado. La activación de ventas y la política de cambios de plan siguen pendientes. [Alcance comercial y decisiones](suscripciones-landing.md) · [Evidencia](evidence/subscriptions-landing/README.md)
 
-## Cuarta entrega · Macronutrientes
+## Cuarta entrega · Macronutrientes integrados
+
+El PR #126 quedó integrado en main mediante `36d83a3ec554fc7b041cdd860630cbb22732adc0`. La entrega se verificó manualmente en Production.
 
 Registrar proteínas, carbohidratos y grasas en gramos en los flujos de texto, foto, ingreso manual y propuestas de Coach. Revisar, confirmar, editar y consultar esos valores en el detalle y el resumen diario. Conservar el origen, la cantidad y la unidad. Los registros anteriores pueden carecer de nutrientes y los totales deben mostrar esa cobertura parcial.
 
 La implementación separa persistencia, registro y revisión, visualización y contexto del Coach. Datos incorpora la evolución por semana, mes y año. [Contrato y etapas verificables](macronutrientes.md)
 
-## Quinta entrega · Código de barras
+## Quinta entrega · Código de barras en revisión
+
+[Arquitectura, límites y licencia](codigo-de-barras.md)
 
 Escanear con la cámara o ingresar el código, buscar el producto y mostrar su información nutricional. Pedir la cantidad consumida y su unidad, recalcular los valores y presentar la revisión antes de confirmar una vez. Contemplar producto desconocido, datos incompletos, red y permisos de cámara. La verificación de lectura con envases corresponde a dispositivos físicos.

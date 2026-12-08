@@ -66,6 +66,20 @@ test('mobile gateway executes the real authenticated status handler against isol
   });
   assert.equal(preflight.status, 204);
   assert.match(preflight.headers.get('access-control-allow-headers'), /Idempotency-Key/);
+  const barcodeRequest = (barcode, authorized = true) => originalFetch(lab.url + '/api/foods/barcode', {
+    method: 'POST', headers: { Origin: 'capacitor://localhost', 'Content-Type': 'application/json',
+      ...(authorized && { Authorization: 'Bearer ' + acceptedToken }) }, body: JSON.stringify({ barcode }),
+  });
+  const cereal = await barcodeRequest('2000000000015');
+  assert.equal(cereal.status, 200);
+  const cerealJson = await cereal.json();
+  assert.equal(cerealJson.status, 'found');
+  assert.equal(cerealJson.product.name, 'Cereal de laboratorio');
+  assert.deepEqual(cerealJson.product.basis, { amount: 100, unit: 'g' });
+  assert.deepEqual(cerealJson.product.serving, { amount: 35, unit: 'g' });
+  assert.equal(cereal.headers.get('access-control-allow-origin'), 'capacitor://localhost');
+  assert.equal((await barcodeRequest('2000000000015', false)).status, 401);
+  assert.equal((await barcodeRequest('2000000000046')).status, 404);
   assert.equal((await originalFetch(lab.url + '/api/commercial/checkout', { method: 'POST' })).status, 404);
   await assert.rejects(fetch('https://example.com/private'), /outside the mobile laboratory/);
   await lab.close();

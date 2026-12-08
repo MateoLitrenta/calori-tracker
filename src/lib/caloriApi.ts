@@ -29,7 +29,7 @@ interface ApiDependencies {
   nativeRequest: NativeRequest;
 }
 
-const nativePaths = new Set(['/api/ai/chat', '/api/coach/goals', '/api/commercial/status']);
+const nativePaths = new Set(['/api/ai/chat', '/api/coach/goals', '/api/commercial/status', '/api/foods/barcode']);
 const transportError = () => new Error('Calori API request failed');
 const abortReason = (signal?: AbortSignal | null) => signal?.reason ?? new DOMException('The request was aborted', 'AbortError');
 

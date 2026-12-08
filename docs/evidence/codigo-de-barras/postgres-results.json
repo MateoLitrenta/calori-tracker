@@ -1,0 +1,17 @@
+{
+  "engine": "chromium",
+  "width": 393,
+  "locale": "es-AR",
+  "date": "2026-12-08",
+  "auth": "Supabase local",
+  "lookup": "real local API, verified local Auth, synthetic upstream Open Food Facts",
+  "persistence": "PostgREST, PostgreSQL and RPC atomic local",
+  "duplicateSubmit": "1 RPC",
+  "accountIsolation": "control could not select owner meal",
+  "reload": "confirmed",
+  "milliliters": 250,
+  "calories": 98,
+  "proteinG": 0,
+  "carbsG": 24.5,
+  "fatG": null
+}

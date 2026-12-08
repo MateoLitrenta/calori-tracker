@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useId, useMemo } from 'react';
-import { ForkKnife, Barbell, Drop, Trash, Check, PencilSimple, Scales, Sneaker, CaretRight, Sparkle, X } from '@phosphor-icons/react';
+import { ForkKnife, Barbell, Drop, Trash, Check, PencilSimple, Scales, Sneaker, CaretRight, Sparkle, Barcode, X } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { energyBalanceLabel } from '../i18n/energy.ts';
@@ -17,6 +17,9 @@ import { ensureMealPhotoUploaded, reviewEntryBase, snapshotEntryRecord, type Mea
 import { MealPhotoPicker, MealThumbnail } from './MealPhoto';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import EntryFormShell from './EntryFormShell';
+import BarcodeMealEntry, { BarcodeSource } from './BarcodeMealEntry';
+import { barcodeCopy } from '../i18n/barcode.ts';
+import { barcodeAmountLabel, barcodeRecordNotes, type BarcodeNutritionKey, type BarcodeReview } from '../lib/barcodeMeal.ts';
 import AutoResizeTextarea from './AutoResizeTextarea';
 import EntryEstimateResult, { type EstimateContext } from './EntryEstimateResult';
 import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
@@ -410,6 +413,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const mealMacroWriteAvailable = useRef(mealMacrosWritable);
   useLayoutEffect(() => { mealMacroWriteAvailable.current = mealMacrosWritable; }, [mealMacrosWritable]);
   const [mealDetails, setMealDetails] = useState('');
+  const [lookingUpBarcode, setLookingUpBarcode] = useState(false);
+  const [barcodeReview, setBarcodeReview] = useState<BarcodeReview | null>(null);
+  const barcodeCorrections = useRef(new Set<BarcodeNutritionKey>());
+  const barcodeTrigger = useRef<HTMLButtonElement>(null);
+  const barcodeReviewNotice = useRef<HTMLDivElement>(null);
   const [mealPhoto, setMealPhoto] = useState<Blob | null>(null);
   const [mealPhotoRemoved, setMealPhotoRemoved] = useState(false);
   const [estimateFailure, setEstimateFailure] = useState<ReturnType<typeof estimateRecovery> | null>(null);
@@ -455,6 +463,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     if (kind === 'mealInput') setMealMacroEditor(previous => ({ ...previous, estimated: {} }));
   };
   const changeMealMacro = (key: MealMacroKey, value: string) => {
+    if (barcodeReview) barcodeCorrections.current.add(key);
     setMealMacroEditor(previous => ({ ...previous, edited: { ...previous.edited, [key]: value } }));
   };
   const [estimating, setEstimating] = useState(false);
@@ -525,6 +534,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setMealCals('');
     setMealMacroEditor({ baseline: {}, estimated: {}, edited: {} });
     setMealDetails('');
+    setLookingUpBarcode(false);
+    setBarcodeReview(null);
+    barcodeCorrections.current.clear();
     setMealPhoto(null);
     setPhotoProcessing(false);
     setMealPhotoRemoved(false);
@@ -569,6 +581,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   };
   const closeEntry = () => {
     if (savingMealRef.current || savingWorkoutRef.current || photoProcessing) return;
+    if (lookingUpBarcode) setLookingUpBarcode(false);
     requestClose(() => {
       resetForms();
       setActiveTab(null);
@@ -591,6 +604,32 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     return () => { unsubscribe(); if (!habitDrafts) habitController.dispose(); };
   }, [habitController, habitDrafts]);
   const { entry: entryText, estimate: estimateText } = recordsCopy[language];
+  const barcodeText = barcodeCopy[language];
+  const barcodePortionText = barcodeReview?.amount
+    ? interpolate(barcodeText.recordAmount, { amount: barcodeAmountLabel(language, barcodeReview.amount) })
+    : '';
+
+  const applyBarcodeReview = (review: BarcodeReview) => {
+    const samePortion = barcodeReview?.product === review.product
+      && barcodeReview.amount?.value === review.amount?.value && barcodeReview.amount?.unit === review.amount?.unit;
+    setLookingUpBarcode(false);
+    requestAnimationFrame(() => barcodeReviewNotice.current?.focus({ preventScroll: true }));
+    if (samePortion) return;
+    clearEstimates();
+    markEntryChanged();
+    setMealError('');
+    setMealName(previous => review.product.name || previous);
+    setMealCals(review.nutrition.calories ?? '');
+    setMealMacroEditor({ baseline: {}, estimated: {}, edited: mealMacroWriteAvailable.current
+      ? mealMacroDraftsFromValues(language, review.nutrition, true) : {} });
+    barcodeCorrections.current.clear();
+    setBarcodeReview(review);
+  };
+
+  const backFromBarcode = () => {
+    setLookingUpBarcode(false);
+    requestAnimationFrame(() => (barcodeReviewNotice.current ?? barcodeTrigger.current)?.focus({ preventScroll: true }));
+  };
   const handleEstimateMeal = async () => {
     if (estimateBusyRef.current || estimationBlocked) return;
     if (!mealName.trim() && !mealPhoto) { setEstimateFailure({ key: 'missingMeal' }); return; }
@@ -609,7 +648,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         reader.onerror = reject; reader.readAsDataURL(mealPhoto);
       }) } : undefined;
       if (!sameFoodInput()) return;
-      const result = await estimateMeal({ name: mealName, details: mealDetails, type: mealType, attachment }, language);
+      const details = [mealDetails, barcodePortionText].filter(Boolean).join('\n');
+      const result = await estimateMeal({ name: mealName, details, type: mealType, attachment }, language);
       if (!sameFoodInput()) return;
       markEntryChanged();
       // Keep the category sent to the estimator even if the draft was reclassified while it ran.
@@ -621,6 +661,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         setMealMacroEditor(previous => ({ ...previous, estimated }));
       }
       if (calorieVersion === mealCalorieVersion.current) {
+        barcodeCorrections.current.delete('calories');
         setMealCals(result.calories);
         if (!mealName.trim()) setMealName(result.description);
       }
@@ -660,7 +701,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const handleAddMeal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mealName.trim() || mealCals === '' || !Number.isFinite(mealCals) || mealCals < 0 ||
-      (!editingMealId && mealCals === 0) || savingMealRef.current || photoProcessing) return;
+      (!editingMealId && !barcodeReview && mealCals === 0) || savingMealRef.current || photoProcessing) return;
     if (hasMealMacroChanges && !mealMacroWriteAvailable.current) {
       setMealError('macroUnavailable');
       return;
@@ -690,9 +731,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         setMealError('macroUnavailable');
         return;
       }
+      const details = barcodeReview
+        ? barcodeRecordNotes(language, barcodeReview, mealDetails, barcodeCorrections.current, mealCals, macros) : mealDetails;
       const meal: MealEntry = { ...oldMeal, ...macros,
         id: draft.id, name: mealName, type: mealType, calories: Number(mealCals),
-        time: mealTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')), details: mealDetails,
+        time: mealTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')), details,
         photo_path: uploadedPath || (mealPhotoRemoved ? null : oldMeal?.photo_path ?? null) };
       const estimated = mealEstimate?.contextKey === estimateContextKey && mealEstimate.calories === meal.calories
         && mealEstimate.inputVersion === mealInputVersion.current && mealEstimate.calorieVersion === mealCalorieVersion.current;
@@ -940,9 +983,27 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
           {/* Forms Area */}
         {activeTab === 'comida' && (
-            <EntryFormShell language={language} fitness dailyEditor liquidGlass dateContext={entryDate} title={entryText.addMeal} onClose={closeEntry}>
+            <EntryFormShell language={language} fitness dailyEditor liquidGlass dateContext={entryDate}
+              title={entryText.addMeal} onClose={closeEntry}>
+              {lookingUpBarcode ? <BarcodeMealEntry key={estimateContextKey} language={language} owner={profile.user_id || profile.id}
+                initialReview={barcodeReview} onBack={backFromBarcode} onReview={applyBarcodeReview} /> :
               <form onChangeCapture={markEntryChanged} onSubmit={handleAddMeal} aria-busy={savingMeal || photoProcessing} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
                 <div className="entry-form-content entry-fields-grid entry-meal-fields">
+                  {barcodeReview ? <div className="barcode-review-summary" ref={barcodeReviewNotice} tabIndex={-1}>
+                    {barcodePortionText ? <strong>{barcodePortionText}</strong> : null}
+                    <p className="barcode-feedback">{barcodeText.reviewed}</p>
+                    <div className="barcode-attribution">
+                      <BarcodeSource language={language} product={barcodeReview.product} />
+                      {barcodeReview.amount ? <button type="button" className="barcode-secondary"
+                        onClick={() => setLookingUpBarcode(true)} disabled={savingMeal || photoProcessing || estimating}>
+                        {barcodeText.editAmount}
+                      </button> : null}
+                    </div>
+                  </div> : <button ref={barcodeTrigger} type="button" data-testid="barcode-entry"
+                    className="barcode-entry-trigger" disabled={savingMeal || photoProcessing || estimating}
+                    onClick={() => setLookingUpBarcode(true)}>
+                    <Barcode size={22} aria-hidden="true" /> {barcodeText.trigger}
+                  </button>}
                   <div className="entry-field entry-description">
                     <label className="entry-field-label" htmlFor="add-meal-description">{entryText.description}</label>
                     <AutoResizeTextarea id="add-meal-description"
@@ -969,7 +1030,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                         <input id="add-meal-calories"
                           aria-describedby="add-meal-kcal" required
                           type="number" inputMode="numeric" pattern="[0-9]*" min="0" placeholder="Kcal"
-                          value={mealCals} onChange={e => { reviseEstimate('mealCalories'); setMealCals(e.target.value === '' ? '' : Number(e.target.value)); }}
+                          value={mealCals} onChange={e => {
+                            if (barcodeReview) barcodeCorrections.current.add('calories');
+                            reviseEstimate('mealCalories');
+                            setMealCals(e.target.value === '' ? '' : Number(e.target.value));
+                          }}
                           className="w-24 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
                         />
                         <span id="add-meal-kcal" className="entry-unit">kcal</span>
@@ -1005,7 +1070,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     <Check weight="bold" /> {savingMeal ? entryText.saving : photoProcessing ? entryText.preparingPhoto : entryText.saveMeal}
                   </button>
                 </div>
-              </form>
+              </form>}
             </EntryFormShell>
         )}
 
