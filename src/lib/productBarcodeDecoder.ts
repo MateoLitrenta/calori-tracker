@@ -1,5 +1,9 @@
-import { BarcodeFormat, BinaryBitmap, DecodeHintType, GlobalHistogramBinarizer, MultiFormatOneDReader,
-  NotFoundException, RGBLuminanceSource } from '@zxing/library';
+import * as zxing from '@zxing/library';
+
+// The browser uses ZXing's ESM build. Node exposes its CommonJS entry as a default export.
+const commonJsExports = Reflect.get(zxing, 'default') as typeof zxing | undefined;
+const { BarcodeFormat, BinaryBitmap, DecodeHintType, GlobalHistogramBinarizer, MultiFormatOneDReader,
+  NotFoundException, RGBLuminanceSource } = commonJsExports ?? zxing;
 
 const productFormats = [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A];
 
