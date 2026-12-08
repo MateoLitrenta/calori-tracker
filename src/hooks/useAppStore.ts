@@ -104,7 +104,7 @@ const useAppStoreState = () => {
     await db.syncProfile(updated);
     setActiveProfile(prev => prev && prev.id === updated.id
       ? { ...prev, ...updated, activity: normalizeActivityLevel(updated.activity), records: prev.records,
-        recordGeneration: prev.recordGeneration, recordProtocol: prev.recordProtocol }
+        recordGeneration: prev.recordGeneration, recordProtocol: prev.recordProtocol, mealMacrosWritable: prev.mealMacrosWritable }
       : prev);
   };
 
@@ -128,7 +128,7 @@ const useAppStoreState = () => {
   const publishSnapshot = (owner: string, epoch: number, snapshot: db.RecordSnapshot) => {
     if (!sameSession(owner, epoch) || profileRef.current?.user_id !== owner) return false;
     const fields = { records: snapshot.records, recordGeneration: snapshot.generation ?? undefined,
-      recordProtocol: snapshot.protocol };
+      recordProtocol: snapshot.protocol, mealMacrosWritable: snapshot.mealMacrosWritable };
     profileRef.current = { ...profileRef.current, ...fields };
     setActiveProfile(prev => sameSession(owner, epoch) && prev?.user_id === owner ? { ...prev, ...fields } : prev);
     return true;
@@ -140,6 +140,10 @@ const useAppStoreState = () => {
   };
 
   const persistIntent = async (owner: string, epoch: number, key: string, intent: db.RecordIntent, options?: RecordWriteOptions) => {
+    if (profileRef.current?.mealMacrosWritable !== true && db.intentHasMealMacros(intent)) {
+      reportRecordFailure(key, { kind: 'inactive', message: db.mealMacrosUnavailableMessage }, options);
+      return false;
+    }
     let acknowledged = false;
     try {
       const receipt = await db.commitRecordIntent(owner, intent);
@@ -163,7 +167,7 @@ const useAppStoreState = () => {
         (intent.mayHaveCommitted && (failure.kind === 'session' || failure.kind === 'inactive'));
       if (keepIntent) intent.mayHaveCommitted = true;
       else pendingIntents.current.delete(key);
-      if (failure.kind === 'conflict') {
+      if (failure.kind === 'conflict' || (db.intentHasMealMacros(intent) && (failure.kind === 'inactive' || failure.kind === 'invalid'))) {
         try { publishSnapshot(owner, epoch, await db.fetchRecordSnapshot(owner)); } catch { /* Keep the draft and old CAS tokens; do not guess a new baseline. */ }
       }
       reportRecordFailure(key, { kind: keepIntent ? 'ambiguous' : failure.kind ?? 'invalid',
@@ -189,7 +193,7 @@ const useAppStoreState = () => {
         reportRecordFailure(key, { kind: 'inactive', message: 'El guardado seguro no estaba habilitado. Revisá los datos actualizados antes de reintentar; tu formulario se conserva.' }, options);
         return false;
       }
-      const candidate = db.createRecordIntent(record);
+      const candidate = db.createRecordIntent(record, profile.mealMacrosWritable === true, profile.records[dateStr]?.meals);
       const pending = pendingIntents.current.get(key);
       if (pending && (pending.kind !== 'save' || pending.fingerprint !== candidate.fingerprint)) {
         if (await persistIntent(owner, epoch, key, pending, { ...options, onConfirmed: undefined }))
@@ -200,7 +204,7 @@ const useAppStoreState = () => {
       pendingIntents.current.set(key, intent);
       return await persistIntent(owner, epoch, key, intent, options);
     } catch (error) {
-      if (sameSession(owner, epoch)) reportRecordFailure(key, { kind: 'invalid',
+      if (sameSession(owner, epoch)) reportRecordFailure(key, { kind: error instanceof db.RecordPersistenceError ? error.kind : 'invalid',
         message: (error as Error).message || 'No pudimos preparar el guardado. Tu borrador se conserva.' }, options);
       return false;
     } finally { pendingRecordWrites.current.delete(key); }

@@ -1,9 +1,11 @@
+import type { MealMacros } from '../lib/mealMacros.ts';
+
 export type MealType = 'Desayuno' | 'Almuerzo' | 'Merienda' | 'Cena' | 'Snack';
 export type UserSex = 'Masculino' | 'Femenino';
 export type UserGoal = 'Déficit' | 'Mantenimiento' | 'Superávit';
 export type ActivityLevel = 'Sedentario' | 'Moderado' | 'Activo';
 
-export interface MealEntry {
+export interface MealEntry extends MealMacros {
   id: string;
   name: string;
   type: MealType;
@@ -43,6 +45,7 @@ export type DailyRecordsMap = Record<string, DailyRecord>;
 export interface UserProfile {
   recordGeneration?: string;
   recordProtocol?: 'unavailable' | 'prepared' | 'atomic' | 'read_only';
+  mealMacrosWritable?: boolean;
   id: string;
   user_id?: string;
   avatar_path?: string | null;

@@ -1,12 +1,22 @@
 # Estado actual de Calori
 
-## Tercera entrega de diseño · Mi suscripción y landing en revisión
+## Cuarta entrega · Macronutrientes en revisión
+
+La rama de etapa 4 incorpora proteínas, carbohidratos y grasas en el registro y edición de comidas, las estimaciones por texto y foto, las propuestas del Coach, el detalle, el resumen diario y Datos. El contexto del Coach y los gráficos distinguen cantidades conocidas, ceros y cobertura parcial. Las calorías y el historial conservan sus valores originales. La propuesta SQL 005 se verifica en el laboratorio local. [Contrato y pruebas](macronutrientes.md)
+
+La auditoría de Production fue de sólo lectura. Confirmó que el protocolo de registros está en modo atómico con el escritor anterior y que las tres columnas de macronutrientes están pendientes. El cliente habilita su guardado sólo cuando el snapshot confirma el contrato completo. Los guardados compatibles conservan el formato anterior y una edición de gramos ya iniciada conserva el borrador si se cierra el contrato. El orden previsto es comprobar respaldo y preflight, aplicar 005 con autorización, verificar el contrato en producción y recién entonces publicar el cliente. La propuesta y los precios comerciales conservan su alcance. [Orden exacto y recuperación](macronutrientes-despliegue.md)
+
+El contraste con Gemini real está pendiente de una clave autorizada de un proyecto de prueba. Texto, foto sintética y propuesta de Coach pasaron por el handler con respuestas simuladas. El ensayo de persistencia, revisión y cobertura usa cuentas sintéticas. [Validación y alcance de Gemini](evidence/macronutrientes/gemini-real.md)
+
+## Tercera entrega de diseño · Mi suscripción y landing integradas
+
+El PR #125 se integró en `main` mediante `fc83a93ec22c2726f85eac808a108f6260d68c0b`. Se verificó Vercel Production READY para ese commit, el acceso a la pantalla de inicio de sesión y que la landing mantiene la contratación desactivada. [PR #125](https://github.com/MateoLitrenta/calori-tracker/pull/125) · [Despliegue](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/7jpJi86ispkdM4S6GrCUWYgbQkmY)
 
 Perfil y la landing permiten comparar Gratis, Pro y Ultra en español e inglés, con selección mensual o anual. Pro tiene precios aprobados de USD 4,99 al mes y USD 35,93 al año. Ultra tiene precios aprobados de USD 9,99 al mes y USD 71,93 al año. El cobro anual es anticipado y ahorra aproximadamente 40 %. Gratis mantiene el registro manual ilimitado, dos solicitudes de IA diarias y acceso a Coach desactivado.
 
 El catálogo Sandbox incorpora las nuevas versiones debajo de los productos vigentes. Calori conserva los vínculos de precios anteriores para suscripciones y cobros históricos. La propuesta SQL y el portal web permanecen limitados al laboratorio. Apple y Google siguen pendientes de integración nativa. Las ventas continúan desactivadas. [Precios, asociaciones y alcance](suscripciones-landing.md) · [Rentabilidad y costes](monetizacion-7a.md) · [Evidencia del PR #125](evidence/subscriptions-landing/README.md)
 
-La conciliación de Paddle Sandbox distingue capturas de renovaciones cubiertas por crédito. La propuesta 010 recuperó el evento firmado de USD 0,00 que estaba pendiente y registró el crédito de USD 5,43 una sola vez. La captura original, la cancelación y el vínculo de RevenueCat conservaron su estado. El PR #125 sigue en Draft. [Conciliación y pruebas reales](evidence/subscriptions-landing/paddle-reconciliation.md)
+La conciliación de Paddle Sandbox distingue capturas de renovaciones cubiertas por crédito. La propuesta 010 recuperó el evento firmado de USD 0,00 que estaba pendiente y registró el crédito de USD 5,43 una sola vez. La captura original, la cancelación y el vínculo de RevenueCat conservaron su estado. [Conciliación y pruebas reales](evidence/subscriptions-landing/paddle-reconciliation.md)
 
 El binario iOS de GitHub que agotó el tiempo de lanzamiento abrió la pantalla de acceso al instalarlo en un simulador local limpio. El control de CI ahora usa un dispositivo descartable específico y guarda el resultado de cada fase. Los precios y cuotas se mantienen. El informe proyecta pérdida en los anuales bajo consumo máximo y detalla cómo reducir el coste de IA con los cupos vigentes. [Diagnóstico de iOS](evidence/subscriptions-landing/README.md#investigación-de-ios) · [Riesgo y mitigaciones](monetizacion-7a.md#reducir-el-coste-de-ia-con-las-cuotas-vigentes)
 

@@ -1,5 +1,22 @@
 import type { DailyRecordsMap } from '../types';
 import type { DataAction } from '../services/aiService';
+import { MEAL_MACRO_KEYS } from './mealMacros.ts';
+
+export function mealActionHasMacros(action: DataAction): boolean {
+  return action.type === 'add_meal' && MEAL_MACRO_KEYS.some(key => Object.hasOwn(action.payload, key));
+}
+
+/** Only new provider suggestions can enter the legacy review without nutrient changes. */
+export function prepareCoachActionsForRecordWriter(actions: unknown, mealMacrosWritable: boolean): unknown {
+  if (mealMacrosWritable || !Array.isArray(actions)) return actions;
+  return actions.map((action: unknown) => {
+    if (!action || typeof action !== 'object' || !('type' in action) || action.type !== 'add_meal' ||
+      !('payload' in action) || !action.payload || typeof action.payload !== 'object' || Array.isArray(action.payload)) return action;
+    const payload = { ...action.payload } as Record<string, unknown>;
+    for (const key of MEAL_MACRO_KEYS) delete payload[key];
+    return { ...action, payload };
+  });
+}
 
 /** Provenance of an explicitly confirmed Coach entry, never inferred from its text. */
 export interface RecordedCoachAction {
@@ -33,7 +50,8 @@ export function findRecordedCoachAction(action: DataAction, records: DailyRecord
     if (action.type === 'add_meal') {
       const meal = day.meals.find(entry => entry.id === receipt.entryId);
       return !!meal && meal.name === p.name && meal.type === p.type && meal.calories === p.calories &&
-        meal.time === p.time && (meal.details ?? '') === (p.details ?? '') && !meal.photo_path;
+        meal.time === p.time && (meal.details ?? '') === (p.details ?? '') && !meal.photo_path &&
+        MEAL_MACRO_KEYS.every(key => typeof meal[key] !== 'number' || typeof p[key] !== 'number' || meal[key] === p[key]);
     }
     if (action.type === 'add_workout') {
       const workout = day.workouts.find(entry => entry.id === receipt.entryId);

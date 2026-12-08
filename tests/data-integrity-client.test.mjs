@@ -19,7 +19,8 @@ rpc(){return{setHeader(){return this;},abortSignal(){return Promise.resolve({dat
 }};
 const source=(await readFile(new URL('../src/lib/db.ts',import.meta.url),'utf8'))
   .replace("import { supabase } from './supabase';",'const supabase=globalThis.__integrityDb;')
-  .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href));
+  .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href))
+  .replace("'./mealMacros.ts'",JSON.stringify(new URL('../src/lib/mealMacros.ts',import.meta.url).href));
 const db=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText).toString('base64'));
 const record={dateStr:'2026-10-30',steps:100,water:500,meals:[],workouts:[]};
 const meal={id:'meal',name:'Content retained',type:'Cena',calories:400,details:'Multiple\nlines',photo_path:'u/photo.jpg'};

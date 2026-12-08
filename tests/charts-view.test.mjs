@@ -8,7 +8,7 @@ import ts from 'typescript';
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 globalThis.__chartsHarness = { profile: null, period: 'Semana' };
 const imports = {
-  react: stub(`import { useCallback, useEffect, useMemo, useRef, useLayoutEffect } from ${JSON.stringify(import.meta.resolve('react'))};
+  react: stub(`import { useCallback, useEffect, useId, useMemo, useRef, useLayoutEffect } from ${JSON.stringify(import.meta.resolve('react'))};
     export const useState = initial => {
       const harness = globalThis.__chartsHarness;
       const value = typeof initial === 'function' ? initial() : initial;
@@ -19,7 +19,7 @@ const imports = {
       const field = initial === false ? 'plotOverflows' : 'period';
       return [harness[field] ?? initial, next => { harness[field] = typeof next === 'function' ? next(harness[field]) : next; }];
     };
-    export { useCallback, useEffect, useMemo, useRef, useLayoutEffect };`),
+    export { useCallback, useEffect, useId, useMemo, useRef, useLayoutEffect };`),
   '../lib/bottomNavDrag': new URL('../src/lib/bottomNavDrag.ts', import.meta.url).href,
   '../i18n/languageContext.ts': stub('export const useLanguage = () => ({ language: globalThis.__chartsHarness.language ?? "es" });'),
   '../hooks/useAppStore': stub(`export const useAppStore = () => ({
@@ -40,9 +40,9 @@ async function moduleURL(path) {
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
   } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
-    const target = imports[specifier] || (specifier.startsWith('../i18n/')
-      ? new URL(specifier, new URL(path, import.meta.url)).href : specifier.startsWith('../utils/')
-      ? new URL(`../src/utils/${specifier.slice('../utils/'.length)}.ts`, import.meta.url).href
+    const localModule = /^\.\.\/(?:i18n|utils|lib)\//.test(specifier);
+    const target = imports[specifier] || (localModule
+      ? new URL(specifier.endsWith('.ts') ? specifier : specifier + '.ts', new URL(path, import.meta.url)).href
       : import.meta.resolve(specifier));
     return `from ${JSON.stringify(target)}`;
   });
@@ -52,6 +52,7 @@ const loadModule = async path => import(await moduleURL(path));
 imports['./SelectionIndicator'] = await moduleURL('../src/components/SelectionIndicator.tsx');
 imports['./CaloriGlassLens'] = stub('export default () => null;');
 imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlassSelector.tsx');
+imports['./MealMacroTrend'] = await moduleURL('../src/components/MealMacroTrend.tsx');
 const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 
 const { default: ChartsView } = await loadModule('../src/components/ChartsView.tsx');
@@ -110,6 +111,7 @@ test('the reading order leads from the summary to the legend, interactive plot a
   const { tree, html: markup } = render(weeklyRecords, 'Semana', '2026-09-28');
   const sectionHeadings = nodes(tree, node => node.type === 'h2').map(node => node.props.children);
   assert.deepEqual(sectionHeadings, ['Resumen del período', 'Consumidas vs gasto', 'Actividad']);
+  assert.match(markup, /Evolución de macronutrientes/);
   const energy = nodes(tree, node => node.props['aria-labelledby'] === 'charts-energy-heading')[0];
   const legend = nodes(energy, node => node.props.className === 'charts-legend')[0];
   assert.match(html(legend), /Consumidas/);

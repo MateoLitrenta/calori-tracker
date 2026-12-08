@@ -33,7 +33,8 @@ globalThis.__profileTestSupabase = {
 };
 const source = (await readFile(new URL('../src/lib/db.ts', import.meta.url), 'utf8'))
   .replace("import { supabase } from './supabase';", 'const supabase = globalThis.__profileTestSupabase;')
-  .replace("'../utils/helpers'", JSON.stringify(new URL('../src/utils/helpers.ts', import.meta.url).href));
+  .replace("'../utils/helpers'", JSON.stringify(new URL('../src/utils/helpers.ts', import.meta.url).href))
+  .replace("'./mealMacros.ts'", JSON.stringify(new URL('../src/lib/mealMacros.ts', import.meta.url).href));
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
 const { fetchUserData, syncProfile, completeOnboarding, deleteUserRecords } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 

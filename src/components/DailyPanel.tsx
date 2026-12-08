@@ -19,11 +19,16 @@ import DiscardDraftDialog from './DiscardDraftDialog';
 import EntryFormShell from './EntryFormShell';
 import AutoResizeTextarea from './AutoResizeTextarea';
 import EntryEstimateResult, { type EstimateContext } from './EntryEstimateResult';
+import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
+import { mealMacrosCopy } from '../i18n/mealMacros';
+import { mealMacroDraftsFromValues, mealMacrosFromDrafts, reviewMealMacroDrafts, type MealMacroDrafts } from '../lib/mealMacroDrafts';
+import { readMealMacros, type MealMacroKey, type MealMacros } from '../lib/mealMacros';
 import { mealTypeLabel, mealTypes, recordFailureLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
 import type { RecordWriteFailure } from '../lib/recordFeedback';
 import { HabitDraftController } from '../lib/habitDraft';
 import type { RecordWriter } from '../lib/recordFeedback';
 import { WORKOUT_GOAL_ACTIVITIES } from '../utils/workoutCategories';
+import MealMacroReadout from './MealMacroReadout';
 
 // Allow one spare digit for the caret alongside the native stepper and field padding.
 const habitFieldWidth = (value: string) => `calc(${Math.max(4, value.length + 1)}ch + 16px + 1.25em)`;
@@ -32,7 +37,7 @@ const workoutCategories = Object.values(WORKOUT_GOAL_ACTIVITIES);
 type WorkoutCategory = typeof workoutCategories[number];
 const exactWorkoutCategory = (activity: string) => workoutCategories.find(category => category.toLowerCase() === activity.trim().toLowerCase()) ?? null;
 type EntryEstimate = { calories: number; assumptions: string[]; context: EstimateContext; inputVersion: number; calorieVersion: number; contextKey: string };
-type MealEstimate = EntryEstimate & { category: MealType };
+type MealEstimate = EntryEstimate & { category: MealType; macros: MealMacros };
 
 const recordErrorAppearance = {
   className: 'home-record-error',
@@ -377,7 +382,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const entryChanged = useRef(false);
   const markEntryChanged = () => { entryChanged.current = true; };
-  const [mealError, setMealError] = useState<RecordWriteFailure | 'unconfirmed' | ''>('');
+  const [mealError, setMealError] = useState<RecordWriteFailure | 'unconfirmed' | 'macroUnavailable' | ''>('');
   const [entryReceipt, setEntryReceipt] = useState<EntryReceipt | null>(null);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
   const [mealName, setMealName] = useState('');
@@ -396,6 +401,14 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [mealSchedule, setMealSchedule] = useState(newMealSchedule);
   const { type: mealType, time: mealTime } = mealSchedule;
   const [mealCals, setMealCals] = useState<number | ''>('');
+  const [mealMacroEditor, setMealMacroEditor] = useState<{ baseline: MealMacroDrafts; estimated: MealMacroDrafts; edited: MealMacroDrafts }>({
+    baseline: {}, estimated: {}, edited: {},
+  });
+  const mealMacroReview = reviewMealMacroDrafts(mealMacroEditor.baseline, mealMacroEditor.estimated, mealMacroEditor.edited);
+  const hasMealMacroChanges = Object.keys(mealMacroReview.changes).length > 0;
+  const mealMacrosWritable = profile.mealMacrosWritable === true;
+  const mealMacroWriteAvailable = useRef(mealMacrosWritable);
+  useLayoutEffect(() => { mealMacroWriteAvailable.current = mealMacrosWritable; }, [mealMacrosWritable]);
   const [mealDetails, setMealDetails] = useState('');
   const [mealPhoto, setMealPhoto] = useState<Blob | null>(null);
   const [mealPhotoRemoved, setMealPhotoRemoved] = useState(false);
@@ -439,6 +452,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     const reference = { workInput: workInputVersion, workCalories: workCalorieVersion, mealInput: mealInputVersion, mealCalories: mealCalorieVersion }[kind];
     const next = ++reference.current;
     setEstimateVersions(previous => ({ ...previous, [kind]: next }));
+    if (kind === 'mealInput') setMealMacroEditor(previous => ({ ...previous, estimated: {} }));
+  };
+  const changeMealMacro = (key: MealMacroKey, value: string) => {
+    setMealMacroEditor(previous => ({ ...previous, edited: { ...previous.edited, [key]: value } }));
   };
   const [estimating, setEstimating] = useState(false);
   const [savingMeal, setSavingMeal] = useState(false);
@@ -506,6 +523,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setEditingMealId(null);
     setMealName('');
     setMealCals('');
+    setMealMacroEditor({ baseline: {}, estimated: {}, edited: {} });
     setMealDetails('');
     setMealPhoto(null);
     setPhotoProcessing(false);
@@ -595,8 +613,13 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       if (!sameFoodInput()) return;
       markEntryChanged();
       // Keep the category sent to the estimator even if the draft was reclassified while it ran.
+      const macros = mealMacroWriteAvailable.current ? readMealMacros({ ...result }) : {};
       setMealEstimate({ calories: result.calories, assumptions: result.assumptions, context, inputVersion, calorieVersion,
-        contextKey: estimateContextKey, category: mealType });
+        contextKey: estimateContextKey, category: mealType, macros });
+      if (mealMacroWriteAvailable.current) {
+        const estimated = mealMacroDraftsFromValues(language, macros, true);
+        setMealMacroEditor(previous => ({ ...previous, estimated }));
+      }
       if (calorieVersion === mealCalorieVersion.current) {
         setMealCals(result.calories);
         if (!mealName.trim()) setMealName(result.description);
@@ -636,7 +659,17 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
   const handleAddMeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mealName.trim() || !mealCals || savingMealRef.current || photoProcessing) return;
+    if (!mealName.trim() || mealCals === '' || !Number.isFinite(mealCals) || mealCals < 0 ||
+      (!editingMealId && mealCals === 0) || savingMealRef.current || photoProcessing) return;
+    if (hasMealMacroChanges && !mealMacroWriteAvailable.current) {
+      setMealError('macroUnavailable');
+      return;
+    }
+    const macros = mealMacrosFromDrafts(mealMacroReview.changes);
+    if (!macros) {
+      e.currentTarget.querySelector<HTMLInputElement>('.meal-macro-fields [aria-invalid="true"]')?.focus();
+      return;
+    }
     savingMealRef.current = true; setSavingMeal(true);
     setMealError('');
     let saveFailure: RecordWriteFailure | undefined;
@@ -653,7 +686,12 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
           path: `${profile.user_id}/${dateStr}/${draft.id}-${generateUUID()}.jpg`, attempted: false, uploaded: false };
         uploadedPath = await ensureMealPhotoUploaded(supabase.storage.from('meal-photos'), draft.upload);
       }
-      const meal: MealEntry = { id: draft.id, name: mealName, type: mealType, calories: Number(mealCals),
+      if (hasMealMacroChanges && !mealMacroWriteAvailable.current) {
+        setMealError('macroUnavailable');
+        return;
+      }
+      const meal: MealEntry = { ...oldMeal, ...macros,
+        id: draft.id, name: mealName, type: mealType, calories: Number(mealCals),
         time: mealTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')), details: mealDetails,
         photo_path: uploadedPath || (mealPhotoRemoved ? null : oldMeal?.photo_path ?? null) };
       const estimated = mealEstimate?.contextKey === estimateContextKey && mealEstimate.calories === meal.calories
@@ -684,6 +722,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setMealName(m.name);
     setMealSchedule({ type: m.type, time: m.time || format(new Date(), 'HH:mm'), manualType: true });
     setMealCals(m.calories);
+    setMealMacroEditor({ baseline: mealMacroDraftsFromValues(language, m), estimated: {}, edited: {} });
     setMealDetails(m.details || '');
     setMealPhoto(null); setMealPhotoRemoved(false);
   };
@@ -758,6 +797,13 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     </div>
   );
 
+  const mealMacroControls = <>
+    {mealMacrosWritable || hasMealMacroChanges ? <MealMacroFields language={language} drafts={mealMacroReview.visible}
+      onChange={changeMealMacro} disabled={!mealMacrosWritable || savingMeal || photoProcessing} /> : null}
+    {!mealMacrosWritable ? <MealMacroWriteNotice language={language} pending={hasMealMacroChanges} /> : null}
+  </>;
+  const mealErrorMessage = mealError === 'macroUnavailable' ? mealMacrosCopy[language].writePaused
+    : mealError === 'unconfirmed' ? entryText.mealSaveError : mealError ? recordFailureLabel(language, mealError) : '';
   const mealEstimateControls = <div className="entry-ai-controls flex flex-col gap-1">
     <button type="button" disabled={estimating || estimationBlocked} onClick={() => void handleEstimateMeal()}
       className="entry-ai-action min-h-11 self-start px-4 rounded-[var(--radius-control)] border border-[#f5a064]/50 text-[#b85b22] dark:text-[#f5a064] disabled:opacity-50">
@@ -765,7 +811,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       {estimating ? estimateText.estimating : estimateFailure && !estimationBlocked ? estimateText.retry : estimateText.run}
     </button>
     {estimateNotice}
-    {mealEstimate?.contextKey === estimateContextKey && <EntryEstimateResult language={language} estimate={mealEstimate} calories={mealCals} adjusted={mealEstimate.calorieVersion !== estimateVersions.mealCalories}
+    {mealEstimate?.contextKey === estimateContextKey && <EntryEstimateResult language={language} estimate={mealEstimate} showMacros={mealMacrosWritable} calories={mealCals} adjusted={mealEstimate.calorieVersion !== estimateVersions.mealCalories}
       outdated={mealEstimate.inputVersion !== estimateVersions.mealInput}
       reclassifiedFrom={mealEstimate.category !== mealType ? mealEstimate.category : undefined} />}
   </div>;
@@ -838,6 +884,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {!noDailyEnergy && !provisionalBalance && <p className="fitness-balance-category">{balanceLabel}</p>}
             </div>
           </details>}
+          {!isGroup && currentRecord.meals.length > 0 &&
+            <MealMacroReadout language={language} meals={currentRecord.meals} daily />}
           {isGroup && <p className="fitness-scale-note">{energyCopy.scale}</p>}
           {isGroup && <p className="fitness-period-days">{translatePlural(language, summary.days, energyCopy.days)} {balanceLabel}</p>}
         </section>
@@ -934,6 +982,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     {mealPhotoControls}
                   </div>
                   {mealEstimateControls}
+                  {mealMacroControls}
                   <details className="fitness-extras">
                     <summary>{entryText.notes} <span>{entryText.optionalNotes}</span></summary>
                     <div className="fitness-extra-fields">
@@ -949,7 +998,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     </div>
                   </details>
                 </div>
-                {mealError && <p className="meal-write-error" role="alert">{mealError === 'unconfirmed' ? entryText.mealSaveError : recordFailureLabel(language, mealError)}</p>}
+                {mealErrorMessage && <p className="meal-write-error" role="alert">{mealErrorMessage}</p>}
                 <div className="entry-form-footer">
                   <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>{entryText.cancel}</button>
                   <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">
@@ -1279,6 +1328,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 {detailModalItem._type === 'meal' ? '+' : '-'}{displayCalories(detailModalItem.calories)} <small>kcal</small>
               </p>
 
+              {detailModalItem._type === 'meal' &&
+                <MealMacroReadout language={language} meals={[detailModalItem]} />}
+
               {detailModalItem._type === 'meal' && detailModalItem.photo_path &&
                 <MealThumbnail language={language} key={detailModalItem.photo_path} path={detailModalItem.photo_path} detail />}
 
@@ -1396,6 +1448,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 {mealPhotoControls}
               </div>
               {mealEstimateControls}
+              {mealMacroControls}
               <details className="fitness-extras">
                 <summary>{entryText.notes} <span>{entryText.optionalNotes}</span></summary>
                 <div className="fitness-extra-fields">
@@ -1411,7 +1464,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               </details>
 
             </div>
-            {mealError && <p className="meal-write-error" role="alert">{mealError === 'unconfirmed' ? entryText.mealSaveError : recordFailureLabel(language, mealError)}</p>}
+            {mealErrorMessage && <p className="meal-write-error" role="alert">{mealErrorMessage}</p>}
             <div className="entry-form-footer">
               <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>{entryText.cancel}</button>
               <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">

@@ -14,6 +14,7 @@ import chatHandler from '../api/ai/chat.ts';
 import goalsHandler from '../api/coach/goals.ts';
 import { supabaseUrl } from '../src/lib/supabaseConfig.ts';
 import { buildCoachContext } from '../src/utils/coachContext.ts';
+import { recordIntentDbUrl } from './helpers/record-intent-db.mjs';
 import { installDictationDevice } from './fixtures/coach-dictation.mjs';
 
 // Real React, root entry point, store, navigation and screen event handlers.
@@ -57,11 +58,14 @@ const boundaries = {
     getSession: () => globalThis.__syncHarness.getSession(),
     onAuthStateChange: callback => globalThis.__syncHarness.subscribe(callback)
   } };`,
-  'lib/db.ts': ['fetchUserData', 'ensureDailyLog', 'syncAddMeal', 'syncAddWorkout', 'fetchDailyLog',
-    'syncDeleteMeal', 'syncDeleteWorkout', 'syncUpdateMeal', 'syncUpdateWorkout', 'syncProfile',
-    'syncAvatarPath', 'completeOnboarding', 'deleteUserRecords', 'createRecordIntent', 'createResetIntent',
-    'commitRecordIntent', 'fetchRecordSnapshot'].map(name =>
-    `export const ${name} = (...args) => globalThis.__syncHarness.db.${name}(...args);`).join('\n'),
+  'lib/db.ts': [
+    `export { intentHasMealMacros, mealMacrosUnavailableMessage, RecordPersistenceError } from ${JSON.stringify(recordIntentDbUrl)};`,
+    ...['fetchUserData', 'ensureDailyLog', 'syncAddMeal', 'syncAddWorkout', 'fetchDailyLog',
+      'syncDeleteMeal', 'syncDeleteWorkout', 'syncUpdateMeal', 'syncUpdateWorkout', 'syncProfile',
+      'syncAvatarPath', 'completeOnboarding', 'deleteUserRecords', 'createRecordIntent', 'createResetIntent',
+      'commitRecordIntent', 'fetchRecordSnapshot'].map(name =>
+      `export const ${name} = (...args) => globalThis.__syncHarness.db.${name}(...args);`),
+  ].join('\n'),
   'services/coachGoals.ts': `export class CoachGoalsError extends Error { constructor(message, code) { super(message); this.code=code; } }
     export const confirmCoachGoal = (...args) => globalThis.__syncHarness.confirmGoal(...args);
     export const fetchCoachGoals = (...args) => globalThis.__syncHarness.fetchGoals(...args);`,

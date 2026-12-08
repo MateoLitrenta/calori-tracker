@@ -2,6 +2,7 @@ import type { Language } from '../i18n/language.ts';
 import { aiMessages } from '../i18n/aiMessages.ts';
 import type { CoachContext } from '../utils/coachContext';
 import { requestAI } from './aiTransport.ts';
+import { MEAL_MACRO_KEYS, normalizeMacroGrams, readMealMacros, type MealMacros } from '../lib/mealMacros.ts';
 import { parseGoalProposal, promisesGoalConfirmation, type CoachGoalProposal } from '../utils/coachGoals.ts';
 import { parseGoalDecision, type CoachGoalDecision, type CoachGoalDecisionInput } from '../utils/coachGoalDecision.ts';
 
@@ -15,7 +16,7 @@ export type MediaAttachment =
   | { kind: 'audio'; mimeType: string; data: string }
   | { kind: 'image'; mimeType: string; data: string };
 
-interface EstimateResult { calories: number; assumptions: string[]; estimated: true }
+type EstimateResult = { calories: number; assumptions: string[]; estimated: true };
 async function estimate(body: Record<string, unknown>, language: Language): Promise<EstimateResult & { description?: string; activity?: string }> {
   const result = await requestAI({ mode: 'estimate', ...body, language });
   if (result.estimated !== true || !Number.isFinite(result.calories) || result.calories <= 0) {
@@ -24,8 +25,11 @@ async function estimate(body: Record<string, unknown>, language: Language): Prom
   return result;
 }
 
-export function estimateMeal(input: { name: string; details: string; type: string; attachment?: Extract<MediaAttachment, { kind: 'image' }> }, language: Language = 'es') {
-  return estimate({ estimateType: 'meal', text: input.name, details: `Tipo: ${input.type}. ${input.details}`, attachment: input.attachment }, language) as Promise<EstimateResult & { description: string }>;
+export async function estimateMeal(input: { name: string; details: string; type: string; attachment?: Extract<MediaAttachment, { kind: 'image' }> },
+  language: Language = 'es'): Promise<EstimateResult & MealMacros & { description: string }> {
+  const result = await estimate({ estimateType: 'meal', text: input.name, details: `Tipo: ${input.type}. ${input.details}`, attachment: input.attachment }, language);
+  if (typeof result.description !== 'string') throw new Error(aiMessages[language].estimate);
+  return { ...result, ...readMealMacros(result), description: result.description };
 }
 
 export function estimateWorkout(input: { activity: string; duration: number; details: string; profile: { sex: string; age: number; weight: number; height: number } }, language: Language = 'es') {
@@ -60,7 +64,8 @@ export function validActions(value: unknown, today: string): DataAction[] {
       ((a.type !== 'add_meal' && a.type !== 'add_workout') && p.dateStr !== today)) return false;
     switch (a.type) {
       case 'add_meal': return text(p.name) && positive(p.calories) && time(p.time) && details(p.details) &&
-        ['Desayuno', 'Almuerzo', 'Merienda', 'Cena', 'Snack'].includes(p.type);
+        ['Desayuno', 'Almuerzo', 'Merienda', 'Cena', 'Snack'].includes(p.type) &&
+        MEAL_MACRO_KEYS.every(key => p[key] === undefined || p[key] === null || p[key] === normalizeMacroGrams(p[key]));
       case 'add_workout': return text(p.activity) && positive(p.calories) && positive(p.duration) && time(p.time) &&
         typeof p.details === 'string' && (p.distance === undefined || positive(p.distance)) && details(p.pace);
       case 'set_steps': return !a.estimated && Number.isSafeInteger(p.steps) && p.steps >= 0;

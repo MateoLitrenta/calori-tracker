@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {ensureMealPhotoUploaded,reviewEntryBase,snapshotEntryRecord} from '../src/lib/entrySubmission.ts';
+import { mealMacroDraftsFromValues, mealMacrosFromDrafts, reviewMealMacroDrafts } from '../src/lib/mealMacroDrafts.ts';
 
 const record={dateStr:'2026-11-11',date:new Date('2026-11-11T12:00:00'),meals:[],workouts:[],steps:0,water:0,version:'9007199254740993',generation:'generation-one'};
 test('entry snapshots retain bigint version strings and require review for version, generation and date changes',()=>{
@@ -30,4 +31,29 @@ test('a different object at the retained path is never overwritten or accepted a
  const intent={blob:new Blob(['wanted']),path:'owner/retry-photo.jpg',attempted:true,uploaded:false};
  const storage={upload:async(_path,_body,options)=>{assert.equal(options.upsert,undefined);return{error:new Error('Already exists')};},download:async()=>({data:new Blob(['other']),error:null})};
  await assert.rejects(ensureMealPhotoUploaded(storage,intent),/confirmar/);assert.equal(intent.uploaded,false);
+});
+
+test('macronutrient drafts distinguish zero, missing values, explicit clears and invalid quantities', () => {
+  assert.deepEqual(mealMacroDraftsFromValues('es', { proteinG: 18.5, carbsG: 0, fatG: null }), {
+    proteinG: '18,5', carbsG: '0', fatG: '',
+  });
+  assert.deepEqual(mealMacroDraftsFromValues('en', { fatG: 0.1 }), { fatG: '0.1' });
+  assert.deepEqual(mealMacrosFromDrafts({ proteinG: '0', fatG: '' }), { proteinG: 0, fatG: null });
+  assert.deepEqual(mealMacrosFromDrafts({ carbsG: '12,3', fatG: '100000.0' }), { carbsG: 12.3, fatG: 100000 });
+  assert.deepEqual(mealMacrosFromDrafts({}), {});
+  for (const draft of ['-1', '1.23', '0,05', '1e2', '100000.1', '2 g']) {
+    assert.equal(mealMacrosFromDrafts({ proteinG: draft }), null);
+  }
+});
+
+test('changing the estimated food drops inferred nutrients and restores the recorded baseline and manual changes', () => {
+  const baseline = mealMacroDraftsFromValues('es', { proteinG: 18.5, carbsG: 9 });
+  const first = mealMacroDraftsFromValues('es', { proteinG: 20, carbsG: 12, fatG: 7 }, true);
+  const manual = { carbsG: '0', fatG: '' };
+  assert.deepEqual(reviewMealMacroDrafts(baseline, first, manual).visible, { proteinG: '20', carbsG: '0', fatG: '' });
+  const unknown = mealMacroDraftsFromValues('es', { proteinG: null }, true);
+  const after = reviewMealMacroDrafts(baseline, unknown, manual);
+  assert.deepEqual(after.visible, { proteinG: '18,5', carbsG: '0', fatG: '' });
+  assert.deepEqual(mealMacrosFromDrafts(after.changes), { carbsG: 0, fatG: null });
+  assert.deepEqual(mealMacrosFromDrafts(reviewMealMacroDrafts({}, unknown, {}).changes), {});
 });

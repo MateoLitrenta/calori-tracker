@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {test} from 'node:test';
 import {readFileSync,readdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -13,7 +14,7 @@ const owner='00000000-0000-0000-0000-000000000001';
 // the separate official Supabase stack gate certifies their HTTP services.
 test('candidate runs as hosted-like postgres without superuser or auth grant option',
  {skip:postgresUnavailable,timeout:120000},async t=>{
- const {sql}=await disposablePostgres(t);
+ const {sql,port,executable}=await disposablePostgres(t);
  sql('create role anon;create role authenticated;create role service_role bypassrls;');
  sql(read('tests/fixtures/staging-platform-contract.sql'));
  sql("set calori.staging_bootstrap='empty-synthetic-only';"+read('supabase/proposals/staging-v9-1/000_initial_schema.sql'));
@@ -60,7 +61,65 @@ test('candidate runs as hosted-like postgres without superuser or auth grant opt
  const session=`set session authorization authenticated;set "request.jwt.claim.sub"='${owner}';`;
  const snapshot=JSON.parse(sql(session+'select public.calori_record_snapshot_v1()'));
  assert.equal(snapshot.protocol,'atomic');
+ const macroCheck=stage=>expand('scripts/staging/meal-macros-schema-check.sql').replace(":'macro_stage'", "'"+stage+"'");
+ assert.match(sql(operator(macroCheck('before'))),/on\|before\|atomic/);
+ sql(operator(expand(proposal+'005_meal_macronutrients.sql')));
+ assert.match(sql(operator(macroCheck('after'))),/on\|after\|atomic/);
+ const restoredDb = 'restored_macros';
+ const connection = ['-h', '127.0.0.1', '-p', String(port), '-U', 'integrity_admin'];
+ const archive = execFileSync(executable('pg_dump'), [...connection, '--format=custom', 'postgres']);
+ sql(`create database ${restoredDb} owner postgres template template0`);
+ execFileSync(executable('pg_restore'), [
+   ...connection, '--dbname', restoredDb, '--exit-on-error', '--single-transaction',
+ ], {input: archive});
+ assert.match(sql(operator(macroCheck('after')), restoredDb), /on\|after\|atomic/);
+
+ const checkRestored = () => sql(operator(macroCheck('after')), restoredDb);
+ const replaceProteinCheck = (expression, validation = '') => sql(`
+   alter table public.meals drop constraint meals_protein_g_range,
+   add constraint meals_protein_g_range check (${expression}) ${validation}
+ `, restoredDb);
+ for (const [description, expression, validation] of [
+   ['lower bound', 'protein_g between -1 and 100000 and protein_g=round(protein_g,1)'],
+   ['upper bound', 'protein_g between 0 and 100001 and protein_g=round(protein_g,1)'],
+   ['precision', 'protein_g between 0 and 100000 and protein_g=round(protein_g,2)'],
+   ['OR', 'protein_g between 0 and 100000 or protein_g=round(protein_g,1)'],
+   ['unvalidated', 'protein_g between 0 and 100000 and protein_g=round(protein_g,1)', 'not valid'],
+ ]) {
+   replaceProteinCheck(expression, validation);
+   assert.throws(checkRestored, /Macro range and precision constraint missing or different for protein_g/, description);
+ }
+ replaceProteinCheck('protein_g >= 0 and (protein_g <= 100000 and protein_g = round(protein_g, 1))');
+ assert.equal(sql(`select pg_get_expr(conbin,conrelid) from pg_constraint
+   where conrelid='public.meals'::regclass and conname='meals_protein_g_range'`, restoredDb),
+   '((protein_g >= (0)::numeric) AND ((protein_g <= (100000)::numeric) AND (protein_g = round(protein_g, 1))))');
+ assert.match(checkRestored(), /on\|after\|atomic/);
+
+ sql('grant update (protein_g) on public.meals to authenticated', restoredDb);
+ assert.throws(checkRestored, /Unexpected record-table privilege or RLS for public\.meals/);
+ sql('revoke update (protein_g) on public.meals from authenticated', restoredDb);
+ sql('grant execute on function public.calori_record_snapshot_v1() to anon', restoredDb);
+ assert.throws(checkRestored, /Unexpected function body, owner or grants for public\.calori_record_snapshot_v1/);
+ sql('revoke execute on function public.calori_record_snapshot_v1() from anon', restoredDb);
+ assert.match(checkRestored(), /on\|after\|atomic/);
+
+ sql(`create or replace function public.calori_record_snapshot_v1() returns jsonb
+   language sql security definer set search_path='' as $$select '{}'::jsonb$$`, restoredDb);
+ assert.throws(checkRestored, /Unexpected function body, owner or grants for public\.calori_record_snapshot_v1/);
+ const writable=JSON.parse(sql(session+'select public.calori_record_snapshot_v1()'));
+ assert.equal(writable.mealMacrosWritable,true);
+ assert.equal(writable.generation,snapshot.generation);
+ assert.deepEqual(writable.records,[]);
+ const meal={id:'00000000-0000-4000-8000-000000000003',calories:375,protein_g:0,carbs_g:12.3,fat_g:null};
+ const body={steps:null,water_ml:null,weight:null,meals:[meal],workouts:[]};
+ const request=session+"select public.calori_save_daily_record_v1('00000000-0000-4000-8000-000000000004','2026-11-11',null,'"+writable.generation+"','"+JSON.stringify(body)+"'::jsonb)";
+ const receipt=JSON.parse(sql(request));
  sql(operator(expand(proposal+'003_readonly_recovery.sql')));
- assert.equal(JSON.parse(sql(session+'select public.calori_record_snapshot_v1()')).protocol,'read_only');
+ const paused=JSON.parse(sql(session+'select public.calori_record_snapshot_v1()'));
+ assert.equal(paused.protocol,'read_only');
+ assert.equal(paused.mealMacrosWritable,false);
+ assert.equal(paused.records[0].meals[0].protein_g,0);
+ assert.equal(paused.records[0].meals[0].carbs_g,12.3);
+ assert.deepEqual(JSON.parse(sql(request)),receipt);
  assert.equal(sql("select has_table_privilege('authenticated','public.daily_logs','INSERT,UPDATE,DELETE') or has_any_column_privilege('authenticated','public.daily_logs','INSERT,UPDATE')"),'f');
 });

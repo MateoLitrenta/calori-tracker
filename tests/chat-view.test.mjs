@@ -18,22 +18,27 @@ const profile = { id: 'profile-a', user_id: 'user-a', name: 'Ana', age: 32,
 globalThis.__chatViewHarness = { profile };
 const withoutIcons = source => source.replace(/import\s+\{([^}]+)\}\s+from ['"]@phosphor-icons\/react['"];?/g, (_, names) =>
   names.split(',').map(name => name.trim()).filter(Boolean).map(name => `const ${name} = () => null;`).join('\n'));
-async function presentationComponent(component) {
+async function presentationComponent(component, dependencies = {}) {
   const file = new URL(`../src/components/${component}.tsx`, import.meta.url);
-  const source = withoutIcons(await readFile(file, 'utf8'));
+  const source = withoutIcons(await readFile(file, 'utf8')).replace(/import ['"][^'"]+\.css['"];?/g, '');
   const compiled = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023,
-  } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => 'from ' + JSON.stringify(
-    specifier.startsWith('.') ? new URL(specifier.endsWith('.ts') ? specifier : specifier + '.ts', file).href : import.meta.resolve(specifier)));
+  } }).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) => {
+    const target = dependencies[specifier] ?? (specifier.startsWith('.')
+      ? new URL(specifier.endsWith('.ts') ? specifier : specifier + '.ts', file).href : import.meta.resolve(specifier));
+    return `from ${JSON.stringify(target)}`;
+  });
   return 'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64');
 }
+const mealMacroReadout = await presentationComponent('MealMacroReadout');
 const imports = {
   './CommercialNotice.tsx': stub('export default () => null;'),
   '../lib/commercialExperience.ts': stub('export * from ' +
     JSON.stringify(new URL('../src/lib/commercialExperience.ts', import.meta.url).href) +
     '; export const useCommercialExperience = () => null;'),
   './CoachInsightCard': await presentationComponent('CoachInsightCard'),
-  './CoachRecordContent': await presentationComponent('CoachRecordContent'),
+  './CoachRecordContent': await presentationComponent('CoachRecordContent', { './MealMacroReadout': mealMacroReadout }),
+  './MealMacroFields': await presentationComponent('MealMacroFields'),
   './CoachGoalConfirmation': stub('export default () => null;'),
   './CoachGoalDecisionCard': stub('export const goalDecisionLabels = {}; export default () => null;'),
   './CoachGoalsPanel': stub('export default () => null;'),

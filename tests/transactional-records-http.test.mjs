@@ -171,7 +171,8 @@ test('transactional records: native PostgreSQL and real PostgREST HTTP, syntheti
   },rpc:(...args)=>client.rpc(...args),from:(...args)=>client.from(...args)};
   const original=read('src/lib/db.ts'),source=original
    .replace("import { supabase } from './supabase';",'const supabase=globalThis.__transactionHttpClient;')
-   .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href));
+   .replace("'../utils/helpers'",JSON.stringify(new URL('../src/utils/helpers.ts',import.meta.url).href))
+   .replace("'./mealMacros.ts'",JSON.stringify(new URL('../src/lib/mealMacros.ts',import.meta.url).href));
   assert.notEqual(source,original,'Real db.ts must use the local synthetic Auth boundary');
   try{
    const db=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2023}}).outputText).toString('base64'));

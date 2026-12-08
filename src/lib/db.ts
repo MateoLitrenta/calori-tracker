@@ -7,6 +7,7 @@ export async function deleteUserRecords(): Promise<void> {
 }
 import type { UserProfile, DailyRecord, MealEntry, WorkoutEntry } from '../types';
 import { generateUUID, normalizeActivityLevel } from '../utils/helpers';
+import { MEAL_MACRO_KEYS, normalizeMacroGrams } from './mealMacros.ts';
 
 // PostgREST can return no error for an UPDATE/DELETE hidden by RLS or a
 // concurrently removed row. Require one returned identity before confirming.
@@ -75,12 +76,38 @@ export const fetchUserData = async (userId: string, userEmail?: string): Promise
       records: recordsMap,
       recordGeneration: snapshot.generation ?? undefined,
       recordProtocol: snapshot.protocol,
+      mealMacrosWritable: snapshot.mealMacrosWritable,
     };
   } catch (e) {
     console.error('Supabase fetch error:', e);
     return null;
   }
 };
+
+function mapMeal(row: any): MealEntry {
+  return {
+    id: row.id, name: row.description, type: row.meal_type, calories: row.calories,
+    time: row.time_str, details: row.meal_details, photo_path: row.photo_path,
+    proteinG: row.protein_g, carbsG: row.carbs_g, fatG: row.fat_g,
+  };
+}
+
+function validMacroGrams(value: number | null): number | null {
+  // JSON would otherwise turn a non-finite number into an explicit null.
+  if (value !== null && normalizeMacroGrams(value) !== value) {
+    throw new RecordPersistenceError('invalid', 'No se pudo guardar el registro completo. Revisá los datos; tu borrador se conserva.');
+  }
+  return value;
+}
+
+function mealMacroColumns(meal: MealEntry) {
+  // Omission preserves stored values for older clients. Explicit null clears them.
+  return {
+    ...(meal.proteinG === undefined ? {} : { protein_g: validMacroGrams(meal.proteinG) }),
+    ...(meal.carbsG === undefined ? {} : { carbs_g: validMacroGrams(meal.carbsG) }),
+    ...(meal.fatG === undefined ? {} : { fat_g: validMacroGrams(meal.fatG) }),
+  };
+}
 
 export const fetchDailyLog = async (userId: string, dateStr: string): Promise<DailyRecord | null> => {
   try {
@@ -100,9 +127,7 @@ export const fetchDailyLog = async (userId: string, dateStr: string): Promise<Da
       steps: l.steps,
       water: l.water_ml,
       weight: l.weight,
-      meals: (l.meals || []).map((m: any) => ({
-        id: m.id, name: m.description, type: m.meal_type, calories: m.calories, time: m.time_str, details: m.meal_details, photo_path: m.photo_path
-      })),
+      meals: (l.meals || []).map(mapMeal),
       workouts: (l.workouts || []).map((e: any) => ({
         id: e.id, activity: e.activity_name, duration: e.duration_min, calories: e.calories_burned, muscles: [], details: e.workout_details, time: e.time_str, distance: e.distance_km, pace: e.pace_str
       }))
@@ -183,6 +208,7 @@ export const ensureDailyLog = async (userId: string, record: DailyRecord) => {
 };
 
 export const syncAddMeal = async (userId: string, logId: string, meal: MealEntry, dateStr: string) => {
+  assertNoMealMacroChanges([meal], []);
   const { data, error } = await supabase.from('meals').insert({
     id: meal.id, 
     user_id: userId,
@@ -193,7 +219,7 @@ export const syncAddMeal = async (userId: string, logId: string, meal: MealEntry
     calories: meal.calories,
     time_str: meal.time || null,
     meal_details: meal.details || null,
-    photo_path: meal.photo_path ?? null
+    photo_path: meal.photo_path ?? null,
   }).select('id').single();
   confirmWrite(data, error);
 };
@@ -226,13 +252,14 @@ export const syncDeleteWorkout = async (wId: string) => {
 };
 
 export const syncUpdateMeal = async (meal: MealEntry) => {
+  assertNoMealMacroChanges([meal], []);
   const { data, error } = await supabase.from('meals').update({
     description: meal.name, 
     meal_type: meal.type, 
     calories: meal.calories,
     time_str: meal.time || null,
     meal_details: meal.details || null,
-    photo_path: meal.photo_path ?? null
+    photo_path: meal.photo_path ?? null,
   }).eq('id', meal.id).select('id').single();
   confirmWrite(data, error);
 };
@@ -253,6 +280,7 @@ export const syncUpdateWorkout = async (w: WorkoutEntry) => {
 export type RecordProtocol = 'unavailable' | 'prepared' | 'atomic' | 'read_only';
 export interface RecordSnapshot {
   protocol: RecordProtocol;
+  mealMacrosWritable: boolean;
   generation: string | null;
   records: Record<string, DailyRecord>;
 }
@@ -275,14 +303,24 @@ export interface RecordIntent {
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const versionPattern = /^[1-9][0-9]*$/;
 const unavailableMessage = 'El guardado seguro todavía no está habilitado. Tus datos siguen en el formulario.';
+export const mealMacrosUnavailableMessage = 'El guardado de macronutrientes todavía no está disponible. Tu borrador se conserva.';
+
+function assertNoMealMacroChanges(meals: readonly MealEntry[], previousMeals: readonly MealEntry[]) {
+  const previous = new Map(previousMeals.map(meal => [meal.id, meal]));
+  for (const meal of meals) {
+    const stored = previous.get(meal.id);
+    if (MEAL_MACRO_KEYS.some(key => meal[key] !== undefined && meal[key] !== (stored?.[key] ?? null)))
+      throw new RecordPersistenceError('inactive', mealMacrosUnavailableMessage);
+  }
+}
 
 /** Array order is not an entry identity. Canonical ordering keeps explicit retries identical. */
-export function recordPayload(record: DailyRecord) {
+export function recordPayload(record: DailyRecord, includeMealMacros = true) {
   return {
     steps: record.steps, water_ml: record.water, weight: record.weight ?? null,
     meals: record.meals.map(m => ({ id: m.id, description: m.name, meal_type: m.type,
       calories: m.calories, time_str: m.time ?? null, meal_details: m.details ?? null,
-      photo_path: m.photo_path ?? null })).sort((a, b) => a.id.localeCompare(b.id)),
+      photo_path: m.photo_path ?? null, ...(includeMealMacros ? mealMacroColumns(m) : {}) })).sort((a, b) => a.id.localeCompare(b.id)),
     workouts: record.workouts.map(w => ({ id: w.id, activity_name: w.activity,
       duration_min: w.duration, calories_burned: w.calories, workout_details: w.details ?? null,
       time_str: w.time ?? null, distance_km: w.distance ?? null, pace_str: w.pace ?? null
@@ -294,8 +332,7 @@ function mapRecord(row: any, generation: string | null): DailyRecord {
   return {
     dateStr: row.date, date: new Date(row.date), version: row.version == null ? null : String(row.version),
     generation: generation ?? undefined, steps: row.steps, water: row.water_ml, weight: row.weight,
-    meals: (row.meals ?? []).map((m: any) => ({ id: m.id, name: m.description, type: m.meal_type,
-      calories: m.calories, time: m.time_str, details: m.meal_details, photo_path: m.photo_path })),
+    meals: (row.meals ?? []).map(mapMeal),
     workouts: (row.workouts ?? []).map((w: any) => ({ id: w.id, activity: w.activity_name,
       duration: w.duration_min, calories: w.calories_burned, muscles: [], details: w.workout_details,
       time: w.time_str, distance: w.distance_km, pace: w.pace_str })),
@@ -317,6 +354,8 @@ async function ownedRpc(userId: string, name: string, args: Record<string, unkno
 function rpcFailure(error: any, status?: number): RecordPersistenceError {
   if (error?.code === 'PT409' || error?.code === '40001')
     return new RecordPersistenceError('conflict', 'Los registros cambiaron en otra pestaña o dispositivo. Se actualizaron los datos; revisá tu borrador antes de volver a guardar.');
+  if (error?.code === 'PT503' && error?.message === 'MEAL_MACRO_WRITE_UNAVAILABLE')
+    return new RecordPersistenceError('inactive', mealMacrosUnavailableMessage);
   if (error?.code === 'PT503' || error?.code === 'PGRST202')
     return new RecordPersistenceError('inactive', unavailableMessage);
   if (['28000', 'PGRST301', 'PGRST302', 'PGRST303'].includes(error?.code) || status === 401)
@@ -334,7 +373,7 @@ export async function fetchRecordSnapshot(userId: string, allowLegacyRead = fals
       const { data, error } = await supabase.from('daily_logs').select('*, meals(*), workouts(*)')
         .or(`profile_id.eq.${userId},user_id.eq.${userId}`);
       if (error) throw error;
-      return { protocol: 'unavailable', generation: null,
+      return { protocol: 'unavailable', mealMacrosWritable: false, generation: null,
         records: Object.fromEntries((data ?? []).map((row: any) => [row.date, mapRecord(row, null)])) };
     }
     throw rpcFailure(response.error, response.status);
@@ -351,18 +390,25 @@ export async function fetchRecordSnapshot(userId: string, allowLegacyRead = fals
       throw new RecordPersistenceError('invalid', 'No pudimos verificar los registros del usuario activo.');
     records[row.date] = mapRecord(row, snapshot.generation);
   }
-  return { protocol: snapshot.protocol, generation: snapshot.generation, records };
+  return { protocol: snapshot.protocol, mealMacrosWritable: snapshot.protocol === 'atomic' && snapshot.mealMacrosWritable === true,
+    generation: snapshot.generation, records };
 }
 
-export function createRecordIntent(record: DailyRecord): RecordIntent {
+export function createRecordIntent(record: DailyRecord, mealMacrosWritable = false, previousMeals: readonly MealEntry[] = []): RecordIntent {
   if (typeof record.generation !== 'string' || !uuidPattern.test(record.generation) ||
       (record.version != null && (typeof record.version !== 'string' || !versionPattern.test(record.version))))
     throw new RecordPersistenceError('inactive', unavailableMessage);
-  const payload = recordPayload(record);
+  if (!mealMacrosWritable) assertNoMealMacroChanges(record.meals, previousMeals);
+  const payload = recordPayload(record, mealMacrosWritable);
   return { kind: 'save', operationId: crypto.randomUUID(), date: record.dateStr,
     expectedVersion: record.version ?? null, generation: record.generation, payload,
     fingerprint: JSON.stringify({ date: record.dateStr, payload }) };
 }
+
+export function intentHasMealMacros(intent: RecordIntent): boolean {
+  return intent.payload?.meals.some(meal => 'protein_g' in meal || 'carbs_g' in meal || 'fat_g' in meal) ?? false;
+}
+
 export function createResetIntent(generation?: string): RecordIntent {
   if (typeof generation !== 'string' || !uuidPattern.test(generation)) throw new RecordPersistenceError('inactive', unavailableMessage);
   return { kind: 'reset', operationId: crypto.randomUUID(), generation, fingerprint: 'reset' };

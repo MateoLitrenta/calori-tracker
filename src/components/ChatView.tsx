@@ -4,6 +4,10 @@ import './CoachComposer.css';
 import './CoachPhotos.css';
 import './CoachRecords.css';
 import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } from './CoachRecordContent';
+import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
+import { mealMacrosCopy } from '../i18n/mealMacros';
+import { mealMacroDraftsFromValues, parseMealMacroDraft, type MealMacroDrafts } from '../lib/mealMacroDrafts';
+import { readMealMacros } from '../lib/mealMacros';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
 import { coach } from '../i18n/coach.ts';
 import { commercialContextCopy } from '../i18n/commercialContext.ts';
@@ -38,7 +42,7 @@ import { buildDailyEnergyContext, formatDateStr, generateUUID } from '../utils/h
 import type { UserProfile, MealType } from '../types';
 import { reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
 import type { RecordWriter } from '../lib/recordFeedback';
-import { findRecordedCoachAction, parseRecordedCoachActions, type RecordedCoachAction } from '../lib/coachActionReview';
+import { findRecordedCoachAction, mealActionHasMacros, parseRecordedCoachActions, prepareCoachActionsForRecordWriter, type RecordedCoachAction } from '../lib/coachActionReview';
 import { prepareCoachMealAction } from '../lib/coachMealNames';
 import { coachHistoryKey, readStoredCoachMessages, type ActionCommitDraft, type CoachConversationStore, type CoachMessage as Message, type PendingCoachRecord } from '../lib/coachConversation';
 import { getFocusedCoachProposalField } from '../lib/coachViewport';
@@ -419,6 +423,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const mounted = useRef(true);
   const confirmedActions = messages.flatMap(message => message.role === 'bot' ? message.recordedActions ?? [] : []);
   const recordedAction = (action: DataAction) => findRecordedCoachAction(action, activeProfile?.records ?? {}, confirmedActions);
+  const mealMacrosWritable = activeProfile?.mealMacrosWritable === true;
   const repeatedActions = pending?.actions.map(recordedAction) ?? [];
   const actionsToSave = pending?.actions.filter((_, index) => !repeatedActions[index] || pending.registerAgain.includes(index)) ?? [];
   const lastMessage = messages.at(-1);
@@ -650,11 +655,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     return () => { observer?.disconnect(); shell.style.removeProperty('--coach-composer-height'); };
   }, [isPastConversation]);
 
-  const editProposal = (index: number, field: string, value: string | number | undefined, distanceDraft?: string) => {
+  const editProposal = (index: number, field: string, value: string | number | null | undefined,
+    draft?: { distance?: string; macros?: MealMacroDrafts }) => {
     if (conversation.isBusy()) return;
     setPending(prev => prev && ({ ...prev, needsValidation: false, actions: prev.actions.map((action, i) =>
       i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
-      ...(distanceDraft !== undefined && { distanceDrafts: { ...prev.distanceDrafts, [index]: distanceDraft } }),
+      ...(draft?.distance !== undefined && { distanceDrafts: { ...prev.distanceDrafts, [index]: draft.distance } }),
+      ...(draft?.macros && { macroDrafts: { ...prev.macroDrafts, [index]: { ...prev.macroDrafts?.[index], ...draft.macros } } }),
       editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
@@ -696,6 +703,10 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       !isValidDateStr(actionDate) || actionDate > currentToday) {
       throw new Error(copy.error.recordDate);
     }
+    if (profile.mealMacrosWritable !== true && actions.some((action, index) =>
+      (!included || included[index]) && mealActionHasMacros(action))) {
+      throw new Error(mealMacrosCopy[language].writePaused);
+    }
     if (validActions(actions, currentToday).length !== actions.length ||
       actions.some(action => action.payload.dateStr !== actionDate)) {
       throw new Error(copy.error.required);
@@ -720,7 +731,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
         case 'add_meal': {
           const meal = { id: intent.entryIds[index], name: p.name as string,
             type: p.type as MealType, calories: p.calories as number,
-            time: p.time as string, details: p.details as string | undefined };
+            time: p.time as string, details: p.details as string | undefined, ...readMealMacros(p) };
           record.meals = record.meals.some(entry => entry.id === meal.id) ? record.meals.map(entry => entry.id === meal.id ? meal : entry) : [...record.meals, meal]; break;
         }
         case 'add_workout': {
@@ -1114,8 +1125,10 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       // naming policy cannot disguise a record already confirmed in this chat.
       const latestConfirmed = conversation.getSnapshot().messages.flatMap(message =>
         message.role === 'bot' ? message.recordedActions ?? [] : []);
-      const latestRecords = conversation.getProfile()?.records ?? {};
-      const actions = validActions(response.actions, todayStr).map(action =>
+      const latestProfile = conversation.getProfile();
+      const latestRecords = latestProfile?.records ?? {};
+      const proposedActions = prepareCoachActionsForRecordWriter(response.actions, latestProfile?.mealMacrosWritable === true);
+      const actions = validActions(proposedActions, todayStr).map(action =>
         findRecordedCoachAction(action, latestRecords, latestConfirmed) ? action : prepareCoachMealAction(action));
       const requestedActions = Array.isArray(response.actions) && response.actions.length > 0;
       const nextDecision = attachment ? current.goalDecision : requestedActions ? null : response.goalDecision ?? null;
@@ -1533,7 +1546,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                           aria-invalid={hint ? true : undefined} aria-describedby={hint ? hintId : undefined}
                           onChange={event => {
                             const draft = event.target.value;
-                            if (isDistance) editProposal(index, field, draft.trim() ? parseDecimalInput(draft) : undefined, draft);
+                            if (isDistance) editProposal(index, field, draft.trim() ? parseDecimalInput(draft) : undefined, { distance: draft });
                             else editProposal(index, field, type === 'number' ? (draft === '' ? undefined : Number(draft)) : draft);
                           }}
                           className="chat-field" />
@@ -1549,6 +1562,10 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                         </select>
                       </label>
                     )}
+                    {action.type === 'add_meal' && (mealMacrosWritable || mealActionHasMacros(action)) ? <MealMacroFields language={language}
+                      drafts={{ ...mealMacroDraftsFromValues(language, readMealMacros(action.payload)), ...pending.macroDrafts?.[index] }}
+                      onChange={(key, draft) => editProposal(index, key, parseMealMacroDraft(draft), { macros: { [key]: draft } })}
+                      disabled={!mealMacrosWritable || isTyping || isPastConversation} inputClassName="chat-field" /> : null}
                     <label className="flex flex-col gap-1 sm:col-span-2">
                       {copy.proposal.details}
                       <textarea value={String(action.payload.details ?? '')} disabled={isTyping || isPastConversation} onChange={e => editProposal(index, 'details', e.target.value)}
@@ -1556,8 +1573,11 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                     </label>
                   </div>
                 ) : (
-                  <ProposedEntrySummary language={language} action={action} reviewed={!!pending.editedEntries?.includes(index)} />
+                  <ProposedEntrySummary language={language} action={action} reviewed={!!pending.editedEntries?.includes(index)}
+                    showMacros={mealMacrosWritable || mealActionHasMacros(action)} />
                 )}
+                {action.type === 'add_meal' && !mealMacrosWritable
+                  ? <MealMacroWriteNotice language={language} pending={mealActionHasMacros(action)} /> : null}
               </div>
             ))}
             {pending.needsValidation && !isPastConversation && <p className="chat-proposal-validation" role="alert">

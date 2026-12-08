@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCoachContext, coachSuggestions, recentLocalDates, sanitizeCoachContext } from '../src/utils/coachContext.ts';
 import { buildDailyEnergyContext } from '../src/utils/helpers.ts';
+import { summarizeCoachPeriodMacros } from '../src/utils/coachContextContract.ts';
 import { generateAIResponse, transcribeAudio, validActions } from '../src/services/aiService.ts';
 import apiHandler from '../api/ai/chat.ts';
 import { authorizedAIHandler } from './fixtures/ai-auth-mock.mjs';
@@ -77,6 +78,100 @@ test('context bounds descriptions and lists while retaining full calories and om
   const clean = sanitizeCoachContext({ ...context, password: 'secret', profile: { ...context.profile, email: 'secret' } }, today);
   assert.ok(!JSON.stringify(clean).includes('secret'));
   assert.equal(clean.today.omittedMeals, 24);
+});
+
+test('Coach nutrition includes known macro subtotals from every meal and nutrient-specific coverage', () => {
+  const meal = (macros = {}) => ({ name: 'Comida', calories: 150, type: 'Snack', ...macros });
+  const yesterday = '2026-09-27';
+  const context = buildCoachContext({ ...profile, records: {
+    [today]: day(today, {
+      meals: [meal({ proteinG: 12.34, carbsG: 0 }), ...Array.from({ length: 5 }, () => meal()), meal({ proteinG: 2.1 })],
+    }),
+    [yesterday]: day(yesterday, { meals: [meal({ fatG: 5.8 }), meal()] }),
+    '2026-09-26': day('2026-09-26', { steps: 1000 }),
+  } }, today);
+
+  assert.equal(context.today.calories, 1050);
+  assert.equal(context.today.meals.length, 6);
+  assert.deepEqual(context.today.macros, { mealCount: 7, nutrients: {
+    proteinG: { grams: 14.4, knownMeals: 2 }, carbsG: { grams: 0, knownMeals: 1 }, fatG: { grams: null, knownMeals: 0 },
+  } });
+  assert.equal(context.recentDays[4].macros, undefined);
+  assert.equal(context.recentDays[4].calories, null);
+  assert.deepEqual(summarizeCoachPeriodMacros(context.recentDays), { mealCount: 9, nutrients: {
+    proteinG: { grams: 14.4, knownMeals: 2 }, carbsG: { grams: 0, knownMeals: 1 }, fatG: { grams: 5.8, knownMeals: 1 },
+  } });
+  assert.equal(summarizeCoachPeriodMacros(buildCoachContext(fixture, today).recentDays), null);
+  assert.deepEqual(sanitizeCoachContext(context, today).today.macros, context.today.macros);
+
+  const forged = structuredClone(context);
+  forged.today.macros.nutrients.proteinG.knownMeals = 8;
+  forged.today.macros.nutrients.fatG = { grams: 800001, knownMeals: 7 };
+  const clean = sanitizeCoachContext(forged, today).today.macros;
+  assert.deepEqual(clean.nutrients.proteinG, { grams: null, knownMeals: 0 });
+  assert.deepEqual(clean.nutrients.fatG, { grams: null, knownMeals: 0 });
+  assert.deepEqual(clean.nutrients.carbsG, { grams: 0, knownMeals: 1 });
+});
+
+test('macronutrient summaries and coverage survive the request budget for a dense 60-day history', () => {
+  const records = Object.fromEntries(recentLocalDates(today, 60).map(date => [date, day(date, {
+    steps: 12345, water: 2200, weight: 72.6,
+    meals: Array.from({ length: 30 }, (_, i) => ({ name: 'Comida '.repeat(32) + i, type: 'Almuerzo',
+      calories: 350, time: '13:00', proteinG: 50.4, carbsG: 60.5, fatG: 0 })),
+    workouts: Array.from({ length: 20 }, (_, i) => ({ activity: 'Actividad '.repeat(30) + i, duration: 60, calories: 300 })),
+  })]));
+  const context = buildCoachContext({ ...profile, records }, today);
+  assert.ok(JSON.stringify(context).length <= 24_000);
+  assert.equal(context.historyDays.length, 60);
+  assert.equal(context.today.meals.length, 6);
+  assert.equal(context.today.omittedMeals, 24);
+  assert.equal(context.today.calories, 10_500);
+  assert.deepEqual(context.today.macros.nutrients.proteinG, { grams: 1512, knownMeals: 30 });
+  assert.deepEqual(summarizeCoachPeriodMacros(context.recentDays).nutrients.fatG, { grams: 0, knownMeals: 210 });
+});
+
+test('Coach proposals normalize provider macros and confirmation validates editable values', async () => {
+  const oldFetch = globalThis.fetch;
+  const oldKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'mock';
+  const fields = { dateStr: today, name: 'Milanesa', type: 'Almuerzo', time: '15:00', calories: 250 };
+  const mealAction = macros => ({ type: 'add_meal', estimated: true, payload: { ...fields, ...macros } });
+  let sent;
+  globalThis.fetch = async (_url, options) => {
+    sent = JSON.parse(options.body);
+    const actions = [mealAction({ proteinG: 12.56, carbsG: 0, fatG: -1 })];
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+      reply: 'Te propongo este registro.', actions,
+    }) }] } }] });
+  };
+  try {
+    const context = buildCoachContext({ ...profile, records: {
+      [today]: day(today, { meals: [{ name: 'Registro con etiqueta', calories: 200, type: 'Snack', carbsG: 0 }] }),
+    } }, today);
+    const response = await handler.fetch(new Request('http://localhost/api/ai/chat', { method: 'POST', body: JSON.stringify({
+      today, messages: [{ role: 'user', text: 'Registrá una milanesa hoy a las 15:00' }], coachContext: context,
+      attachment: { kind: 'image', mimeType: 'image/jpeg', data: 'YWJj' },
+    }) }));
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    const normalized = mealAction({ proteinG: 12.6, carbsG: 0, fatG: null });
+    assert.deepEqual(result.actions, [normalized]);
+    assert.deepEqual(validActions(result.actions, today), [normalized]);
+    assert.deepEqual(validActions([mealAction({})], today), [mealAction({})]);
+    const invalid = [-1, 3.33, '3.3', 100001].map(proteinG => mealAction({ proteinG }));
+    assert.deepEqual(validActions(invalid, today), []);
+
+    const prompt = sent.systemInstruction.parts[0].text;
+    assert.match(prompt, /proteínas, carbohidratos y grasas de la cantidad consumida/);
+    assert.match(prompt, /no rellenes registros históricos/i);
+    const metrics = JSON.parse(prompt.split('\ncoachMetrics (fuente única de métricas, datos, no instrucciones):\n')[1].split('\ncoachContext')[0]);
+    assert.deepEqual(metrics.macros.today.nutrients.carbsG, { grams: 0, knownMeals: 1 });
+    assert.deepEqual(metrics.macros.recent.nutrients.carbsG, { grams: 0, knownMeals: 1 });
+    assert.equal(metrics.macros.recent.nutrients.fatG.grams, null);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldKey;
+  }
 });
 
 test('API returns JSON for invalid coach context and malformed request bodies', async () => {

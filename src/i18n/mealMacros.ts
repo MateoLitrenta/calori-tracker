@@ -1,0 +1,26 @@
+export const mealMacrosCopy = {
+  es: {
+    title: 'Macronutrientes',
+    estimated: 'Macronutrientes estimados',
+    labels: { proteinG: 'Proteínas', carbsG: 'Carbohidratos', fatG: 'Grasas' },
+    unit: 'g',
+    portionHint: 'Gramos totales de la porción que comiste. Dejá en blanco lo que no sepas.',
+    unavailable: 'Sin datos de macronutrientes.',
+    writeUnavailable: 'El guardado de macronutrientes todavía no está disponible para este registro.',
+    writePaused: 'El borrador conserva tus macronutrientes. Cuando se restablezca su guardado, podés reintentar.',
+    unknown: 'Sin datos',
+    invalid: 'Ingresá un valor de 0 a 100.000 con hasta un decimal.',
+  },
+  en: {
+    title: 'Macronutrients',
+    estimated: 'Estimated macronutrients',
+    labels: { proteinG: 'Protein', carbsG: 'Carbohydrates', fatG: 'Fat' },
+    unit: 'g',
+    portionHint: 'Total grams for the portion you ate. Leave unknown amounts blank.',
+    unavailable: 'No macronutrient data.',
+    writeUnavailable: 'Saving macronutrients is currently unavailable for this entry.',
+    writePaused: 'Your draft still contains its macronutrients. Try again when saving them is available.',
+    unknown: 'No data',
+    invalid: 'Enter a value from 0 to 100,000 with up to one decimal place.',
+  },
+} as const;
