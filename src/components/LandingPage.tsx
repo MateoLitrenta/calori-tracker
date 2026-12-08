@@ -257,6 +257,9 @@ export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
         <nav aria-label={copy.footer.linksLabel}>
           <a href="#planes">{copy.nav.sections.planes}</a>
           <a href="#preguntas">{copy.faq.title}</a>
+          <a href={language === 'en' ? '/terms-en' : '/terms'}>{copy.footer.terms}</a>
+          <a href={language === 'en' ? '/privacy-en' : '/privacy'}>{copy.footer.privacy}</a>
+          <a href={language === 'en' ? '/refunds-en' : '/refunds'}>{copy.footer.refunds}</a>
           <PublicLink path="/login" onNavigate={onNavigate}>{copy.nav.login}</PublicLink>
         </nav>
       </footer>
