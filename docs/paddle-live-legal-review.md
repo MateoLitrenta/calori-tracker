@@ -5,7 +5,8 @@ Este PR incluye borradores **no publicables todavía** de Términos, Privacidad 
 ## Datos a completar antes de integrar
 - [ ] Nombre legal completo del titular persona física, idéntico al usado en Paddle y documentación de identidad
 - [ ] Domicilio legal o profesional apto para notificaciones; no publicar un domicilio particular sin revisar alternativas legales y privacidad
-- [ ] Correo público de soporte y privacidad **real**, con recepción y respuesta comprobadas
+- [x] Correo público provisorio aportado por el titular: `mateolitrenta@tay-kay.com` (visible en el footer y políticas)
+- [ ] Verificar **recepción y respuesta real** desde esa casilla y confirmar su uso como contacto oficial del negocio
 - [ ] Revisar plazos de conservación y proceso real de baja/eliminación de cuentas y datos en Supabase, Vercel y proveedor IA
 - [ ] Confirmar régimen de consentimiento/tratamiento de datos nutricionales y de salud (Ley argentina 25.326 y otras aplicables)
 - [ ] Revisar fiscalidad del titular con contador (ARCA, ingresos, facturación, régimen pertinente)
@@ -20,6 +21,6 @@ Este PR incluye borradores **no publicables todavía** de Términos, Privacidad 
 - https://caloritracker.app/refunds
 - Inglés: /terms-en, /privacy-en y /refunds-en
 
-**No enviar todavía estas URLs al formulario de Paddle.** Este PR es Draft, contiene campos [CONFIRMAR] y las páginas tienen noindex durante la revisión.
+**No enviar todavía estas URLs al formulario de Paddle.** Este PR es Draft, aún contiene campos [CONFIRMAR] para identidad y domicilio y las páginas tienen noindex durante la revisión.
 
 Fuentes: https://www.paddle.com/help/start/account-verification/what-is-domain-verification · https://www.paddle.com/legal/refund-policy · https://www.paddle.com/legal/buyer-terms · https://www.paddle.com/help/start/intro-to-paddle/what-am-i-not-allowed-to-sell-on-paddle · https://www.argentina.gob.ar/normativa/nacional/norma-417152/texto · https://www.argentina.gob.ar/normativa/nacional/disposici%C3%B3n-3-2026-423007/texto · https://www.argentina.gob.ar/aaip/datospersonales/derechos

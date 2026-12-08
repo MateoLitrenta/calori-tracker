@@ -260,6 +260,7 @@ export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
           <a href={language === 'en' ? '/terms-en' : '/terms'}>{copy.footer.terms}</a>
           <a href={language === 'en' ? '/privacy-en' : '/privacy'}>{copy.footer.privacy}</a>
           <a href={language === 'en' ? '/refunds-en' : '/refunds'}>{copy.footer.refunds}</a>
+          <a href="mailto:mateolitrenta@tay-kay.com">mateolitrenta@tay-kay.com</a>
           <PublicLink path="/login" onNavigate={onNavigate}>{copy.nav.login}</PublicLink>
         </nav>
       </footer>
