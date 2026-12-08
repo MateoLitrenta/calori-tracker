@@ -1,0 +1,129 @@
+.barcode-form { display: flex; flex-direction: column; }
+.entry-desktop-modal[data-fitness] .barcode-form > .entry-form-content {
+  display: block;
+  padding: .9rem 1rem;
+}
+:is(.fitness-home, .fitness-entry-portal) .barcode-entry-trigger {
+  min-height: var(--fit-target, 44px);
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: .65rem;
+  padding: .5rem .8rem;
+  background: var(--fit-soft);
+  color: var(--fit-accent);
+  border: 1px solid var(--fit-control-line);
+  border-radius: var(--shape-control);
+  font-weight: 650;
+  text-align: start;
+}
+.barcode-entry-trigger svg, .barcode-heading svg { flex: none; }
+.barcode-entry-trigger:focus-visible, .barcode-secondary:focus-visible, .barcode-source:focus-visible {
+  outline: 2px solid var(--fit-focus);
+  outline-offset: 3px;
+}
+.barcode-content {
+  display: grid;
+  gap: .9rem;
+  color: var(--fit-ink);
+  min-width: 0;
+}
+.barcode-heading {
+  display: flex;
+  gap: .55rem;
+  align-items: center;
+  font-weight: 700;
+  font-size: 1.04rem;
+}
+.barcode-heading > svg { color: var(--fit-accent); }
+.barcode-field {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+  align-content: start;
+  font-size: .88rem;
+  font-weight: 650;
+}
+.barcode-field :is(input, select) {
+  min-height: 44px;
+  width: 100%;
+  padding: .52rem .72rem;
+  background: var(--fit-surface);
+  color: var(--fit-ink);
+  border: 1px solid var(--fit-control-line);
+  border-radius: var(--shape-control);
+  font-size: 1rem;
+}
+.barcode-unit-control { display: block; position: relative; }
+html .home-variants .barcode-form .entry-form-content .barcode-unit-control select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 48px;
+  padding-inline-end: 2rem;
+}
+.barcode-unit-control > svg {
+  position: absolute;
+  inset-inline-end: .7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fit-quiet);
+  pointer-events: none;
+}
+.barcode-amount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, .6fr);
+  gap: .65rem;
+}
+.barcode-product {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: .85rem;
+  align-items: center;
+}
+.barcode-product-image {
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+  border: 1px solid var(--fit-rule);
+  border-radius: var(--shape-small);
+  background: var(--fit-soft);
+  color: var(--fit-accent);
+}
+.barcode-product-image img { width: 100%; height: 62px; object-fit: contain; border-radius: inherit; }
+.barcode-product-title { min-width: 0; overflow-wrap: anywhere; }
+.barcode-product-title h4 { font-size: 1.15rem; line-height: 1.25; font-weight: 700; }
+.barcode-product-title p { color: var(--fit-quiet); }
+.barcode-product-code { font-size: .78rem; font-variant-numeric: tabular-nums; }
+.barcode-nutrition, .barcode-review-summary {
+  display: grid;
+  gap: .55rem;
+  color: var(--fit-ink);
+  background: var(--fit-surface);
+  border: 1px solid var(--fit-rule);
+  border-radius: var(--shape-card);
+  padding: .75rem .85rem;
+}
+.barcode-nutrition h4, .barcode-review-summary strong { font-weight: 700; font-size: .9rem; }
+.barcode-nutrition dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem .5rem; }
+.barcode-nutrition dt, .barcode-feedback {
+  color: var(--fit-quiet);
+  font-size: .82rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.barcode-nutrition dd { font-weight: 650; font-size: .9rem; overflow-wrap: anywhere; }
+.barcode-attribution { display: flex; gap: .35rem .9rem; align-items: stretch; flex-wrap: wrap; }
+.barcode-source, .barcode-secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--fit-target, 44px);
+  color: var(--fit-accent);
+  text-decoration: underline;
+  text-underline-offset: .16em;
+  text-align: start;
+  font-size: .8rem;
+}
+.barcode-secondary { justify-self: start; padding-inline: .15rem; }
+.barcode-review-summary .barcode-source { justify-self: start; }
+.barcode-review-summary { margin: 0; }
+.barcode-form .entry-cancel > svg { flex: none; }

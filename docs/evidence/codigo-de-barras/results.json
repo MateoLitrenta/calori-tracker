@@ -1,0 +1,114 @@
+[
+  {
+    "engine": "chromium",
+    "width": 393,
+    "language": "es",
+    "theme": "dark",
+    "network": "synthetic",
+    "recordWriter": "simulated",
+    "invalidCodeRequests": 0,
+    "lookups": 5,
+    "lookupStates": [
+      "not_found",
+      "rate_limited",
+      "provider_unavailable",
+      "found"
+    ],
+    "quantities": [
+      "150 g",
+      "250 ml"
+    ],
+    "servingEquivalent": true,
+    "editQuantityWithoutLookup": true,
+    "partialAndZero": true,
+    "writes": 2,
+    "repeatSubmitPrevented": true,
+    "reload": true,
+    "aiUsageUnchanged": true,
+    "camera": "permission denial and late stream cleanup after cancellation simulated"
+  },
+  {
+    "engine": "chromium",
+    "width": 1440,
+    "language": "en",
+    "theme": "light",
+    "network": "synthetic",
+    "recordWriter": "simulated",
+    "invalidCodeRequests": 0,
+    "lookups": 5,
+    "lookupStates": [
+      "not_found",
+      "rate_limited",
+      "provider_unavailable",
+      "found"
+    ],
+    "quantities": [
+      "150 g",
+      "250 ml"
+    ],
+    "servingEquivalent": true,
+    "editQuantityWithoutLookup": true,
+    "partialAndZero": true,
+    "writes": 2,
+    "repeatSubmitPrevented": true,
+    "reload": true,
+    "aiUsageUnchanged": true,
+    "camera": "permission denial and late stream cleanup after cancellation simulated"
+  },
+  {
+    "engine": "webkit",
+    "width": 393,
+    "language": "es",
+    "theme": "dark",
+    "network": "synthetic",
+    "recordWriter": "simulated",
+    "invalidCodeRequests": 0,
+    "lookups": 5,
+    "lookupStates": [
+      "not_found",
+      "rate_limited",
+      "provider_unavailable",
+      "found"
+    ],
+    "quantities": [
+      "150 g",
+      "250 ml"
+    ],
+    "servingEquivalent": true,
+    "editQuantityWithoutLookup": true,
+    "partialAndZero": true,
+    "writes": 2,
+    "repeatSubmitPrevented": true,
+    "reload": true,
+    "aiUsageUnchanged": true,
+    "camera": "permission denial and late stream cleanup after cancellation simulated"
+  },
+  {
+    "engine": "webkit",
+    "width": 1440,
+    "language": "en",
+    "theme": "light",
+    "network": "synthetic",
+    "recordWriter": "simulated",
+    "invalidCodeRequests": 0,
+    "lookups": 5,
+    "lookupStates": [
+      "not_found",
+      "rate_limited",
+      "provider_unavailable",
+      "found"
+    ],
+    "quantities": [
+      "150 g",
+      "250 ml"
+    ],
+    "servingEquivalent": true,
+    "editQuantityWithoutLookup": true,
+    "partialAndZero": true,
+    "writes": 2,
+    "repeatSubmitPrevented": true,
+    "reload": true,
+    "aiUsageUnchanged": true,
+    "camera": "permission denial and late stream cleanup after cancellation simulated"
+  }
+]

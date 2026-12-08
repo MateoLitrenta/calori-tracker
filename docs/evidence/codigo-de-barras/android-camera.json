@@ -1,0 +1,11 @@
+{
+  "device": "Android 16 API 36 ARM64, Pixel 8 AVD",
+  "nativeCamera": "rear camera injected with an EAN-8 image",
+  "outcome": {
+    "noCameraAtMount": true,
+    "nativeDenialKeepsManualInput": true,
+    "nativeCameraDetectedEan8AndReleasedStream": true,
+    "explicitCancelReleasedLiveStream": true,
+    "backgroundReleasedStreamAndDidNotRestart": true
+  }
+}

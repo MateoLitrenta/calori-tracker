@@ -14,6 +14,7 @@ const routeModules = new Map([
   ['/api/ai/chat', '/api/ai/chat.ts'],
   ['/api/coach/goals', '/api/coach/goals.ts'],
   ['/api/commercial/status', '/api/commercial/status.ts'],
+  ['/api/foods/barcode', '/api/foods/barcode.ts'],
 ]);
 
 export function readMobileLabConfiguration(environment = process.env) {
@@ -48,6 +49,29 @@ function syntheticGeminiResponse() {
     }) }] } }],
     usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
   });
+}
+
+function syntheticOpenFoodFactsResponse(url) {
+  const code = /^\/api\/v3\.6\/product\/([0-9]{8,14})\.json$/.exec(url.pathname)?.[1];
+  const fixtures = {
+    '2000000000015': { name: 'Cereal de laboratorio', unit: 'g', serving: 35, calories: 381, proteins: 9, carbohydrates: 78, fat: 4 },
+    '2000000000022': { name: 'Bebida de laboratorio', unit: 'ml', serving: 250, calories: 39, proteins: 0, carbohydrates: 9.8 },
+    '2000000000039': { name: 'Etiqueta sin datos' },
+  };
+  const fixture = Object.hasOwn(fixtures, code ?? '') ? fixtures[code] : undefined;
+  if (!fixture) return Response.json({ status: 'failure', result: { id: 'product_not_found' } }, { status: 404 });
+  const product = { code, product_name: fixture.name, brands: 'Calori Lab' };
+  if (fixture.unit) {
+    const nutrient = (value, unit) => ({ value, unit, source: 'packaging' });
+    Object.assign(product, {
+      product_quantity_unit: fixture.unit, serving_quantity: fixture.serving, serving_quantity_unit: fixture.unit,
+      nutrition: { aggregated_set: { preparation: 'as_sold', per: '100' + fixture.unit, nutrients: {
+        'energy-kcal': nutrient(fixture.calories, 'kcal'), proteins: nutrient(fixture.proteins, 'g'),
+        carbohydrates: nutrient(fixture.carbohydrates, 'g'), ...(fixture.fat !== undefined && { fat: nutrient(fixture.fat, 'g') }),
+      } } },
+    });
+  }
+  return Response.json({ status: 'success', result: { id: 'product_found' }, code, product });
 }
 
 /** The gateway owns this Node process; it never modifies the remote project or its schema. */
@@ -90,11 +114,12 @@ export async function startMobileLab(configuration, options = {}) {
     });
     const handlers = new Map();
     for (const [route, module] of routeModules) handlers.set(route, (await vite.ssrLoadModule(module)).default);
-    // Permit only the configured local Auth/PostgREST and an in-memory Gemini reply.
+    // Permit only the configured local Auth/PostgREST and in-memory provider replies.
     // Redirects are rejected so the local destination cannot forward credentials elsewhere.
     globalThis.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
       if (url.origin === 'https://generativelanguage.googleapis.com') return Promise.resolve(syntheticGeminiResponse());
+      if (url.origin === 'https://world.openfoodfacts.org') return Promise.resolve(syntheticOpenFoodFactsResponse(url));
       if (url.origin !== config.supabaseUrl) return Promise.reject(new Error('Network destination outside the mobile laboratory'));
       return originalFetch(input, { ...init, redirect: 'error' });
     };
@@ -179,7 +204,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const lab = await startMobileLab(readMobileLabConfiguration());
     console.log('Calori mobile laboratory: ' + lab.url);
-    console.log('Local Supabase only. Gemini simulated. Sales disabled. Press Ctrl+C to stop.');
+    console.log('Local Supabase only. Gemini and Open Food Facts simulated. Sales disabled. Press Ctrl+C to stop.');
     const stop = () => { void lab.close().then(() => process.exit(0)); };
     process.once('SIGINT', stop); process.once('SIGTERM', stop);
   } catch {

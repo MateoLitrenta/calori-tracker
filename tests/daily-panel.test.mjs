@@ -47,7 +47,7 @@ const imports = {
   './CommercialNotice.tsx': stub('export default () => null;'),
   '../lib/commercialExperience.ts': stub('export * from ' + JSON.stringify(new URL('../src/lib/commercialExperience.ts', import.meta.url).href) +
     '; export const useCommercialExperience = () => null;'),
-  '@phosphor-icons/react': stub('export const ForkKnife=()=>null, Flame=()=>null, Barbell=()=>null, Drop=()=>null, Trash=()=>null, Check=()=>null, PencilSimple=()=>null, Scales=()=>null, Sneaker=()=>null, X=()=>null, CaretRight=()=>null, Clock=()=>null, Sparkle=()=>null;'),
+  '@phosphor-icons/react': stub('export const ForkKnife=()=>null, Flame=()=>null, Barbell=()=>null, Drop=()=>null, Trash=()=>null, Check=()=>null, PencilSimple=()=>null, Scales=()=>null, Sneaker=()=>null, X=()=>null, CaretRight=()=>null, Clock=()=>null, Sparkle=()=>null, Barcode=()=>null;'),
   '../utils/helpers': new URL('../src/utils/helpers.ts', import.meta.url).href,
   '../utils/workoutCategories': new URL('../src/utils/workoutCategories.ts', import.meta.url).href,
   '../i18n/languageContext': stub("export const useLanguage = () => ({ language: globalThis.__entryServices.language ?? 'es' });"),
@@ -64,6 +64,7 @@ const imports = {
   './MealMacroReadout': macroReadoutUrl,
   './MealMacroFields': macroFieldsUrl,
   './EntryEstimateResult': estimateResultUrl,
+  './BarcodeMealEntry': stub('export default () => null; export const BarcodeSource = () => null;'),
 };
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,
   jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText

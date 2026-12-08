@@ -19,7 +19,7 @@ async function run(name,executable,args){
 }
 await run('focused',process.execPath,['--test','--test-reporter=spec','tests/staging-schema.test.mjs']);
 await run('complete',process.execPath,['--test','--test-reporter=spec','--test-concurrency=1',...files]);
-for(const[name,args]of [['frontend-types',['node_modules/typescript/bin/tsc','-b','--force']],['ai-types',['node_modules/typescript/bin/tsc','-p','api/ai/tsconfig.json','--noEmit']],['coach-types',['node_modules/typescript/bin/tsc','-p','api/coach/tsconfig.json','--noEmit']],['commercial-types',['node_modules/typescript/bin/tsc','-p','api/commercial/tsconfig.json','--noEmit']],['lint',['node_modules/oxlint/bin/oxlint','src','api','server','tests','scripts','*.ts','*.js']]])await run(name,process.execPath,args);
+for(const[name,args]of [['frontend-types',['node_modules/typescript/bin/tsc','-b','--force']],['ai-types',['node_modules/typescript/bin/tsc','-p','api/ai/tsconfig.json','--noEmit']],['coach-types',['node_modules/typescript/bin/tsc','-p','api/coach/tsconfig.json','--noEmit']],['commercial-types',['node_modules/typescript/bin/tsc','-p','api/commercial/tsconfig.json','--noEmit']],['foods-types',['node_modules/typescript/bin/tsc','-p','api/foods/tsconfig.json','--noEmit']],['lint',['node_modules/oxlint/bin/oxlint','src','api','server','tests','scripts','*.ts','*.js']]])await run(name,process.execPath,args);
 await run('build','npm',['run','build']);await run('diff','git',['diff','--check']);
 const counts=name=>parseTestCounts(readFileSync(join(output,name+'.log'),'utf8'));
 const focused=counts('focused'),complete=counts('complete');

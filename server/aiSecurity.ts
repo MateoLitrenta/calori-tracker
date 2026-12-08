@@ -171,20 +171,22 @@ export async function fetchGemini(userId: string, modality: AIModality, state: A
   return Response.json(data);
 }
 
-export async function readAIRequest(request: Request): Promise<unknown> {
+export async function readAIRequest(
+  request: Pick<Request, 'body'>, { maxBytes = 4_400_000, timeoutMs = 10_000 } = {},
+): Promise<unknown> {
   if (!request.body) throw new AIError('invalid_request', 400, 'Solicitud inválida.');
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; void reader.cancel().catch(() => {}); }, 10000);
+  const timer = setTimeout(() => { timedOut = true; void reader.cancel().catch(() => {}); }, timeoutMs);
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (timedOut) throw new AIError('invalid_request', 400, 'La solicitud tardó demasiado. Intentá nuevamente.');
       if (done) break;
       size += value.byteLength;
-      if (size > 4400000) {
+      if (size > maxBytes) {
         await reader.cancel();
         throw new AIError('invalid_request', 400, 'La solicitud supera el tamaño permitido.');
       }

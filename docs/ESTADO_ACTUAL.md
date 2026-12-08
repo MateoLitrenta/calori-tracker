@@ -1,10 +1,16 @@
 # Estado actual de Calori
 
-## Cuarta entrega · Macronutrientes en revisión
+## Quinta entrega · Código de barras en revisión
 
-La rama de etapa 4 incorpora proteínas, carbohidratos y grasas en el registro y edición de comidas, las estimaciones por texto y foto, las propuestas del Coach, el detalle, el resumen diario y Datos. El contexto del Coach y los gráficos distinguen cantidades conocidas, ceros y cobertura parcial. Las calorías y el historial conservan sus valores originales. La propuesta SQL 005 se verifica en el laboratorio local. [Contrato y pruebas](macronutrientes.md)
+Agregar comida permite buscar un producto por código manual o cámara y calcular la cantidad consumida antes de revisar y guardar. Open Food Facts se consulta desde un endpoint autenticado de Calori. Se reutiliza el guardado atómico con macronutrientes y las ventas siguen desactivadas. Las comprobaciones con envases y cámaras de teléfonos físicos tienen su propio alcance. [Arquitectura y licencia](codigo-de-barras.md) · [Capturas y laboratorio](evidence/codigo-de-barras/README.md)
 
-La auditoría de Production fue de sólo lectura. Confirmó que el protocolo de registros está en modo atómico con el escritor anterior y que las tres columnas de macronutrientes están pendientes. El cliente habilita su guardado sólo cuando el snapshot confirma el contrato completo. Los guardados compatibles conservan el formato anterior y una edición de gramos ya iniciada conserva el borrador si se cierra el contrato. El orden previsto es comprobar respaldo y preflight, aplicar 005 con autorización, verificar el contrato en producción y recién entonces publicar el cliente. La propuesta y los precios comerciales conservan su alcance. [Orden exacto y recuperación](macronutrientes-despliegue.md)
+## Cuarta entrega · Macronutrientes integrados
+
+El PR #126 se integró en main mediante `36d83a3ec554fc7b041cdd860630cbb22732adc0`. El cierre se verificó manualmente en Production antes de comenzar la quinta entrega. [PR #126](https://github.com/MateoLitrenta/calori-tracker/pull/126)
+
+La etapa 4 incorporó proteínas, carbohidratos y grasas en el registro y edición de comidas, las estimaciones por texto y foto, las propuestas del Coach, el detalle, el resumen diario y Datos. El contexto del Coach y los gráficos distinguen cantidades conocidas, ceros y cobertura parcial. Las calorías y el historial conservan sus valores originales. El contrato de escritura se ensayó con la propuesta SQL 005 en el laboratorio local antes del despliegue. [Contrato y pruebas](macronutrientes.md)
+
+La auditoría previa al despliegue confirmó que el protocolo de registros estaba en modo atómico antes de incorporar las columnas de macronutrientes. El cliente habilita su guardado sólo cuando el snapshot confirma el contrato completo. Los guardados compatibles conservan el formato anterior y una edición de gramos ya iniciada conserva el borrador si se cierra el contrato. La guía conserva el orden de verificación, el respaldo y la reversión del despliegue. La propuesta y los precios comerciales conservan su alcance. [Orden exacto y recuperación](macronutrientes-despliegue.md)
 
 El contraste con Gemini real está pendiente de una clave autorizada de un proyecto de prueba. Texto, foto sintética y propuesta de Coach pasaron por el handler con respuestas simuladas. El ensayo de persistencia, revisión y cobertura usa cuentas sintéticas. [Validación y alcance de Gemini](evidence/macronutrientes/gemini-real.md)
 

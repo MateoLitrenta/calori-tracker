@@ -1,0 +1,10 @@
+{
+  "device": "iPhone 17 Pro, iOS 26.5 Simulator",
+  "driver": "XCUITest",
+  "checks": {
+    "scannerEntryVisible": true,
+    "syntheticPreview": true,
+    "cancelReturnsToScannerEntry": true,
+    "manualBarcodeRemainedAvailable": true
+  }
+}
