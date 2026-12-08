@@ -119,7 +119,7 @@ const es = {
     title: 'Empezá con lo que hiciste hoy.',
     intro: 'Creá tu cuenta y registrá tu primera comida o entrenamiento.',
   },
-  footer: { linksLabel: 'Enlaces de Calori', terms: 'Términos', privacy: 'Privacidad', refunds: 'Reembolsos y arrepentimiento', contact: 'Contacto' },
+  footer: { linksLabel: 'Enlaces de Calori', terms: 'Términos', privacy: 'Privacidad', refunds: 'Reembolsos y arrepentimiento', contact: 'Contacto', consumerActions: 'Solicitudes de consumidores', withdrawal: 'BOTÓN DE ARREPENTIMIENTO', cancelService: 'BOTÓN DE BAJA DE SERVICIO' },
 } as const;
 
 type TranslationShape<T> = T extends string ? string : { [Key in keyof T]: TranslationShape<T[Key]> };
@@ -246,7 +246,7 @@ const en = {
     title: 'Start with what you did today.',
     intro: 'Create an account and log your first meal or workout.',
   },
-  footer: { linksLabel: 'Calori links', terms: 'Terms', privacy: 'Privacy', refunds: 'Refunds & withdrawal', contact: 'Contact' },
+  footer: { linksLabel: 'Calori links', terms: 'Terms', privacy: 'Privacy', refunds: 'Refunds & withdrawal', contact: 'Contact', consumerActions: 'Consumer requests', withdrawal: 'WITHDRAWAL REQUEST', cancelService: 'SERVICE CANCELLATION' },
 } as const satisfies LandingCopy;
 
 export const landing = { es, en };

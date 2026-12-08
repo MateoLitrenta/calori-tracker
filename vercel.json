@@ -1,6 +1,22 @@
 {
   "rewrites": [
     {
+      "source": "/arrepentimiento",
+      "destination": "/legal/withdrawal.html"
+    },
+    {
+      "source": "/baja",
+      "destination": "/legal/cancel-service.html"
+    },
+    {
+      "source": "/withdrawal",
+      "destination": "/legal/withdrawal-en.html"
+    },
+    {
+      "source": "/cancel-service",
+      "destination": "/legal/cancel-service-en.html"
+    },
+    {
       "source": "/terms",
       "destination": "/legal/terms.html"
     },
