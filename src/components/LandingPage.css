@@ -411,4 +411,4 @@
   font-weight:700; text-align:center;
 }
 .landing-page .lp-consumer-actions a:hover { background:var(--fit-surface); }
-@media(max-width:440px){.landing-page .lp-consumer-actions{gap:0.2rem;}.landing-page .lp-consumer-actions a{flex:1 1 100%;min-block-size:36px;font-size:0.75rem;}}
+@media(max-width:440px){.landing-page .lp-consumer-actions{gap:0.2rem;}.landing-page .lp-consumer-actions a{flex:1 1 100%;min-block-size:44px;font-size:0.75rem;}}
