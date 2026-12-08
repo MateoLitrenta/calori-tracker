@@ -24,6 +24,15 @@ En Chromium de 393 px, Calori inició sesión en Supabase local, consultó el en
 
 La matriz de navegador usa Playwright WebKit. La lectura con la cámara de un dispositivo físico y un envase real requiere una comprobación por separado. Las capturas contienen datos sintéticos.
 
+## Cámara en los simuladores
+
+Los builds Debug de Calori Lab montaron el componente real de cámara en una pantalla de ensayo con entrada manual. Las capturas de esta sección muestran esa pantalla de diagnóstico.
+
+- **Android 16, Pixel 8 virtual.** El permiso del sistema se solicitó al abrir el visor y su rechazo conservó el campo manual. Con permiso, se leyó el EAN-8 de una imagen inyectada en la cámara trasera virtual. La cámara se detuvo al detectar, cancelar y al salir a Inicio del sistema. [Resultado](android-camera.json) · [Captura](android-camera-result.png)
+- **iOS 26.5, iPhone 17 Pro Simulator.** XCUITest abrió el visor con el patrón sintético de WKWebView y lo cerró. La entrada manual quedó disponible. La prueba no ejecutó lectura óptica. [Resultado](ios-camera.json) · [Captura](ios-camera-preview.png)
+
+Quedan por comprobar ambos dispositivos físicos con envases reales, incluidas la lectura y el foco en distintas condiciones de luz.
+
 ## Repetición de la matriz de navegador
 
 Con las dependencias del repositorio instaladas, generá el build e iniciá el servidor local.
