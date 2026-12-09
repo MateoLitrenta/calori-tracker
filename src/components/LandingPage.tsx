@@ -269,6 +269,7 @@ export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
           <a href="mailto:mateolitrenta@tay-kay.com">{copy.footer.contact}</a>
           <PublicLink path="/login" onNavigate={onNavigate}>{copy.nav.login}</PublicLink>
         </nav>
+        <p className="lp-support-hours">{copy.footer.supportArea} · {copy.footer.supportHours}</p>
       </footer>
     </div>
   );

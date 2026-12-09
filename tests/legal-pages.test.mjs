@@ -72,3 +72,19 @@ test('privacy states the difference between daily deletion and full account remo
   assert.match(profile,/isNativePlatform\(\)/);
   assert.match(profile,/https:\/\/caloritracker\.app\/delete-account/);
 });
+
+
+test('customer support hours and responsible area are visible in both languages',()=>{
+  const landing=source('src/components/LandingPage.tsx');
+  const translations=source('src/i18n/landing.ts');
+  assert.match(landing,/lp-support-hours/);
+  assert.match(translations,/Atención al cliente de Calori/);
+  assert.match(translations,/lunes a viernes hábiles, de 9:00 a 17:00/);
+  assert.match(translations,/Monday–Friday, business days, 9:00 AM–5:00 PM/);
+  for(const name of ['terms.html','terms-en.html','privacy.html','privacy-en.html','refunds.html','refunds-en.html','withdrawal.html','withdrawal-en.html','cancel-service.html','cancel-service-en.html','delete-account.html','delete-account-en.html']){
+    const h=source('public/legal/'+name);
+    assert.match(h,/class="legal-support-hours"/);
+    assert.match(h,/mailto:mateolitrenta@tay-kay\\.com/);
+    assert.match(h,name.includes('-en.') ? /9:00 AM to 5:00 PM/ : /de 9:00 a 17:00/);
+  }
+});

@@ -19,7 +19,8 @@
 - [x] Texto de «borrar registros» separado de «solicitar eliminación completa de cuenta».
 - [ ] **Cotejar el nombre y domicilio legal con lo declarado en Paddle**, incluyendo la idoneidad de exhibir el domicilio elegido.
 - [ ] **Revisión por asesor legal** con experiencia en consumo argentino, privacidad y productos de seguimiento de salud. Una redacción correcta no garantiza por sí sola el cumplimiento.
-- [ ] **Definir y publicar el horario real de atención al consumidor**, el responsable y el canal alternativo conforme art. 6 de la Disposición 954/2025. Para atención exclusivamente electrónica, revisar el mínimo de ocho horas por día de lunes a viernes hábiles; no inventar horarios que el titular no pueda cubrir.
+- [x] **Horario confirmado y expuesto en Preview:** lunes a viernes hábiles, 9:00–17:00, hora de Argentina. Área responsable «Atención al cliente de Calori». Contacto por correo mediante enlace «Contacto». Franja de 8 horas de acuerdo al art. 6 de la Disposición 954/2025.
+- [ ] **Probar la atención efectiva** y un acuse de recibo con número de gestión dentro de las 24 horas siguientes a recibir cada solicitud de baja/arrepentimiento, incluso cuando llegue fuera del horario informado. El horario hábil no suspende ese plazo.
 - [ ] **Probar íntegramente el proceso manual de arrepentimiento y baja** antes de habilitar pagos: envío desde cuentas externas, recepción, código de gestión en no más de 24 horas por el mismo medio, validación de identidad proporcionada y efectiva tramitación en Paddle. Comprobar que `mailto:` sea suficiente para el caso de Calori; si no, implementar formulario público sin obligación de registro.
 - [ ] **Completar el circuito real de eliminación de cuenta** antes de presentar apps móviles: verificación del titular, revisión de suscripciones, Storage, Auth, datos asociados y limpieza local. El correo inicia la solicitud, no ejecuta el borrado.
 - [ ] **Revisar bases legales, consentimientos, tratamientos y transferencias internacionales de datos sensibles** (nutrición, peso, actividad, Gemini), y retenciones concretas de Supabase, Vercel, Gemini y respaldos. No asumir que el descargo general resuelve estas obligaciones.
@@ -47,3 +48,7 @@
 - Derechos ante AAIP: https://www.argentina.gob.ar/aaip/datospersonales/derechos
 
 **Importante:** Este PR no concede autorización de Paddle ni pone en marcha las compras o el borrado irreversible. La revisión profesional y las pruebas operativas son pendientes explícitos.
+
+## Horario declarado por el titular
+
+El titular confirmó que puede atender consultas y reclamos **lunes a viernes hábiles, de 9:00 a 17:00 (hora de Argentina)**. Quedó indicado en el footer de la landing y en las páginas legales ES/EN, junto al área responsable y el canal de correo. No se implementó atención automática; antes de habilitar ventas es obligatorio ensayar el flujo manual de solicitudes y su código de gestión dentro de 24 horas.

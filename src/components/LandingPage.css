@@ -433,3 +433,17 @@
     text-align: center;
   }
 }
+
+/* Public support schedule with clearly identified customer service owner. */
+.landing-page .lp-support-hours {
+  flex: 1 0 100%;
+  margin: 0;
+  padding-block-start: 0.25rem;
+  color: var(--fit-quiet);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: right;
+}
+@media (max-width: 48rem) {
+  .landing-page .lp-support-hours { text-align: left; }
+}
