@@ -84,7 +84,7 @@ test('customer support hours and responsible area are visible in both languages'
   for(const name of ['terms.html','terms-en.html','privacy.html','privacy-en.html','refunds.html','refunds-en.html','withdrawal.html','withdrawal-en.html','cancel-service.html','cancel-service-en.html','delete-account.html','delete-account-en.html']){
     const h=source('public/legal/'+name);
     assert.match(h,/class="legal-support-hours"/);
-    assert.match(h,/mailto:mateolitrenta@tay-kay\\.com/);
+    assert.match(h,/mailto:mateolitrenta@tay-kay\.com/);
     assert.match(h,name.includes('-en.') ? /9:00 AM to 5:00 PM/ : /de 9:00 a 17:00/);
   }
 });
