@@ -19,3 +19,23 @@ En un teléfono iOS y uno Android quedan por probar voz capturada por el micróf
 ## Dependencia del PR de fotografías
 
 El PR de 8B.2B parte del SHA `0b9fab44f11a6d267e406e660e3d24752c867080` y apunta a `codex/mobile-media-8b2a` mientras [#130](https://github.com/MateoLitrenta/calori-tracker/pull/130) siga abierto. Después de integrar #130, apuntá el Draft de dictado a `main`, comprobá que el diff contenga sólo 8B.2B y repetí los controles sobre esa base. Los workflows automáticos de esquema y builds móviles escuchan PRs hacia `main`. La comprobación nativa y web de esta rama queda en la evidencia del Draft.
+
+## Auditoría de la unidad adicional
+
+El 9 de diciembre, WebDriverAgent tocó «Iniciar dictado por voz» cerca de las 19:37:59 ART mientras verificaba una denegación de permiso en iOS. La WebView mostró una grabación activa y el diagnóstico salió sin tocar Finalizar ni Cancelar. Kong local registró una reserva técnica HTTP 200 a las 19:38:59, aproximadamente 60 segundos después. Las otras dos reservas HTTP 200 llegaron a las 19:39:12 y 19:40:17, durante las dos corridas instrumentadas con envíos intencionales. El contador técnico histórico conservó 3 usos y sólo la última hora de actualización. Los registros no conservan el UUID de esas tres solicitudes.
+
+En el candidato `69ac8ef0` se reprodujo el vencimiento con la toma activa. Al disparar el temporizador de 60 segundos, el grabador finalizó una vez y la transcripción usó un UUID nuevo. La coincidencia temporal con la primera reserva identifica el vencimiento de la prueba anterior como explicación del uso extra, con la limitación de que el UUID histórico no se puede comprobar.
+
+El ensayo usó el componente del Coach con captura y segundo plano simulados, cuentas sintéticas nuevas, el handler real, Auth y PostgreSQL locales y un proveedor sintético. En modo comercial, la cuenta Pro y la cuenta de control partieron de cero.
+
+| Acción | HTTP / operación | Cuota de audio de Pro |
+| --- | --- | --- |
+| Iniciar, cancelar y pasar a segundo plano en una toma nueva | Sin solicitud ni operación | 0 → 0 |
+| Finalizar con dos invocaciones seguidas del botón | 200 · `622c5257-cc76-4c56-b327-225827d6d660`, consumida una vez | 0 → 1 |
+| Reenviar el cuerpo con el mismo UUID | 409 `commercial_duplicate`, sin llamada al proveedor | 1 → 1 |
+| Dejar vencer otra toma activa | 200 · `aa84dc9b-bbe2-4ce6-ad3b-c0d4d5b755bf`, consumida una vez | 1 → 2 |
+| Cuenta de control | Sin operaciones | 0 → 0 |
+
+El modo técnico anterior, medido con una tercera cuenta, cobró dos veces al reenviar intencionalmente `c1be906f-adfe-42ba-9eec-5f3339571e2a`. Ese modo cuenta llamadas y no aplica deduplicación. Calori Lab admite `CALORI_MOBILE_LAB_QUOTA_MODE=commercial` para comparar cuotas con el esquema comercial local activado. Si la consulta de permisos indica que está desactivado, el modo comercial bloquea el acceso al proveedor. Antes del ensayo, comprobá que `/api/commercial/status` autenticado muestre `enabled: true`, plan Pro y cuota de audio en cero. El modo `technical` conserva los ensayos locales previos. Ningún modo habilita ventas ni usa Gemini real.
+
+La regresión enfocada de `tests/mobile-lab-gateway.test.mjs` comprueba el reenvío con el mismo UUID y el bloqueo cuando los permisos comerciales están desactivados. No se cambió la finalización a los 60 segundos.

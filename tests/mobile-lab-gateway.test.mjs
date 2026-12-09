@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { readMobileLabConfiguration, startMobileLab } from '../scripts/staging/mobile-lab.mjs';
@@ -12,6 +13,7 @@ const settings = {
 
 test('mobile gateway refuses remote configuration and deployment environments', () => {
   assert.equal(readMobileLabConfiguration(settings).port, 8787);
+  assert.equal(readMobileLabConfiguration(settings).quotaMode, 'technical');
   for (const invalid of [
     { CALORI_MOBILE_LAB_ACK: undefined }, { VERCEL: '1' }, { VERCEL_ENV: 'preview' },
     { CALORI_MOBILE_LAB_SUPABASE_URL: 'https://example.supabase.co' },
@@ -19,6 +21,7 @@ test('mobile gateway refuses remote configuration and deployment environments', 
     { CALORI_MOBILE_LAB_SUPABASE_URL: 'http://127.0.0.1:54321/extra' },
     { CALORI_MOBILE_LAB_PUBLISHABLE_KEY: 'sb_secret_never_public' },
     { CALORI_MOBILE_LAB_PORT: '80' },
+    { CALORI_MOBILE_LAB_QUOTA_MODE: 'unknown' },
   ]) assert.throws(() => readMobileLabConfiguration({ ...settings, ...invalid }));
 });
 
@@ -36,8 +39,35 @@ test('mobile gateway executes real handlers against isolated Auth and synthetic 
   const owner = '10000000-0000-4000-8000-000000000001';
   let acceptedToken, authCalls = 0;
   const quotaRequests = [];
-  let allowAudio = true;
+  let allowAudio = true, commercialEnabled = true;
+  const operations = new Map();
   const auth = createServer(async (request, response) => {
+    if (request.url === '/rest/v1/rpc/get_commercial_entitlements') {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({
+        enabled: commercialEnabled, plan: 'pro', subscription: null, prices: [],
+        limits: { daily: 20, monthly: 300, photoDaily: 5, audioDaily: 3, activeGoals: 3 },
+        capabilities: { coach: true, mealEstimate: true, workoutEstimate: true, dictation: true, analysisDays: [7], planning: 'basic', goals: true },
+      }));
+      return;
+    }
+    if (['/rest/v1/rpc/reserve_commercial_ai', '/rest/v1/rpc/settle_commercial_ai'].includes(request.url)) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const id = payload.p_operation_id;
+      let outcome;
+      if (request.url.endsWith('/reserve_commercial_ai')) {
+        outcome = operations.has(id) ? 'duplicate' : 'reserved';
+        if (outcome === 'reserved') operations.set(id, outcome);
+      } else {
+        outcome = payload.p_usable_result ? 'consumed' : 'released';
+        operations.set(id, outcome);
+      }
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ outcome }));
+      return;
+    }
     if (request.url === '/rest/v1/rpc/reserve_ai_quota') {
       if (request.method !== 'POST' || request.headers.apikey !== serviceKey || request.headers.authorization) {
         response.writeHead(401).end();
@@ -155,4 +185,25 @@ test('mobile gateway executes real handlers against isolated Auth and synthetic 
   await assert.rejects(fetch('https://example.com/private'), /outside the mobile laboratory/);
   await lab.close();
   assert.equal(globalThis.fetch, originalFetch);
+
+  allowAudio = true;
+  const config = readMobileLabConfiguration({ ...settings, CALORI_MOBILE_LAB_SUPABASE_URL: authUrl,
+    CALORI_MOBILE_LAB_QUOTA_MODE: 'commercial' });
+  const commercialLab = await startMobileLab(config, { ephemeralPort: true });
+  t.after(() => commercialLab.close());
+  const operation = randomUUID();
+  const dispatch = () => originalFetch(commercialLab.url + '/api/ai/chat', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + acceptedToken, 'Content-Type': 'application/json',
+      'Idempotency-Key': operation }, body: JSON.stringify(dictation),
+  });
+  const before = quotaRequests.length;
+  assert.equal((await dispatch()).status, 200);
+  const replay = await dispatch();
+  assert.equal(replay.status, 409);
+  assert.equal((await replay.json()).code, 'commercial_duplicate');
+  assert.deepEqual([...operations], [[operation, 'consumed']]);
+  assert.equal(quotaRequests.length, before + 1);
+  commercialEnabled = false;
+  assert.equal((await dispatch()).status, 503);
+  assert.equal(quotaRequests.length, before + 1);
 });

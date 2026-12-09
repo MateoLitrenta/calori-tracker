@@ -33,12 +33,14 @@ export function readMobileLabConfiguration(environment = process.env) {
   }
   const port = Number(environment.CALORI_MOBILE_LAB_PORT ?? '8787');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid mobile gateway port');
+  const quotaMode = environment.CALORI_MOBILE_LAB_QUOTA_MODE ?? 'technical';
+  if (quotaMode !== 'technical' && quotaMode !== 'commercial') throw new Error('Invalid mobile laboratory quota mode');
   validateMobileEnvironment({
     VITE_CALORI_MOBILE: 'true', VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only',
     VITE_CALORI_API_ORIGIN: 'http://127.0.0.1:' + port,
     VITE_CALORI_SUPABASE_URL: url.origin, VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: key,
   });
-  return { supabaseUrl: url.origin, publishableKey: key, port };
+  return { supabaseUrl: url.origin, publishableKey: key, port, quotaMode };
 }
 
 function syntheticGeminiResponse(init) {
@@ -108,11 +110,12 @@ export async function startMobileLab(configuration, options = {}) {
     CALORI_MOBILE_LAB_SUPABASE_URL: configuration.supabaseUrl,
     CALORI_MOBILE_LAB_PUBLISHABLE_KEY: configuration.publishableKey,
     CALORI_MOBILE_LAB_PORT: String(configuration.port),
+    CALORI_MOBILE_LAB_QUOTA_MODE: configuration.quotaMode,
   });
   const originalFetch = globalThis.fetch;
   const overrides = {
     CALORI_PADDLE_SANDBOX_SALES: 'false',
-    CALORI_COMMERCIAL_REQUIRE_SCHEMA: 'false',
+    CALORI_COMMERCIAL_REQUIRE_SCHEMA: String(config.quotaMode === 'commercial'),
     GEMINI_API_KEY: 'synthetic-mobile-laboratory',
     AI_TEXT_DAILY_LIMIT: '30', AI_IMAGE_DAILY_LIMIT: '10', AI_AUDIO_DAILY_LIMIT: '10',
   };
@@ -147,7 +150,13 @@ export async function startMobileLab(configuration, options = {}) {
       if (url.origin === 'https://generativelanguage.googleapis.com') return Promise.resolve(syntheticGeminiResponse(init));
       if (url.origin === 'https://world.openfoodfacts.org') return Promise.resolve(syntheticOpenFoodFactsResponse(url));
       if (url.origin !== config.supabaseUrl) return Promise.reject(new Error('Network destination outside the mobile laboratory'));
-      return originalFetch(input, { ...init, redirect: 'error' });
+      const response = originalFetch(input, { ...init, redirect: 'error' });
+      if (config.quotaMode !== 'commercial' || url.pathname !== '/rest/v1/rpc/get_commercial_entitlements') return response;
+      // An explicit commercial rehearsal must not fall back to the technical counter.
+      return response.then(async result => {
+        if (!result.ok || (await result.clone().json()).enabled === true) return result;
+        return Response.json({ error: 'Commercial quotas are disabled in the local project' }, { status: 503 });
+      });
     };
     server = createServer(async (incoming, outgoing) => {
       try {
