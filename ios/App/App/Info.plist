@@ -34,7 +34,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Calori uses the camera when you choose to scan a product barcode or take a meal photo.</string>
+	<string>Calori uses the camera when you choose to scan a product barcode or take a meal or Coach photo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Calori uses only the photos you choose for meals, Coach attachments, or your profile.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saving a photo to your library requires your permission.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,0 +1,23 @@
+[
+  {
+    "engine": "chromium",
+    "width": 393,
+    "language": "es",
+    "theme": "dark",
+    "mealGallery": "preview",
+    "avatarGallery": "preview then discard",
+    "mealCamera": "browser getUserMedia from synthetic Y4M",
+    "writeAttempts": 0,
+    "storageRequests": 0
+  },
+  {
+    "engine": "webkit",
+    "width": 1440,
+    "language": "en",
+    "theme": "light",
+    "mealGallery": "preview",
+    "avatarGallery": "preview then discard",
+    "writeAttempts": 0,
+    "storageRequests": 0
+  }
+]

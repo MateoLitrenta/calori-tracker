@@ -51,6 +51,9 @@ import { createCoachConfirmationViewport } from '../lib/coachConfirmationViewpor
 import { sizeCoachEditor } from '../lib/coachComposerLayout';
 import { microphoneError, recordCoachDictation, type CoachDictation } from '../lib/coachDictation';
 import { watchCoachSignal } from '../lib/coachSignalMeter';
+import { isNativePlatform } from '../lib/mobileEnvironment.ts';
+import { pickNativePhoto } from '../lib/nativePhoto.ts';
+import { nativePhotoMessage } from '../i18n/nativePhoto.ts';
 import { generateAIResponse, transcribeAudio, validActions, isValidDateStr, type MediaAttachment, type DataAction } from '../services/aiService';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
@@ -409,6 +412,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const previewUrlRef = useRef<string | null>(null);
   const draftPhoto = useRef<Blob | null>(null);
   const imageSelection = useRef(0);
+  const nativePhotoRequest = useRef<AbortController | null>(null);
   const imageBusy = useRef(false);
   const returnFocusAfterImage = useRef(false);
   const dictation = useRef<CoachDictation | null>(null);
@@ -433,6 +437,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     ? lastMessage.id : null;
 
   const clearPendingImage = () => {
+    nativePhotoRequest.current?.abort();
     imageSelection.current += 1;
     draftPhoto.current = null;
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
@@ -490,6 +495,32 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     }
   }, [isProcessingImage]);
 
+  const openNativePhoto = async (source: 'camera' | 'gallery') => {
+    setShowPhotoMenu(false);
+    if (imageBusy.current || audioBusy.current || conversation.isBusy() || pending || hasPendingGoal || !activeProfile) return;
+    const request = new AbortController();
+    nativePhotoRequest.current = request;
+    returnFocusAfterImage.current = true;
+    imageBusy.current = true;
+    setIsProcessingImage(true);
+    try {
+      const result = await pickNativePhoto(source, request.signal);
+      if (request.signal.aborted || !mounted.current) return;
+      if (result.status === 'selected') {
+        imageBusy.current = false;
+        await selectImage(result.file);
+      } else if (result.status !== 'cancelled') {
+        toast.error(nativePhotoMessage(language, source, result.status));
+      }
+    } finally {
+      if (nativePhotoRequest.current === request) {
+        nativePhotoRequest.current = null;
+        imageBusy.current = false;
+        if (mounted.current) setIsProcessingImage(false);
+      }
+    }
+  };
+
   const closeCamera = () => {
     cameraRequestId.current += 1;
     cameraStreamRef.current?.getTracks().forEach(track => track.stop());
@@ -501,6 +532,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   };
 
   const openCamera = async () => {
+    if (isNativePlatform()) return openNativePhoto('camera');
     setShowPhotoMenu(false);
     if (!navigator.mediaDevices?.getUserMedia || imageBusy.current || audioBusy.current || conversation.isBusy() || pending || hasPendingGoal) {
       photoTriggerRef.current?.focus({ preventScroll: true });
@@ -824,12 +856,23 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       releaseMicrophoneRequest.current?.();
       dictation.current?.cancel();
       removeAudioNotice.current?.();
+      nativePhotoRequest.current?.abort();
       cameraRequestId.current += 1;
       cameraStreamRef.current?.getTracks().forEach(track => track.stop());
       imageSelection.current += 1;
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     };
   }, []);
+
+  useLayoutEffect(() => () => {
+    const request = nativePhotoRequest.current;
+    if (!request) return;
+    nativePhotoRequest.current = null;
+    request.abort();
+    imageSelection.current += 1;
+    imageBusy.current = false;
+    if (mounted.current) setIsProcessingImage(false);
+  }, [storageKey]);
 
   const restoreComposer = useCallback((draft: CoachComposerDraft) => {
     restoredSelection.current = draft;
@@ -1850,7 +1893,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                 <button type="button" role="menuitem" tabIndex={-1} onClick={() => {
                   photoTriggerRef.current?.focus({ preventScroll: true });
                   setShowPhotoMenu(false);
-                  galleryInputRef.current?.click();
+                  if (isNativePlatform()) void openNativePhoto('gallery');
+                  else galleryInputRef.current?.click();
                 }}><ImageSquare size={20} aria-hidden="true" /><span>{copy.compose.gallery}</span></button>
               </div>
           </div>

@@ -1,0 +1,24 @@
+{
+  "newSyntheticAccounts": 2,
+  "ownedObjectsByteExact": 4,
+  "meal-photos": {
+    "crossRead": 400,
+    "crossWrite": 400,
+    "crossDelete": 200,
+    "ownerStillReadsExact": true
+  },
+  "avatars": {
+    "crossRead": 400,
+    "crossWrite": 400,
+    "crossDelete": 200,
+    "ownerStillReadsExact": true
+  },
+  "crossOwnerRequestsBlockedBeforeBridge": 3,
+  "exactRetry": {
+    "initialStorageHttp": 200,
+    "duplicateUploadHttp": 400,
+    "duplicateErrorCode": "409",
+    "verifiedBytes": true
+  },
+  "ownAvatarDeleted": true
+}

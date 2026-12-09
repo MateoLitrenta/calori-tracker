@@ -9,6 +9,8 @@ import { Check, Camera, Trash, PencilSimple, LockKey, SignOut, Info, CaretDown, 
 import { supabase } from '../lib/supabase';
 import { isNativePlatform } from '../lib/mobileEnvironment.ts';
 import { AvatarPreparationError, prepareAvatar } from '../lib/avatar';
+import { pickNativePhoto } from '../lib/nativePhoto.ts';
+import { nativePhotoMessage } from '../i18n/nativePhoto.ts';
 import UserAvatar from './UserAvatar';
 import ViewSkeleton from './ViewSkeleton';
 import ProfileAchievements from './ProfileAchievements';
@@ -86,6 +88,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
   const resetSubmit = useRef<HTMLButtonElement>(null);
   const restoreResetFocus = useRef(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const nativePhotoPicker = useRef<AbortController | null>(null);
   const photoActionsRef = useRef<HTMLDivElement>(null);
   const nextPhotoFocus = useRef<PhotoAction | null>(null);
   const [draftAvatar, setDraftAvatar] = useState<{ blob: Blob; url: string } | null>(null);
@@ -114,7 +117,11 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
   }, [copy]);
   useLayoutEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      nativePhotoPicker.current?.abort();
+      nativePhotoPicker.current = null;
+    };
   }, []);
   useLayoutEffect(() => {
     if (!beforeLeave) return;
@@ -305,19 +312,44 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
     }
   };
 
+  const preparePhotoDraft = async (file: File, signal?: AbortSignal) => {
+    try {
+      const blob = await prepareAvatar(file);
+      if (!mounted.current || signal?.aborted) return;
+      nextPhotoFocus.current = 'save';
+      setDraftAvatar({ blob, url: URL.createObjectURL(blob) });
+    } catch (error) {
+      if (!mounted.current || signal?.aborted) return;
+      const { preparationErrors, genericPreparationError } = latestCopy.current.photo;
+      toast.error(error instanceof AvatarPreparationError ? preparationErrors[error.code] : genericPreparationError);
+    }
+  };
+
   const handlePhotoSelected = async (file?: File) => {
     if (!file || photoBusy || saveLock.current) return;
     nextPhotoFocus.current = 'choose';
     setPhotoOperation('preparing');
+    try { await preparePhotoDraft(file); }
+    finally { if (mounted.current) setPhotoOperation(null); }
+  };
+
+  const choosePhoto = async () => {
+    if (photoBusy || saveLock.current || nativePhotoPicker.current) return;
+    if (!isNativePlatform()) { photoInputRef.current?.click(); return; }
+    const request = new AbortController();
+    nativePhotoPicker.current = request;
+    nextPhotoFocus.current = 'choose';
+    setPhotoOperation('preparing');
     try {
-      const blob = await prepareAvatar(file);
-      nextPhotoFocus.current = 'save';
-      setDraftAvatar({ blob, url: URL.createObjectURL(blob) });
-    } catch (error) {
-      const { preparationErrors, genericPreparationError } = latestCopy.current.photo;
-      toast.error(error instanceof AvatarPreparationError ? preparationErrors[error.code] : genericPreparationError);
+      const result = await pickNativePhoto('gallery', request.signal);
+      if (request.signal.aborted) return;
+      if (result.status === 'selected') await preparePhotoDraft(result.file, request.signal);
+      else if (result.status !== 'cancelled') toast.error(nativePhotoMessage(language, 'gallery', result.status));
     } finally {
-      setPhotoOperation(null);
+      if (nativePhotoPicker.current === request) {
+        nativePhotoPicker.current = null;
+        setPhotoOperation(null);
+      }
     }
   };
 
@@ -427,7 +459,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
           </div>
           <div ref={photoActionsRef} className="profile-actions profile-photo-actions">
             {!draftAvatar ? (
-              <button type="button" disabled={photoBusy || profileSaving} onClick={() => photoInputRef.current?.click()}
+              <button type="button" disabled={photoBusy || profileSaving} onClick={() => void choosePhoto()}
                 data-photo-action="choose" aria-busy={photoOperation === 'preparing'}
                 className="profile-button profile-button-photo">
                 <Camera size={17} aria-hidden="true" />{photoOperation === 'preparing' ? copy.photo.preparing : copy.photo.change}

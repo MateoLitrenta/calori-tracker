@@ -61,6 +61,8 @@ const imports = {
   '../services/aiService': stub(`export * from ${JSON.stringify(new URL('../src/services/aiService.ts', import.meta.url).href)};
     export const generateAIResponse = (...args) => globalThis.__chatViewHarness.generateAIResponse(...args);
     export const transcribeAudio = (...args) => globalThis.__chatViewHarness.transcribeAudio(...args);`),
+  '../lib/mobileEnvironment.ts': stub('export const isNativePlatform = () => globalThis.__chatViewHarness.isNative === true;'),
+  '../lib/nativePhoto.ts': stub('export const pickNativePhoto = (...args) => globalThis.__chatViewHarness.pickNativePhoto(...args);'),
   './UserAvatar': stub('export default () => null;'),
   'react-hot-toast': stub('export default { error(message) { globalThis.__chatViewHarness.reportError?.(message); }, success() {} };'),
 };
@@ -554,6 +556,65 @@ test('Coach photo menu only exposes its choices while open and keeps the support
   assert.equal(menu().props['aria-hidden'], false);
   assert.equal(nodes(menu(), el => el.props.role === 'menuitem').length, 2);
   assert.equal(get(el => el.props.type === 'file').props.accept, 'image/jpeg,image/png,image/webp');
+});
+
+test('native Coach gallery attaches one reviewed draft and does not send a request on selection', async t => {
+  const replace = (object, name, value) => replaceDictationGlobal(t, object, name, value);
+  const harness = globalThis.__chatViewHarness;
+  const choices = [];
+  let complete;
+  replace(harness, 'isNative', true);
+  replace(harness, 'pickNativePhoto', (source, signal) => {
+    choices.push({ source, signal });
+    return new Promise(resolve => { complete = resolve; });
+  });
+  replace(harness, 'generateAIResponse', () => assert.fail('selecting a photo must not start an estimate'));
+  replace(globalThis, 'Image', class {
+    naturalWidth = 200;
+    naturalHeight = 100;
+    set src(value) { if (value) queueMicrotask(() => this.onload()); }
+  });
+  replace(globalThis, 'document', {
+    createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }),
+      toBlob: callback => callback(new Blob(['processed'], { type: 'image/jpeg' })) }),
+  });
+
+  const view = conversation();
+  nodes(view.render(), el => el.props['aria-label'] === 'Adjuntar foto de comida')[0].props.onClick();
+  const gallery = nodes(view.render(), el => el.props.role === 'menuitem')[1];
+  gallery.props.onClick();
+  gallery.props.onClick();
+  assert.equal(choices.length, 1);
+  assert.equal(choices[0].source, 'gallery');
+  complete({ status: 'selected', file: new File(['fixture'], 'fixture.jpg', { type: 'image/jpeg' }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes(view.render(), el => el.type === 'img' && String(el.props.src).startsWith('blob:')).length, 1);
+});
+
+test('native Coach camera cancellation leaves the draft empty and permission denial is visible', async t => {
+  const harness = globalThis.__chatViewHarness;
+  const errors = [], sources = [];
+  let status = 'cancelled';
+  replaceDictationGlobal(t, harness, 'isNative', true);
+  replaceDictationGlobal(t, harness, 'pickNativePhoto', async source => {
+    sources.push(source);
+    return { status };
+  });
+  replaceDictationGlobal(t, harness, 'reportError', message => errors.push(message));
+  const view = conversation();
+  const open = () => {
+    nodes(view.render(), el => el.props['aria-label'] === 'Adjuntar foto de comida')[0].props.onClick();
+    nodes(view.render(), el => el.props.role === 'menuitem')[0].props.onClick();
+  };
+  open();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(errors.length, 0);
+  assert.equal(nodes(view.render(), el => el.type === 'img' && String(el.props.src).startsWith('blob:')).length, 0);
+  status = 'denied';
+  open();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sources, ['camera', 'camera']);
+  assert.match(errors[0], /permisos/);
 });
 
 test('pending proposals neutralize automatic future save claims without changing confirmation', async () => {

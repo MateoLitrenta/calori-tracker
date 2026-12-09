@@ -22,16 +22,33 @@ test('mobile gateway refuses remote configuration and deployment environments', 
   ]) assert.throws(() => readMobileLabConfiguration({ ...settings, ...invalid }));
 });
 
-test('mobile gateway executes the real authenticated status handler against isolated Auth', async t => {
+test('mobile gateway executes real handlers against isolated Auth and synthetic providers', async t => {
   const originalFetch = globalThis.fetch;
-  const priorAck = process.env.CALORI_MOBILE_LAB_ACK;
-  process.env.CALORI_MOBILE_LAB_ACK = 'synthetic-only';
+  const serviceKey = 'sb_secret_mobile_fixture_only';
+  const overrides = { CALORI_MOBILE_LAB_ACK: 'synthetic-only', SUPABASE_AI_SECRET_KEY: serviceKey };
+  const previous = Object.fromEntries(Object.keys(overrides).map(name => [name, process.env[name]]));
+  Object.assign(process.env, overrides);
   t.after(() => {
-    if (priorAck === undefined) delete process.env.CALORI_MOBILE_LAB_ACK; else process.env.CALORI_MOBILE_LAB_ACK = priorAck;
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
   });
   const owner = '10000000-0000-4000-8000-000000000001';
   let acceptedToken, authCalls = 0;
-  const auth = createServer((request, response) => {
+  const quotaRequests = [];
+  const auth = createServer(async (request, response) => {
+    if (request.url === '/rest/v1/rpc/reserve_ai_quota') {
+      if (request.method !== 'POST' || request.headers.apikey !== serviceKey || request.headers.authorization) {
+        response.writeHead(401).end();
+        return;
+      }
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      quotaRequests.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ allowed: true, retry_after_seconds: 60 }));
+      return;
+    }
     authCalls += 1;
     const authorized = request.url === '/auth/v1/user' && request.headers.authorization === 'Bearer ' + acceptedToken;
     response.writeHead(authorized ? 200 : 401, { 'Content-Type': 'application/json' });
@@ -66,6 +83,22 @@ test('mobile gateway executes the real authenticated status handler against isol
   });
   assert.equal(preflight.status, 204);
   assert.match(preflight.headers.get('access-control-allow-headers'), /Idempotency-Key/);
+  const attachment = {
+    kind: 'image', mimeType: 'image/png',
+    data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMZ0AAAAASUVORK5CYII=',
+  };
+  const estimate = await originalFetch(lab.url + '/api/ai/chat', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + acceptedToken, Origin: 'capacitor://localhost', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'estimate', estimateType: 'meal', text: 'Foto sintética', language: 'es', attachment }),
+  });
+  assert.equal(estimate.status, 200);
+  assert.deepEqual(await estimate.json(), {
+    calories: 320, description: 'Comida sintética del laboratorio',
+    assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
+    proteinG: 14, carbsG: 39, fatG: 12,
+  });
+  assert.deepEqual(quotaRequests, [{ p_user_id: owner, p_category: 'image', p_limit: 10 }]);
   const barcodeRequest = (barcode, authorized = true) => originalFetch(lab.url + '/api/foods/barcode', {
     method: 'POST', headers: { Origin: 'capacitor://localhost', 'Content-Type': 'application/json',
       ...(authorized && { Authorization: 'Bearer ' + acceptedToken }) }, body: JSON.stringify({ barcode }),

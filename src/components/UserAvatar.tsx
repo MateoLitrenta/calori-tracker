@@ -3,6 +3,8 @@ import { User } from '@phosphor-icons/react';
 import type { Language } from '../i18n/language.ts';
 import { navigation } from '../i18n/navigation.ts';
 import { supabase } from '../lib/supabase';
+import { isNativePlatform } from '../lib/mobileEnvironment.ts';
+import { useNativePrivatePhoto } from '../hooks/useNativePrivatePhoto.ts';
 
 const signedUrlCache = new Map<string, { expiresAt: number; promise: Promise<string | null> }>();
 
@@ -21,8 +23,11 @@ export default function UserAvatar({ userId, path, size, revision = 0, className
   const [resolved, setResolved] = useState<{ key: string; url: string | null } | null>(null);
   const validPath = path === `${userId}/profile.webp` || path === `${userId}/profile.jpg`;
 
+  const native = isNativePlatform();
+  const privateUrl = useNativePrivatePhoto('avatars', native && validPath ? path ?? null : null, revision);
+
   useEffect(() => {
-    if (!validPath || !path) return;
+    if (native || !validPath || !path) return;
     let current = true;
     let cached = signedUrlCache.get(key);
     if (!cached || cached.expiresAt < Date.now()) {
@@ -36,9 +41,9 @@ export default function UserAvatar({ userId, path, size, revision = 0, className
       if (!url) signedUrlCache.delete(key);
     });
     return () => { current = false; };
-  }, [key, path, revision, validPath]);
+  }, [key, native, path, revision, validPath]);
 
-  const url = validPath && resolved?.key === key ? resolved.url : null;
+  const url = native ? privateUrl : validPath && resolved?.key === key ? resolved.url : null;
   return (
     <span
       className={`inline-flex flex-none items-center justify-center overflow-hidden rounded-full bg-[var(--fit-soft)] text-[var(--fit-quiet)] ${className}`}
@@ -46,6 +51,7 @@ export default function UserAvatar({ userId, path, size, revision = 0, className
     >
       {url ? (
         <img src={url} alt={copy.photo} className="h-full w-full object-cover" onError={() => {
+          if (native) return;
           signedUrlCache.delete(key);
           setResolved({ key, url: null });
         }} />

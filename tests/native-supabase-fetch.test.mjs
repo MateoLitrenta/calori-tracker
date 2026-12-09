@@ -146,7 +146,7 @@ test('the real PostgREST client preserves bearer, schema, count headers, CRUD me
   assert.equal(calls.length, 6);
 });
 
-test('native Supabase rejects foreign origins, redirects, Storage and binary bodies without falling back', async () => {
+test('native Supabase rejects foreign origins, redirects and unsupported routes without falling back', async () => {
   let issued = 0;
   const nativeRequest = async options => { issued++; return response(options, {}, 302, { Location: 'https://example.invalid' }); };
   const fetcher = createNativeSupabaseFetch(environment, nativeRequest);
@@ -158,8 +158,8 @@ test('native Supabase rejects foreign origins, redirects, Storage and binary bod
     method: 'POST', headers, body: new Blob(['{"synthetic":"blob"}'], { type: 'application/json' }),
   }), /Only JSON/);
   const supabase = client(nativeRequest);
-  const uploaded = await supabase.storage.from('avatars').upload('synthetic.png', new Blob(['synthetic-image'], { type: 'image/png' }));
-  assert.match(uploaded.error.message, /Storage is unavailable/);
+  const signed = await supabase.storage.from('avatars').createSignedUrl(owner + '/profile.jpg', 60);
+  assert.match(signed.error.message, /Invalid native Supabase Storage request/);
   assert.equal(issued, 0);
   await assert.rejects(fetcher(new Request(environment.supabaseUrl + '/auth/v1/user', { headers })), /Calori API request failed/);
   assert.equal(issued, 1);
