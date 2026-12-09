@@ -4,10 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build, defineConfig, loadEnv, type Plugin } from 'vite'
+import { build, defineConfig, loadEnv, type Plugin, type UserConfig } from 'vite'
 import { localizeLandingHtml } from './build/landingHtml.ts'
 import type { Language } from './src/i18n/language.ts'
-import { validateMobileEnvironment } from './src/lib/mobileEnvironment.ts'
+import { validateMobileEnvironment, type MobileEnvironment } from './src/lib/mobileEnvironment.ts'
+import { distributionContract, distributionProfiles, readDistributionConfiguration } from './build/mobileDistribution.ts'
 
 const commit = process.env.VERCEL_GIT_COMMIT_SHA ?? ''
 const previewCommit = process.env.VERCEL_ENV === 'preview' && /^[a-f0-9]{40}$/.test(commit) ? commit : ''
@@ -49,30 +50,55 @@ function landingStartup(): Plugin {
   }
 }
 
-export default defineConfig(({ mode }) => {
-  const environment = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
-  const mobile = mode === 'mobile'
-  if (mobile) validateMobileEnvironment(environment)
-  else if (environment.VITE_CALORI_MOBILE === 'true') {
-    throw new Error('Use npm run mobile:build for the Calori laboratory bundle')
-  }
+export function mobileViteConfig(configuration: MobileEnvironment): UserConfig {
+  const { channel } = configuration
+  const profile = channel === 'lab' ? { name: 'Calori Lab', outDir: 'dist-mobile' } : distributionProfiles[channel]
+  const contract = channel === 'lab' ? null : distributionContract({ ...configuration, channel })
 
   return {
-    define: { __CALORI_PREVIEW_COMMIT__: JSON.stringify(previewCommit) },
-    build: { outDir: mobile ? 'dist-mobile' : 'dist' },
+    // Mobile bundles expose only the validated public configuration, never VITE_* from dotenv or the shell.
+    envDir: false,
+    envPrefix: [],
+    define: {
+      __CALORI_PREVIEW_COMMIT__: JSON.stringify(''),
+      __CALORI_MOBILE_CONFIG__: JSON.stringify(configuration),
+      'import.meta.env.VITE_CALORI_MOBILE': JSON.stringify('true'),
+    },
+    build: { outDir: profile.outDir },
     plugins: [
       react(),
       { name: 'calori-document-language', transformIndexHtml: localizeLandingHtml },
-      mobile ? {
+      {
         name: 'calori-mobile-startup',
         transformIndexHtml(html) {
           // Native sessions enter login/app directly, including before React mounts.
           return html.replace(/let showPublicStartup = [^\n]+;/, 'let showPublicStartup = false;')
             .replace('<html ', '<html data-calori-native ')
             .replace('width=device-width, initial-scale=1.0', 'width=device-width, initial-scale=1.0, viewport-fit=cover')
-            .replace(/<title>[^<]*<\/title>/, '<title>Calori Lab</title>')
+            .replace(/<title>[^<]*<\/title>/, '<title>' + profile.name + '</title>')
         },
-      } : landingStartup(),
+        generateBundle() {
+          if (contract) this.emitFile({
+            type: 'asset', fileName: 'calori-distribution.json', source: JSON.stringify(contract, null, 2) + '\n',
+          })
+        },
+      },
     ],
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  if (mode === 'mobile-beta' || mode === 'mobile-production') {
+    return mobileViteConfig(readDistributionConfiguration(mode === 'mobile-beta' ? 'beta' : 'production', process.cwd()))
+  }
+  const environment = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
+  if (mode === 'mobile') return mobileViteConfig(validateMobileEnvironment(environment))
+  if (environment.VITE_CALORI_MOBILE === 'true') {
+    throw new Error('Use npm run mobile:build for the Calori laboratory bundle')
+  }
+  return {
+    define: { __CALORI_PREVIEW_COMMIT__: JSON.stringify(previewCommit) },
+    build: { outDir: 'dist' },
+    plugins: [react(), { name: 'calori-document-language', transformIndexHtml: localizeLandingHtml }, landingStartup()],
   }
 })

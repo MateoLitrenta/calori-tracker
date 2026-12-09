@@ -1,32 +1,29 @@
-# React + TypeScript + Vite
+# Calori Tracker
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Calori registra comidas y actividad, estima el balance energético y muestra la evolución en Inicio y Datos. El Coach ayuda a interpretar registros y preparar propuestas. La aplicación usa React, TypeScript y Vite en web, y Capacitor en Android e iOS.
 
-Currently, two official plugins are available:
+## Desarrollo local
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Usá Node.js 24 y npm 11.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm ci
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Vite sirve la interfaz. Para recorridos autenticados con datos sintéticos, usá el laboratorio documentado. La configuración pública web está versionada y usa el proyecto web existente.
+
+```bash
+npm run lint
+npx tsc -b
+npm test
+npm run build
+```
+
+## Desarrollo móvil
+
+- [Calori Lab y sus requisitos locales](docs/mobile-foundation-8a.md)
+- [Entornos beta y producción y preparación de enlaces](docs/mobile-distribution-8b1.md)
+- [Estado actual del proyecto](docs/ESTADO_ACTUAL.md)
+
+Los scripts `mobile:android` y `mobile:ios` preparan el APK Debug y la app de simulador de Calori Lab. Los cambios se presentan en ramas `codex/*` mediante PR en Draft.

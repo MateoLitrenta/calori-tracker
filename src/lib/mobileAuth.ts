@@ -1,5 +1,6 @@
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import type { RecoveryAccess } from './passwordRecovery.ts';
+import { labCallbacks, type MobileCallbacks } from './mobileEnvironment.ts';
 
 type CallbackFlow = 'access' | 'recovery';
 export type MobileAuthCallback =
@@ -10,13 +11,14 @@ export type MobileAuthState =
   | { screen: 'callback'; status: 'checking' | 'failed' }
   | { screen: 'recovery'; access: RecoveryAccess };
 
-/** Accept only the two registered laboratory callbacks, never bearer-token URLs. */
-export function parseMobileAuthCallback(value: string): MobileAuthCallback | null {
+/** Match the selected channel's exact callback URLs before processing PKCE metadata. */
+export function parseMobileAuthCallback(value: string, callbacks: MobileCallbacks = labCallbacks): MobileAuthCallback | null {
   if (value.length > 4096) return null;
   let url: URL;
   try { url = new URL(value); } catch { return null; }
-  if (url.protocol !== 'calorilab:' || url.hostname !== 'auth' || url.username || url.password || url.port) return null;
-  const flow = url.pathname === '/callback' ? 'access' : url.pathname === '/recovery' ? 'recovery' : null;
+  if (url.username || url.password) return null;
+  const target = value.split(/[?#]/, 1)[0];
+  const flow = target === callbacks.authCallback ? 'access' : target === callbacks.recoveryCallback ? 'recovery' : null;
   if (!flow) return null;
   const errorKeys = ['error', 'error_code', 'error_description'];
   const allowed = new Set(['code', 'sb_flow_id', ...errorKeys]);
@@ -51,7 +53,8 @@ interface AuthExchange {
 }
 
 /** One coordinator handles both the cold launch and appUrlOpen without replaying a code. */
-export function createMobileAuthController(auth: AuthExchange, onChange: (state: MobileAuthState) => void) {
+export function createMobileAuthController(auth: AuthExchange, onChange: (state: MobileAuthState) => void,
+  callbacks: MobileCallbacks = labCallbacks) {
   let state: MobileAuthState = { screen: 'starting' };
   let alive = true;
   let generation = 0;
@@ -84,7 +87,7 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
       }
     },
     async handleUrl(value: string): Promise<'ignored' | 'duplicate' | 'busy' | 'handled'> {
-      const callback = parseMobileAuthCallback(value);
+      const callback = parseMobileAuthCallback(value, callbacks);
       if (!alive || !callback) return 'ignored';
       if ('error' in callback) { if (!exchange) expired(callback.flow); return 'handled'; }
       if (seenCodes.has(callback.code)) return 'duplicate';

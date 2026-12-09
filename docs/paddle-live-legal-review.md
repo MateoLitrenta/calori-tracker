@@ -1,6 +1,6 @@
 # Calori · Preparación legal de la landing para Paddle Live
 
-**Estado:** PR #128 en Draft. Páginas redactadas y accesibles en Preview; **todavía no publicadas en Production** ni presentadas a Paddle. Los contenidos son modelos de trabajo sujetos a la revisión legal y operativa final.
+**Estado:** el PR #128 se integró en `main` como `16748c5c36d4f477dad7a466f957bd189f5ca9b1`. La revisión legal, la comprobación en Production y la presentación a Paddle se registran por separado. [PR #128](https://github.com/MateoLitrenta/calori-tracker/pull/128)
 
 ## Cambios incluidos en el PR
 
@@ -12,7 +12,7 @@
 - Los textos explican que **enviar un correo es el paso necesario**: abrir un enlace `mailto:` no equivale a enviar o registrar la solicitud. Paddle gestiona los cobros web como revendedor/Merchant of Record.
 - Se eliminó del PR la API experimental de reclamos, las migraciones propuestas, Turnstile y Resend, las pruebas de esa infraestructura y los formularios ocultos. El trabajo quedó preservado en la rama `lab/consumer-intake-experiment-from-pr128`; no se perdió.
 
-## Checklist de verificación previa al merge / revisión de Paddle
+## Checklist de revisión legal, operativa y de Paddle
 
 - [x] Nombre y domicilio declarados, precios definidos, contacto público confirmado.
 - [x] Páginas legales públicas en Preview y enlaces entre español e inglés.
@@ -26,7 +26,7 @@
 - [ ] **Revisar bases legales, consentimientos, tratamientos y transferencias internacionales de datos sensibles** (nutrición, peso, actividad, Gemini), y retenciones concretas de Supabase, Vercel, Gemini y respaldos. No asumir que el descargo general resuelve estas obligaciones.
 - [ ] Revisar fiscalidad del titular persona humana con profesional contable.
 - [ ] Obtener respuesta explícita de Paddle sobre elegibilidad comercial del AI Coach frente a su AUP (consulta enviada el 8/12; acuse automático no es autorización).
-- [ ] Pruebas QA de URLs `/terms`, `/privacy`, `/refunds`, `/arrepentimiento`, `/baja` y `/delete-account`, más inglés, en móvil/escritorio y con `https://caloritracker.app` tras eventual merge.
+- [ ] Pruebas QA posmerge de URLs `/terms`, `/privacy`, `/refunds`, `/arrepentimiento`, `/baja` y `/delete-account`, más inglés, en móvil/escritorio y con `https://caloritracker.app`.
 - [ ] Reconfirmar planes y disponibilidad de compras antes de habilitar Checkout Live; cambiar textos «todavía no habilitado» cuando efectivamente corresponda.
 
 ## Procedimiento de soporte manual propuesto (sin nuevos servicios)

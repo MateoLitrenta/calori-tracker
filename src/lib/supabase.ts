@@ -7,13 +7,18 @@ import { createAndroidAuthStorage } from './androidAuthStorage.ts';
 
 const mobile = getMobileEnvironment();
 const native = isNativePlatform();
-if (native && !mobile) throw new Error('Missing Calori mobile laboratory configuration');
+const web = import.meta.env?.VITE_CALORI_MOBILE === 'true' ? undefined : { supabaseUrl, supabasePublishableKey };
+const configuration = mobile ?? web;
+if (!configuration || (native && !mobile)) throw new Error('Missing Calori mobile configuration');
+if ((mobile?.channel === 'beta' || mobile?.channel === 'production') && !native) {
+  throw new Error('Calori mobile distribution requires a native host');
+}
 const androidStorage = native && mobile && Capacitor.getPlatform() === 'android'
   ? createAndroidAuthStorage(mobile.supabaseUrl)
   : undefined;
 export const supabase = createClient(
-  mobile?.supabaseUrl ?? supabaseUrl,
-  mobile?.supabasePublishableKey ?? supabasePublishableKey,
+  configuration.supabaseUrl,
+  configuration.supabasePublishableKey,
   mobile ? {
     auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, autoRefreshToken: true, ...androidStorage },
     ...(native ? { global: { fetch: createNativeSupabaseFetch(mobile) } } : {}),

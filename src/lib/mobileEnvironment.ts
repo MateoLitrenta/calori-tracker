@@ -1,10 +1,20 @@
 export interface MobileEnvironment {
+  channel: 'lab' | 'beta' | 'production';
   apiOrigin: string;
   supabaseUrl: string;
   supabasePublishableKey: string;
-  authCallback: 'calorilab://auth/callback';
-  recoveryCallback: 'calorilab://auth/recovery';
+  authCallback: string;
+  recoveryCallback: string;
 }
+
+export type MobileCallbacks = Pick<MobileEnvironment, 'authCallback' | 'recoveryCallback'>;
+export const labCallbacks: MobileCallbacks = {
+  authCallback: 'calorilab://auth/callback',
+  recoveryCallback: 'calorilab://auth/recovery',
+};
+
+declare const __CALORI_MOBILE_CONFIG__: MobileEnvironment;
+export type DistributionChannel = Exclude<MobileEnvironment['channel'], 'lab'>;
 
 type EnvironmentValues = Readonly<Record<string, unknown>>;
 const invalidEnvironment = () => new Error('Invalid Calori mobile laboratory configuration');
@@ -26,9 +36,10 @@ function localOrigin(value: unknown): string {
   return url.origin;
 }
 
-function publicSupabaseKey(value: unknown): string {
+export function publicSupabaseKey(value: unknown, allowLegacyAnon = true): string {
   if (typeof value !== 'string' || value.trim() !== value) throw invalidEnvironment();
   if (/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(value)) return value;
+  if (!allowLegacyAnon) throw invalidEnvironment();
   // The local Supabase CLI may still expose the legacy, public anon JWT.
   const parts = value.split('.');
   if (parts.length !== 3 || parts.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) throw invalidEnvironment();
@@ -45,18 +56,17 @@ export function validateMobileEnvironment(values: EnvironmentValues): MobileEnvi
     throw invalidEnvironment();
   }
   return {
+    channel: 'lab',
     apiOrigin: localOrigin(values.VITE_CALORI_API_ORIGIN),
     supabaseUrl: localOrigin(values.VITE_CALORI_SUPABASE_URL),
     supabasePublishableKey: publicSupabaseKey(values.VITE_CALORI_SUPABASE_PUBLISHABLE_KEY),
-    authCallback: 'calorilab://auth/callback',
-    recoveryCallback: 'calorilab://auth/recovery',
+    ...labCallbacks,
   };
 }
 
 export function getMobileEnvironment(values?: EnvironmentValues): MobileEnvironment | null {
-  const environment = values ?? import.meta.env ?? {};
-  if (environment.VITE_CALORI_MOBILE !== 'true') return null;
-  return validateMobileEnvironment(environment);
+  if (values) return values.VITE_CALORI_MOBILE === 'true' ? validateMobileEnvironment(values) : null;
+  return typeof __CALORI_MOBILE_CONFIG__ === 'undefined' ? null : __CALORI_MOBILE_CONFIG__;
 }
 
 export function isNativePlatform(): boolean {
