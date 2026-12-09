@@ -112,17 +112,16 @@ export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
   return (
     <div className="landing-page">
       <a className="lp-skip-link" href="#lp-main">{copy.skip}</a>
+      <div className="lp-consumer-actions lp-container" role="navigation" aria-label={copy.footer.consumerActions}>
+        <a href={language === 'en' ? '/withdrawal' : '/arrepentimiento'}>{copy.footer.withdrawal}</a>
+        <a href={language === 'en' ? '/cancel-service' : '/baja'}>{copy.footer.cancelService}</a>
+      </div>
       <LandingNavigation brand={<BrandLink label={copy.nav.brandHome} />} actions={<>
         <PublicLink path="/login" onNavigate={onNavigate} className="lp-nav-login">{copy.nav.login}</PublicLink>
         <PublicLink path="/register" onNavigate={onNavigate} className="lp-button lp-button-small lp-nav-register">{copy.nav.register}</PublicLink>
         <div className="lp-theme-toggle"><ThemeToggle language={language} startup /></div>
       </>} mobileLogin={<PublicLink path="/login" onNavigate={onNavigate} className="lp-mobile-login">{copy.nav.login}</PublicLink>}
         mobileRegister={<PublicLink path="/register" onNavigate={onNavigate} className="lp-button lp-button-small lp-mobile-register">{copy.nav.register}</PublicLink>} />
-
-      <div className="lp-consumer-actions lp-container" role="navigation" aria-label={copy.footer.consumerActions}>
-        <a href={language === 'en' ? '/withdrawal' : '/arrepentimiento'}>{copy.footer.withdrawal}</a>
-        <a href={language === 'en' ? '/cancel-service' : '/baja'}>{copy.footer.cancelService}</a>
-      </div>
 
       <main id="lp-main" tabIndex={-1}>
         <section className="lp-hero lp-container" aria-labelledby="lp-hero-title">

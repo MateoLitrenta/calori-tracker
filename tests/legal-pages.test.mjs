@@ -28,6 +28,7 @@ test('consumer rights request pages are independently routable without authentic
 test('consumer buttons appear at first public access in both languages', () => {
   const component = source('src/components/LandingPage.tsx');
   const es = source('src/i18n/landing.ts');
+  assert.ok(component.indexOf('lp-consumer-actions') < component.indexOf('<LandingNavigation'));
   assert.ok(component.indexOf('lp-consumer-actions') < component.indexOf('<main id="lp-main"'));
   assert.match(component, /href=\{language === 'en' \? '\/withdrawal' : '\/arrepentimiento'\}/);
   assert.match(component, /href=\{language === 'en' \? '\/cancel-service' : '\/baja'\}/);

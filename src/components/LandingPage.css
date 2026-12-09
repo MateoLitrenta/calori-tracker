@@ -397,18 +397,39 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-page * { scroll-behavior: auto; }
 }
-
-/* Visible on initial public access: distinct consumer request actions. */
+/* Legal utility links: visible on first visit but visually secondary to the product hero. */
 .landing-page .lp-consumer-actions {
-  display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
-  gap:0.35rem 1rem; padding-block:1rem 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.85rem;
+  padding-block: 0.25rem 0;
 }
 .landing-page .lp-consumer-actions a {
-  display:inline-flex; min-block-size:44px; align-items:center; justify-content:center;
-  padding:0.45rem 0.75rem; border:1px solid var(--fit-rule);
-  border-radius:1rem; color:var(--fit-ink); background:var(--lp-glass);
-  text-decoration:underline; text-underline-offset:3px; font-size:0.78rem;
-  font-weight:700; text-align:center;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding-inline: 0.1rem;
+  color: var(--fit-quiet);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
-.landing-page .lp-consumer-actions a:hover { background:var(--fit-surface); }
-@media(max-width:440px){.landing-page .lp-consumer-actions{gap:0.2rem;}.landing-page .lp-consumer-actions a{flex:1 1 100%;min-block-size:44px;font-size:0.75rem;}}
+.landing-page .lp-consumer-actions a:hover {
+  color: var(--fit-ink);
+}
+@media (max-width: 480px) {
+  .landing-page .lp-consumer-actions {
+    justify-content: center;
+    column-gap: 0.6rem;
+    row-gap: 0;
+  }
+  .landing-page .lp-consumer-actions a {
+    min-block-size: 32px;
+    font-size: 0.65rem;
+    text-align: center;
+  }
+}
