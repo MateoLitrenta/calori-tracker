@@ -68,4 +68,7 @@ test('privacy states the difference between daily deletion and full account remo
   assert.match(en,/authentication account/);
   assert.match(en,/href="\/delete-account-en"/);
   assert.match(source('public/legal/delete-account.html'),/mailto:mateolitrenta@tay-kay\.com/);
+  const profile=source('src/components/ProfileView.tsx');
+  assert.match(profile,/isNativePlatform\(\)/);
+  assert.match(profile,/https:\/\/caloritracker\.app\/delete-account/);
 });

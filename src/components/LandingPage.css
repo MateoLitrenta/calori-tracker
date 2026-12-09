@@ -409,10 +409,10 @@
 .landing-page .lp-consumer-actions a {
   display: inline-flex;
   align-items: center;
-  min-block-size: 32px;
+  min-block-size: 44px;
   padding-inline: 0.1rem;
   color: var(--fit-quiet);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.2;
   text-decoration: underline;
@@ -428,8 +428,8 @@
     row-gap: 0;
   }
   .landing-page .lp-consumer-actions a {
-    min-block-size: 32px;
-    font-size: 0.65rem;
+    min-block-size: 44px;
+    font-size: 0.75rem;
     text-align: center;
   }
 }
