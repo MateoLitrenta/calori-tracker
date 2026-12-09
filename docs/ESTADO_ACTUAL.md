@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 8B.2A · Cámara, fotos y galería móvil
+
+La rama de revisión de 8B.2A integra las acciones nativas de cámara y galería en el borrador de comida y en Coach, y la galería en Perfil. Preserva la revisión, el guardado atómico y las cuotas existentes. Las fotos privadas usan las políticas de Storage vigentes y el escáner conserva ZXing y la entrada manual. La comprobación de cámaras físicas y el dictado corresponden a sus recorridos posteriores. [Implementación y validación](mobile-media-8b2a.md)
+
 ## Etapa 8B.1 · Preparación de la distribución móvil
 
 La propuesta reutiliza Capacitor, el cliente de acceso PKCE y el transporte nativo de 8A. Define bundles separados para Calori Lab, beta y producción. Beta y producción requieren destinos HTTPS revisados por entorno y permanecen desactivados. Los proyectos nativos existentes empaquetan Calori Lab. Los pasos para asociados de dominio, firma y pruebas en teléfonos están en la [guía de distribución](mobile-distribution-8b1.md).

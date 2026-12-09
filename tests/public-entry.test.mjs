@@ -41,6 +41,8 @@ const imports = {
   '../lib/supabase': stub('export const supabase = { auth: globalThis.__entryHarness.auth };'),
   '../lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null; export const isNativePlatform = () => false;'),
   './lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null; export const isNativePlatform = () => false;'),
+  '../lib/nativePhoto.ts': stub('export const pickNativePhoto = () => Promise.resolve({ status: "cancelled" });'),
+  '../hooks/useNativePrivatePhoto.ts': stub('export const useNativePrivatePhoto = () => null;'),
   '../lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
   './lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
   '../lib/db': stub('export const completeOnboarding = (...args) => globalThis.__entryHarness.db.completeOnboarding(...args);'),

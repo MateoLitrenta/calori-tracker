@@ -1,4 +1,5 @@
 import { getMobileEnvironment, isNativePlatform, type MobileEnvironment } from './mobileEnvironment.ts';
+import { nativeStorageDownload, prepareNativeStorageRequest, type NativeStorageDownload } from './mobileStorageTransport.ts';
 
 export interface CaloriRequestInit extends RequestInit { timeoutMs?: number }
 
@@ -9,7 +10,8 @@ interface NativeHttpOptions {
   data?: unknown;
   connectTimeout: number;
   readTimeout: number;
-  responseType: 'text';
+  responseType: 'text' | 'arraybuffer';
+  dataType?: 'formData';
   disableRedirects: boolean;
 }
 
@@ -73,7 +75,7 @@ const nativeHttpRequest: NativeRequest = async options => {
 };
 
 async function sendNativeRequest(options: NativeHttpOptions, signal: AbortSignal | null | undefined,
-  nativeRequest: NativeRequest): Promise<Response> {
+  nativeRequest: NativeRequest, download?: NativeStorageDownload): Promise<Response> {
   const response = await waitForNativeResponse(Promise.resolve().then(() => {
     throwIfAborted(signal);
     return nativeRequest(options);
@@ -84,9 +86,14 @@ async function sendNativeRequest(options: NativeHttpOptions, signal: AbortSignal
   if (!Number.isInteger(response.status) || response.status < 200 || response.status > 599 ||
       (response.status >= 300 && response.status < 400) ||
       responseUrl?.origin !== new URL(options.url).origin) throw transportError();
+  const headers = new Headers(response.headers);
+  if (download && response.status >= 200 && response.status < 300) {
+    if (response.status !== 200) throw transportError();
+    return new Response(nativeStorageDownload(response.data, headers, download), { status: response.status, headers });
+  }
   const text = response.data == null ? null : typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
   return new Response(options.method === 'HEAD' || [204, 205].includes(response.status) ? null : text, {
-    status: response.status, headers: response.headers,
+    status: response.status, headers,
   });
 }
 
@@ -129,8 +136,8 @@ export function createCaloriApiRequest(dependencies: ApiDependencies) {
  * Inject only into the native Supabase client's global.fetch option. Auth and
  * PostgREST JSON use the native HTTP bridge, including when Android's WebView
  * has an HTTPS origin and local Supabase serves HTTP. This never patches fetch
- * globally or falls back to WebView requests. Storage, Blob uploads and Realtime
- * are outside this first laboratory adapter and are explicitly unsupported.
+ * globally or falls back to WebView requests. Native photo uploads and downloads
+ * use the same pinned origin, with an explicit allowlist for the private buckets.
  */
 export function createNativeSupabaseFetch(environment: MobileEnvironment, nativeRequest: NativeRequest = nativeHttpRequest): typeof fetch {
   // This snapshot comes from the validated, channel-specific build configuration.
@@ -140,11 +147,17 @@ export function createNativeSupabaseFetch(environment: MobileEnvironment, native
     try { request = new Request(input, init); } catch { throw transportError(); }
     throwIfAborted(request.signal);
     const url = new URL(request.url);
-    if (url.origin !== supabaseUrl || url.username || url.password || url.hash) throw transportError();
-    if (url.pathname.startsWith('/storage/')) throw new Error('Supabase Storage is unavailable on mobile');
-    if (!['/auth/v1/', '/rest/v1/'].some(prefix => url.pathname.startsWith(prefix)) ||
-        !['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) ||
+    if (url.origin !== supabaseUrl || url.username || url.password || url.hash ||
         request.headers.get('apikey') !== supabasePublishableKey) throw transportError();
+    if (url.pathname.startsWith('/storage/')) {
+      const { download, ...storage } = await prepareNativeStorageRequest(request, url, init?.body);
+      return sendNativeRequest({
+        ...storage, method: request.method,
+        connectTimeout: 10_000, readTimeout: 30_000, responseType: download ? 'arraybuffer' : 'text', disableRedirects: true,
+      }, request.signal, nativeRequest, download);
+    }
+    if (!['/auth/v1/', '/rest/v1/'].some(prefix => url.pathname.startsWith(prefix)) ||
+        !['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) throw transportError();
     if (init?.body != null && typeof init.body !== 'string') {
       throw new Error('Only JSON requests are supported by the native Supabase laboratory');
     }

@@ -3,28 +3,36 @@ import { Camera, ImageSquare, X } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { recordsCopy } from '../i18n/records.ts';
 import type { Language } from '../i18n/language.ts';
+import { nativePhotoMessage } from '../i18n/nativePhoto.ts';
+import { pickNativePhoto, type NativePhotoSource } from '../lib/nativePhoto.ts';
 import { supabase } from '../lib/supabase';
+import { isNativePlatform } from '../lib/mobileEnvironment.ts';
+import { useNativePrivatePhoto } from '../hooks/useNativePrivatePhoto.ts';
 
 const cache = new Map<string, { expires: number; url: string }>();
 
 export function MealThumbnail({ path, size = 56, detail = false, language = 'es' }: { path: string; size?: number; detail?: boolean; language?: Language }) {
   const copy = recordsCopy[language].photo;
-  const [url, setUrl] = useState<string | null>(null);
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const native = isNativePlatform();
+  const privateUrl = useNativePrivatePhoto('meal-photos', native ? path : null);
   useEffect(() => {
+    if (native) return;
     let live = true;
     const cached = cache.get(path);
     if (cached && cached.expires > Date.now()) {
-      setUrl(cached.url);
+      setSignedUrl(cached.url);
     } else {
       void supabase.storage.from('meal-photos').createSignedUrl(path, 3600).then(({ data, error }) => {
         if (!error && data?.signedUrl) {
           cache.set(path, { url: data.signedUrl, expires: Date.now() + 50 * 60 * 1000 });
-          if (live) setUrl(data.signedUrl);
+          if (live) setSignedUrl(data.signedUrl);
         }
       });
     }
     return () => { live = false; };
-  }, [path]);
+  }, [native, path]);
+  const url = native ? privateUrl : signedUrl;
   if (!url) return null;
   return detail
     ? <img src={url} alt={copy.alt} className="record-detail-image" />
@@ -64,6 +72,8 @@ export function MealPhotoPicker({ blob, path, onChange, onRemove, onBusyChange, 
 }) {
   const copy = recordsCopy[language].photo;
   const input = useRef<HTMLInputElement>(null);
+  const galleryOpener = useRef<HTMLButtonElement>(null);
+  const nativePicker = useRef<AbortController | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const cameraOpener = useRef<HTMLButtonElement>(null);
   const cameraCloser = useRef<HTMLButtonElement>(null);
@@ -86,7 +96,12 @@ export function MealPhotoPicker({ blob, path, onChange, onRemove, onBusyChange, 
     setCamera(false);
     requestAnimationFrame(() => cameraOpener.current?.focus());
   };
-  useEffect(() => () => { cameraRequest.current += 1; stream.current?.getTracks().forEach(track => track.stop()); }, []);
+  useEffect(() => () => {
+    nativePicker.current?.abort();
+    nativePicker.current = null;
+    cameraRequest.current += 1;
+    stream.current?.getTracks().forEach(track => track.stop());
+  }, []);
   const select = async (file?: Blob, filename = '') => {
     if (!file || busy) return;
     if (/\.(heic|heif)$/i.test(filename) || /image\/(heic|heif)/i.test(file.type)) {
@@ -101,7 +116,34 @@ export function MealPhotoPicker({ blob, path, onChange, onRemove, onBusyChange, 
     catch (error) { toast.error(error instanceof Error ? error.message : copy.prepareFailed); }
     finally { setBusy(false); onBusyChange(false); }
   };
+  const openNativePicker = async (source: NativePhotoSource) => {
+    if (busy || nativePicker.current) return;
+    const request = new AbortController();
+    nativePicker.current = request;
+    setBusy(true);
+    onBusyChange(true);
+    try {
+      const result = await pickNativePhoto(source, request.signal);
+      if (request.signal.aborted) return;
+      if (result.status === 'selected') {
+        const photo = await prepareMealPhoto(result.file, language);
+        if (!request.signal.aborted) onChange(photo);
+      } else if (result.status !== 'cancelled') {
+        toast.error(nativePhotoMessage(language, source, result.status));
+      }
+    } catch (error) {
+      if (!request.signal.aborted) toast.error(error instanceof Error ? error.message : copy.prepareFailed);
+    } finally {
+      if (nativePicker.current === request) {
+        nativePicker.current = null;
+        setBusy(false);
+        onBusyChange(false);
+        requestAnimationFrame(() => (source === 'camera' ? cameraOpener.current : galleryOpener.current)?.focus({ preventScroll: true }));
+      }
+    }
+  };
   const openCamera = async () => {
+    if (isNativePlatform()) { await openNativePicker('camera'); return; }
     if (!navigator.mediaDevices?.getUserMedia) { toast.error(copy.noCamera); return; }
     const request = ++cameraRequest.current;
     setCamera(true);
@@ -131,7 +173,10 @@ export function MealPhotoPicker({ blob, path, onChange, onRemove, onBusyChange, 
     </div>}
     <div className="flex flex-wrap gap-2">
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void select(file, file.name); event.target.value = ''; }} />
-      <button type="button" disabled={busy} onClick={() => input.current?.click()} className="entry-photo-action min-h-11 px-3 rounded-[var(--radius-control)] border border-slate-300 dark:border-white/10 text-slate-700 dark:text-gray-200 flex items-center gap-2"><ImageSquare size={18} /> {copy.gallery}</button>
+      <button ref={galleryOpener} type="button" disabled={busy} onClick={() => {
+        if (isNativePlatform()) void openNativePicker('gallery');
+        else input.current?.click();
+      }} className="entry-photo-action min-h-11 px-3 rounded-[var(--radius-control)] border border-slate-300 dark:border-white/10 text-slate-700 dark:text-gray-200 flex items-center gap-2"><ImageSquare size={18} /> {copy.gallery}</button>
       <button ref={cameraOpener} type="button" disabled={busy} onClick={() => void openCamera()} className="entry-photo-action min-h-11 px-3 rounded-[var(--radius-control)] border border-slate-300 dark:border-white/10 text-slate-700 dark:text-gray-200 flex items-center gap-2"><Camera size={18} /> {copy.take}</button>
     </div>
     {busy && <span className="text-xs text-slate-500 dark:text-gray-400">{copy.processing}</span>}

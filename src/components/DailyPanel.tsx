@@ -15,6 +15,7 @@ import CommercialNotice from './CommercialNotice.tsx';
 import { supabase } from '../lib/supabase';
 import { ensureMealPhotoUploaded, reviewEntryBase, snapshotEntryRecord, type MealPhotoUploadIntent } from '../lib/entrySubmission';
 import { MealPhotoPicker, MealThumbnail } from './MealPhoto';
+import { isNativePlatform } from '../lib/mobileEnvironment.ts';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import EntryFormShell from './EntryFormShell';
 import BarcodeMealEntry, { BarcodeSource } from './BarcodeMealEntry';
@@ -469,6 +470,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [estimating, setEstimating] = useState(false);
   const [savingMeal, setSavingMeal] = useState(false);
   const [photoProcessing, setPhotoProcessing] = useState(false);
+  const isNativePhotoFlow = isNativePlatform();
+  const photoBlocksClose = photoProcessing && !isNativePhotoFlow;
   const savingMealRef = useRef(false);
   const mealDraftRef = useRef<{ id: string; base: DailyRecord; upload: MealPhotoUploadIntent | null; fallbackTime?: string } | null>(null);
 
@@ -580,7 +583,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     });
   };
   const closeEntry = () => {
-    if (savingMealRef.current || savingWorkoutRef.current || photoProcessing) return;
+    if (savingMealRef.current || savingWorkoutRef.current || photoBlocksClose) return;
     if (lookingUpBarcode) setLookingUpBarcode(false);
     requestClose(() => {
       resetForms();
@@ -631,7 +634,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     requestAnimationFrame(() => (barcodeReviewNotice.current ?? barcodeTrigger.current)?.focus({ preventScroll: true }));
   };
   const handleEstimateMeal = async () => {
-    if (estimateBusyRef.current || estimationBlocked) return;
+    if (estimateBusyRef.current || estimationBlocked || (isNativePhotoFlow && photoProcessing)) return;
     if (!mealName.trim() && !mealPhoto) { setEstimateFailure({ key: 'missingMeal' }); return; }
     setEstimateFailure(null);
     setCommercialIssue(null);
@@ -848,7 +851,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const mealErrorMessage = mealError === 'macroUnavailable' ? mealMacrosCopy[language].writePaused
     : mealError === 'unconfirmed' ? entryText.mealSaveError : mealError ? recordFailureLabel(language, mealError) : '';
   const mealEstimateControls = <div className="entry-ai-controls flex flex-col gap-1">
-    <button type="button" disabled={estimating || estimationBlocked} onClick={() => void handleEstimateMeal()}
+    <button type="button" disabled={estimating || estimationBlocked || (isNativePhotoFlow && photoProcessing)} onClick={() => void handleEstimateMeal()}
       className="entry-ai-action min-h-11 self-start px-4 rounded-[var(--radius-control)] border border-[#f5a064]/50 text-[#b85b22] dark:text-[#f5a064] disabled:opacity-50">
       <Sparkle className="entry-ai-icon" size={18} aria-hidden="true" />
       {estimating ? estimateText.estimating : estimateFailure && !estimationBlocked ? estimateText.retry : estimateText.run}
@@ -1065,7 +1068,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 </div>
                 {mealErrorMessage && <p className="meal-write-error" role="alert">{mealErrorMessage}</p>}
                 <div className="entry-form-footer">
-                  <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>{entryText.cancel}</button>
+                  <button type="button" className="entry-cancel" disabled={savingMeal || photoBlocksClose} onClick={closeEntry}>{entryText.cancel}</button>
                   <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">
                     <Check weight="bold" /> {savingMeal ? entryText.saving : photoProcessing ? entryText.preparingPhoto : entryText.saveMeal}
                   </button>
@@ -1531,7 +1534,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
             </div>
             {mealErrorMessage && <p className="meal-write-error" role="alert">{mealErrorMessage}</p>}
             <div className="entry-form-footer">
-              <button type="button" className="entry-cancel" disabled={savingMeal || photoProcessing} onClick={closeEntry}>{entryText.cancel}</button>
+              <button type="button" className="entry-cancel" disabled={savingMeal || photoBlocksClose} onClick={closeEntry}>{entryText.cancel}</button>
               <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">
                 <Check weight="bold" /> {savingMeal ? entryText.saving : photoProcessing ? entryText.preparingPhoto : entryText.saveChanges}
               </button>

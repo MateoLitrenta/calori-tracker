@@ -41,12 +41,27 @@ export function readMobileLabConfiguration(environment = process.env) {
   return { supabaseUrl: url.origin, publishableKey: key, port };
 }
 
-function syntheticGeminiResponse() {
+function syntheticGeminiResponse(init) {
+  let systemInstruction;
+  try {
+    if (typeof init?.body === 'string') {
+      systemInstruction = JSON.parse(init.body)?.systemInstruction?.parts?.[0]?.text;
+    }
+  } catch {
+    // Requests without a recognizable system instruction use the chat fixture.
+  }
+  const estimateMeal = typeof systemInstruction === 'string'
+    && systemInstruction.startsWith('Estimá las calorías y los macronutrientes de la comida descrita o visible.');
+  const result = estimateMeal ? {
+    calories: 320, description: 'Comida sintética del laboratorio',
+    assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
+    proteinG: 14, carbsG: 39, fatG: 12,
+  } : {
+    reply: 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.',
+    actions: [], presentation: 'none',
+  };
   return Response.json({
-    candidates: [{ content: { parts: [{ text: JSON.stringify({
-      reply: 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.',
-      actions: [], presentation: 'none',
-    }) }] } }],
+    candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
     usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
   });
 }
@@ -102,7 +117,7 @@ export async function startMobileLab(configuration, options = {}) {
   try {
     vite = await createViteServer({
       root: repositoryRoot, configFile: false, envFile: false, logLevel: 'error',
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       plugins: [{
         name: 'calori-mobile-local-supabase', enforce: 'pre',
         transform(_source, id) {
@@ -118,7 +133,7 @@ export async function startMobileLab(configuration, options = {}) {
     // Redirects are rejected so the local destination cannot forward credentials elsewhere.
     globalThis.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
-      if (url.origin === 'https://generativelanguage.googleapis.com') return Promise.resolve(syntheticGeminiResponse());
+      if (url.origin === 'https://generativelanguage.googleapis.com') return Promise.resolve(syntheticGeminiResponse(init));
       if (url.origin === 'https://world.openfoodfacts.org') return Promise.resolve(syntheticOpenFoodFactsResponse(url));
       if (url.origin !== config.supabaseUrl) return Promise.reject(new Error('Network destination outside the mobile laboratory'));
       return originalFetch(input, { ...init, redirect: 'error' });
