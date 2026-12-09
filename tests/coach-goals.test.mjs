@@ -795,6 +795,8 @@ test('goal decisions keep their evidence across ambiguous replies and use the sa
 });
 
 test('goal decisions reject stale versions, ambiguous ownership and forged or foreign conversation tokens', async t => {
+  // The legacy SQL fixture accepts goal starts within the previous 7 dates.
+  // Test decisions with a current-week period; the lifecycle migration covers complete-month goals.
   const state = infrastructure(t);
   const conversation = randomUUID();
   const ask = async (text, goalDecision, owner = own, id = conversation) => {
@@ -802,9 +804,9 @@ test('goal decisions reject stale versions, ambiguous ownership and forged or fo
     assert.equal(response.status, 200);
     return response.json();
   };
-  const initial = (await ask('Quiero 10 sesiones de gimnasio este mes')).goalProposal;
+  const initial = (await ask('Quiero 10 sesiones de gimnasio esta semana')).goalProposal;
   assert.equal((await state.goals({ proposal: initial })).status, 200);
-  const request = 'Quiero 15 sesiones de gimnasio este mes';
+  const request = 'Quiero 15 sesiones de gimnasio esta semana';
   const { goalDecision } = await ask(request);
   const reference = { token: goalDecision.token };
   for (const [pending, owner, conversationId] of [
@@ -818,14 +820,14 @@ test('goal decisions reject stale versions, ambiguous ownership and forged or fo
     assert.doesNotMatch(result.reply, /gimnasio|15/iu);
   }
   const update = (await ask('modifiquémoslo', reference)).goalProposal;
-  const direct = (await ask('Quiero modificar mi objetivo de gimnasio a 16 sesiones este mes')).goalProposal;
+  const direct = (await ask('Quiero modificar mi objetivo de gimnasio a 16 sesiones esta semana')).goalProposal;
   assert.deepEqual([direct.operation, direct.id, direct.target], ['update', initial.id, 16]);
   assert.equal((await state.goals({ proposal: direct })).status, 200);
   assert.equal((await state.goals({ proposal: update })).status, 409);
   const stale = await ask('modificar', reference);
   assert.equal(stale.goalProposal, undefined);
   assert.equal(stale.goalDecision, undefined);
-  const another = (await ask('Quiero agregar un nuevo objetivo de 12 sesiones de gimnasio este mes')).goalProposal;
+  const another = (await ask('Quiero agregar un nuevo objetivo de 12 sesiones de gimnasio esta semana')).goalProposal;
   assert.equal((await state.goals({ proposal: another })).status, 200);
   const multiple = await ask(request);
   assert.equal(multiple.goalDecision.canModify, false);

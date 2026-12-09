@@ -112,6 +112,10 @@ export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
   return (
     <div className="landing-page">
       <a className="lp-skip-link" href="#lp-main">{copy.skip}</a>
+      <div className="lp-consumer-actions lp-container" role="navigation" aria-label={copy.footer.consumerActions}>
+        <a href={language === 'en' ? '/withdrawal' : '/arrepentimiento'}>{copy.footer.withdrawal}</a>
+        <a href={language === 'en' ? '/cancel-service' : '/baja'}>{copy.footer.cancelService}</a>
+      </div>
       <LandingNavigation brand={<BrandLink label={copy.nav.brandHome} />} actions={<>
         <PublicLink path="/login" onNavigate={onNavigate} className="lp-nav-login">{copy.nav.login}</PublicLink>
         <PublicLink path="/register" onNavigate={onNavigate} className="lp-button lp-button-small lp-nav-register">{copy.nav.register}</PublicLink>
@@ -257,8 +261,15 @@ export default function LandingPage({ onNavigate, startup }: LandingPageProps) {
         <nav aria-label={copy.footer.linksLabel}>
           <a href="#planes">{copy.nav.sections.planes}</a>
           <a href="#preguntas">{copy.faq.title}</a>
+          <a href={language === 'en' ? '/terms-en' : '/terms'}>{copy.footer.terms}</a>
+          <a href={language === 'en' ? '/privacy-en' : '/privacy'}>{copy.footer.privacy}</a>
+          <a href={language === 'en' ? '/refunds-en' : '/refunds'}>{copy.footer.refunds}</a>
+          <a href={language === 'en' ? '/withdrawal' : '/arrepentimiento'}>{copy.footer.withdrawal}</a>
+          <a href={language === 'en' ? '/cancel-service' : '/baja'}>{copy.footer.cancelService}</a>
+          <a href="mailto:mateolitrenta@tay-kay.com">{copy.footer.contact}</a>
           <PublicLink path="/login" onNavigate={onNavigate}>{copy.nav.login}</PublicLink>
         </nav>
+        <p className="lp-support-hours">{copy.footer.supportArea} · {copy.footer.supportHours}</p>
       </footer>
     </div>
   );

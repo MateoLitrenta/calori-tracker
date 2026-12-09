@@ -39,8 +39,8 @@ const imports = {
     export const lazy = () => () => null;
     export const Suspense = () => null;`),
   '../lib/supabase': stub('export const supabase = { auth: globalThis.__entryHarness.auth };'),
-  '../lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null;'),
-  './lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null;'),
+  '../lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null; export const isNativePlatform = () => false;'),
+  './lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null; export const isNativePlatform = () => false;'),
   '../lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
   './lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
   '../lib/db': stub('export const completeOnboarding = (...args) => globalThis.__entryHarness.db.completeOnboarding(...args);'),
@@ -394,9 +394,16 @@ test('English landing uses the same sections and routes with its own images and 
   const es = render('es');
   const en = render('en');
   const values = (doc, selector, attribute) => [...doc.querySelectorAll(selector)].map(node => node.getAttribute(attribute));
-  for (const [selector, attribute] of [['section[id]', 'id'], ['a[href]', 'href']]) {
-    assert.deepEqual(values(en, selector, attribute), values(es, selector, attribute));
-  }
+  assert.deepEqual(values(en, 'section[id]', 'id'), values(es, 'section[id]', 'id'));
+  const localizedLegalRoutes = new Map([
+    ['/arrepentimiento', '/withdrawal'],
+    ['/baja', '/cancel-service'],
+    ['/terms', '/terms-en'],
+    ['/privacy', '/privacy-en'],
+    ['/refunds', '/refunds-en'],
+  ]);
+  assert.deepEqual(values(en, 'a[href]', 'href'),
+    values(es, 'a[href]', 'href').map(href => localizedLegalRoutes.get(href) ?? href));
   assert.equal(en.querySelector('.lp-hero-screen img').hasAttribute('src'), false);
   assert.equal(en.querySelector('.lp-hero-screen img').hasAttribute('srcset'), false);
   assert.ok(en.querySelector('.lp-hero-screen source:not([media])').srcset.startsWith('/landing/product/en/inicio-desktop-'));

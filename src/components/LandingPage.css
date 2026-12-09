@@ -397,3 +397,53 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-page * { scroll-behavior: auto; }
 }
+/* Legal utility links: visible on first visit but visually secondary to the product hero. */
+.landing-page .lp-consumer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.85rem;
+  padding-block: 0.25rem 0;
+}
+.landing-page .lp-consumer-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 0.1rem;
+  color: var(--fit-quiet);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.landing-page .lp-consumer-actions a:hover {
+  color: var(--fit-ink);
+}
+@media (max-width: 480px) {
+  .landing-page .lp-consumer-actions {
+    justify-content: center;
+    column-gap: 0.6rem;
+    row-gap: 0;
+  }
+  .landing-page .lp-consumer-actions a {
+    min-block-size: 44px;
+    font-size: 0.75rem;
+    text-align: center;
+  }
+}
+
+/* Public support schedule with clearly identified customer service owner. */
+.landing-page .lp-support-hours {
+  flex: 1 0 100%;
+  margin: 0;
+  padding-block-start: 0.25rem;
+  color: var(--fit-quiet);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: right;
+}
+@media (max-width: 48rem) {
+  .landing-page .lp-support-hours { text-align: left; }
+}

@@ -119,7 +119,7 @@ const es = {
     title: 'Empezá con lo que hiciste hoy.',
     intro: 'Creá tu cuenta y registrá tu primera comida o entrenamiento.',
   },
-  footer: { linksLabel: 'Enlaces de Calori' },
+  footer: { linksLabel: 'Enlaces de Calori', terms: 'Términos', privacy: 'Privacidad', refunds: 'Reembolsos y arrepentimiento', contact: 'Contacto', consumerActions: 'Solicitudes de consumidores', supportArea: 'Área responsable: Atención al cliente de Calori', supportHours: 'Atención: lunes a viernes hábiles, de 9:00 a 17:00 (hora de Argentina)', withdrawal: 'BOTÓN DE ARREPENTIMIENTO', cancelService: 'BOTÓN DE BAJA DE SERVICIO' },
 } as const;
 
 type TranslationShape<T> = T extends string ? string : { [Key in keyof T]: TranslationShape<T[Key]> };
@@ -246,7 +246,7 @@ const en = {
     title: 'Start with what you did today.',
     intro: 'Create an account and log your first meal or workout.',
   },
-  footer: { linksLabel: 'Calori links' },
+  footer: { linksLabel: 'Calori links', terms: 'Terms', privacy: 'Privacy', refunds: 'Refunds & withdrawal', contact: 'Contact', consumerActions: 'Consumer requests', supportArea: 'Responsible team: Calori Customer Support', supportHours: 'Hours: Monday–Friday, business days, 9:00 AM–5:00 PM (Argentina time, UTC−3)', withdrawal: 'WITHDRAWAL REQUEST', cancelService: 'SERVICE CANCELLATION' },
 } as const satisfies LandingCopy;
 
 export const landing = { es, en };
