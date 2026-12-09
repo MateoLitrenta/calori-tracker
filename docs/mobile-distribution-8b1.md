@@ -1,0 +1,28 @@
+# Distribución móvil · Etapa 8B.1
+
+Calori comparte el código React y los proyectos Capacitor de 8A. Los builds móviles reutilizan acceso directo, PKCE, ciclo de vida, almacenamiento de sesión de Android y transporte explícito para la API de Calori, Auth y PostgREST. Las configuraciones nativas actuales y la CI de APK Debug y simulador corresponden a Calori Lab.
+
+## Entornos
+
+- **Calori Lab** (`app.caloritracker.lab`). `npm run mobile:build` o `npm run mobile:build -- lab` genera `dist-mobile`. Usa los servicios locales de la [guía de 8A](mobile-foundation-8a.md), `.env.mobile.local` y el acuse `synthetic-only`. El backend del laboratorio usa cuentas de prueba y respuestas de IA simuladas.
+- **Calori Beta** (`app.caloritracker.beta`, propuesto para Android/iOS). `npm run mobile:build -- beta` generará `dist-mobile-beta` al aprobar destinos y completar `mobile-beta.local`.
+- **Calori** (`app.caloritracker`, propuesto para Android/iOS). `npm run mobile:build -- production` generará `dist-mobile-production` al aprobar destinos y completar `mobile-production.local`.
+
+Beta y producción están desactivados en `build/mobileDistribution.ts`. Su activación requiere revisar un API, un proyecto de datos/autenticación y un origen de enlaces por canal. Para beta, usar un proyecto y usuarios de staging independientes. Confirmar que su API valida el emisor y el proyecto de staging y que sus servicios internos, credenciales, correo y datos corresponden al mismo entorno.
+
+El archivo local es JSON con cinco campos exactos: `channel`, `apiOrigin`, `supabaseUrl`, `authOrigin` y `supabasePublishableKey`. El compilador compara cada origen con la lista versionada. Acepta HTTPS en el puerto estándar con nombres DNS; rechaza HTTP, IP, hosts locales, URL con credenciales, destinos cruzados y claves privadas o JWT antiguos en distribución. La clave publicable debe pertenecer al proyecto y validarse en el entorno antes de empaquetar. El canal beta también rechaza el sitio web y el proyecto de producción conocidos. La política de nombres requiere verificar DNS y la infraestructura de cada destino antes de su aprobación.
+
+Vite desactiva la carga automática de variables cliente en móvil y compila sólo los valores validados. Los tres directorios de salida se ignoran en Git. Beta y producción producen `calori-distribution.json` con identidad propuesta, enlaces permitidos, red segura y ventas desactivadas. El contrato excluye la clave publicable. La app de distribución requiere un host Capacitor. La API nativa permite únicamente las rutas existentes de IA, objetivos, estado comercial y código de barras. El cliente rechaza checkout y portal de Paddle dentro de la app.
+
+## Enlaces, compilación y firma
+
+1. Revisar los identificadores propuestos y aprobar los orígenes. Cada entorno usa `/mobile/auth/callback` y `/mobile/auth/recovery` sobre su propio dominio. Dar de alta ambos destinos exactos en Auth del **entorno correspondiente** cuando se autorice activarlo. Configurar entrega de correo y comprobar el verificador PKCE en la instalación que inició el flujo.
+2. Aplicar el contrato de distribución a las configuraciones nativas antes de empaquetar un canal. Android requiere su `applicationId`, filtros App Links verificados y `/.well-known/assetlinks.json` con la huella de firma. iOS requiere `PRODUCT_BUNDLE_IDENTIFIER`, Associated Domains, archivo `apple-app-site-association` y firma del equipo. Limitar las asociaciones web a las dos rutas y mantener App Transport Security y cleartext deshabilitado en Android. Si Android declara también `http` en el filtro por compatibilidad con verificación, el receptor debe ignorarlo. Capacitor ya entrega URLs de inicio y el evento `appUrlOpen`. [Android App Links](https://developer.android.com/training/app-links/add-applinks) · [iOS Associated Domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains) · [Retornos de Supabase Auth](https://supabase.com/docs/guides/auth/native-mobile-deep-linking)
+3. `npm run mobile:sync`, `mobile:android` y `mobile:ios` empaquetan sólo Lab. Para compilar un Android Debug en Windows hacen falta Node 24/npm 11, JDK 21 con `javac`, Android SDK 36 y Build Tools 35.0.0. Configurar `JAVA_HOME` y `ANDROID_HOME` localmente. iOS se compila y firma en macOS con Xcode 26 o posterior. Las excepciones HTTP locales viven en el manifiesto Android Debug y el Info.plist iOS Debug generado. Validar el manifiesto y plist del binario de distribución antes de firmar.
+4. Probar en un iPhone y un Android físicos con cuentas de prueba. Completar confirmación y recuperación con la app cerrada y en segundo plano, rechazar enlaces vencidos, usados o de otro canal, y verificar persistencia, cierre y cambio de cuenta. Completar primero la prueba de configuración y firma interna. La CI valida el contrato y el laboratorio con datos sintéticos.
+
+## Compatibilidad de Windows y próximos pasos
+
+El runner del portal Paddle Sandbox exige un archivo privado con permisos POSIX. Windows devuelve `0666` al crear el archivo temporal con `0600`, lo que bloquea dos pruebas antes de cargar Playwright. Se conserva la validación. Dar soporte al runner en Windows requiere validar propietario y DACL de manera equivalente y agregar regresiones para archivos accesibles a otros usuarios. Mientras tanto, ejecutar ese ensayo en Linux o macOS.
+
+8B.2 abarca cámara, galería, fotografías y micrófono nativos, con permisos, cancelación, reintentos y pruebas en equipos físicos. Quedan pendientes la activación aislada de beta, los perfiles nativos de distribución, la firma y la prueba real de enlaces y correo. La eliminación integral de cuentas y las compras nativas corresponden a entregas propias.

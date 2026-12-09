@@ -29,8 +29,8 @@ Registrar proteínas, carbohidratos y grasas en gramos en los flujos de texto, f
 
 La implementación separa persistencia, registro y revisión, visualización y contexto del Coach. Datos incorpora la evolución por semana, mes y año. [Contrato y etapas verificables](macronutrientes.md)
 
-## Quinta entrega · Código de barras en revisión
+## Quinta entrega · Código de barras integrado
 
-[Arquitectura, límites y licencia](codigo-de-barras.md)
+El PR #127 se integró en `main` como `f0513bde627da44939e04acd7afbeb16413154b8`. [PR #127](https://github.com/MateoLitrenta/calori-tracker/pull/127) · [Arquitectura, límites y licencia](codigo-de-barras.md)
 
 Escanear con la cámara o ingresar el código, buscar el producto y mostrar su información nutricional. Pedir la cantidad consumida y su unidad, recalcular los valores y presentar la revisión antes de confirmar una vez. Contemplar producto desconocido, datos incompletos, red y permisos de cámara. La verificación de lectura con envases corresponde a dispositivos físicos.

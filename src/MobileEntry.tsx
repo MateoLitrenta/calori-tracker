@@ -10,9 +10,14 @@ import { access } from './i18n/access';
 import { AppStoreProvider } from './hooks/useAppStore';
 import { supabase } from './lib/supabase';
 import { createMobileAuthController, type MobileAuthState } from './lib/mobileAuth.ts';
+import { getMobileEnvironment } from './lib/mobileEnvironment.ts';
 import { attachMobileLifecycle } from './lib/mobileLifecycle.ts';
 import { dispatchNativeBack } from './lib/nativeNavigation.ts';
 import './MobileLayout.css';
+
+const mobile = getMobileEnvironment();
+if (!mobile) throw new Error('Missing Calori mobile configuration');
+const { authCallback, recoveryCallback } = mobile;
 
 // Callback credentials stay in the native event, never in WebView history or logs.
 history.replaceState(null, '', '/');
@@ -48,7 +53,7 @@ export function MobileRoot() {
   };
 
   useEffect(() => {
-    const authController = createMobileAuthController(supabase.auth, setState);
+    const authController = createMobileAuthController(supabase.auth, setState, { authCallback, recoveryCallback });
     controller.current = authController;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(authController.onAuthStateChange);
     let dispose: (() => Promise<void>) | undefined;

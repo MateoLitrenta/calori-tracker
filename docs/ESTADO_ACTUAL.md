@@ -1,6 +1,16 @@
 # Estado actual de Calori
 
-## Quinta entrega · Código de barras en revisión
+## Etapa 8B.1 · Preparación de la distribución móvil
+
+La propuesta reutiliza Capacitor, el cliente de acceso PKCE y el transporte nativo de 8A. Define bundles separados para Calori Lab, beta y producción. Beta y producción requieren destinos HTTPS revisados por entorno y permanecen desactivados. Los proyectos nativos existentes empaquetan Calori Lab. Los pasos para asociados de dominio, firma y pruebas en teléfonos están en la [guía de distribución](mobile-distribution-8b1.md).
+
+## Páginas legales públicas integradas
+
+El PR #128 se integró en `main` como `16748c5c36d4f477dad7a466f957bd189f5ca9b1`. Incluye Términos, Privacidad, Reembolsos, Arrepentimiento, Baja y solicitud de eliminación de cuenta en español e inglés. La solicitud por correo inicia la atención manual. [PR #128](https://github.com/MateoLitrenta/calori-tracker/pull/128) · [Revisión y procedimiento de atención](paddle-live-legal-review.md)
+
+## Quinta entrega · Código de barras integrado
+
+El PR #127 se integró en `main` como `f0513bde627da44939e04acd7afbeb16413154b8`. [PR #127](https://github.com/MateoLitrenta/calori-tracker/pull/127)
 
 Agregar comida permite buscar un producto por código manual o cámara y calcular la cantidad consumida antes de revisar y guardar. Open Food Facts se consulta desde un endpoint autenticado de Calori. Se reutiliza el guardado atómico con macronutrientes y las ventas siguen desactivadas. Las comprobaciones con envases y cámaras de teléfonos físicos tienen su propio alcance. [Arquitectura y licencia](codigo-de-barras.md) · [Capturas y laboratorio](evidence/codigo-de-barras/README.md)
 

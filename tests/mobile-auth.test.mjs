@@ -45,7 +45,7 @@ test('the shared client preserves web defaults and injects the local bridge only
   assert.equal(android[2].auth.storageKey, mobile.supabaseUrl);
   assert.equal(android[2].global.fetch.name, 'nativeLabFetch');
   const before = globalThis.__mobileClientCreations;
-  await assert.rejects(loadClient(null, true), /Missing Calori mobile laboratory configuration/);
+  await assert.rejects(loadClient(null, true), /Missing Calori mobile configuration/);
   assert.equal(globalThis.__mobileClientCreations, before, 'a wrong native bundle never instantiates the remote client');
 });
 

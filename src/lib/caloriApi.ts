@@ -1,4 +1,4 @@
-import { getMobileEnvironment, isNativePlatform, validateMobileEnvironment, type MobileEnvironment } from './mobileEnvironment.ts';
+import { getMobileEnvironment, isNativePlatform, type MobileEnvironment } from './mobileEnvironment.ts';
 
 export interface CaloriRequestInit extends RequestInit { timeoutMs?: number }
 
@@ -102,7 +102,10 @@ export function createCaloriApiRequest(dependencies: ApiDependencies) {
       return dependencies.webRequest(path, init);
     }
     const url = targetUrl(path, environment);
-    if (!native) return dependencies.webRequest(url, init);
+    if (!native) {
+      if (environment.channel !== 'lab') throw transportError();
+      return dependencies.webRequest(url, init);
+    }
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) throw transportError();
     const method = (init.method ?? 'GET').toUpperCase();
     const headers = new Headers(init.headers);
@@ -130,22 +133,18 @@ export function createCaloriApiRequest(dependencies: ApiDependencies) {
  * are outside this first laboratory adapter and are explicitly unsupported.
  */
 export function createNativeSupabaseFetch(environment: MobileEnvironment, nativeRequest: NativeRequest = nativeHttpRequest): typeof fetch {
-  const validated = validateMobileEnvironment({
-    VITE_CALORI_MOBILE: 'true', VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only',
-    VITE_CALORI_API_ORIGIN: environment.apiOrigin,
-    VITE_CALORI_SUPABASE_URL: environment.supabaseUrl,
-    VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: environment.supabasePublishableKey,
-  });
+  // This snapshot comes from the validated, channel-specific build configuration.
+  const { supabaseUrl, supabasePublishableKey } = environment;
   return async (input, init) => {
     let request: Request;
     try { request = new Request(input, init); } catch { throw transportError(); }
     throwIfAborted(request.signal);
     const url = new URL(request.url);
-    if (url.origin !== validated.supabaseUrl || url.username || url.password || url.hash) throw transportError();
-    if (url.pathname.startsWith('/storage/')) throw new Error('Supabase Storage is unavailable in this mobile laboratory');
+    if (url.origin !== supabaseUrl || url.username || url.password || url.hash) throw transportError();
+    if (url.pathname.startsWith('/storage/')) throw new Error('Supabase Storage is unavailable on mobile');
     if (!['/auth/v1/', '/rest/v1/'].some(prefix => url.pathname.startsWith(prefix)) ||
         !['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) ||
-        request.headers.get('apikey') !== validated.supabasePublishableKey) throw transportError();
+        request.headers.get('apikey') !== supabasePublishableKey) throw transportError();
     if (init?.body != null && typeof init.body !== 'string') {
       throw new Error('Only JSON requests are supported by the native Supabase laboratory');
     }

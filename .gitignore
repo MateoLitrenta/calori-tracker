@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 dist-mobile
+dist-mobile-beta
+dist-mobile-production
 mobile-artifacts
 *.local
 .env

@@ -1,5 +1,7 @@
 # Base móvil · Etapa 8A
 
+La [guía de 8B.1](mobile-distribution-8b1.md) describe los canales de distribución y conserva esta guía para Calori Lab.
+
 Esta entrega parte de `main` en `90d20b94043f04095c177d165812fee7d1071fb9`, después de integrar el PR #121 y cerrar la asociación Paddle–RevenueCat de 7C.2. Agrega una app de laboratorio con el código de Calori incluido en el paquete nativo. El identificador es `app.caloritracker.lab` y el nombre visible es **Calori Lab**.
 
 El alcance es preparar y verificar la base de Android e iOS: empaquetado, acceso, retorno desde correo, navegación y conexión con servicios locales. El siguiente recorrido con cuentas sintéticas se hace en la Mac. Esta entrega no habilita ventas, no aplica SQL a Supabase remoto y no publica versiones en las tiendas. La integración comercial de 7C.2 permanece cerrada; no hace falta repetir sus compras.

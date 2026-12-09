@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { projectRoot, run, runNode } from './environment.mjs';
 
 try {
+  if (process.argv.length !== 2) throw new Error('This command builds only the Calori Lab simulator app');
   if (process.platform !== 'darwin') throw new Error('An iOS simulator build requires macOS and Xcode 26 or later');
   await runNode('scripts/mobile/sync.mjs', ['ios']);
   await run('xcodebuild', [
