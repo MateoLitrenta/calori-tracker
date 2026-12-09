@@ -33,33 +33,46 @@ export function readMobileLabConfiguration(environment = process.env) {
   }
   const port = Number(environment.CALORI_MOBILE_LAB_PORT ?? '8787');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid mobile gateway port');
+  const quotaMode = environment.CALORI_MOBILE_LAB_QUOTA_MODE ?? 'technical';
+  if (quotaMode !== 'technical' && quotaMode !== 'commercial') throw new Error('Invalid mobile laboratory quota mode');
   validateMobileEnvironment({
     VITE_CALORI_MOBILE: 'true', VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only',
     VITE_CALORI_API_ORIGIN: 'http://127.0.0.1:' + port,
     VITE_CALORI_SUPABASE_URL: url.origin, VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: key,
   });
-  return { supabaseUrl: url.origin, publishableKey: key, port };
+  return { supabaseUrl: url.origin, publishableKey: key, port, quotaMode };
 }
 
 function syntheticGeminiResponse(init) {
-  let systemInstruction;
+  let request;
   try {
-    if (typeof init?.body === 'string') {
-      systemInstruction = JSON.parse(init.body)?.systemInstruction?.parts?.[0]?.text;
-    }
+    if (typeof init?.body === 'string') request = JSON.parse(init.body);
   } catch {
-    // Requests without a recognizable system instruction use the chat fixture.
+    // Requests without a recognizable prompt use the chat fixture.
   }
+  const systemInstruction = request?.systemInstruction?.parts?.[0]?.text;
+  const parts = request?.contents?.[0]?.parts;
+  const [prompt, audio] = Array.isArray(parts) ? parts : [];
+  const transcribe = systemInstruction === undefined
+    && typeof prompt?.text === 'string' && prompt.text.startsWith('Transcribí fielmente el audio en el idioma en que se habla')
+    && typeof audio?.inlineData?.mimeType === 'string' && audio.inlineData.mimeType.startsWith('audio/');
   const estimateMeal = typeof systemInstruction === 'string'
     && systemInstruction.startsWith('Estimá las calorías y los macronutrientes de la comida descrita o visible.');
-  const result = estimateMeal ? {
-    calories: 320, description: 'Comida sintética del laboratorio',
-    assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
-    proteinG: 14, carbsG: 39, fatG: 12,
-  } : {
-    reply: 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.',
-    actions: [], presentation: 'none',
-  };
+  let result;
+  if (transcribe) {
+    result = { transcript: 'Hoy caminé veinte minutos. This is a Calori Lab dictation test.' };
+  } else if (estimateMeal) {
+    result = {
+      calories: 320, description: 'Comida sintética del laboratorio',
+      assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
+      proteinG: 14, carbsG: 39, fatG: 12,
+    };
+  } else {
+    result = {
+      reply: 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.',
+      actions: [], presentation: 'none',
+    };
+  }
   return Response.json({
     candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
     usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
@@ -97,11 +110,12 @@ export async function startMobileLab(configuration, options = {}) {
     CALORI_MOBILE_LAB_SUPABASE_URL: configuration.supabaseUrl,
     CALORI_MOBILE_LAB_PUBLISHABLE_KEY: configuration.publishableKey,
     CALORI_MOBILE_LAB_PORT: String(configuration.port),
+    CALORI_MOBILE_LAB_QUOTA_MODE: configuration.quotaMode,
   });
   const originalFetch = globalThis.fetch;
   const overrides = {
     CALORI_PADDLE_SANDBOX_SALES: 'false',
-    CALORI_COMMERCIAL_REQUIRE_SCHEMA: 'false',
+    CALORI_COMMERCIAL_REQUIRE_SCHEMA: String(config.quotaMode === 'commercial'),
     GEMINI_API_KEY: 'synthetic-mobile-laboratory',
     AI_TEXT_DAILY_LIMIT: '30', AI_IMAGE_DAILY_LIMIT: '10', AI_AUDIO_DAILY_LIMIT: '10',
   };
@@ -136,7 +150,13 @@ export async function startMobileLab(configuration, options = {}) {
       if (url.origin === 'https://generativelanguage.googleapis.com') return Promise.resolve(syntheticGeminiResponse(init));
       if (url.origin === 'https://world.openfoodfacts.org') return Promise.resolve(syntheticOpenFoodFactsResponse(url));
       if (url.origin !== config.supabaseUrl) return Promise.reject(new Error('Network destination outside the mobile laboratory'));
-      return originalFetch(input, { ...init, redirect: 'error' });
+      const response = originalFetch(input, { ...init, redirect: 'error' });
+      if (config.quotaMode !== 'commercial' || url.pathname !== '/rest/v1/rpc/get_commercial_entitlements') return response;
+      // An explicit commercial rehearsal must not fall back to the technical counter.
+      return response.then(async result => {
+        if (!result.ok || (await result.clone().json()).enabled === true) return result;
+        return Response.json({ error: 'Commercial quotas are disabled in the local project' }, { status: 503 });
+      });
     };
     server = createServer(async (incoming, outgoing) => {
       try {

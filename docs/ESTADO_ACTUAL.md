@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 8B.2B · Micrófono y dictado en revisión
+
+Calori Lab reutiliza el grabador y el medidor de voz del Coach en Capacitor. Finalizar añade texto editable al borrador. El transporte comprueba la identidad de quien inició la toma y el ciclo de vida nativo libera el micrófono al pasar a segundo plano. La revisión depende del PR #130 y se mantiene en el laboratorio sintético. [Implementación y controles](mobile-dictation-8b2b.md)
+
 ## Etapa 8B.2A · Cámara, fotos y galería móvil
 
 La rama de revisión de 8B.2A integra las acciones nativas de cámara y galería en el borrador de comida y en Coach, y la galería en Perfil. Preserva la revisión, el guardado atómico y las cuotas existentes. Las fotos privadas usan las políticas de Storage vigentes y el escáner conserva ZXing y la entrada manual. La comprobación de cámaras físicas y el dictado corresponden a sus recorridos posteriores. [Implementación y validación](mobile-media-8b2a.md)

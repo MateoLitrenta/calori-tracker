@@ -1,9 +1,28 @@
+import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { coach } from '../i18n/coach.ts';
 import type { Language } from '../i18n/language.ts';
 
 export interface CoachDictation {
   finish(): void;
   cancel(): void;
+}
+
+// Native permission sheets can briefly take focus. Listen for backgrounding,
+// rather than iOS willResignActive or Android onPause.
+export function watchCoachDictationInterruption(interrupt: () => void): () => void {
+  const onVisibility = () => { if (document.hidden) interrupt(); };
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener?.('pagehide', interrupt);
+  const platform = Capacitor.getPlatform();
+  const subscription = (platform === 'ios' ? App.addListener('pause', interrupt)
+    : platform === 'android' ? App.addListener('appStateChange', ({ isActive }) => { if (!isActive) interrupt(); })
+    : undefined)?.catch(() => undefined);
+  return () => {
+    window.removeEventListener?.('pagehide', interrupt);
+    document.removeEventListener('visibilitychange', onVisibility);
+    void subscription?.then(handle => handle?.remove()).catch(() => {});
+  };
 }
 
 const allowedAudioTypes = new Set(['audio/webm', 'audio/ogg', 'audio/opus', 'audio/mpeg',
@@ -23,6 +42,7 @@ export function recordCoachDictation(stream: MediaStream, complete: (result: Blo
   const copy = coach[language].error;
   const interrupted = copy.microphoneInterrupted, unsupported = copy.audioFormat;
   const tracks = stream.getTracks();
+  const native = Capacitor.isNativePlatform();
   let recorder: MediaRecorder;
   try {
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
@@ -40,8 +60,10 @@ export function recordCoachDictation(stream: MediaStream, complete: (result: Blo
 
   function releaseDevice() {
     clearTimeout(deadline);
-    document.removeEventListener('visibilitychange', onVisibility);
-    tracks.forEach(track => track.removeEventListener('ended', onEnded));
+    tracks.forEach(track => {
+      track.removeEventListener('ended', onEnded);
+      if (native) track.removeEventListener('mute', onMute);
+    });
     recorder.onstop = recorder.onerror = recorder.ondataavailable = null;
     try {
       if (recorder.state !== 'inactive') recorder.stop();
@@ -56,13 +78,14 @@ export function recordCoachDictation(stream: MediaStream, complete: (result: Blo
   }
 
   function onEnded() { settle(new Error(interrupted)); }
-  function onVisibility() {
-    if (document.hidden) settle(new Error(copy.dictationStopped));
-  }
+  function onMute() { if (!finishing) onEnded(); }
   function finish() {
     if (settled || finishing) return;
     if (recorder.state === 'inactive') { onEnded(); return; }
     finishing = true;
+    clearTimeout(deadline);
+    // A suspended or disconnected recorder may never emit its terminal event.
+    deadline = setTimeout(onEnded, 3_000);
     try { recorder.stop(); } catch { onEnded(); }
   }
 
@@ -77,8 +100,10 @@ export function recordCoachDictation(stream: MediaStream, complete: (result: Blo
     const blob = new Blob(chunks, { type });
     settle(blob.size > 3 * 1024 * 1024 ? new Error(copy.tooLongRecording) : blob);
   };
-  tracks.forEach(track => track.addEventListener('ended', onEnded));
-  document.addEventListener('visibilitychange', onVisibility);
+  tracks.forEach(track => {
+    track.addEventListener('ended', onEnded);
+    if (native) track.addEventListener('mute', onMute);
+  });
   try {
     if (document.hidden || !tracks.length || tracks.some(track => track.readyState === 'ended')) throw new Error(interrupted);
     recorder.start();

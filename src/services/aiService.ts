@@ -1,7 +1,7 @@
 import type { Language } from '../i18n/language.ts';
 import { aiMessages } from '../i18n/aiMessages.ts';
 import type { CoachContext } from '../utils/coachContext';
-import { requestAI } from './aiTransport.ts';
+import { requestAI, type AIRequestContext } from './aiTransport.ts';
 import { MEAL_MACRO_KEYS, normalizeMacroGrams, readMealMacros, type MealMacros } from '../lib/mealMacros.ts';
 import { parseGoalProposal, promisesGoalConfirmation, type CoachGoalProposal } from '../utils/coachGoals.ts';
 import { parseGoalDecision, type CoachGoalDecision, type CoachGoalDecisionInput } from '../utils/coachGoalDecision.ts';
@@ -134,8 +134,9 @@ export async function generateAIResponse(
   return goalProposal ? { ...result, goalProposal } : withoutGoals();
 }
 
-export async function transcribeAudio(attachment: Extract<MediaAttachment, { kind: 'audio' }>, language: Language = 'es'): Promise<string> {
-  const payload = await requestAI({ mode: 'transcribe', attachment, language });
+export async function transcribeAudio(attachment: Extract<MediaAttachment, { kind: 'audio' }>, language: Language = 'es',
+  context?: AIRequestContext): Promise<string> {
+  const payload = await requestAI({ mode: 'transcribe', attachment, language }, undefined, context);
   if (typeof payload.transcript !== 'string' || !payload.transcript.trim()) {
     throw new Error(aiMessages[language].audio);
   }

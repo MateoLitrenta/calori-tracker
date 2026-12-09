@@ -32,6 +32,24 @@ test('all AI modes send the current session bearer and never a client user ID', 
   }
 });
 
+test('a take cannot be uploaded with a different account or after canceling while resolving the session', async t => {
+  const mock = client(t, () => Response.json({ transcript: 'Audio de prueba' }));
+  const audio = { kind: 'audio', mimeType: 'audio/mp4', data: 'YWJj' };
+  const session = { access_token: 'synthetic-access-token', user: { id: 'account-b' } };
+  supabase.auth.getSession = async () => ({ data: { session }, error: null });
+  await assert.rejects(transcribeAudio(audio, 'es', { expectedOwner: 'account-a' }), error => error.status === 401);
+  assert.equal(mock.requests.length, 0);
+
+  let finishSession;
+  const controller = new AbortController();
+  supabase.auth.getSession = () => new Promise(resolve => { finishSession = resolve; });
+  const pending = transcribeAudio(audio, 'es', { expectedOwner: 'account-b', signal: controller.signal });
+  controller.abort();
+  finishSession({ data: { session }, error: null });
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(mock.requests.length, 0);
+});
+
 test('goal decisions round-trip only an opaque token and a choice, then accept valid mixed proposals', async t => {
   const goal = { type: 'workout_sessions', activity: 'gym', target: 10,
     startDate: '2026-10-01', endDate: '2026-10-31', stepThreshold: null };

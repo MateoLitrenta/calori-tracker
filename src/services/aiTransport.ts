@@ -3,7 +3,7 @@ import { aiMessages } from '../i18n/aiMessages.ts';
 import { commercialCopy, isCommercialError } from '../i18n/commercial.ts';
 import { supabase } from '../lib/supabase.ts';
 import { notifyCommercialStatusChanged } from '../lib/commercialStatusStore.ts';
-import { requestCaloriApi } from '../lib/caloriApi.ts';
+import { requestCaloriApi, throwIfAborted } from '../lib/caloriApi.ts';
 
 export class AIRequestError extends Error {
   status: number;
@@ -27,8 +27,12 @@ const failure = (language: Language, status: number, retryAfterSeconds?: number)
     : status === 429 ? 'quota_exceeded' : 'service_unavailable', retryAfterSeconds);
 };
 
-export async function requestAI(body: Record<string, unknown>, operationId = crypto.randomUUID()): Promise<any> {
+export interface AIRequestContext { expectedOwner?: string; signal?: AbortSignal }
+
+export async function requestAI(body: Record<string, unknown>, operationId = crypto.randomUUID(),
+  { expectedOwner, signal }: AIRequestContext = {}): Promise<any> {
   const language = body.language === 'en' ? 'en' : 'es';
+  throwIfAborted(signal);
   let token: string | undefined;
   let ownerId: string | undefined;
   try {
@@ -40,8 +44,11 @@ export async function requestAI(body: Record<string, unknown>, operationId = cry
     if (error instanceof AIRequestError) throw error;
     throw failure(language, 503);
   }
-  if (!token) throw failure(language, 401);
+  throwIfAborted(signal);
+  if (!token || (expectedOwner !== undefined && expectedOwner !== ownerId)) throw failure(language, 401);
   const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  signal?.addEventListener('abort', abort, { once: true });
   const timer = setTimeout(() => controller.abort(), 60000);
   try {
     const response = await requestCaloriApi('/api/ai/chat', { method: 'POST', signal: controller.signal, timeoutMs: 60_000,
@@ -49,6 +56,7 @@ export async function requestAI(body: Record<string, unknown>, operationId = cry
     const usageChanged = response.headers.get('X-Calori-Usage-Changed') === '1';
     if (ownerId && usageChanged) notifyCommercialStatusChanged(ownerId);
     const payload = await response.json().catch(() => undefined);
+    throwIfAborted(signal);
     if (!response.ok) {
       const seconds = Number(response.headers.get('Retry-After'));
       const retryAfter = Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
@@ -64,5 +72,8 @@ export async function requestAI(body: Record<string, unknown>, operationId = cry
   } catch (error) {
     if (error instanceof AIRequestError) throw error;
     throw failure(language, 503);
-  } finally { clearTimeout(timer); }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
 }
