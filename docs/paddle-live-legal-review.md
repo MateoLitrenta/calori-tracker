@@ -52,3 +52,9 @@
 ## Horario declarado por el titular
 
 El titular confirmó que puede atender consultas y reclamos **lunes a viernes hábiles, de 9:00 a 17:00 (hora de Argentina)**. Quedó indicado en el footer de la landing y en las páginas legales ES/EN, junto al área responsable y el canal de correo. No se implementó atención automática; antes de habilitar ventas es obligatorio ensayar el flujo manual de solicitudes y su código de gestión dentro de 24 horas.
+
+## Prueba real del canal de soporte
+
+- [x] Solicitud simulada de baja enviada al correo de soporte, identificada claramente como prueba y sin suscripción real (`CALORI-TEST-001`). El usuario confirmó que el mensaje llegó a `mateolitrenta@tay-kay.com`.
+- [ ] Responder **desde el correo de soporte** al remitente de la prueba con un código de gestión (`CAL-20261209-0001`) y constancia de que no se realizó ningún cobro, cancelación ni reembolso; confirmar recepción de la respuesta en el buzón remitente.
+- [ ] Probar el proceso manual de casos distintos (arrepentimiento, baja, eliminación de datos) y comprobar atención, registro privado y plazos. No considerar la recepción de un email como validación legal completa.
