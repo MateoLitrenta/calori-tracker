@@ -125,7 +125,7 @@ const render = (messages = []) => conversation(messages).render();
 
 function dictationFixture(t, language = 'es') {
   const replace = (object, name, value) => replaceDictationGlobal(t, object, name, value);
-  replace(globalThis, 'window', {});
+  replace(globalThis, 'window', new EventTarget());
   replace(globalThis, 'document', Object.assign(new EventTarget(), { visibilityState: 'visible', hidden: false }));
   replace(globalThis, 'requestAnimationFrame', cb => { cb(); return 1; });
   const { device, tracks, recorders } = installDictationDevice(t);
@@ -144,6 +144,45 @@ function dictationFixture(t, language = 'es') {
   editor().props.onChange({ target: { value: 'Borrador sintético' } });
   return { device, recorders, tracks, transcripts, languages, errors, find, mic, editor };
 }
+
+test('canceling an active take releases the input, discards bytes, and preserves the draft', async t => {
+  const { recorders, tracks, transcripts, errors, mic, editor, find } = dictationFixture(t);
+  await mic().props.onClick();
+  recorders[0].chunk();
+  const cancel = find(element => hasClass(element, 'chat-cancel-dictation')).props.onClick;
+  cancel(); cancel();
+  await new Promise(setImmediate);
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.equal(transcripts.length, 0);
+  assert.equal(errors.length, 0);
+  assert.equal(mic().props.disabled, false);
+  assert.equal(editor().props.value, 'Borrador sintético');
+});
+
+test('leaving the page discards a pending transcript and frees the next take', async t => {
+  const { recorders, tracks, mic, editor, find } = dictationFixture(t);
+  let complete, context, started;
+  const dispatched = new Promise(resolve => { started = resolve; });
+  replaceDictationGlobal(t, globalThis.__chatViewHarness, 'transcribeAudio', (_audio, _language, request) => {
+    context = request;
+    started();
+    return new Promise(resolve => { complete = resolve; });
+  });
+  await mic().props.onClick();
+  recorders[0].chunk();
+  find(element => hasClass(element, 'chat-finish-dictation')).props.onClick();
+  await dispatched;
+  assert.equal(context.expectedOwner, 'user-a');
+  window.dispatchEvent(new Event('pagehide'));
+  assert.equal(tracks[0].readyState, 'ended');
+  assert.equal(context.signal.aborted, true);
+  await mic().props.onClick();
+  complete('Texto tardío del primer intento');
+  await new Promise(setImmediate);
+  assert.equal(editor().props.value, 'Borrador sintético');
+  assert.ok(find(element => hasClass(element, 'chat-finish-dictation')));
+  find(element => hasClass(element, 'chat-cancel-dictation')).props.onClick();
+});
 
 test('dictation rejects an unsolicited stop with partial bytes and can immediately start again', async t => {
   const { recorders, tracks, transcripts, errors, mic, editor } = dictationFixture(t);

@@ -35,6 +35,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Calori uses the camera when you choose to scan a product barcode or take a meal or Coach photo.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Calori uses the microphone only when you choose to dictate a message to Coach.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Calori uses only the photos you choose for meals, Coach attachments, or your profile.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

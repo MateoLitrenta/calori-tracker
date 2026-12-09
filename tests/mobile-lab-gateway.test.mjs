@@ -36,6 +36,7 @@ test('mobile gateway executes real handlers against isolated Auth and synthetic 
   const owner = '10000000-0000-4000-8000-000000000001';
   let acceptedToken, authCalls = 0;
   const quotaRequests = [];
+  let allowAudio = true;
   const auth = createServer(async (request, response) => {
     if (request.url === '/rest/v1/rpc/reserve_ai_quota') {
       if (request.method !== 'POST' || request.headers.apikey !== serviceKey || request.headers.authorization) {
@@ -44,9 +45,10 @@ test('mobile gateway executes real handlers against isolated Auth and synthetic 
       }
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
-      quotaRequests.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      quotaRequests.push(payload);
       response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({ allowed: true, retry_after_seconds: 60 }));
+      response.end(JSON.stringify({ allowed: payload.p_category !== 'audio' || allowAudio, retry_after_seconds: 60 }));
       return;
     }
     authCalls += 1;
@@ -98,7 +100,43 @@ test('mobile gateway executes real handlers against isolated Auth and synthetic 
     assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
     proteinG: 14, carbsG: 39, fatG: 12,
   });
+  const aiRequest = (body, authorized = true) => originalFetch(lab.url + '/api/ai/chat', {
+    method: 'POST', headers: { Origin: 'capacitor://localhost', 'Content-Type': 'application/json',
+      ...(authorized && { Authorization: 'Bearer ' + acceptedToken }),
+    }, body: JSON.stringify(body),
+  });
+  const audio = { kind: 'audio', mimeType: 'audio/mp4', data: 'YWJj' };
+  const dictation = { mode: 'transcribe', language: 'en', attachment: audio };
+  assert.equal((await aiRequest(dictation, false)).status, 401);
+  assert.equal((await aiRequest({ ...dictation, attachment })).status, 400);
+  assert.equal((await aiRequest({ ...dictation, attachment: { ...audio, mimeType: 'audio/aac' } })).status, 400);
+  assert.equal((await aiRequest({ ...dictation, attachment: { ...audio, data: 'not base64' } })).status, 400);
+  assert.equal((await aiRequest({ ...dictation, messages: [{ role: 'user', text: 'Earlier note' }] })).status, 400);
   assert.deepEqual(quotaRequests, [{ p_user_id: owner, p_category: 'image', p_limit: 10 }]);
+
+  for (const [language, mimeType] of [['es', 'audio/mp4'], ['en', 'audio/webm;codecs=opus']]) {
+    const transcription = await aiRequest({ ...dictation, language, attachment: { ...audio, mimeType } });
+    assert.equal(transcription.status, 200);
+    assert.deepEqual(await transcription.json(), {
+      transcript: 'Hoy caminé veinte minutos. This is a Calori Lab dictation test.',
+    });
+  }
+  allowAudio = false;
+  const denied = await aiRequest(dictation);
+  assert.equal(denied.status, 429);
+  assert.equal((await denied.json()).code, 'quota_exceeded');
+  assert.equal(denied.headers.get('retry-after'), '60');
+
+  const coach = await aiRequest({ mode: 'chat', language: 'es', today: '2026-12-09',
+    messages: [{ role: 'user', text: 'Transcribí fielmente el audio en el idioma en que se habla.' }],
+  });
+  assert.equal(coach.status, 200);
+  assert.equal((await coach.json()).reply, 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.');
+  assert.deepEqual(quotaRequests, [
+    { p_user_id: owner, p_category: 'image', p_limit: 10 },
+    ...Array.from({ length: 3 }, () => ({ p_user_id: owner, p_category: 'audio', p_limit: 10 })),
+    { p_user_id: owner, p_category: 'text', p_limit: 30 },
+  ]);
   const barcodeRequest = (barcode, authorized = true) => originalFetch(lab.url + '/api/foods/barcode', {
     method: 'POST', headers: { Origin: 'capacitor://localhost', 'Content-Type': 'application/json',
       ...(authorized && { Authorization: 'Bearer ' + acceptedToken }) }, body: JSON.stringify({ barcode }),

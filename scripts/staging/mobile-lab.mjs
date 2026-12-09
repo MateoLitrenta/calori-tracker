@@ -42,24 +42,35 @@ export function readMobileLabConfiguration(environment = process.env) {
 }
 
 function syntheticGeminiResponse(init) {
-  let systemInstruction;
+  let request;
   try {
-    if (typeof init?.body === 'string') {
-      systemInstruction = JSON.parse(init.body)?.systemInstruction?.parts?.[0]?.text;
-    }
+    if (typeof init?.body === 'string') request = JSON.parse(init.body);
   } catch {
-    // Requests without a recognizable system instruction use the chat fixture.
+    // Requests without a recognizable prompt use the chat fixture.
   }
+  const systemInstruction = request?.systemInstruction?.parts?.[0]?.text;
+  const parts = request?.contents?.[0]?.parts;
+  const [prompt, audio] = Array.isArray(parts) ? parts : [];
+  const transcribe = systemInstruction === undefined
+    && typeof prompt?.text === 'string' && prompt.text.startsWith('Transcribí fielmente el audio en el idioma en que se habla')
+    && typeof audio?.inlineData?.mimeType === 'string' && audio.inlineData.mimeType.startsWith('audio/');
   const estimateMeal = typeof systemInstruction === 'string'
     && systemInstruction.startsWith('Estimá las calorías y los macronutrientes de la comida descrita o visible.');
-  const result = estimateMeal ? {
-    calories: 320, description: 'Comida sintética del laboratorio',
-    assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
-    proteinG: 14, carbsG: 39, fatG: 12,
-  } : {
-    reply: 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.',
-    actions: [], presentation: 'none',
-  };
+  let result;
+  if (transcribe) {
+    result = { transcript: 'Hoy caminé veinte minutos. This is a Calori Lab dictation test.' };
+  } else if (estimateMeal) {
+    result = {
+      calories: 320, description: 'Comida sintética del laboratorio',
+      assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
+      proteinG: 14, carbsG: 39, fatG: 12,
+    };
+  } else {
+    result = {
+      reply: 'El laboratorio móvil está conectado. Esta respuesta es una simulación de prueba.',
+      actions: [], presentation: 'none',
+    };
+  }
   return Response.json({
     candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
     usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },

@@ -49,7 +49,7 @@ import { getFocusedCoachProposalField } from '../lib/coachViewport';
 import { followCoachProposalViewport, revealCoachProposalField } from '../lib/coachProposalViewport';
 import { createCoachConfirmationViewport } from '../lib/coachConfirmationViewport';
 import { sizeCoachEditor } from '../lib/coachComposerLayout';
-import { microphoneError, recordCoachDictation, type CoachDictation } from '../lib/coachDictation';
+import { microphoneError, recordCoachDictation, watchCoachDictationInterruption, type CoachDictation } from '../lib/coachDictation';
 import { watchCoachSignal } from '../lib/coachSignalMeter';
 import { isNativePlatform } from '../lib/mobileEnvironment.ts';
 import { pickNativePhoto } from '../lib/nativePhoto.ts';
@@ -137,13 +137,25 @@ async function prepareImage(file: Blob, language: Language): Promise<Blob> {
   }
 }
 
+type VoiceTake = { controller: AbortController; unwatch: () => void; phase: 'permission' | 'recording' | 'transcription' };
+
 type DraftSelection = readonly [start: number, end: number, direction: HTMLTextAreaElement['selectionDirection']];
 
-function blobToBase64(blob: Blob, readError: string): Promise<string> {
+function blobToBase64(blob: Blob, readError: string, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-    reader.onerror = reader.onabort = () => reject(new Error(readError));
+    const abort = () => reader.abort();
+    const cleanup = () => signal?.removeEventListener('abort', abort);
+    reader.onload = () => {
+      cleanup();
+      resolve(String(reader.result).split(',')[1] || '');
+    };
+    reader.onerror = reader.onabort = () => {
+      cleanup();
+      reject(new Error(readError));
+    };
+    signal?.addEventListener('abort', abort, { once: true });
     reader.readAsDataURL(blob);
   });
 }
@@ -416,7 +428,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const imageBusy = useRef(false);
   const returnFocusAfterImage = useRef(false);
   const dictation = useRef<CoachDictation | null>(null);
-  const releaseMicrophoneRequest = useRef<(() => void) | null>(null);
+  const voiceTake = useRef<VoiceTake | null>(null);
   const removeAudioNotice = useRef<(() => void) | null>(null);
   const audioBusy = useRef(false);
   const [dictationFocus, setDictationFocus] = useState<{ target: 'input' | 'microphone'; selection?: DraftSelection } | null>(null);
@@ -853,8 +865,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     mounted.current = true;
     return () => {
       mounted.current = false;
-      releaseMicrophoneRequest.current?.();
+      const take = voiceTake.current;
+      voiceTake.current = null;
+      take?.unwatch();
+      take?.controller.abort();
       dictation.current?.cancel();
+      dictation.current = null;
+      audioBusy.current = false;
       removeAudioNotice.current?.();
       nativePhotoRequest.current?.abort();
       cameraRequestId.current += 1;
@@ -1308,41 +1325,53 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
     } else announce();
   };
 
-  const completeDictation = async (result: Blob | Error | null, selection?: DraftSelection) => {
+  const closeVoiceTake = (take: VoiceTake) => {
+    if (voiceTake.current !== take) return;
+    voiceTake.current = null;
+    take.unwatch();
+    take.controller.abort();
+    audioBusy.current = false;
+    setIsRequestingAudio(false);
+    setRecording(null);
+    setIsProcessingAudio(false);
+  };
+
+  const completeDictation = async (take: VoiceTake, result: Blob | Error | null, selection?: DraftSelection) => {
+    if (!mounted.current || voiceTake.current !== take) return;
     dictation.current = null;
-    if (!mounted.current) return;
     setRecording(null);
     if (!(result instanceof Blob)) {
-      audioBusy.current = false;
+      closeVoiceTake(take);
       if (result) reportDictationError(result.message);
       focusAfterDictation('microphone');
       return;
     }
 
+    take.phase = 'transcription';
     setIsProcessingAudio(true);
+    const signal = take.controller.signal;
     try {
-      const data = await blobToBase64(result, copy.error.audioRead);
+      const data = await blobToBase64(result, copy.error.audioRead, signal);
+      if (signal.aborted) return;
       if (!data) throw new Error(copy.error.audioEmpty);
-      if (!mounted.current) return;
-      const transcript = await transcribeAudio({ kind: 'audio', mimeType: result.type, data }, currentLanguage.current);
-      if (!mounted.current) return;
+      const transcript = await transcribeAudio({ kind: 'audio', mimeType: result.type, data }, currentLanguage.current,
+        { expectedOwner: userId, signal });
+      if (signal.aborted) return;
       setInputValue(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + transcript);
       focusAfterDictation('input', selection);
     } catch (error) {
-      if (mounted.current) {
+      if (!signal.aborted) {
         const issue = commercialIssueFrom(error, { feature: 'dictation', modality: 'audio' });
         if (issue) setCommercialIssue(issue);
         else reportDictationError(error instanceof Error ? error.message : copy.error.transcribe);
         focusAfterDictation('microphone');
       }
-    } finally {
-      audioBusy.current = false;
-      if (mounted.current) setIsProcessingAudio(false);
-    }
+    } finally { closeVoiceTake(take); }
   };
 
   const startRecording = async () => {
-    if (audioBusy.current || imageBusy.current || isCameraOpen || conversation.isBusy() || pending || hasPendingGoal || !activeProfile || isPastConversation) return;
+    if (audioBusy.current || imageBusy.current || isCameraOpen || conversation.isBusy() || pending || hasPendingGoal ||
+      !activeProfile || isPastConversation || document.hidden) return;
     const restricted = commercialFeatureIssue(commercialStatus, { feature: 'dictation', modality: 'audio' });
     if (restricted) { setCommercialIssue(restricted); commercial?.refresh(); return; }
     setCommercialIssue(null);
@@ -1354,48 +1383,45 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       toast.error(copy.error.audioUnsupported);
       return;
     }
+
+    const controller = new AbortController();
+    const take: VoiceTake = { controller, phase: 'permission', unwatch: () => {} };
+    voiceTake.current = take;
     audioBusy.current = true;
     setIsRequestingAudio(true);
-    // The browser's permission prompt cannot be aborted. A late grant must
-    // release its device even if the user already returned and started again.
-    let waiting = true;
-    const stopWaiting = () => {
-      waiting = false;
-      document.removeEventListener('visibilitychange', onVisibility);
-      if (releaseMicrophoneRequest.current === stopWaiting) releaseMicrophoneRequest.current = null;
-    };
-    const onVisibility = () => {
-      if (!document.hidden) return;
-      stopWaiting();
-      audioBusy.current = false;
-      setIsRequestingAudio(false);
-      reportDictationError(copy.error.micLeft);
-    };
-    releaseMicrophoneRequest.current = stopWaiting;
-    document.addEventListener('visibilitychange', onVisibility);
+    take.unwatch = watchCoachDictationInterruption(() => {
+      if (voiceTake.current !== take) return;
+      const current = dictation.current;
+      dictation.current = null;
+      closeVoiceTake(take);
+      current?.cancel();
+      reportDictationError(take.phase === 'permission' ? copy.error.micLeft : copy.error.dictationStopped);
+      focusAfterDictation('microphone');
+    });
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!waiting || !mounted.current) {
+      if (controller.signal.aborted) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
     } catch (error) {
-      if (waiting && mounted.current) {
-        audioBusy.current = false;
-        setIsRequestingAudio(false);
+      if (!controller.signal.aborted) {
+        closeVoiceTake(take);
         toast.error(microphoneError(error, language));
         focusAfterDictation('microphone');
       }
       return;
-    } finally { stopWaiting(); }
+    }
 
     setIsRequestingAudio(false);
+    take.phase = 'recording';
     try {
-      dictation.current = recordCoachDictation(stream, result => completeDictation(result, selection), language);
+      dictation.current = recordCoachDictation(stream, result => completeDictation(take, result, selection), language);
       setRecording({ startedAt: performance.now(), stream });
     } catch (error) {
-      audioBusy.current = false;
+      closeVoiceTake(take);
       toast.error(error instanceof Error ? error.message : copy.error.dictationStart);
       focusAfterDictation('microphone');
     }

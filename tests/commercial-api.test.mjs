@@ -123,6 +123,43 @@ test('enabled APIs deny Free Coach and fail safely when the catalog cannot be ve
   assert.equal(mock.calls.length, 0);
 });
 
+test('commercial dictation denies Free, consumes once for Pro and rejects a replay before audio provider work', async t => {
+  const mock = setup(t);
+  const attachment = { kind: 'audio', mimeType: 'audio/mp4', data: 'YWJj' };
+  const request = { mode: 'transcribe', language: 'en', attachment, ...unauthorizedPlan };
+  mock.reserve = () => ({ outcome: 'feature_unavailable' });
+  const denied = await mock.request(request);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, 'commercial_feature_unavailable');
+  assert.equal(mock.technicalAttempts, 0);
+  assert.equal(mock.calls.length, 0);
+
+  mock.entitlements = { ...pro, limits: { ...pro.limits, audioDaily: 3 } };
+  mock.reserve = () => ({ outcome: 'reserved' });
+  mock.provider = () => answer({ transcript: 'Synthetic dictation.' });
+  const operation = randomUUID();
+  const success = await mock.request(request, operation);
+  assert.equal(success.status, 200);
+  assert.deepEqual(await success.json(), { transcript: 'Synthetic dictation.' });
+  assert.equal(success.headers.get('X-Calori-Usage-Changed'), '1');
+  const reservation = mock.reserves[1];
+  assert.equal(reservation.p_operation, 'transcribe');
+  assert.equal(reservation.p_modality, 'audio');
+  assert.equal(reservation.p_operation_id, operation);
+  assert.equal(mock.calls.length, 1);
+  assert.deepEqual(mock.calls[0].contents[0].parts[1].inlineData, { mimeType: attachment.mimeType, data: attachment.data });
+  assert.equal(mock.settlements[0].p_usable_result, true);
+
+  mock.reserve = () => ({ outcome: 'duplicate' });
+  const replay = await mock.request(request, operation);
+  assert.equal(replay.status, 409);
+  assert.equal((await replay.json()).code, 'commercial_duplicate');
+  assert.deepEqual(mock.reserves[2], reservation);
+  assert.equal(mock.technicalAttempts, 1);
+  assert.equal(mock.calls.length, 1);
+  assert.equal(mock.settlements.length, 1);
+});
+
 test('estimates charge once and policy errors stop before technical quota or Gemini', async t => {
   const mock = setup(t);
   let response = await mock.request({ ...meal, ...unauthorizedPlan });
