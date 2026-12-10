@@ -150,7 +150,7 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
   };
 
   const handler = createMobileBetaStaging({ ...fixture, outbound });
-  const run = (path, options) => handler.fetch(request(fixture, path, options));
+  const run = (path, options) => handler.fetch(request(fixture, path, { token, ...options }));
   for (const foreign of [jwt(supabaseUrl, ownerA), jwt(syntheticConfig('bbbbbbbbbbbbbbbbbbbb').projectUrl, ownerA), null]) {
     assert.equal((await run('/api/commercial/status', { token: foreign })).status, 401);
   }
