@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 8D.3B · Cuota distribuida de código de barras
+
+Se prepara una reserva atómica de 5 consultas por usuario y 12 agregadas por minuto para el adaptador Beta. La propuesta y las regresiones se ensayan con PostgreSQL y PostgREST locales. Quedan pendientes la aplicación y el ensayo real en Staging antes de asociar el subdominio. [Diseño y activación](mobile-beta-barcode-quota-8d3b.md)
+
 ## Etapa 8D.3A · Dominio HTTPS de Beta
 
 El PR #136 quedó integrado en `ec8e7fd3e8a99b4279b217e0d09e4e257112d353`. El candidato HTTPS generado por Vercel permanece bajo SSO. El ensayo A/B local aprobó con Auth, RLS, objetivos y cuotas de Supabase Staging reales y con proveedores sintéticos. La ejecución de A/B por Vercel sigue pendiente.
