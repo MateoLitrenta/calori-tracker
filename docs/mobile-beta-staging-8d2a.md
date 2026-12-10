@@ -20,7 +20,18 @@ El ensayo usa Auth Admin para las dos cuentas sintéticas reservadas, Auth para 
 
 Auth alojado creó las dos cuentas sintéticas y confirmó los inicios de sesión de A y B. A creó su perfil, subió y descargó las dos imágenes propias y realizó el guardado atómico mediante PostgREST. La comprobación del resultado esperaba un campo `ok` que el RPC no devuelve. El RPC había confirmado el guardado y dejó un recibo con `operation_id`, `day_id`, `version` y `generation`. Se corrigió la aserción en el script y se detuvo la ejecución alojada.
 
-El recuento posterior confirmó dos cuentas sintéticas, ningún otro usuario, un perfil, un día, una comida, un entrenamiento, dos objetos y un recibo de guardado. Quedan pendientes los controles funcionales de objetivos y cuotas, y la lectura y modificación cruzadas entre A y B. La ejecución se puede retomar con un procedimiento revisado para las cuentas ya existentes. El script de arranque limpio rechaza automáticamente un proyecto con usuarios. Los datos sintéticos quedaron en Staging.
+### Continuación con A y B
+
+El recuento previo coincidió con la [auditoría del PR #134](https://github.com/MateoLitrenta/calori-tracker/pull/134#issuecomment-7587578888). El script requiere `--resume` y confirma que Auth contiene exactamente las dos cuentas esperadas, con correo confirmado. Auth Admin genera un enlace de un solo uso para cada cuenta existente y el cliente valida el token por Auth. Los enlaces no se envían por correo ni se registran. La clave de operador se ingresa por un prompt privado y el script verifica su ref antes de usarla.
+
+El 10 de diciembre de 2026 el ensayo alojado terminó con `HOSTED_AB_OK 17` y código `0`.
+
+- **Controles 1–4.** Altas públicas cerradas, dos buckets privados, rutas comerciales y de eliminación ausentes en el origen de Staging, identidades A y B verificadas y estado previo confirmado.
+- **Controles 5–12.** Cada cuenta descargó sus dos imágenes directamente y por enlace firmado. A conservó intactos su registro y su generación. B completó su primer guardado atómico. Ambas cuentas leyeron macros `0`, `12.3` y `null`, crearon y leyeron sus objetivos y verificaron que la cuota sólo se puede reservar desde servidor. El límite de una solicitud bloqueó la segunda por cuenta.
+- **Controles 13–16.** En ambos sentidos PostgREST ocultó el perfil, los días, comidas, entrenamientos y objetivos del otro usuario. Rechazó las modificaciones probadas a perfil, comida y objetivo, y el borrado del objetivo auxiliar ajeno. Ambos buckets rechazaron descarga, firma, modificación y borrado ajenos. Se confirmó la integridad de los archivos desde cada sesión propietaria.
+- **Control 17.** Se cerraron ambas sesiones de prueba.
+
+La verificación posterior del catálogo confirmó dos usuarios sintéticos y ningún otro, dos perfiles, dos días, dos comidas, dos entrenamientos, dos recibos atómicos, cuatro objetivos, dos filas de cuota y ocho objetos privados. Los cuatro archivos auxiliares de las comprobaciones de borrado quedaron preservados. No se reinstaló el esquema ni se borraron los datos. Pasaron 33 regresiones locales de Beta, transporte móvil y distribución.
 
 ## Recuperación
 
@@ -28,4 +39,4 @@ El panel de Staging mostraba un respaldo seleccionable del 10 de diciembre de 20
 
 ## Pendientes para conectar la API Beta
 
-Validar dominio, claves exclusivas de Staging, Auth y orígenes permitidos para Beta. Revisar cuotas de IA con proveedores sintéticos, correo y retornos PKCE. Autorizar y verificar el Preview de Vercel de Beta en una etapa separada. La instalación no configuró Vercel, clientes móviles, Gemini ni pagos.
+El esquema y el aislamiento de Staging están verificados para pasar a la preparación de la conexión. Antes de conectar Vercel Beta, aprobar el origen HTTPS y sus variables exclusivas de Staging, confirmar que el Preview identifica ese proyecto y ensayar las rutas de Beta con proveedores sintéticos. El ensayo con Auth Admin no certifica correo transaccional ni retornos PKCE en dispositivos. La instalación no configuró Vercel, clientes móviles, Gemini ni pagos.
