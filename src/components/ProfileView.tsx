@@ -16,6 +16,7 @@ import ViewSkeleton from './ViewSkeleton';
 import ProfileAchievements from './ProfileAchievements';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import SignOutButton from './SignOutButton';
+import AccountDeletionControl from './AccountDeletionControl.tsx';
 import toast from 'react-hot-toast';
 import { parseISO } from 'date-fns';
 import { latestWeightMeasurement } from '../utils/profileWeight';
@@ -681,12 +682,8 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
               )}
             </div>
             <p className="profile-muted">{language === 'en' ? 'Deleting your daily logs does not delete your account. You can request full account deletion separately.' : 'Borrar tus registros diarios no elimina tu cuenta. Podés solicitar la eliminación completa por separado.'}</p>
-            <a href={isNativePlatform()
-              ? (language === 'en' ? 'https://caloritracker.app/delete-account-en' : 'https://caloritracker.app/delete-account')
-              : (language === 'en' ? '/delete-account-en' : '/delete-account')}
-              className="profile-button profile-button-neutral">
-              {language === 'en' ? 'Request account deletion' : 'Solicitar eliminación de cuenta'}
-            </a>
+            <AccountDeletionControl key={user.id} owner={user.id} language={language}
+              disabled={isEditing || editingGoal || !!draftAvatar || showPasswordForm || goalBusy} />
             <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut} language={language}
               disabled={profileSaving || photoBusy || passwordBusy || isResetting}
               hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword)}

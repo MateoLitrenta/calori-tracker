@@ -97,6 +97,9 @@ test('mobile gateway executes real handlers against isolated Auth and synthetic 
   t.after(() => lab.close());
   const health = await originalFetch(lab.url + '/healthz');
   assert.deepEqual(await health.json(), { laboratory: 'mobile', provider: 'synthetic', salesEnabled: false });
+  const deletion = await originalFetch(lab.url + '/api/account/deletion');
+  assert.deepEqual(await deletion.json(), { enabled: false });
+  assert.equal((await originalFetch(lab.url + '/api/account/deletion', { method: 'POST' })).status, 503);
   const request = suffix => originalFetch(lab.url + '/api/commercial/status' + suffix, {
     headers: { Authorization: 'Bearer ' + acceptedToken, Origin: 'capacitor://localhost' },
   });
