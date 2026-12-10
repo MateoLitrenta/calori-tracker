@@ -1,8 +1,8 @@
 # Estado actual de Calori
 
-## Etapa 8D.1 · Preparación de beta móvil
+## Etapa 8D.2 · Beta móvil aislada
 
-Calori prepara un backend HTTPS y un proyecto Supabase separados para una beta sintética. La auditoría identificó que los Preview de la web usan el origen público de Supabase Production. El canal Beta y la provisión de staging siguen pendientes de aprobación. Las compilaciones instalables existentes corresponden a Calori Lab. [Arquitectura, inventario y criterios de 8D.2](mobile-beta-staging-8d1.md)
+8D.2A instaló el esquema de Staging y verificó el aislamiento de las cuentas sintéticas A y B en Auth, PostgREST y Storage alojados. 8D.2B prepara el artefacto independiente de Vercel Beta. La publicación HTTPS, la prueba alojada del adaptador y la compilación instalable de Beta quedan pendientes. Las compilaciones instalables existentes corresponden a Calori Lab. [Evidencia de Staging](mobile-beta-staging-8d2a.md) · [Adaptador y procedimiento de publicación](mobile-beta-api-8d2b.md) · [Auditoría 8D.1](mobile-beta-staging-8d1.md)
 
 ## Etapa 8C · Eliminación integral integrada para Calori Lab
 

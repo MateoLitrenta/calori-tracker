@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "codex/mobile-beta-staging-8d1": false
+      "codex/mobile-beta-staging-8d1": false,
+      "codex/mobile-beta-api-8d2b": false
     }
   },
   "rewrites": [

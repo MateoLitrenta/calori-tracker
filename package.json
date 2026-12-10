@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint src api server tests *.ts *.js",
+    "lint": "oxlint src api beta-api server tests scripts/staging/build-mobile-beta-api.mjs *.ts *.js",
     "test": "node --test tests/*.test.mjs",
     "preview": "vite preview",
+    "beta:api:build": "node scripts/staging/build-mobile-beta-api.mjs",
     "mobile:lab": "node --env-file-if-exists=.env.mobile.server.local scripts/staging/mobile-lab.mjs",
     "mobile:build": "node scripts/mobile/build.mjs",
     "mobile:sync": "node scripts/mobile/sync.mjs",
