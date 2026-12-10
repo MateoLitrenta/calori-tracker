@@ -1,8 +1,12 @@
 # Estado actual de Calori
 
-## Etapa 8B.2B · Micrófono y dictado en revisión
+## Etapa 8C · Eliminación integral de cuenta en revisión
 
-Calori Lab reutiliza el grabador y el medidor de voz del Coach en Capacitor. Finalizar añade texto editable al borrador. El transporte comprueba la identidad de quien inició la toma y el ciclo de vida nativo libera el micrófono al pasar a segundo plano. La revisión depende del PR #130 y se mantiene en el laboratorio sintético. [Implementación y controles](mobile-dictation-8b2b.md)
+Perfil incorpora la eliminación con confirmación y reautenticación en Calori Lab. El endpoint queda limitado al laboratorio aislado, y la propuesta elimina primero los archivos por Storage, limpia los registros y verifica al final la eliminación en Auth. Puede reanudarse si quedó pendiente. Las cuentas con vínculos comerciales requieren revisión separada. Las páginas públicas mantienen la solicitud por correo. [Arquitectura y alcance](account-deletion-8c.md)
+
+## Etapa 8B.2B · Micrófono y dictado integrados
+
+Calori Lab reutiliza el grabador y el medidor de voz del Coach en Capacitor. Finalizar añade texto editable al borrador. El transporte comprueba la identidad de quien inició la toma y el ciclo de vida nativo libera el micrófono al pasar a segundo plano. El PR #131 se integró en main como `e047f3ca5f8ebf9f1101f0af8e9d310f94c6c54e`. Las pruebas de dictado y cuotas permanecen en el laboratorio sintético. [Implementación y controles](mobile-dictation-8b2b.md)
 
 ## Etapa 8B.2A · Cámara, fotos y galería móvil
 

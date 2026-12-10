@@ -192,3 +192,21 @@ test('native timeout and bridge rejection are bounded and do not expose external
   const failed = client({ nativeRequest: async () => { throw new Error('private provider response and synthetic-token'); } });
   await assert.rejects(failed.request('/api/ai/chat', { headers }), { message: 'Calori API request failed' });
 });
+
+test('account deletion transport only permits unauthenticated discovery and capability recovery in Calori Lab', async () => {
+  const path = '/api/account/deletion';
+  const { request, calls } = client();
+  const content = { 'Content-Type': 'application/json' };
+  const resume = { action: 'resume', operationId: 'synthetic', recoverySecret: 'synthetic-secret' };
+  await request(path);
+  await request(path, { method: 'POST', headers: content, body: JSON.stringify(resume) });
+  await request(path, { method: 'POST', headers, body: JSON.stringify({ ...resume, action: 'start', password: 'synthetic' }) });
+  assert.deepEqual(calls.native.map(call => [call.method, call.data?.action, !!call.headers.authorization]),
+    [['GET', undefined, false], ['POST', 'resume', false], ['POST', 'start', true]]);
+  await assert.rejects(() => request(path, { method: 'POST', headers: content, body: JSON.stringify({ action: 'start' }) }));
+  await assert.rejects(() => request('/api/coach/goals'));
+  await assert.rejects(() => request(path + '?proof=synthetic'));
+  const distribution = client({ environment: () => ({ ...lab, channel: 'production' }) });
+  await assert.rejects(() => distribution.request(path));
+  assert.equal(distribution.calls.native.length, 0);
+});

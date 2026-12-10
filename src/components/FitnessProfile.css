@@ -409,3 +409,9 @@
   }
   .profile-view .profile-button-primary { background: var(--fit-orange); border-color: var(--fit-accent); }
 }
+
+.account-deletion-fields { display: grid; gap: 12px; margin-top: 16px; }
+.account-deletion-consent { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--fit-ink); }
+.account-deletion-consent input { flex: none; width: 20px; height: 20px; accent-color: var(--fit-focus); }
+.account-deletion-dialog .profile-button { white-space: normal; }
+.account-deletion-recovery { padding: max(12px, env(safe-area-inset-top)) 16px 12px; text-align: center; }

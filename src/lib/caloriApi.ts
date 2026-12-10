@@ -31,7 +31,8 @@ interface ApiDependencies {
   nativeRequest: NativeRequest;
 }
 
-const nativePaths = new Set(['/api/ai/chat', '/api/coach/goals', '/api/commercial/status', '/api/foods/barcode']);
+export const accountDeletionPath = '/api/account/deletion';
+const nativePaths = new Set([accountDeletionPath, '/api/ai/chat', '/api/coach/goals', '/api/commercial/status', '/api/foods/barcode']);
 const transportError = () => new Error('Calori API request failed');
 const abortReason = (signal?: AbortSignal | null) => signal?.reason ?? new DOMException('The request was aborted', 'AbortError');
 
@@ -109,6 +110,8 @@ export function createCaloriApiRequest(dependencies: ApiDependencies) {
       return dependencies.webRequest(path, init);
     }
     const url = targetUrl(path, environment);
+    const deletionRoute = new URL(url).pathname === accountDeletionPath;
+    if (deletionRoute && (environment.channel !== 'lab' || path !== accountDeletionPath)) throw transportError();
     if (!native) {
       if (environment.channel !== 'lab') throw transportError();
       return dependencies.webRequest(url, init);
@@ -116,12 +119,15 @@ export function createCaloriApiRequest(dependencies: ApiDependencies) {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) throw transportError();
     const method = (init.method ?? 'GET').toUpperCase();
     const headers = new Headers(init.headers);
-    if (!['GET', 'POST'].includes(method) || !headers.get('Authorization')?.startsWith('Bearer ')) throw transportError();
+    if (!['GET', 'POST'].includes(method)) throw transportError();
     let data: unknown;
     if (init.body !== undefined && init.body !== null) {
       if (method !== 'POST' || typeof init.body !== 'string' || headers.get('Content-Type') !== 'application/json') throw transportError();
       try { data = JSON.parse(init.body); } catch { throw transportError(); }
     }
+    const publicDeletionRequest = deletionRoute && ((method === 'GET' && data === undefined) ||
+      (method === 'POST' && data !== null && typeof data === 'object' && 'action' in data && data.action === 'resume'));
+    if (!publicDeletionRequest && !headers.get('Authorization')?.startsWith('Bearer ')) throw transportError();
     const nativeHeaders: Record<string, string> = {};
     headers.forEach((value, name) => { nativeHeaders[name] = value; });
     return sendNativeRequest({

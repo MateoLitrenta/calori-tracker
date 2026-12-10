@@ -12,6 +12,7 @@ const browserOrigins = new Set([
 ]);
 const routeModules = new Map([
   ['/api/ai/chat', '/api/ai/chat.ts'],
+  ['/api/account/deletion', '/api/account/deletion.ts'],
   ['/api/coach/goals', '/api/coach/goals.ts'],
   ['/api/commercial/status', '/api/commercial/status.ts'],
   ['/api/foods/barcode', '/api/foods/barcode.ts'],

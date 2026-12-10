@@ -8,6 +8,12 @@ import { useNativePrivatePhoto } from '../hooks/useNativePrivatePhoto.ts';
 
 const signedUrlCache = new Map<string, { expiresAt: number; promise: Promise<string | null> }>();
 
+export function clearAvatarCacheForOwner(owner: string): void {
+  for (const key of signedUrlCache.keys()) {
+    if (key.startsWith(owner + ':')) signedUrlCache.delete(key);
+  }
+}
+
 interface UserAvatarProps {
   userId: string;
   path?: string | null;

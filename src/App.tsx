@@ -27,6 +27,7 @@ import './FitnessSystem.css';
 import './components/NavigationGlass.css';
 
 const HomeView = lazy(() => import('./components/HomeView'));
+const AccountDeletionRecovery = lazy(() => import('./components/AccountDeletionControl.tsx'));
 const loadChatView = () => import('./components/ChatView');
 const loadChartsView = () => import('./components/ChartsView');
 const loadProfileView = () => import('./components/ProfileView');
@@ -211,6 +212,7 @@ function App() {
 
   if (!user) {
     return <><Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} />
+      <Suspense fallback={null}><AccountDeletionRecovery key="signed-out-deletion" recoveryOnly owner={null} language={language} /></Suspense>
       {route === '/login' || route === '/register'
         ? <AuthModal key={route} presentation="page" initialMode={route === '/login' ? 'login' : 'register'}
           onClose={() => navigate(mobile ? '/login' : '/')} onModeChange={mode => navigate(mode === 'login' ? '/login' : '/register')} />
@@ -222,6 +224,7 @@ function App() {
     return <main className="auth-entry min-h-dvh flex items-center justify-center p-4">
       <div className="auth-entry-card w-full max-w-sm text-center">
         <p role="alert">{copy.shell.profileUnavailable}</p>
+        <Suspense fallback={null}><AccountDeletionRecovery key={user.id} recoveryOnly owner={user.id} language={language} /></Suspense>
         <button type="button" className="auth-primary w-full mt-6 p-3" onClick={() => window.location.reload()}>{copy.shell.retry}</button>
         <SignOutButton key={user.id} language={language} className="auth-secondary p-3 min-h-11" signOut={signOut}>{access[language].signOut.action}</SignOutButton>
       </div>
