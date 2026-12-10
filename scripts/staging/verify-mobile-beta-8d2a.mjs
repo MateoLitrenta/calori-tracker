@@ -69,13 +69,15 @@ try {
     assert.equal(initial.mealMacrosWritable, true);
     assert.deepEqual(initial.records, []);
     const { id: mealId, description, calories, photo_path } = fixture.meals[0];
+    const operation = randomUUID();
     const saved = await ok(client.rpc('calori_save_daily_record_v1', {
-      p_operation_id: randomUUID(), p_date: date, p_expected_version: null, p_generation: initial.generation,
+      p_operation_id: operation, p_date: date, p_expected_version: null, p_generation: initial.generation,
       p_day: { steps: 2400, water_ml: 750, weight: null,
         meals: [{ id: mealId, description, calories, photo_path, protein_g: 0, carbs_g: 12.3, fat_g: null }],
         workouts: [{ id: fixture.workouts[0].id, activity_name: 'Synthetic workout', duration_min: 22, calories_burned: 140 }] },
     }));
-    assert.equal(saved.ok, true);
+    assert.equal(saved.operation_id, operation);
+    assert.ok(saved.day_id && saved.version && saved.generation);
     const view = await ok(client.rpc('calori_record_snapshot_v1'));
     assert.deepEqual(view.records.flatMap(row => row.meals.map(meal => [meal.description, meal.protein_g, meal.carbs_g, meal.fat_g])),
       [[description, 0, 12.3, null]]);

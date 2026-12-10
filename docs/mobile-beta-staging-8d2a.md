@@ -18,7 +18,9 @@ La auditoría posterior, de solo lectura, confirmó RLS en `profiles`, `daily_lo
 
 El ensayo usa Auth Admin para las dos cuentas sintéticas reservadas, Auth para iniciar sesión, PostgREST para registros y objetivos, y Storage para imágenes privadas. El script valida el ref de la clave de operador antes de enviarla. Emite resultados por fase y conserva únicamente etiquetas de prueba en su salida.
 
-Estado al abrir el PR: pendiente de ingresar la credencial de operador de Staging en el prompt privado. Los permisos se comprobaron por catálogo en la base alojada. La prueba funcional de A y B requiere un resultado separado del script.
+Auth alojado creó las dos cuentas sintéticas y confirmó los inicios de sesión de A y B. A creó su perfil, subió y descargó las dos imágenes propias y realizó el guardado atómico mediante PostgREST. La comprobación del resultado esperaba un campo `ok` que el RPC no devuelve. El RPC había confirmado el guardado y dejó un recibo con `operation_id`, `day_id`, `version` y `generation`. Se corrigió la aserción en el script y se detuvo la ejecución alojada.
+
+El recuento posterior confirmó dos cuentas sintéticas, ningún otro usuario, un perfil, un día, una comida, un entrenamiento, dos objetos y un recibo de guardado. Quedan pendientes los controles funcionales de objetivos y cuotas, y la lectura y modificación cruzadas entre A y B. La ejecución se puede retomar con un procedimiento revisado para las cuentas ya existentes. El script de arranque limpio rechaza automáticamente un proyecto con usuarios. Los datos sintéticos quedaron en Staging.
 
 ## Recuperación
 
