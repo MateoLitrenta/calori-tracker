@@ -1,0 +1,33 @@
+{
+  "evidence": "calori-8c-isolated-local",
+  "synthetic": true,
+  "auth": "real local",
+  "postgres": "real local",
+  "storage": "real local",
+  "originHeaderChecks": [
+    "web",
+    "capacitor-ios",
+    "capacitor-android"
+  ],
+  "a": {
+    "gone": true,
+    "signedUrlGone": true,
+    "authenticationRejected": true,
+    "refreshRejected": true,
+    "oldTokenRetrievesNoProfile": true,
+    "repeated": 200
+  },
+  "b": {
+    "identityAndDataUnchanged": true,
+    "byteIdenticalFiles": 3
+  },
+  "owningAccountRequired": true,
+  "invalidRecoveryProofRejected": true,
+  "receiptContainsNoUserId": true,
+  "commercialBlocked": true,
+  "ambiguousLegacyStorageBlocked": true,
+  "storageFailureThenRetry": true,
+  "writesDuringDeletionBlocked": true,
+  "lostResponseAfterAuthDeletionRecovered": true,
+  "disabledEndpoint": true
+}

@@ -6,11 +6,11 @@ El ensayo destructivo usó un stack separado en loopback, sobre PostgreSQL, GoTr
 | --- | --- |
 | Cuenta A | Desaparecieron Auth, sesiones, perfil, histórico y los tres objetos privados. La foto sin referencia de comidas también desapareció. Una URL firmada antes del borrado dejó de devolver el archivo. |
 | Cuenta B | El inventario y los hashes de los registros coincidieron antes y después. Los tres archivos conservaron sus bytes. |
-| Autorización | Sin sesión, con contraseña errónea, con campos de identidad extra, con prueba ajena o con acceso directo a los RPC no se pudo iniciar ni continuar otro borrado. La cuenta con facturación sintética quedó bloqueada. |
+| Autorización | Sin sesión, con contraseña errónea, con campos de identidad extra, con prueba ajena o con acceso directo a los RPC no se pudo iniciar ni continuar otro borrado. La cuenta con facturación sintética y la cuenta con un objeto de propiedad ambigua quedaron bloqueadas con motivos distintos. |
 | Credenciales anteriores | El inicio de sesión y refresh de A fueron rechazados. El JWT anterior no recuperó el perfil ni los archivos. |
 | Fallas y concurrencia | Falló una retirada de Storage tras retirar otro archivo. A quedó pendiente y las escrituras/subidas tardías se rechazaron. Los reintentos simultáneos completaron la misma operación. Ante una respuesta perdida después del borrado real en Auth, repetir la operación recuperó el acuse de finalización. |
 
-Reproducible con `node --env-file=<archivo privado del stack 8C> --test scripts/staging/account-deletion-real-services.mjs`. El script fija el destino del stack aislado y el contenedor. La propuesta SQL se aplica sólo allí. [Arquitectura y configuración](../../account-deletion-8c.md)
+Reproducible con `node --env-file=<archivo privado del stack 8C> --test scripts/staging/account-deletion-real-services.mjs`. El script fija el proyecto aislado `calori-account-deletion-8c-local`, la API `127.0.0.1:60321` y el contenedor PostgreSQL del stack. El laboratorio usa el puerto local 60322 para PostgreSQL. La propuesta SQL se aplica sólo allí. [Arquitectura y configuración](../../account-deletion-8c.md) · [Resultado saneado](real-services.json)
 
 ## Interfaz
 
