@@ -72,6 +72,7 @@ const boundaries = {
   'components/ThemeProvider.tsx': 'export const ThemeProvider = ({children}) => children;',
   'components/Sidebar.tsx': blank,
   'components/ProfileView.tsx': blank,
+  'components/AccountDeletionControl.tsx': blank,
   'components/AuthModal.tsx': blank,
   'components/LandingPage.tsx': blank,
   'components/Onboarding.tsx': blank,
