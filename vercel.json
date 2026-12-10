@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "codex/mobile-beta-staging-8d1": false
+    }
+  },
   "rewrites": [
     {
       "source": "/delete-account",

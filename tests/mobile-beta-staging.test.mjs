@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import disabled, { createMobileBetaStaging } from '../server/mobileBetaStaging.ts';
+import { authenticateAIRequest } from '../server/aiSecurity.ts';
+import { supabaseUrl, supabasePublishableKey } from '../src/lib/supabaseConfig.ts';
+
+const ownerA = '36035abf-e8ec-4e08-96ba-399620608a21';
+const ownerB = '36f8342f-6cbd-4712-b64e-db697ebd1880';
+const digest = value => createHash('sha256').update(value, 'utf8').digest('hex');
+const label = 'https://beta-calori-fixture.example.dev';
+
+function syntheticConfig(project = 'aaaaaaaaaaaaaaaaaaaa', ownerLabel = 'alpha') {
+  const publishableKey = 'sb_publishable_' + ownerLabel + 'PublicFixture';
+  const serviceKey = 'sb_secret_' + ownerLabel + 'ServiceFixture';
+  const apiOrigin = label.replace('beta-', ownerLabel + '-beta-');
+  const projectUrl = 'https://' + project + '.supabase.co';
+  const approved = {
+    apiOrigin, vercelProjectId: 'prj_' + ownerLabel + 'Fixture', supabaseProjectRef: project,
+    publishableKeySha256: digest(publishableKey), serviceKeySha256: digest(serviceKey),
+  };
+  return { approved, publishableKey, serviceKey, projectUrl, environment: {
+    VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_ID: approved.vercelProjectId,
+    CALORI_MOBILE_STAGING_ACK: 'synthetic-only',
+    CALORI_MOBILE_STAGING_SUPABASE_URL: projectUrl,
+    CALORI_MOBILE_STAGING_PUBLISHABLE_KEY: publishableKey,
+    CALORI_MOBILE_STAGING_SERVICE_KEY: serviceKey,
+    CALORI_COMMERCIAL_REQUIRE_SCHEMA: 'true',
+  } };
+}
+
+function jwt(project, owner, claims = {}) {
+  const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url');
+  return [
+    encode({ alg: 'HS256' }),
+    encode({ iss: project + '/auth/v1', aud: 'authenticated', role: 'authenticated',
+      sub: owner, exp: Math.floor(Date.now() / 1000) + 60, ...claims }),
+    'syntheticSignature',
+  ].join('.');
+}
+
+function request(config, path, { token = jwt(config.projectUrl, ownerA), method = 'GET', origin, data, headers } = {}) {
+  return new Request(config.approved.apiOrigin + path, {
+    method, headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(origin ? { Origin: origin } : {}),
+      ...(data ? { 'Content-Type': 'application/json' } : {}),
+      ...headers,
+    },
+    ...(data ? { body: JSON.stringify(data) } : {}),
+  });
+}
+
+test('unapproved or incomplete deployment fails closed without touching Production', async () => {
+  const fixture = syntheticConfig();
+  let outboundCalls = 0;
+  const outbound = async () => { outboundCalls++; throw new Error('No outbound request was authorized'); };
+  const valid = request(fixture, '/api/commercial/status');
+  assert.equal((await disabled.fetch(valid)).status, 503);
+  for (const environment of [
+    { VERCEL_ENV: 'preview' }, { VERCEL: undefined }, { VERCEL_PROJECT_ID: undefined },
+    { VERCEL_PROJECT_ID: 'prj_uS28Bgl4CSeONLL3K7wrnLEHVxwj' }, { CALORI_MOBILE_STAGING_ACK: undefined },
+    { CALORI_MOBILE_STAGING_SUPABASE_URL: supabaseUrl }, { CALORI_MOBILE_STAGING_SUPABASE_URL: undefined },
+    { CALORI_MOBILE_STAGING_SUPABASE_URL: fixture.projectUrl + '/' },
+    { CALORI_MOBILE_STAGING_PUBLISHABLE_KEY: supabasePublishableKey },
+    { CALORI_MOBILE_STAGING_PUBLISHABLE_KEY: undefined },
+    { CALORI_MOBILE_STAGING_SERVICE_KEY: fixture.publishableKey },
+    { CALORI_MOBILE_STAGING_SERVICE_KEY: 'sb_secret_foreignProjectFixture' },
+    { CALORI_MOBILE_STAGING_SERVICE_KEY: undefined },
+  ]) {
+    const handler = createMobileBetaStaging({ ...fixture, outbound, environment: { ...fixture.environment, ...environment } });
+    assert.equal((await handler.fetch(valid)).status, 503);
+  }
+
+  for (const apiOrigin of ['http://calori-stage.net', 'https://caloritracker.app', 'https://www.caloritracker.app',
+    'https://calori-tracker-tan.vercel.app', 'https://calori-tracker-git-branch-mateolitrenta-gmailcoms-projects.vercel.app']) {
+    const approved = { ...fixture.approved, apiOrigin };
+    const handler = createMobileBetaStaging({ ...fixture, approved, outbound });
+    assert.equal((await handler.fetch(request({ ...fixture, approved }, '/api/commercial/status'))).status, 503);
+  }
+  for (const approved of [
+    { ...fixture.approved, vercelProjectId: 'prj_uS28Bgl4CSeONLL3K7wrnLEHVxwj' },
+    { ...fixture.approved, supabaseProjectRef: new URL(supabaseUrl).hostname.split('.')[0] },
+  ]) {
+    const handler = createMobileBetaStaging({ ...fixture, approved, outbound,
+      environment: { ...fixture.environment, VERCEL_PROJECT_ID: approved.vercelProjectId,
+        CALORI_MOBILE_STAGING_SUPABASE_URL: 'https://' + approved.supabaseProjectRef + '.supabase.co' } });
+    assert.equal((await handler.fetch(valid)).status, 503);
+  }
+  assert.equal(outboundCalls, 0);
+});
+
+test('native hosts get only the approved staging routes, with all commercial writes disabled', async () => {
+  const fixture = syntheticConfig();
+  const handler = createMobileBetaStaging({ ...fixture, outbound: async () => { throw new Error('unnecessary outbound'); } });
+  const check = (path, options) => handler.fetch(request(fixture, path, options));
+  for (const path of ['/api/account/deletion', '/api/commercial/checkout', '/api/commercial/portal',
+    '/api/commercial/paddle/webhook', '/api/commercial/revenuecat/webhook', '/auth/v1/user', '/rest/v1/profiles']) {
+    assert.equal((await check(path, { method: 'POST', data: {} })).status, 404);
+  }
+  assert.equal((await handler.fetch(new Request('https://caloritracker.app/api/commercial/status'))).status, 404);
+  assert.equal((await check('/api/coach/goals', { method: 'DELETE' })).status, 405);
+  assert.equal((await check('/api/coach/goals', { origin: 'https://caloritracker.app' })).status, 403);
+  const preflight = await check('/api/ai/chat', { method: 'OPTIONS', origin: 'capacitor://localhost',
+    headers: { 'Access-Control-Request-Method': 'POST' } });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), 'capacitor://localhost');
+  assert.equal(preflight.headers.get('Access-Control-Allow-Methods'), 'POST');
+});
+
+test('verified Beta sessions use only their Auth project and isolated quotas, goals and synthetic providers', async () => {
+  const fixture = syntheticConfig();
+  const token = jwt(fixture.projectUrl, ownerA);
+  const otherToken = jwt(fixture.projectUrl, ownerB);
+  const forged = jwt(fixture.projectUrl, ownerA, { role: 'service_role' });
+  const calls = [];
+  let simulateCrossAccountGoal = false;
+  const outbound = async (input, init) => {
+    const url = new URL(input);
+    const headers = new Headers(init.headers);
+    const bearer = headers.get('Authorization');
+    calls.push({ route: url.pathname, bearer });
+    assert.equal(url.origin, fixture.projectUrl);
+    assert.equal(init.redirect, 'error');
+    switch (url.pathname) {
+      case '/auth/v1/user':
+        assert.equal(headers.get('apikey'), fixture.publishableKey);
+        if (bearer === 'Bearer ' + token) return Response.json({ id: ownerA });
+        if (bearer === 'Bearer ' + otherToken) return Response.json({ id: ownerB });
+        if (bearer === 'Bearer ' + forged) return Response.json({ id: ownerA });
+        return Response.json({}, { status: 401 });
+      case '/rest/v1/rpc/reserve_ai_quota':
+        assert.equal(headers.get('apikey'), fixture.serviceKey);
+        assert.equal(bearer, null);
+        assert.deepEqual(JSON.parse(init.body), { p_user_id: ownerA, p_category: 'text', p_limit: 10 });
+        return Response.json({ allowed: true, retry_after_seconds: 60 });
+      case '/rest/v1/rpc/regularize_coach_goals':
+      case '/rest/v1/coach_goals':
+        assert.equal(headers.get('apikey'), fixture.publishableKey);
+        assert.equal(bearer, 'Bearer ' + otherToken);
+        if (url.pathname === '/rest/v1/rpc/regularize_coach_goals') return Response.json(0);
+        assert.equal(url.searchParams.get('user_id'), 'eq.' + ownerB);
+        return Response.json(simulateCrossAccountGoal ? [{ id: ownerA, user_id: ownerA }] : []);
+      default: assert.fail('unexpected staging egress');
+    }
+  };
+
+  const handler = createMobileBetaStaging({ ...fixture, outbound });
+  const run = (path, options) => handler.fetch(request(fixture, path, options));
+  for (const foreign of [jwt(supabaseUrl, ownerA), jwt(syntheticConfig('bbbbbbbbbbbbbbbbbbbb').projectUrl, ownerA), null]) {
+    assert.equal((await run('/api/commercial/status', { token: foreign })).status, 401);
+  }
+  assert.deepEqual(calls, []);
+  assert.equal((await run('/api/commercial/status', { token: forged })).status, 401);
+  assert.equal((await run('/api/commercial/status', { token: jwt(fixture.projectUrl, ownerA, { role: 'anon' }) })).status, 401);
+  const [estimate, goals, barcode, status] = await Promise.all([
+    run('/api/ai/chat', { method: 'POST', data: { mode: 'estimate', estimateType: 'meal', text: 'Arroz' } }),
+    run('/api/coach/goals', { token: otherToken }),
+    run('/api/foods/barcode', { method: 'POST', data: { barcode: '2000000000015' }, origin: 'https://localhost' }),
+    run('/api/commercial/status'),
+  ]);
+  assert.equal(estimate.status, 200);
+  assert.equal((await estimate.json()).calories, 320);
+  assert.deepEqual(await goals.json(), { goals: [], hasMore: false });
+  assert.equal(barcode.headers.get('Access-Control-Allow-Origin'), 'https://localhost');
+  assert.equal((await barcode.json()).status, 'found');
+  assert.deepEqual(await status.json(), { enabled: false });
+  assert.equal(calls.filter(e => e.route === '/rest/v1/rpc/reserve_ai_quota').length, 1);
+  simulateCrossAccountGoal = true;
+  assert.equal((await run('/api/coach/goals', { token: otherToken })).status, 503);
+  assert.equal(calls.some(e => e.route.includes('commercial') || e.route.includes('paddle')), false);
+});
+
+test('overlapping Beta and existing web requests never share a selected Auth origin', async t => {
+  const fixture = syntheticConfig();
+  let markEntered, resume;
+  const entered = new Promise(resolve => { markEntered = resolve; });
+  const gate = new Promise(resolve => { resume = resolve; });
+  const beta = createMobileBetaStaging({ ...fixture, outbound: async (url, init) => {
+    assert.equal(url, fixture.projectUrl + '/auth/v1/user');
+    assert.equal(new Headers(init.headers).get('apikey'), fixture.publishableKey);
+    markEntered();
+    await gate;
+    return Response.json({ id: ownerA });
+  } });
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; resume(); });
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, supabaseUrl + '/auth/v1/user');
+    assert.equal(new Headers(init.headers).get('apikey'), supabasePublishableKey);
+    return Response.json({ id: ownerB });
+  };
+  const betaResponse = beta.fetch(request(fixture, '/api/commercial/status'));
+  await entered;
+  const session = new Request('https://caloritracker.app/api/commercial/status', {
+    headers: { Authorization: 'Bearer ' + jwt(supabaseUrl, ownerB) },
+  });
+  assert.equal(await authenticateAIRequest(session), ownerB);
+  resume();
+  assert.deepEqual(await (await betaResponse).json(), { enabled: false });
+  assert.equal(await authenticateAIRequest(session), ownerB);
+});

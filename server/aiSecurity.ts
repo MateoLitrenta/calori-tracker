@@ -1,4 +1,4 @@
-import { supabaseUrl, supabasePublishableKey } from '../src/lib/supabaseConfig.ts';
+import { apiFetch, apiServiceKey, apiSupabase, mobileStagingContext } from './mobileStagingContext.ts';
 import type { GeminiModel } from './geminiConfig.ts';
 import { measureGeminiUsage, type GeminiUsageMeasurement } from './aiCost.ts';
 
@@ -45,7 +45,7 @@ export async function timedJSON(url: string, options: RequestInit, timeoutMs: nu
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
+    const response = await apiFetch(url, { ...options, signal: controller.signal });
     // Error bodies may contain provider messages, prompts or secrets. Ignore them.
     const data: any = response.ok ? await response.json() : undefined;
     return { response, data };
@@ -64,10 +64,19 @@ export async function authenticateAIRequest(request: Request): Promise<string> {
   const match = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(header);
   if (!match) throw unauthorized();
   const token = match[1];
+  const { supabaseUrl, publishableKey } = apiSupabase();
+  if (mobileStagingContext()) {
+    // Unverified claims can only reject an issuer mismatch before we send the
+    // token anywhere. Authorization still needs the online Auth response below.
+    try {
+      const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+      if (claims.iss !== supabaseUrl + '/auth/v1') throw unauthorized();
+    } catch { throw unauthorized(); }
+  }
   // Official Auth server verification supports both symmetric and asymmetric
   // Supabase signing keys. Never authorize from locally decoded claims alone.
   const { response, data } = await timedJSON(`${supabaseUrl}/auth/v1/user`, {
-    headers: { apikey: supabasePublishableKey, Authorization: `Bearer ${token}` },
+    headers: { apikey: publishableKey, Authorization: `Bearer ${token}` },
   }, 8000, 'auth');
   if (response.status === 401 || response.status === 403) throw unauthorized();
   if (!response.ok) throw new AIError('auth_unavailable', 503,
@@ -86,7 +95,7 @@ export async function authenticateAIRequest(request: Request): Promise<string> {
 
 const quotaVariables = { text: 'AI_TEXT_DAILY_LIMIT', image: 'AI_IMAGE_DAILY_LIMIT', audio: 'AI_AUDIO_DAILY_LIMIT' };
 export function aiServiceHeaders() {
-  const key = process.env.SUPABASE_AI_SECRET_KEY;
+  const key = apiServiceKey();
   if (!key || (!key.startsWith('sb_secret_') && key.split('.').length !== 3)) {
     throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
   }
@@ -97,14 +106,14 @@ export function aiServiceHeaders() {
 
 export async function reserveAIQuota(userId: string, modality: AIModality): Promise<void> {
   const value = process.env[quotaVariables[modality]];
-  const limit = value && /^\d+$/.test(value) ? Number(value) : NaN;
+  const limit = mobileStagingContext()?.dailyLimits[modality] ?? (value && /^\d+$/.test(value) ? Number(value) : NaN);
   if (!Number.isSafeInteger(limit) || limit < 0 || limit > 2147483647) {
     throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
   }
   // Only the server's private role may call this RPC or choose limits/identity.
   // Never send the browser's bearer token to the quota RPC.
   const headers = aiServiceHeaders();
-  const { response, data } = await timedJSON(`${supabaseUrl}/rest/v1/rpc/reserve_ai_quota`, {
+  const { response, data } = await timedJSON(`${apiSupabase().supabaseUrl}/rest/v1/rpc/reserve_ai_quota`, {
     method: 'POST', headers, body: JSON.stringify({ p_user_id: userId, p_category: modality, p_limit: limit }),
   }, 5000, 'quota');
   if (!response.ok || typeof data?.allowed !== 'boolean' || !Number.isInteger(data.retry_after_seconds)
@@ -117,7 +126,7 @@ export async function reserveAIQuota(userId: string, modality: AIModality): Prom
 
 export async function fetchGemini(userId: string, modality: AIModality, state: AIRequestState,
   url: string, options: RequestInit): Promise<Response> {
-  const configuredTimeout = process.env.AI_GEMINI_TIMEOUT_MS;
+  const configuredTimeout = mobileStagingContext() ? undefined : process.env.AI_GEMINI_TIMEOUT_MS;
   const timeoutMs = configuredTimeout === undefined ? 30000 : Number(configuredTimeout);
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
     throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
@@ -202,6 +211,7 @@ export async function readAIRequest(
 export function logAIRequest(state: AIRequestState, response: Response, code?: string): void {
   // No identity, bearer/key, prompt, history, nutrition data or raw exceptions.
   console.info(JSON.stringify({ event: 'ai_request', endpoint: '/api/ai/chat', status: response.status,
+    ...(mobileStagingContext() ? { environment: 'mobile_staging', providerSource: 'synthetic' } : {}),
     model: state.model ?? null,
     durationMs: Math.max(0, Date.now() - state.startedAt), mode: state.mode || 'unknown', modality: state.modality || 'unknown',
     result: response.ok ? 'ok' : 'error', category: code || (response.ok ? 'success' : 'invalid_response'),

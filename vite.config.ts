@@ -72,7 +72,11 @@ export function mobileViteConfig(configuration: MobileEnvironment): UserConfig {
         name: 'calori-mobile-startup',
         transformIndexHtml(html) {
           // Native sessions enter login/app directly, including before React mounts.
-          return html.replace(/let showPublicStartup = [^\n]+;/, 'let showPublicStartup = false;')
+          // Native beta does not need marketing metadata pointing at the public website.
+          const entryHtml = channel === 'beta'
+            ? html.replace(/^[ \t]*<(?:link rel="canonical"|meta (?:property="og:|name="twitter:))[^>]*>\r?\n/gm, '')
+            : html
+          return entryHtml.replace(/let showPublicStartup = [^\n]+;/, 'let showPublicStartup = false;')
             .replace('<html ', '<html data-calori-native ')
             .replace('width=device-width, initial-scale=1.0', 'width=device-width, initial-scale=1.0, viewport-fit=cover')
             .replace(/<title>[^<]*<\/title>/, '<title>' + profile.name + '</title>')

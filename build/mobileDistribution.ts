@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
@@ -6,7 +7,8 @@ import { publicSupabaseKey, type DistributionChannel, type MobileEnvironment } f
 
 const originKeys = ['apiOrigin', 'supabaseUrl', 'authOrigin'] as const;
 type Origins = Record<typeof originKeys[number], string>;
-type ApprovedOrigins = Readonly<Record<DistributionChannel, Origins | null>>;
+type BetaApproval = Origins & { supabaseProjectRef: string; publishableKeySha256: string };
+type ApprovedOrigins = Readonly<{ beta: BetaApproval | null; production: Origins | null }>;
 
 // Activate a channel only after reviewing its hosting, backend and link domains.
 // Keep this policy independent from the per-build input file.
@@ -18,7 +20,21 @@ export const distributionProfiles = {
 } as const;
 
 const invalid = () => new Error('Invalid Calori mobile distribution configuration');
-const productionWebHosts = ['caloritracker.app', new URL(webSupabaseUrl).hostname];
+const productionWebHosts = [
+  'caloritracker.app', 'calori-tracker.vercel.app', 'calori-tracker-tan.vercel.app', new URL(webSupabaseUrl).hostname,
+];
+
+// The current web project's generated deployments share its production Supabase config.
+const currentWebDeployment = /^calori-tracker-.+-mateolitrenta-gmailcoms-projects[.]vercel[.]app$/;
+
+function validateBetaApproval(approved: BetaApproval, publishableKey: string) {
+  const { supabaseProjectRef, publishableKeySha256, apiOrigin, supabaseUrl, authOrigin } = approved;
+  if (typeof supabaseProjectRef !== 'string' || !/^[a-z0-9]{20}$/.test(supabaseProjectRef) ||
+      supabaseUrl !== 'https://' + supabaseProjectRef + '.supabase.co' ||
+      [apiOrigin, authOrigin].some(origin => new URL(origin).hostname.endsWith('.supabase.co')) ||
+      typeof publishableKeySha256 !== 'string' || !/^[a-f0-9]{64}$/.test(publishableKeySha256) ||
+      createHash('sha256').update(publishableKey, 'utf8').digest('hex') !== publishableKeySha256) throw invalid();
+}
 
 function httpsOrigin(value: unknown): URL {
   if (typeof value !== 'string') throw invalid();
@@ -49,8 +65,8 @@ export function validateDistributionConfiguration(channel: DistributionChannel, 
   ];
   const origins = originKeys.map(key => {
     const url = httpsOrigin(values[key]);
-    if (url.origin !== approved[key] || (channel === 'beta' && productionHosts.some(host =>
-      url.hostname === host || url.hostname.endsWith('.' + host)))) throw invalid();
+    if (url.origin !== approved[key] || (channel === 'beta' && (currentWebDeployment.test(url.hostname) ||
+      productionHosts.some(host => url.hostname === host || url.hostname.endsWith('.' + host))))) throw invalid();
     return url.origin;
   });
   const beta = policy.beta;
@@ -63,6 +79,8 @@ export function validateDistributionConfiguration(channel: DistributionChannel, 
   if ((channel === 'beta' && publishable === webPublishableKey) ||
       /compile_only|placeholder|synthetic|fictional/i.test(publishable)) throw invalid();
 
+  if (channel === 'beta' && policy.beta) validateBetaApproval(policy.beta, publishable);
+
   const [apiOrigin, supabaseUrl, authOrigin] = origins;
   return {
     channel, apiOrigin, supabaseUrl, supabasePublishableKey: publishable,
@@ -71,7 +89,7 @@ export function validateDistributionConfiguration(channel: DistributionChannel, 
   };
 }
 
-export function readDistributionConfiguration(channel: DistributionChannel, root: string) {
+export function readDistributionConfiguration<Channel extends DistributionChannel>(channel: Channel, root: string) {
   if (!approvedOrigins[channel]) throw new Error(`Calori mobile ${channel} has no approved destinations`);
   let input: unknown;
   try {
@@ -79,7 +97,7 @@ export function readDistributionConfiguration(channel: DistributionChannel, root
   } catch {
     throw new Error(`Missing or invalid mobile-${channel}.local configuration`);
   }
-  return validateDistributionConfiguration(channel, input);
+  return { ...validateDistributionConfiguration(channel, input), channel };
 }
 
 export function distributionContract(configuration: MobileEnvironment & { channel: DistributionChannel }) {
@@ -94,5 +112,37 @@ export function distributionContract(configuration: MobileEnvironment & { channe
     authCallbacks: [authCallback, recoveryCallback],
     android: { appLinks: { host, autoVerify: true, paths: [authCallback, recoveryCallback].map(url => new URL(url).pathname) } },
     ios: { associatedDomains: ['applinks:' + host] },
+  };
+}
+
+/** Prepare public association payloads locally. The deployment and native signing stay separate. */
+export function renderBetaAssociations(configuration: MobileEnvironment & { channel: 'beta' },
+  appleTeamId: unknown, androidCertificateSha256: unknown) {
+  if (configuration.channel !== 'beta' || typeof appleTeamId !== 'string' || !/^[A-Z0-9]{10}$/.test(appleTeamId) ||
+      typeof androidCertificateSha256 !== 'string' || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(androidCertificateSha256)) {
+    throw new Error('Invalid Calori Beta association signing identifiers');
+  }
+  const { appId, android, ios } = distributionContract(configuration);
+  return {
+    host: android.appLinks.host,
+    native: { android, ios },
+    files: {
+      '/.well-known/apple-app-site-association': {
+        applinks: {
+          details: [{
+            appIDs: [appleTeamId + '.' + appId],
+            components: android.appLinks.paths.map(path => ({ '/': path })),
+          }],
+        },
+      },
+      '/.well-known/assetlinks.json': [{
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: appId,
+          sha256_cert_fingerprints: [androidCertificateSha256.toUpperCase()],
+        },
+      }],
+    },
   };
 }

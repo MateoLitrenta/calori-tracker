@@ -146,7 +146,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
       <div ref={panel} className="auth-modal w-full max-w-md flex flex-col overflow-hidden" role={page ? undefined : 'dialog'} aria-modal={page ? undefined : true} aria-labelledby="auth-heading">
         <div className="auth-page-brand">
           <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol brand-symbol-modal" />
-          <span>Calori</span>
+          <span>{mobile?.channel === 'beta' ? 'Calori Beta' : 'Calori'}</span>
           {!page && <button type="button" onClick={onClose} aria-label={copy.close} className="auth-close ml-auto p-3"><X size={22} aria-hidden="true" /></button>}
         </div>
         <div className="auth-page-intro">

@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { accountDeletionCopy } from '../i18n/accountDeletion.ts';
 import type { Language } from '../i18n/language.ts';
 import { supabase } from '../lib/supabase';
-import { isNativePlatform } from '../lib/mobileEnvironment.ts';
+import { getMobileEnvironment, isNativePlatform } from '../lib/mobileEnvironment.ts';
 import { NATIVE_BACK_EVENT } from '../lib/nativeNavigation.ts';
 import {
   clearDeletedAccountStorage, createAccountDeletionTicket, discardAccountDeletionTicket,
@@ -20,6 +20,7 @@ export default function AccountDeletionControl({ owner, language, disabled, reco
   recoveryOnly?: boolean;
 }) {
   const copy = accountDeletionCopy[language];
+  const beta = getMobileEnvironment()?.channel === 'beta';
   const support = (isNativePlatform() ? 'https://caloritracker.app' : '') +
     (language === 'en' ? '/delete-account-en' : '/delete-account');
   const [enabled, setEnabled] = useState(false);
@@ -41,13 +42,13 @@ export default function AccountDeletionControl({ owner, language, disabled, reco
   const resuming = !!ticket && !reverify;
 
   useEffect(() => {
-    if (recoveryOnly) return;
+    if (recoveryOnly || beta) return;
     const request = new AbortController();
     void isAccountDeletionAvailable(request.signal).then(available => {
       if (!request.signal.aborted) setEnabled(available);
     });
     return () => request.abort();
-  }, [recoveryOnly]);
+  }, [beta, recoveryOnly]);
 
   function dismiss() {
     if (submitting.current) return;
@@ -156,7 +157,7 @@ export default function AccountDeletionControl({ owner, language, disabled, reco
     }
   }
 
-  if (recoveryOnly && !ticket && !open) return null;
+  if (beta || (recoveryOnly && !ticket && !open)) return null;
   const link = <a href={support} className="profile-button profile-button-neutral">{copy.emailSupport}</a>;
 
   return <div className={recoveryOnly ? 'account-deletion-recovery' : 'profile-actions account-deletion-actions'}>

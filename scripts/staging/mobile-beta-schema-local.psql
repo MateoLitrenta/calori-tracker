@@ -1,0 +1,43 @@
+\set ON_ERROR_STOP on
+-- 8D.1 rehearsal entrypoint for a disposable PostgreSQL instance on loopback.
+-- Requires the managed schema contract (real services or the explicit test shim).
+\if :{?mobile_beta_lab_ack}
+\else
+  \set mobile_beta_lab_ack ''
+\endif
+select :'mobile_beta_lab_ack' = 'local-synthetic-8d1'
+   and :'HOST' = '127.0.0.1'
+   and inet_server_addr() = inet '127.0.0.1'
+   and current_database() = 'calori_beta_8d1' as mobile_beta_lab_allowed \gset
+\if :mobile_beta_lab_allowed
+\else
+  do $$ begin
+    raise exception '8D.1 requires the disposable calori_beta_8d1 database on loopback and an explicit rehearsal acknowledgement';
+  end $$;
+\endif
+
+do $$
+begin
+  if to_regclass('auth.users') is null or to_regclass('storage.objects') is null then
+    raise exception '8D.1 requires the Auth and Storage schema contract';
+  end if;
+  if exists (select from auth.users) or exists (select from storage.objects)
+    or to_regnamespace('commercial_private') is not null
+    or to_regnamespace('account_deletion_private') is not null then
+    raise exception '8D.1 requires an empty synthetic target without commercial or account deletion schemas';
+  end if;
+end
+$$;
+
+\ir ../../supabase/proposals/staging-v9-1/010_bootstrap.psql
+\ir ../../supabase/proposals/security-rls-v9-1/020_upgrade.sql
+\ir ../../supabase/proposals/security-rls-v9-1/030_postflight.sql
+\ir ../../supabase/proposals/transactional-records-v9-2/000_operator_readonly.sql
+\ir ../../supabase/proposals/transactional-records-v9-2/001_prepare.sql
+\ir ../../supabase/proposals/transactional-records-v9-2/002_activate.sql
+\set macro_stage before
+\ir meal-macros-schema-check.sql
+\ir ../../supabase/proposals/transactional-records-v9-2/005_meal_macronutrients.sql
+\set macro_stage after
+\ir meal-macros-schema-check.sql
+\ir mobile-beta-schema-check.sql

@@ -4,14 +4,14 @@ import { commercialCopy, type CommercialErrorCode } from '../src/i18n/commercial
 import type { Language } from '../src/i18n/language.ts';
 import { commercialPlanOrder, type CommercialEntitlements, type CommercialPlanSummary } from '../src/types/commercial.ts';
 import type { CommercialStatus, CommercialUsage } from '../src/types/commercialUsage.ts';
-import { supabaseUrl } from '../src/lib/supabaseConfig.ts';
+import { apiSupabase, mobileStagingContext } from './mobileStagingContext.ts';
 
 type CommercialOperation = 'coach' | 'meal_estimate' | 'workout_estimate' | 'transcribe';
 type EnabledEntitlements = CommercialEntitlements & { enabled: true };
 
 // Turn on schema discovery only once all environments serving requests have the
 // proposed RPCs. The database setting remains the authoritative activation gate.
-export const commercialSchemaReady = () => process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA === 'true';
+export const commercialSchemaReady = () => !mobileStagingContext() && process.env.CALORI_COMMERCIAL_REQUIRE_SCHEMA === 'true';
 const natural = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value)
@@ -25,7 +25,7 @@ const unavailable = (language: Language) => commercialError('commercial_unavaila
 
 async function rpc(name: string, parameters: Record<string, unknown>, language: Language) {
   try {
-    const { response, data } = await timedJSON(supabaseUrl + '/rest/v1/rpc/' + name, {
+    const { response, data } = await timedJSON(apiSupabase().supabaseUrl + '/rest/v1/rpc/' + name, {
       method: 'POST', headers: aiServiceHeaders(), body: JSON.stringify(parameters), redirect: 'error',
     }, 3000, 'commercial');
     if (!response.ok) throw unavailable(language);

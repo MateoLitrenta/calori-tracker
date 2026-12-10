@@ -7,7 +7,7 @@ import { useTheme } from './ThemeProvider';
 import type { UserGoal, UserProfile, UserSex } from '../types';
 import { Check, Camera, Trash, PencilSimple, LockKey, SignOut, Info, CaretDown, SlidersHorizontal, Target } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabase';
-import { isNativePlatform } from '../lib/mobileEnvironment.ts';
+import { getMobileEnvironment, isNativePlatform } from '../lib/mobileEnvironment.ts';
 import { AvatarPreparationError, prepareAvatar } from '../lib/avatar';
 import { pickNativePhoto } from '../lib/nativePhoto.ts';
 import { nativePhotoMessage } from '../i18n/nativePhoto.ts';
@@ -44,6 +44,7 @@ declare const __CALORI_PREVIEW_COMMIT__: string;
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
   const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut } = useAppStore();
   const { theme, setTheme } = useTheme();
+  const beta = getMobileEnvironment()?.channel === 'beta';
   const commercial = useCommercialExperience();
   const { settings, shell, tabs } = navigation[language];
   const copy = profileMessages[language];
@@ -681,7 +682,9 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
                 </form>
               )}
             </div>
-            <p className="profile-muted">{language === 'en' ? 'Deleting your daily logs does not delete your account. You can request full account deletion separately.' : 'Borrar tus registros diarios no elimina tu cuenta. Podés solicitar la eliminación completa por separado.'}</p>
+            <p className="profile-muted">{beta
+              ? (language === 'en' ? 'Account deletion is unavailable in Calori Beta.' : 'La eliminación de cuentas todavía está desactivada en Calori Beta.')
+              : (language === 'en' ? 'Deleting your daily logs does not delete your account. You can request full account deletion separately.' : 'Borrar tus registros diarios no elimina tu cuenta. Podés solicitar la eliminación completa por separado.')}</p>
             <AccountDeletionControl key={user.id} owner={user.id} language={language}
               disabled={isEditing || editingGoal || !!draftAvatar || showPasswordForm || goalBusy} />
             <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut} language={language}

@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isGoalStartAllowed, parseGoalValues, type CoachGoal, type CoachGoalProposal, type CoachGoalValues } from '../src/utils/coachGoals.ts';
 import { MAX_GOAL_DECISION_TOKEN_LENGTH, type CoachGoalDecision, type CoachGoalDecisionChoice } from '../src/utils/coachGoalDecision.ts';
 import { normalizeGoalSuggestion } from './coachGoals.ts';
+import { apiServiceKey } from './mobileStagingContext.ts';
 import type { Language } from '../src/i18n/language.ts';
 import { goalCopy } from './coachGoalCopy.ts';
 
@@ -47,7 +48,7 @@ const sign = (body: string, key: string) => createHmac('sha256', key).update('ca
 
 export function issueGoalDecision(context: DecisionContext | undefined, requested: CoachGoalValues[],
   goals: CoachGoal[], today: string): CoachGoalDecision | undefined {
-  const key = process.env.SUPABASE_AI_SECRET_KEY;
+  const key = apiServiceKey();
   if (!key || !context || requested.length > 8) return;
   const existing = new Map(requested.flatMap(values => matchingSnapshots(goals, values, today)).map(row => [row.id, row]));
   const decision: Decision = { ...context, schema: 1, nonce: randomUUID(), expiresAt: Date.now() + 30 * 60_000,
@@ -59,7 +60,7 @@ export function issueGoalDecision(context: DecisionContext | undefined, requeste
 }
 
 function open(token: string, context: DecisionContext): Decision | undefined {
-  const key = process.env.SUPABASE_AI_SECRET_KEY;
+  const key = apiServiceKey();
   if (!key || token.length > MAX_GOAL_DECISION_TOKEN_LENGTH || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(token)) return;
   const [body, signature] = token.split('.');
   const expected = sign(body, key);
