@@ -115,6 +115,7 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
   const forged = jwt(fixture.projectUrl, ownerA, { role: 'service_role' });
   const calls = [];
   let simulateCrossAccountGoal = false;
+  let quotaAllowed = true;
   const outbound = async (input, init) => {
     const url = new URL(input);
     const headers = new Headers(init.headers);
@@ -132,8 +133,11 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
       case '/rest/v1/rpc/reserve_ai_quota':
         assert.equal(headers.get('apikey'), fixture.serviceKey);
         assert.equal(bearer, null);
-        assert.deepEqual(JSON.parse(init.body), { p_user_id: ownerA, p_category: 'text', p_limit: 10 });
-        return Response.json({ allowed: true, retry_after_seconds: 60 });
+        const reservation = JSON.parse(init.body);
+        assert.ok(['text', 'audio'].includes(reservation.p_category));
+        assert.deepEqual(reservation, { p_user_id: ownerA, p_category: reservation.p_category,
+          p_limit: reservation.p_category === 'audio' ? 3 : 10 });
+        return Response.json({ allowed: quotaAllowed, retry_after_seconds: 60 });
       case '/rest/v1/rpc/regularize_coach_goals':
       case '/rest/v1/coach_goals':
         assert.equal(headers.get('apikey'), fixture.publishableKey);
@@ -151,6 +155,8 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
     assert.equal((await run('/api/commercial/status', { token: foreign })).status, 401);
   }
   assert.deepEqual(calls, []);
+  assert.equal((await run('/api/commercial/status', { token: fixture.serviceKey })).status, 401);
+  assert.deepEqual(calls, []);
   assert.equal((await run('/api/commercial/status', { token: forged })).status, 401);
   assert.equal((await run('/api/commercial/status', { token: jwt(fixture.projectUrl, ownerA, { role: 'anon' }) })).status, 401);
   const [estimate, goals, barcode, status] = await Promise.all([
@@ -166,6 +172,23 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
   assert.equal((await barcode.json()).status, 'found');
   assert.deepEqual(await status.json(), { enabled: false });
   assert.equal(calls.filter(e => e.route === '/rest/v1/rpc/reserve_ai_quota').length, 1);
+  const today = new Date().toISOString().slice(0, 10);
+  const coach = await run('/api/ai/chat', { method: 'POST', data: { mode: 'chat', today,
+    messages: [{ role: 'user', text: 'Hola' }] } });
+  assert.equal(coach.status, 200);
+  assert.match((await coach.json()).reply, /Calori Beta/);
+  const workout = await run('/api/ai/chat', { method: 'POST',
+    data: { mode: 'estimate', estimateType: 'workout', text: 'Caminata', duration: 30, profile: { weight: 70 } } });
+  assert.equal(workout.status, 200);
+  assert.equal((await workout.json()).calories, 180);
+  const audio = { mode: 'transcribe', attachment: { kind: 'audio', mimeType: 'audio/mp4', data: 'YWJj' } };
+  const dictation = await run('/api/ai/chat', { method: 'POST', data: audio });
+  assert.equal(dictation.status, 200);
+  assert.match((await dictation.json()).transcript, /Calori Beta/);
+  quotaAllowed = false;
+  const limited = await run('/api/ai/chat', { method: 'POST', data: audio });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '60');
   simulateCrossAccountGoal = true;
   assert.equal((await run('/api/coach/goals', { token: otherToken })).status, 503);
   assert.equal(calls.some(e => e.route.includes('commercial') || e.route.includes('paddle')), false);

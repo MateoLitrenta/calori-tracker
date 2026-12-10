@@ -49,9 +49,10 @@ function availableConfiguration(environment: NodeJS.ProcessEnv, approved: Approv
   return { apiOrigin: url.origin, supabaseUrl, publishableKey, serviceKey };
 }
 
+const quotaPath = '/rest/v1/rpc/reserve_ai_quota';
 const supabaseMethods: ReadonlyMap<string, readonly string[]> = new Map([
   ['/auth/v1/user', ['GET']],
-  ['/rest/v1/rpc/reserve_ai_quota', ['POST']],
+  [quotaPath, ['POST']],
   ['/rest/v1/rpc/regularize_coach_goals', ['POST']],
   ['/rest/v1/coach_goals', ['GET', 'POST', 'PATCH']],
   ['/rest/v1/daily_logs', ['GET']],
@@ -70,11 +71,17 @@ function isolatedFetch(config: NonNullable<ReturnType<typeof availableConfigurat
     if (url.origin !== config.supabaseUrl || !supabaseMethods.get(url.pathname)?.includes(method)) {
       throw new Error('Mobile staging egress refused');
     }
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const quota = url.pathname === quotaPath;
+    if (headers.get('apikey') !== (quota ? config.serviceKey : config.publishableKey) ||
+        (quota ? headers.has('Authorization') : !/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(headers.get('Authorization') ?? ''))) {
+      throw new Error('Mobile staging egress credentials refused');
+    }
     return outbound(input, { ...init, redirect: 'error' });
   };
 }
 
-// Invoke only from the future dedicated API project's adapter. This module is
+// Invoke only from the dedicated API project's adapter. This module is
 // intentionally outside /api and adds no public route to the existing web app.
 export function createMobileBetaStaging({
   approved = approvedStaging,
