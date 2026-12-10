@@ -4,8 +4,8 @@ import chat from '../api/ai/chat.ts';
 import goals from '../api/coach/goals.ts';
 import { createBarcodeHandler } from '../api/foods/barcode.ts';
 import { supabasePublishableKey as productionPublicKey, supabaseUrl as productionSupabase } from '../src/lib/supabaseConfig.ts';
-import { authenticateAIRequest, aiErrorResponse } from './aiSecurity.ts';
-import { apiFetch, inMobileStaging, type MobileStagingContext } from './mobileStagingContext.ts';
+import { authenticateAIRequest, aiErrorResponse, aiServiceHeaders, timedJSON } from './aiSecurity.ts';
+import { apiFetch, inMobileStaging, mobileStagingContext, type MobileStagingContext } from './mobileStagingContext.ts';
 import { lookupOpenFoodFacts } from './openFoodFacts.ts';
 import { syntheticGeminiResponse, syntheticOpenFoodFactsResponse } from './syntheticMobileProviders.ts';
 
@@ -62,10 +62,29 @@ function availableConfiguration(environment: NodeJS.ProcessEnv, approved: Approv
   return { apiOrigin: url.origin, supabaseUrl, publishableKey, serviceKey };
 }
 
-const quotaPath = '/rest/v1/rpc/reserve_ai_quota';
+const aiQuotaPath = '/rest/v1/rpc/reserve_ai_quota';
+const barcodeQuotaPath = '/rest/v1/rpc/reserve_beta_barcode_quota';
+
+async function reserveBetaBarcodeQuota(userId: string): Promise<number | null> {
+  const staging = mobileStagingContext();
+  if (!staging) throw new Error('Mobile Staging context required');
+  const { response, data } = await timedJSON(staging.supabaseUrl + barcodeQuotaPath, {
+    method: 'POST',
+    headers: aiServiceHeaders(),
+    body: JSON.stringify({ p_user_id: userId }),
+  }, 5000, 'barcode_quota');
+
+  const retry = data?.retry_after_seconds;
+  if (!response.ok || typeof data?.allowed !== 'boolean' || !Number.isInteger(retry) ||
+      (data.allowed ? retry !== 0 : retry < 1 || retry > 60)) {
+    throw new Error('Beta barcode quota unavailable');
+  }
+  return data.allowed ? null : retry;
+}
 const supabaseMethods: ReadonlyMap<string, readonly string[]> = new Map([
   ['/auth/v1/user', ['GET']],
-  [quotaPath, ['POST']],
+  [aiQuotaPath, ['POST']],
+  [barcodeQuotaPath, ['POST']],
   ['/rest/v1/rpc/regularize_coach_goals', ['POST']],
   ['/rest/v1/coach_goals', ['GET', 'POST', 'PATCH']],
   ['/rest/v1/daily_logs', ['GET']],
@@ -85,7 +104,7 @@ function isolatedFetch(config: NonNullable<ReturnType<typeof availableConfigurat
       throw new Error('Mobile staging egress refused');
     }
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const quota = url.pathname === quotaPath;
+    const quota = url.pathname === aiQuotaPath || url.pathname === barcodeQuotaPath;
     if (headers.get('apikey') !== (quota ? config.serviceKey : config.publishableKey) ||
         (quota ? headers.has('Authorization') : !/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(headers.get('Authorization') ?? ''))) {
       throw new Error('Mobile staging egress credentials refused');
@@ -105,7 +124,10 @@ export function createMobileBetaStaging({
   environment?: NodeJS.ProcessEnv;
   outbound?: typeof fetch;
 } = {}) {
-  const barcode = createBarcodeHandler({ lookup: value => lookupOpenFoodFacts(value, apiFetch) });
+  const barcode = createBarcodeHandler({
+    lookup: value => lookupOpenFoodFacts(value, apiFetch),
+    reserveQuota: reserveBetaBarcodeQuota,
+  });
   const routes = new Map([
     ['/api/ai/chat', { methods: ['POST'], execute: chat.fetch }],
     ['/api/coach/goals', { methods: ['GET', 'POST'], execute: goals.fetch }],

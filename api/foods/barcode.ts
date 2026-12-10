@@ -17,11 +17,19 @@ function reply(result: BarcodeLookupResponse, status = statuses[result.status]):
   return Response.json(result, { status, headers });
 }
 
+interface BarcodeHandlerOptions {
+  authenticate?: typeof authenticateAIRequest;
+  lookup?: typeof lookupOpenFoodFacts;
+  clock?: () => number;
+  reserveQuota?: (owner: string) => Promise<number | null>;
+}
+
 export function createBarcodeHandler({
   authenticate = authenticateAIRequest,
   lookup = lookupOpenFoodFacts,
   clock = Date.now,
-} = {}) {
+  reserveQuota,
+}: BarcodeHandlerOptions = {}) {
   // Each warm instance limits a rolling minute independently. Open Food Facts
   // enforces the egress-IP limit across instances and can send Retry-After.
   let requestTimes: number[] = [];
@@ -68,7 +76,12 @@ export function createBarcodeHandler({
     } catch { /* Invalid content never reaches the provider. */ }
     if (!barcode) return reply({ status: 'invalid_barcode' });
 
-    const retryAfterSeconds = reserve(owner, clock());
+    let retryAfterSeconds: number | null;
+    try {
+      retryAfterSeconds = reserveQuota ? await reserveQuota(owner) : reserve(owner, clock());
+    } catch {
+      return reply({ status: 'provider_unavailable' });
+    }
     if (retryAfterSeconds !== null) return reply({ status: 'rate_limited', retryAfterSeconds });
     let pending = pendingLookups.get(barcode);
     if (!pending) {

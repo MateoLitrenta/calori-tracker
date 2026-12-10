@@ -12,6 +12,7 @@ const label = 'https://beta-calori-fixture.example.dev';
 const reviewedApiOrigin = 'https://api-beta.caloritracker.app';
 const reviewedVercelProject = 'prj_RiSAhVeACi39ND2d3NQTLrUKQz4w';
 const reviewedStagingRef = 'lydxhwudfbfpcgftvrkp';
+const barcodeQuotaRpc = '/rest/v1/rpc/reserve_beta_barcode_quota';
 
 function syntheticConfig(project = 'aaaaaaaaaaaaaaaaaaaa', ownerLabel = 'alpha') {
   const publishableKey = 'sb_publishable_' + ownerLabel + 'PublicFixture';
@@ -143,7 +144,7 @@ test('the canonical domain limits CORS, methods and private routes before outbou
   } });
   const check = (path, options) => handler.fetch(request(fixture, path, options));
   for (const path of ['/api/account/deletion', '/api/commercial/checkout', '/api/commercial/portal',
-    '/api/commercial/paddle/webhook', '/api/commercial/revenuecat/webhook', '/auth/v1/user', '/rest/v1/profiles']) {
+    '/api/commercial/paddle/webhook', '/api/commercial/revenuecat/webhook', '/auth/v1/user', '/rest/v1/profiles', barcodeQuotaRpc]) {
     assert.equal((await check(path, { method: 'POST', data: {} })).status, 404);
   }
   assert.equal((await handler.fetch(new Request('https://caloritracker.app/api/commercial/status'))).status, 404);
@@ -221,6 +222,12 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
         if (bearer === 'Bearer ' + otherToken) return Response.json({ id: ownerB });
         if (bearer === 'Bearer ' + forged) return Response.json({ id: ownerA });
         return Response.json({}, { status: 401 });
+      case barcodeQuotaRpc:
+        assert.equal(init.method, 'POST');
+        assert.equal(headers.get('apikey'), fixture.serviceKey);
+        assert.equal(bearer, null);
+        assert.deepEqual(JSON.parse(init.body), { p_user_id: ownerA });
+        return Response.json({ allowed: true, retry_after_seconds: 0 });
       case '/rest/v1/rpc/reserve_ai_quota':
         assert.equal(headers.get('apikey'), fixture.serviceKey);
         assert.equal(bearer, null);
@@ -262,6 +269,7 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
   assert.equal(barcode.headers.get('Access-Control-Allow-Origin'), 'https://localhost');
   assert.equal((await barcode.json()).status, 'found');
   assert.deepEqual(await status.json(), { enabled: false });
+  assert.equal(calls.filter(e => e.route === barcodeQuotaRpc).length, 1);
   assert.equal(calls.filter(e => e.route === '/rest/v1/rpc/reserve_ai_quota').length, 1);
   const today = new Date().toISOString().slice(0, 10);
   const coach = await run('/api/ai/chat', { method: 'POST', data: { mode: 'chat', today,
@@ -283,6 +291,73 @@ test('verified Beta sessions use only their Auth project and isolated quotas, go
   simulateCrossAccountGoal = true;
   assert.equal((await run('/api/coach/goals', { token: otherToken })).status, 503);
   assert.equal(calls.some(e => e.route.includes('commercial') || e.route.includes('paddle')), false);
+});
+
+test('Beta barcode reserves using only the verified owner and fails closed if the distributed quota is unavailable', async () => {
+  const fixture = canonicalConfig();
+  const token = jwt(fixture.projectUrl, ownerB);
+  const calls = [];
+  let decision = () => Response.json({ allowed: true, retry_after_seconds: 0 });
+  const outbound = async (input, init) => {
+    const url = new URL(input);
+    const headers = new Headers(init.headers);
+    assert.equal(url.origin, fixture.projectUrl);
+    assert.equal(init.redirect, 'error');
+    calls.push(url.pathname);
+    if (url.pathname === '/auth/v1/user') {
+      assert.equal(headers.get('apikey'), fixture.publishableKey);
+      assert.equal(headers.get('Authorization'), 'Bearer ' + token);
+      return Response.json({ id: ownerB });
+    }
+    assert.equal(url.pathname, barcodeQuotaRpc);
+    assert.equal(init.method, 'POST');
+    assert.equal(headers.get('apikey'), fixture.serviceKey);
+    assert.equal(headers.has('Authorization'), false);
+    assert.deepEqual(JSON.parse(init.body), { p_user_id: ownerB });
+    return decision();
+  };
+  const handler = createMobileBetaStaging({ ...fixture, outbound });
+  const barcode = (overrides = {}) => handler.fetch(request(fixture, '/api/foods/barcode', {
+    method: 'POST', token, origin: 'https://localhost', data: { barcode: '2000000000015' }, ...overrides,
+  }));
+
+  assert.equal((await barcode({ token: null })).status, 401);
+  assert.deepEqual(calls, []);
+  assert.equal((await barcode({ data: { barcode: '000' } })).status, 400);
+  assert.equal((await barcode({ data: { barcode: '2000000000015', userId: ownerA } })).status, 400);
+  assert.deepEqual(calls, ['/auth/v1/user', '/auth/v1/user']);
+
+  // The former process-local cap would have denied the sixth request.
+  for (let index = 0; index < 6; index++) {
+    const result = await barcode();
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).status, 'found');
+  }
+
+  decision = () => Response.json({ allowed: false, retry_after_seconds: 23 });
+  const limited = await barcode();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '23');
+  assert.match(limited.headers.get('Access-Control-Expose-Headers'), /Retry-After/);
+  assert.deepEqual(await limited.json(), { status: 'rate_limited', retryAfterSeconds: 23 });
+
+  const failures = [
+    () => Response.json({ message: 'private db diagnosis' }, { status: 404 }),
+    () => Response.json({ message: 'private db diagnosis' }, { status: 503 }),
+    () => Response.json({ allowed: true, retry_after_seconds: 5 }),
+    () => Response.json({ allowed: false, retry_after_seconds: 61 }),
+    () => Response.json({ allowed: 'true', retry_after_seconds: 0 }),
+    () => new Response('invalid JSON'),
+    () => { throw new Error('connection closed'); },
+  ];
+  for (const fail of failures) {
+    decision = fail;
+    const unavailable = await barcode();
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await unavailable.json(), { status: 'provider_unavailable' });
+  }
+  assert.equal(calls.filter(path => path === barcodeQuotaRpc).length, 7 + failures.length);
 });
 
 test('overlapping Beta and existing web requests never share a selected Auth origin', async t => {
