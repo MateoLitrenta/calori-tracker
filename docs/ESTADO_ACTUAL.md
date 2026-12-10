@@ -1,8 +1,10 @@
 # Estado actual de Calori
 
-## Etapa 8D.2 · Beta móvil aislada
+## Etapa 8D.3A · Dominio HTTPS de Beta
 
-8D.2A instaló el esquema de Staging y verificó el aislamiento de las cuentas sintéticas A y B en Auth, PostgREST y Storage alojados. 8D.2B prepara el artefacto independiente de Vercel Beta. La publicación HTTPS, la prueba alojada del adaptador y la compilación instalable de Beta quedan pendientes. Las compilaciones instalables existentes corresponden a Calori Lab. [Evidencia de Staging](mobile-beta-staging-8d2a.md) · [Adaptador y procedimiento de publicación](mobile-beta-api-8d2b.md) · [Auditoría 8D.1](mobile-beta-staging-8d1.md)
+El PR #136 quedó integrado en `ec8e7fd3e8a99b4279b217e0d09e4e257112d353`. El candidato HTTPS generado por Vercel permanece bajo SSO. El ensayo A/B local aprobó con Auth, RLS, objetivos y cuotas de Supabase Staging reales y con proveedores sintéticos. La ejecución de A/B por Vercel sigue pendiente.
+
+8D.3A prepara el origen exacto `https://api-beta.caloritracker.app` para el proyecto Beta. Antes de la asociación se debe aprobar y verificar una protección de código de barras que funcione entre instancias. La política de distribución Beta sigue deshabilitada y las compilaciones instalables existentes corresponden a Calori Lab. [Adaptador y procedimiento de apertura](mobile-beta-api-8d2b.md) · [Evidencia de Staging](mobile-beta-staging-8d2a.md) · [Auditoría 8D.1](mobile-beta-staging-8d1.md)
 
 ## Etapa 8C · Eliminación integral integrada para Calori Lab
 

@@ -1,10 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
-import { createMobileBetaStaging } from '../server/mobileBetaStaging.ts';
+import { createMobileBetaStaging, mobileBetaDeployment } from '../server/mobileBetaStaging.ts';
 
-export const betaOrigin = 'https://calori-mobile-beta-api.vercel.app';
-export const betaProject = 'prj_RiSAhVeACi39ND2d3NQTLrUKQz4w';
-export const stagingRef = 'lydxhwudfbfpcgftvrkp';
+export const { origin: betaOrigin, projectId: betaProject, stagingRef } = mobileBetaDeployment;
 export const paths = ['/api/ai/chat', '/api/coach/goals', '/api/foods/barcode', '/api/commercial/status'];
 const hostname = new URL(betaOrigin).host;
 // The generated DNS label can omit the final -api when Vercel truncates the project name.
@@ -28,6 +26,11 @@ export function betaNodeHandler(dispatcher: { fetch(request: Request): Promise<R
     const host = incoming.headers.host;
     if (!host || (host !== hostname && host !== candidate) || !path || !paths.includes(path.split('?', 1)[0])) {
       reject(outgoing, 404, 'not_found');
+      return;
+    }
+    const protocol = incoming.headers['x-forwarded-proto'];
+    if (protocol !== undefined && protocol !== 'https') {
+      reject(outgoing, 400, 'https_required');
       return;
     }
     try {

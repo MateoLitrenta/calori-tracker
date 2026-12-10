@@ -10,7 +10,8 @@ import { betaNodeHandler, betaOrigin, betaProject, stagingRef } from '../beta-ap
 import { createMobileBetaStaging } from '../server/mobileBetaStaging.ts';
 
 const expectedRoutes = ['/api/ai/chat', '/api/coach/goals', '/api/commercial/status', '/api/foods/barcode'];
-const host = new URL(betaOrigin).host;
+const stableOrigin = 'https://api-beta.caloritracker.app';
+const host = new URL(stableOrigin).host;
 const candidate = 'calori-mobile-beta-api-abc12def3-mateolitrenta-gmailcoms-projects.vercel.app';
 const truncatedCandidate = 'calori-mobile-beta-7vhqcyl4x-mateolitrenta-gmailcoms-projects.vercel.app';
 const runtime = { VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_ID: betaProject, VERCEL_URL: candidate };
@@ -49,6 +50,28 @@ test('Beta adapter only forwards approved host and paths, preserves request payl
   assert.equal(calls, 1);
 });
 
+test('Beta forwards HTTPS from the exact canonical hostname and closes on an insecure forwarded scheme', async () => {
+  assert.equal(betaOrigin, stableOrigin);
+  let calls = 0;
+  const dispatcher = { async fetch(request) {
+    calls++;
+    assert.equal(request.url, stableOrigin + '/api/commercial/status');
+    return Response.json({ code: 'unauthorized' }, { status: 401 });
+  } };
+  const handler = betaNodeHandler(dispatcher, runtime);
+  const url = '/api/commercial/status';
+  for (const scheme of ['http', 'https,http']) {
+    const result = await invoke(handler, { url, headers: { host, 'x-forwarded-proto': scheme } });
+    assert.equal(result.status, 400);
+    assert.deepEqual(JSON.parse(result.body), { code: 'https_required' });
+    assert.equal(result.headers['Cache-Control'], 'no-store');
+  }
+  assert.equal(calls, 0);
+  const allowed = await invoke(handler, { url, headers: { host, 'x-forwarded-proto': 'https' } });
+  assert.equal(allowed.status, 401);
+  assert.equal(calls, 1);
+});
+
 test('Beta admits only the exact deployment hostname bound to the approved Vercel runtime', async () => {
   const dispatcher = { async fetch(request) {
     assert.equal(request.url, betaOrigin + '/api/commercial/status');
@@ -67,8 +90,9 @@ test('Beta admits only the exact deployment hostname bound to the approved Verce
   assert.equal((await run(runtime, truncatedCandidate, candidate)).status, 404);
   assert.equal((await run(truncatedRuntime, candidate, truncatedCandidate)).status, 404);
   for (const foreign of ['calori-mobile-beta-api-old12hash-mateolitrenta-gmailcoms-projects.vercel.app',
-    'calori-mobile-beta-api-mateolitrenta-gmailcoms-projects.vercel.app', 'caloritracker.app', candidate + '.example.com',
-    candidate + ':443', undefined]) {
+    'calori-mobile-beta-api-mateolitrenta-gmailcoms-projects.vercel.app', 'calori-mobile-beta-api.vercel.app',
+    'caloritracker.app', 'www.caloritracker.app', 'other.caloritracker.app',
+    host + '.example.com', host + ':443', candidate + '.example.com', candidate + ':443', undefined]) {
     assert.equal((await run(runtime, foreign, candidate)).status, 404);
   }
   for (const identity of [{ VERCEL: undefined }, { VERCEL_ENV: undefined }, { VERCEL_ENV: 'preview' },
@@ -89,7 +113,7 @@ test('Beta admits only the exact deployment hostname bound to the approved Verce
   }
 });
 
-test('Beta candidate applies the same online Staging JWT verification as the stable alias', async () => {
+test('the canonical Beta domain and candidates enforce the same online Staging JWT verification', async () => {
   const origin = `https://${stagingRef}.supabase.co`;
   const owner = '36035abf-e8ec-4e08-96ba-399620608a21';
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -119,15 +143,20 @@ test('Beta candidate applies the same online Staging JWT verification as the sta
   const handler = betaNodeHandler(dispatcher, environment);
   const truncated = betaNodeHandler(dispatcher, { ...environment, VERCEL_URL: truncatedCandidate });
   const url = '/api/commercial/status';
-  const noToken = await invoke(truncated, { url, headers: { host: truncatedCandidate } });
-  assert.equal(noToken.status, 401);
-  assert.equal(JSON.parse(noToken.body).code, 'unauthorized');
   const foreignJwt = jwt('https://ziclplqhbrpvcqjjqoau.supabase.co/auth/v1');
-  const unauthorized = await invoke(truncated, { url, headers: { host: truncatedCandidate, authorization: 'Bearer ' + foreignJwt } });
-  assert.equal(unauthorized.status, 401);
+  const listeners = [[handler, candidate], [handler, host], [truncated, truncatedCandidate]];
+  for (const [listener, name] of listeners) {
+    const noToken = await invoke(listener, { url, headers: { host: name } });
+    assert.equal(noToken.status, 401);
+    assert.equal(JSON.parse(noToken.body).code, 'unauthorized');
+    const unauthorized = await invoke(listener, { url, headers: { host: name, authorization: 'Bearer ' + foreignJwt } });
+    assert.equal(unauthorized.status, 401);
+    assert.equal(JSON.parse(unauthorized.body).code, 'unauthorized');
+    assert.ok(!unauthorized.body.includes(foreignJwt));
+  }
   assert.equal((await invoke(truncated, { url, headers: { host: 'caloritracker.app', authorization: 'Bearer ' + token } })).status, 404);
   assert.equal(calls, 0);
-  for (const [listener, name] of [[handler, candidate], [handler, host], [truncated, truncatedCandidate]]) {
+  for (const [listener, name] of listeners) {
     const result = await invoke(listener, { url, headers: { host: name, authorization: 'Bearer ' + token } });
     assert.equal(result.status, 200);
     assert.deepEqual(JSON.parse(result.body), { enabled: false });

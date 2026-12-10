@@ -128,6 +128,11 @@ test('the association renderer declares only the Beta binary and exact native ca
   assert.throws(() => renderBetaAssociations({ ...environment, channel: 'production' }, 'TESTTEAM01', certificate));
 });
 
+test('the prepared API domain does not approve a native Beta destination', () => {
+  const proposed = { ...betaValues, apiOrigin: 'https://api-beta.caloritracker.app' };
+  assert.throws(() => validateDistributionConfiguration('beta', proposed), /no approved destinations/);
+});
+
 test('the CLI keeps unprovisioned channels off and does not sync them into Calori Lab', () => {
   for (const channel of ['beta', 'production']) {
     const result = spawnSync(process.execPath, ['scripts/mobile/build.mjs', channel], { cwd: root, encoding: 'utf8' });

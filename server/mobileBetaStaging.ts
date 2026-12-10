@@ -9,6 +9,12 @@ import { apiFetch, inMobileStaging, type MobileStagingContext } from './mobileSt
 import { lookupOpenFoodFacts } from './openFoodFacts.ts';
 import { syntheticGeminiResponse, syntheticOpenFoodFactsResponse } from './syntheticMobileProviders.ts';
 
+export const mobileBetaDeployment = {
+  origin: 'https://api-beta.caloritracker.app',
+  projectId: 'prj_RiSAhVeACi39ND2d3NQTLrUKQz4w',
+  stagingRef: 'lydxhwudfbfpcgftvrkp',
+} as const;
+
 export interface ApprovedMobileBetaStaging {
   apiOrigin: string;
   vercelProjectId: string;
@@ -32,11 +38,18 @@ function availableConfiguration(environment: NodeJS.ProcessEnv, approved: Approv
       !/^prj_[A-Za-z0-9]+$/.test(approved.vercelProjectId) ||
       approved.vercelProjectId === productionVercelProject || environment.VERCEL_PROJECT_ID !== approved.vercelProjectId) return null;
 
+  // The only exception under caloritracker.app belongs to the dedicated Beta project and Staging.
+  const betaDomain = approved.apiOrigin === mobileBetaDeployment.origin;
+  const betaProject = approved.vercelProjectId === mobileBetaDeployment.projectId;
+  if (betaDomain !== betaProject ||
+      (betaProject && approved.supabaseProjectRef !== mobileBetaDeployment.stagingRef)) return null;
+
   const url = URL.parse(approved.apiOrigin);
   if (!url || url.protocol !== 'https:' || approved.apiOrigin !== url.origin || url.port ||
       isIP(url.hostname.replace(/^\[|\]$/g, '')) ||
       !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(url.hostname) ||
-      /(?:^|\.)(?:localhost|local|internal|test|invalid|example|lan|home|onion|supabase\.co|caloritracker\.app)$/.test(url.hostname) ||
+      /(?:^|\.)(?:localhost|local|internal|test|invalid|example|lan|home|onion|supabase\.co)$/.test(url.hostname) ||
+      (!betaDomain && /(?:^|\.)caloritracker\.app$/.test(url.hostname)) ||
       /(?:^|\.)example\.(?:com|net|org)$/.test(url.hostname) ||
       /^calori-tracker(?:-tan|-.*-mateolitrenta-gmailcoms-projects)\.vercel\.app$/.test(url.hostname)) return null;
 
