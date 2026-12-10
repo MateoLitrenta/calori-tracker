@@ -9,6 +9,9 @@ const ownerA = '36035abf-e8ec-4e08-96ba-399620608a21';
 const ownerB = '36f8342f-6cbd-4712-b64e-db697ebd1880';
 const digest = value => createHash('sha256').update(value, 'utf8').digest('hex');
 const label = 'https://beta-calori-fixture.example.dev';
+const reviewedApiOrigin = 'https://api-beta.caloritracker.app';
+const reviewedVercelProject = 'prj_RiSAhVeACi39ND2d3NQTLrUKQz4w';
+const reviewedStagingRef = 'lydxhwudfbfpcgftvrkp';
 
 function syntheticConfig(project = 'aaaaaaaaaaaaaaaaaaaa', ownerLabel = 'alpha') {
   const publishableKey = 'sb_publishable_' + ownerLabel + 'PublicFixture';
@@ -27,6 +30,15 @@ function syntheticConfig(project = 'aaaaaaaaaaaaaaaaaaaa', ownerLabel = 'alpha')
     CALORI_MOBILE_STAGING_SERVICE_KEY: serviceKey,
     CALORI_COMMERCIAL_REQUIRE_SCHEMA: 'true',
   } };
+}
+
+function canonicalConfig() {
+  const fixture = syntheticConfig(reviewedStagingRef);
+  return {
+    ...fixture,
+    approved: { ...fixture.approved, apiOrigin: reviewedApiOrigin, vercelProjectId: reviewedVercelProject },
+    environment: { ...fixture.environment, VERCEL_PROJECT_ID: reviewedVercelProject },
+  };
 }
 
 function jwt(project, owner, claims = {}) {
@@ -90,22 +102,101 @@ test('unapproved or incomplete deployment fails closed without touching Producti
   assert.equal(outboundCalls, 0);
 });
 
-test('native hosts get only the approved staging routes, with all commercial writes disabled', async () => {
-  const fixture = syntheticConfig();
-  const handler = createMobileBetaStaging({ ...fixture, outbound: async () => { throw new Error('unnecessary outbound'); } });
+test('the canonical domain is bound to the exact HTTPS origin, Vercel project and Staging ref', async () => {
+  const fixture = canonicalConfig();
+  let calls = 0;
+  const outbound = async () => { calls++; throw new Error('unexpected outbound'); };
+  const handler = createMobileBetaStaging({ ...fixture, outbound });
+  const noToken = await handler.fetch(request(fixture, '/api/commercial/status', { token: null }));
+  assert.equal(noToken.status, 401);
+  for (const change of [
+    { apiOrigin: 'http://api-beta.caloritracker.app' },
+    { apiOrigin: reviewedApiOrigin + ':443' },
+    { apiOrigin: reviewedApiOrigin + '.example.com' },
+    { apiOrigin: 'https://caloritracker.app' },
+    { apiOrigin: 'https://www.caloritracker.app' },
+    { apiOrigin: 'https://other.caloritracker.app' },
+    { apiOrigin: 'https://calori-mobile-beta-api.vercel.app' },
+    { apiOrigin: fixture.approved.apiOrigin.replace('caloritracker.app', 'other-staging.net') },
+    { vercelProjectId: 'prj_OtherBetaFixture' },
+    { supabaseProjectRef: 'bbbbbbbbbbbbbbbbbbbb' },
+  ]) {
+    const approved = { ...fixture.approved, ...change };
+    const environment = {
+      ...fixture.environment,
+      VERCEL_PROJECT_ID: approved.vercelProjectId,
+      CALORI_MOBILE_STAGING_SUPABASE_URL: 'https://' + approved.supabaseProjectRef + '.supabase.co',
+    };
+    const rejected = createMobileBetaStaging({ ...fixture, approved, environment, outbound });
+    const response = await rejected.fetch(request({ ...fixture, approved }, '/api/commercial/status', { token: null }));
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { code: 'mobile_staging_unavailable' });
+  }
+  assert.equal(calls, 0);
+});
+
+test('the canonical domain limits CORS, methods and private routes before outbound access', async () => {
+  const fixture = canonicalConfig();
+  let calls = 0;
+  const handler = createMobileBetaStaging({ ...fixture, outbound: async () => {
+    calls++; throw new Error('unexpected outbound');
+  } });
   const check = (path, options) => handler.fetch(request(fixture, path, options));
   for (const path of ['/api/account/deletion', '/api/commercial/checkout', '/api/commercial/portal',
     '/api/commercial/paddle/webhook', '/api/commercial/revenuecat/webhook', '/auth/v1/user', '/rest/v1/profiles']) {
     assert.equal((await check(path, { method: 'POST', data: {} })).status, 404);
   }
   assert.equal((await handler.fetch(new Request('https://caloritracker.app/api/commercial/status'))).status, 404);
-  assert.equal((await check('/api/coach/goals', { method: 'DELETE' })).status, 405);
-  assert.equal((await check('/api/coach/goals', { origin: 'https://caloritracker.app' })).status, 403);
-  const preflight = await check('/api/ai/chat', { method: 'OPTIONS', origin: 'capacitor://localhost',
-    headers: { 'Access-Control-Request-Method': 'POST' } });
-  assert.equal(preflight.status, 204);
-  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), 'capacitor://localhost');
-  assert.equal(preflight.headers.get('Access-Control-Allow-Methods'), 'POST');
+  const methodRejected = await check('/api/coach/goals', { method: 'DELETE' });
+  assert.equal(methodRejected.status, 405);
+  assert.deepEqual(await methodRejected.json(), { code: 'method_not_allowed' });
+  const routes = [
+    ['/api/ai/chat', 'POST', 'POST'],
+    ['/api/coach/goals', 'POST', 'GET, POST'],
+    ['/api/foods/barcode', 'POST', 'POST'],
+    ['/api/commercial/status', 'GET', 'GET'],
+  ];
+  for (const [path, method, allowedMethods] of routes) {
+    for (const origin of ['capacitor://localhost', 'https://localhost']) {
+      const preflight = await check(path, { token: null, method: 'OPTIONS', origin,
+        headers: { 'Access-Control-Request-Method': method } });
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin);
+      assert.equal(preflight.headers.get('Access-Control-Allow-Methods'), allowedMethods);
+      assert.equal(preflight.headers.get('Access-Control-Allow-Headers'), 'Authorization, Content-Type, Idempotency-Key');
+      assert.equal(preflight.headers.get('Access-Control-Allow-Credentials'), null);
+    }
+    for (const token of [null, jwt(supabaseUrl, ownerA)]) {
+      const response = await check(path, { token, method, origin: 'https://localhost' });
+      assert.equal(response.status, 401);
+      assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://localhost');
+      const payload = await response.json();
+      assert.equal(payload.code ?? payload.status, 'unauthorized');
+    }
+  }
+  for (const origin of ['https://caloritracker.app', reviewedApiOrigin, 'https://localhost:443', 'null']) {
+    const preflight = await check('/api/coach/goals', { token: null, method: 'OPTIONS', origin,
+      headers: { 'Access-Control-Request-Method': 'POST' } });
+    assert.equal(preflight.status, 403);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), null);
+    assert.deepEqual(await preflight.json(), { code: 'origin_not_allowed' });
+  }
+  assert.equal(calls, 0);
+});
+
+test('canonical Beta Auth failures only expose the public error contract', async () => {
+  const fixture = canonicalConfig();
+  const diagnostic = 'DO_NOT_EXPOSE_PROVIDER_ERROR';
+  const handler = createMobileBetaStaging({ ...fixture, outbound: async () =>
+    Response.json({ code: diagnostic, message: diagnostic, key: fixture.serviceKey }, { status: 502 }) });
+  const response = await handler.fetch(request(fixture, '/api/commercial/status', { origin: 'https://localhost' }));
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://localhost');
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  const payload = await response.text();
+  assert.equal(JSON.parse(payload).code, 'auth_unavailable');
+  assert.ok(!payload.includes(diagnostic));
+  assert.ok(!payload.includes(fixture.serviceKey));
 });
 
 test('verified Beta sessions use only their Auth project and isolated quotas, goals and synthetic providers', async () => {
