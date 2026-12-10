@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { supabaseUrl, supabasePublishableKey } from '../src/lib/supabaseConfig.ts';
+import { apiFetch, apiSupabase, mobileStagingContext } from './mobileStagingContext.ts';
 import { AIError } from './aiSecurity.ts';
 import { coachDates } from '../src/utils/coachDates.ts';
 import { classifyGoalActivity, isGoalDate, isGoalId, isGoalStartAllowed, parseCoachGoal, parseGoalProposal, parseGoalValues,
   type CoachGoal, type CoachGoalProposal } from '../src/utils/coachGoals.ts';
 import type { HabitDay } from '../src/utils/coachContextContract.ts';
 
-export const coachGoalsEnabled = () => process.env.AI_COACH_GOALS_ENABLED === 'true';
+export const coachGoalsEnabled = () => Boolean(mobileStagingContext()) || process.env.AI_COACH_GOALS_ENABLED === 'true';
 const unavailable = () => new AIError('goals_unavailable', 503, 'No pudimos consultar o guardar tus objetivos. Intentá nuevamente.');
 const conflict = () => new AIError('goal_conflict', 409, 'El objetivo cambió o ya existe. Consultalo nuevamente antes de confirmar.');
 const invalid = () => new AIError('invalid_goal', 400, 'Revisá el tipo, valor y período del objetivo.');
@@ -26,8 +26,9 @@ async function goalData(request: Request, resource: string, query: string, optio
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5000);
   try {
     // Use the verified user's JWT, never the AI service key: RLS remains active.
-    const response = await fetch(`${supabaseUrl}/rest/v1/${resource}${query ? '?' + query : ''}`, { ...options, signal: controller.signal,
-      headers: { apikey: supabasePublishableKey, Authorization: request.headers.get('Authorization')!,
+    const { supabaseUrl, publishableKey } = apiSupabase();
+    const response = await apiFetch(`${supabaseUrl}/rest/v1/${resource}${query ? '?' + query : ''}`, { ...options, signal: controller.signal,
+      headers: { apikey: publishableKey, Authorization: request.headers.get('Authorization')!,
         'Content-Type': 'application/json', Prefer: count ? 'count=exact' : 'return=representation', ...options.headers } });
     if (response.status === 409) throw conflict();
     if (response.status === 403 && resource === 'coach_goals' && ['POST', 'PATCH'].includes(options.method ?? '')) {

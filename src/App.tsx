@@ -48,7 +48,8 @@ function RestoreTabScroll({ children, onReady }: {
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 function App() {
-  const mobile = getMobileEnvironment() !== null;
+  const mobileEnvironment = getMobileEnvironment();
+  const mobile = mobileEnvironment !== null;
   const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, signOut, coachConversations } = useAppStore();
   const [activeTab, setActiveTab] = useState<Tab>('home');
   // Presentation context only: no records, drafts or credentials are persisted.
@@ -259,8 +260,10 @@ function App() {
               <div className="home-heading-brand">
                 <img src="/brand/calori-logo-symbol.png" alt="" className="brand-symbol" />
                 <h1 className="screen-title">
-                  <span className="md:hidden">Calori</span>
-                  <span className="hidden md:inline">{copy.tabs.home}</span>
+                  {mobileEnvironment?.channel === 'beta' ? 'Calori Beta' : <>
+                    <span className="md:hidden">Calori</span>
+                    <span className="hidden md:inline">{copy.tabs.home}</span>
+                  </>}
                 </h1>
               </div>
             </header>

@@ -22,6 +22,7 @@ import { ACTIONABLE_COACHING_INSTRUCTIONS, GOAL_CREATION_EVIDENCE_INSTRUCTIONS, 
 import { AIError, aiErrorResponse, authenticateAIRequest, fetchGemini, logAIRequest, readAIRequest,
   type AIRequestState } from '../../server/aiSecurity.ts';
 import { extractGeminiResponseText, resolveGeminiConfig } from '../../server/geminiConfig.ts';
+import { mobileStagingContext } from '../../server/mobileStagingContext.ts';
 import { commercialError, commercialSchemaReady, readCommercialEntitlements, reserveCommercialOperation,
   settleCommercialOperation, type CommercialCharge } from '../../server/commercial.ts';
 
@@ -234,7 +235,8 @@ function parseMediaAttachment(value: unknown): MediaAttachment | null {
 
 async function handleAIRequest(request: Request, userId: string, state: AIRequestState,
   onReserve: (charge: CommercialCharge) => void): Promise<Response> {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const staging = mobileStagingContext();
+    const apiKey = staging ? 'synthetic-mobile-beta' : process.env.GEMINI_API_KEY;
     const requireProviderKey = () => {
       if (apiKey) return apiKey;
       throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
@@ -264,7 +266,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const rawAttachment = coachObject(body.attachment);
     state.modality = body.mode === 'transcribe' || rawAttachment.kind === 'audio' ? 'audio'
       : rawAttachment.kind === 'image' ? 'image' : 'text';
-    const gemini = resolveGeminiConfig(process.env.GEMINI_MODEL, state.mode);
+    const gemini = resolveGeminiConfig(staging ? undefined : process.env.GEMINI_MODEL, state.mode);
     state.model = gemini.model;
     let entitlements: Awaited<ReturnType<typeof readCommercialEntitlements>>;
     if (state.mode !== 'chat') entitlements = await readCommercialEntitlements(userId, language);

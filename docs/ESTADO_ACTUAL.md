@@ -1,8 +1,12 @@
 # Estado actual de Calori
 
-## Etapa 8C · Eliminación integral de cuenta en revisión
+## Etapa 8D.1 · Preparación de beta móvil
 
-Perfil incorpora la eliminación con confirmación y reautenticación en Calori Lab. El endpoint queda limitado al laboratorio aislado, y la propuesta elimina primero los archivos por Storage, limpia los registros y verifica al final la eliminación en Auth. Puede reanudarse si quedó pendiente. Las cuentas con vínculos comerciales requieren revisión separada. Las páginas públicas mantienen la solicitud por correo. [Arquitectura y alcance](account-deletion-8c.md)
+Calori prepara un backend HTTPS y un proyecto Supabase separados para una beta sintética. La auditoría identificó que los Preview de la web usan el origen público de Supabase Production. El canal Beta y la provisión de staging siguen pendientes de aprobación. Las compilaciones instalables existentes corresponden a Calori Lab. [Arquitectura, inventario y criterios de 8D.2](mobile-beta-staging-8d1.md)
+
+## Etapa 8C · Eliminación integral integrada para Calori Lab
+
+El PR #132 se integró en `71fc939a22d3f20a04a11657626bdcf868851ed4`. Perfil incorpora la eliminación con confirmación y reautenticación en Calori Lab. El endpoint queda limitado al laboratorio aislado, y la propuesta elimina primero los archivos por Storage, limpia los registros y verifica al final la eliminación en Auth. Puede reanudarse si quedó pendiente. Las cuentas con vínculos comerciales requieren revisión separada. Las páginas públicas mantienen la solicitud por correo. [Arquitectura y alcance](account-deletion-8c.md)
 
 ## Etapa 8B.2B · Micrófono y dictado integrados
 
