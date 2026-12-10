@@ -12,6 +12,7 @@ import { createMobileBetaStaging } from '../server/mobileBetaStaging.ts';
 const expectedRoutes = ['/api/ai/chat', '/api/coach/goals', '/api/commercial/status', '/api/foods/barcode'];
 const host = new URL(betaOrigin).host;
 const candidate = 'calori-mobile-beta-api-abc12def3-mateolitrenta-gmailcoms-projects.vercel.app';
+const truncatedCandidate = 'calori-mobile-beta-7vhqcyl4x-mateolitrenta-gmailcoms-projects.vercel.app';
 const runtime = { VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_ID: betaProject, VERCEL_URL: candidate };
 
 async function invoke(handler, { url, method = 'GET', headers = { host }, payload }) {
@@ -58,19 +59,32 @@ test('Beta admits only the exact deployment hostname bound to the approved Verce
     url: '/api/commercial/status',
     headers: { host: name, origin: 'capacitor://localhost', 'x-forwarded-host': forwarded },
   });
+  const truncatedRuntime = { ...runtime, VERCEL_URL: truncatedCandidate };
   assert.equal((await run(runtime, candidate)).status, 401);
+  assert.equal((await run(truncatedRuntime, truncatedCandidate)).status, 401);
   assert.equal((await run(runtime, host)).status, 401);
+  // A valid-looking hostname must still match the exact Vercel deployment.
+  assert.equal((await run(runtime, truncatedCandidate, candidate)).status, 404);
+  assert.equal((await run(truncatedRuntime, candidate, truncatedCandidate)).status, 404);
   for (const foreign of ['calori-mobile-beta-api-old12hash-mateolitrenta-gmailcoms-projects.vercel.app',
     'calori-mobile-beta-api-mateolitrenta-gmailcoms-projects.vercel.app', 'caloritracker.app', candidate + '.example.com',
     candidate + ':443', undefined]) {
     assert.equal((await run(runtime, foreign, candidate)).status, 404);
   }
-  for (const env of [{ VERCEL: undefined }, { VERCEL_ENV: 'preview' }, { VERCEL_PROJECT_ID: undefined },
-    { VERCEL_PROJECT_ID: 'prj_uS28Bgl4CSeONLL3K7wrnLEHVxwj' }, { VERCEL_URL: undefined },
-    { VERCEL_URL: 'https://' + candidate }, { VERCEL_URL: candidate + '/path' }]) {
-    assert.equal((await run({ ...runtime, ...env }, candidate)).status, 404);
+  for (const identity of [{ VERCEL: undefined }, { VERCEL_ENV: undefined }, { VERCEL_ENV: 'preview' },
+    { VERCEL_PROJECT_ID: undefined }, { VERCEL_PROJECT_ID: 'prj_uS28Bgl4CSeONLL3K7wrnLEHVxwj' }, { VERCEL_URL: undefined },
+    { VERCEL_URL: 'https://' + truncatedCandidate }, { VERCEL_URL: truncatedCandidate + '/path' }]) {
+    assert.equal((await run({ ...truncatedRuntime, ...identity }, truncatedCandidate, truncatedCandidate)).status, 404);
   }
-  for (const invalidDeploymentHost of ['unrelated.vercel.app', 'calori-mobile-beta-api-mateolitrenta-gmailcoms-projects.vercel.app']) {
+  for (const invalidDeploymentHost of [
+    'unrelated.vercel.app',
+    'caloritracker.app',
+    'calori-mobile-beta-api-mateolitrenta-gmailcoms-projects.vercel.app',
+    'calori-mobile-beta-7vhqcyl4x-other-team.vercel.app',
+    'calori-mobile-beta-7vhqcyl4xy-mateolitrenta-gmailcoms-projects.vercel.app',
+    truncatedCandidate + '.example.com',
+    truncatedCandidate + ':443',
+  ]) {
     assert.equal((await run({ ...runtime, VERCEL_URL: invalidDeploymentHost }, invalidDeploymentHost)).status, 404);
   }
 });
@@ -103,17 +117,22 @@ test('Beta candidate applies the same online Staging JWT verification as the sta
     },
   });
   const handler = betaNodeHandler(dispatcher, environment);
-  const call = (name, bearer) => invoke(handler, { url: '/api/commercial/status',
-    headers: { host: name, authorization: 'Bearer ' + bearer } });
-  assert.equal((await call(candidate, jwt('https://ziclplqhbrpvcqjjqoau.supabase.co/auth/v1'))).status, 401);
-  assert.equal((await call('caloritracker.app', token)).status, 404);
+  const truncated = betaNodeHandler(dispatcher, { ...environment, VERCEL_URL: truncatedCandidate });
+  const url = '/api/commercial/status';
+  const noToken = await invoke(truncated, { url, headers: { host: truncatedCandidate } });
+  assert.equal(noToken.status, 401);
+  assert.equal(JSON.parse(noToken.body).code, 'unauthorized');
+  const foreignJwt = jwt('https://ziclplqhbrpvcqjjqoau.supabase.co/auth/v1');
+  const unauthorized = await invoke(truncated, { url, headers: { host: truncatedCandidate, authorization: 'Bearer ' + foreignJwt } });
+  assert.equal(unauthorized.status, 401);
+  assert.equal((await invoke(truncated, { url, headers: { host: 'caloritracker.app', authorization: 'Bearer ' + token } })).status, 404);
   assert.equal(calls, 0);
-  for (const name of [candidate, host]) {
-    const result = await call(name, token);
+  for (const [listener, name] of [[handler, candidate], [handler, host], [truncated, truncatedCandidate]]) {
+    const result = await invoke(listener, { url, headers: { host: name, authorization: 'Bearer ' + token } });
     assert.equal(result.status, 200);
     assert.deepEqual(JSON.parse(result.body), { enabled: false });
   }
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
 });
 
 test('isolated Vercel artifact reads identity at runtime and fails closed without a verified fingerprint', async t => {
@@ -142,16 +161,18 @@ test('isolated Vercel artifact reads identity at runtime and fails closed withou
     assert.deepEqual(JSON.parse(await readFile(join(fn, '.vc-config.json'), 'utf8')),
       { runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs' });
     assert.doesNotMatch(await readFile(index, 'utf8'), /ziclplqhbrpvcqjjqoau|sb_secret_[A-Za-z0-9_-]{10,}/);
-    applyRuntime(runtime);
+    applyRuntime({ ...runtime, VERCEL_URL: truncatedCandidate });
     const moduleUrl = pathToFileURL(index);
     const { default: handler } = await import(moduleUrl);
     assert.equal((await invoke(handler, { url: route })).status, 503);
-    assert.equal((await invoke(handler, { url: route, headers: { host: candidate } })).status, 503);
+    const unavailable = await invoke(handler, { url: route, headers: { host: truncatedCandidate } });
+    assert.equal(unavailable.status, 503);
+    assert.deepEqual(JSON.parse(unavailable.body), { code: 'mobile_staging_unavailable' });
     assert.equal((await invoke(handler, { url: '/api/commercial/checkout' })).status, 404);
     applyRuntime({ VERCEL_PROJECT_ID: undefined });
     moduleUrl.search = '?missing-vercel-project-id';
     const { default: incomplete } = await import(moduleUrl);
-    assert.equal((await invoke(incomplete, { url: route, headers: { host: candidate } })).status, 404);
+    assert.equal((await invoke(incomplete, { url: route, headers: { host: truncatedCandidate } })).status, 404);
     assert.equal((await invoke(incomplete, { url: route })).status, 503);
   }
 });

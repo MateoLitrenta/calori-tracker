@@ -7,7 +7,8 @@ export const betaProject = 'prj_RiSAhVeACi39ND2d3NQTLrUKQz4w';
 export const stagingRef = 'lydxhwudfbfpcgftvrkp';
 export const paths = ['/api/ai/chat', '/api/coach/goals', '/api/foods/barcode', '/api/commercial/status'];
 const hostname = new URL(betaOrigin).host;
-const deploymentHost = /^calori-mobile-beta-api-[a-z0-9]+-mateolitrenta-gmailcoms-projects\.vercel\.app$/;
+// The generated DNS label can omit the final -api when Vercel truncates the project name.
+const deploymentHost = /^calori-mobile-beta(?:-api)?-[a-z0-9]{9}-mateolitrenta-gmailcoms-projects\.vercel\.app$/;
 const publishableKeySha256 = '989262f7ad736f6e0de5443fd56b53af408589bd173a1c5830b9d25cf07f66c9';
 // Injected only into the isolated build, from an operator-verified fingerprint.
 declare const __CALORI_BETA_SERVICE_HASH__: string | null;
