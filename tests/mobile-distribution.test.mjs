@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { distributionContract, renderBetaAssociations, validateDistributionConfiguration } from '../build/mobileDistribution.ts';
+import {
+  betaDistributionDestination, distributionContract, mobileAuthReturnPaths, renderBetaAssociations,
+  validateDistributionConfiguration,
+} from '../build/mobileDistribution.ts';
+import { renderBetaAuthReturn } from '../build/mobileBetaAuthReturns.ts';
 import { mobileViteConfig } from '../vite.config.ts';
+import { renderBetaNativePlan } from '../scripts/mobile/beta-native-plan.mjs';
 import { createMobileAuthController, parseMobileAuthCallback } from '../src/lib/mobileAuth.ts';
 import { createCaloriApiRequest, createNativeSupabaseFetch } from '../src/lib/caloriApi.ts';
 import { supabasePublishableKey, supabaseUrl } from '../src/lib/supabaseConfig.ts';
@@ -99,6 +105,29 @@ test('beta approval locks the canonical managed project and exact reviewed publi
   beta.apiOrigin + '/mobile/auth/callback');
 });
 
+test('the exact Beta hostname is available only with the reviewed Staging project', () => {
+  const { apiOrigin, supabaseProjectRef } = betaDistributionDestination;
+  const values = { ...betaValues, apiOrigin, authOrigin: apiOrigin,
+    supabaseUrl: 'https://' + supabaseProjectRef + '.supabase.co' };
+  const reviewed = { ...policy, beta: { ...policy.beta, apiOrigin, authOrigin: apiOrigin,
+    supabaseUrl: values.supabaseUrl, supabaseProjectRef } };
+  const environment = validate(values, reviewed);
+  assert.equal(environment.authCallback, apiOrigin + mobileAuthReturnPaths.callback);
+  assert.equal(environment.recoveryCallback, apiOrigin + mobileAuthReturnPaths.recovery);
+  assert.equal(environment.supabaseUrl, values.supabaseUrl);
+  assert.throws(() => validate({ ...values, supabaseUrl: beta.supabaseUrl },
+    { ...reviewed, beta: { ...reviewed.beta, supabaseUrl: beta.supabaseUrl, supabaseProjectRef: betaRef } }));
+  assert.throws(() => validate({ ...values, apiOrigin: beta.apiOrigin },
+    { ...reviewed, beta: { ...reviewed.beta, apiOrigin: beta.apiOrigin } }));
+  for (const authOrigin of ['https://caloritracker.app', 'https://other-beta.caloritracker.app', 'https://x.api-beta.caloritracker.app']) {
+    assert.throws(() => validate({ ...values, authOrigin }, { ...reviewed, beta: { ...reviewed.beta, authOrigin } }));
+  }
+  for (const destination of [{ apiOrigin }, { supabaseUrl: values.supabaseUrl }]) {
+    assert.throws(() => validateDistributionConfiguration('production', { ...productionValues, ...destination },
+      { beta: null, production: { ...production, ...destination } }));
+  }
+});
+
 test('the association renderer declares only the Beta binary and exact native callback paths', () => {
   const environment = validate();
   const certificate = Array.from({ length: 32 }, () => 'a1').join(':');
@@ -128,6 +157,63 @@ test('the association renderer declares only the Beta binary and exact native ca
   assert.throws(() => renderBetaAssociations({ ...environment, channel: 'production' }, 'TESTTEAM01', certificate));
 });
 
+test('association payloads reject loose paths, cross-origin returns and Production', () => {
+  const origin = betaDistributionDestination.apiOrigin;
+  const environment = {
+    channel: 'beta',
+    authCallback: origin + mobileAuthReturnPaths.callback,
+    recoveryCallback: origin + mobileAuthReturnPaths.recovery,
+  };
+  const certificate = Array.from({ length: 32 }, () => 'a1').join(':');
+  const render = configuration => renderBetaAssociations(configuration, 'TESTTEAM01', certificate);
+  assert.equal(render(environment).host, new URL(origin).hostname);
+  for (const input of [
+    { ...environment, authCallback: origin + '/mobile/auth/*' },
+    { ...environment, authCallback: environment.authCallback + '?code=unreturned-value' },
+    { ...environment, recoveryCallback: environment.authCallback },
+    { ...environment, recoveryCallback: environment.recoveryCallback + '/' },
+    { ...environment, recoveryCallback: environment.recoveryCallback.replace(origin, beta.authOrigin) },
+    ...['http://api-beta.caloritracker.app', 'https://api-beta.caloritracker.app:443',
+      'https://caloritracker.app', 'https://other-beta.caloritracker.app', beta.supabaseUrl].map(wrongOrigin => ({
+      ...environment,
+      authCallback: wrongOrigin + mobileAuthReturnPaths.callback,
+      recoveryCallback: wrongOrigin + mobileAuthReturnPaths.recovery,
+    })),
+  ]) assert.throws(() => render(input));
+});
+
+test('the unmounted Beta return page has no token handling, redirection or third-party content', async () => {
+  const origin = betaDistributionDestination.apiOrigin;
+  const invalid = '?code=unreturned-code&access_token=unreturned-token&next=https://elsewhere.invalid/';
+  for (const path of Object.values(mobileAuthReturnPaths)) {
+    const normal = renderBetaAuthReturn(new Request(origin + path));
+    const query = renderBetaAuthReturn(new Request(origin + path + invalid));
+    const head = renderBetaAuthReturn(new Request(origin + path, { method: 'HEAD' }));
+    assert.equal(normal.status, 200);
+    assert.equal(query.status, 400);
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), '');
+    const safePage = await normal.text();
+    assert.equal(await query.text(), safePage);
+    assert.match(safePage, /Calori Beta/);
+    assert.doesNotMatch(safePage, /unreturned|<script|<iframe|<form|\bsrc=|\bhref=/i);
+    for (const response of [normal, query, head]) {
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+      assert.match(response.headers.get('content-security-policy'), /default-src 'none'/);
+      assert.match(response.headers.get('x-robots-tag'), /noindex/);
+      assert.equal(response.headers.get('location'), null);
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+  }
+  const badMethod = renderBetaAuthReturn(new Request(origin + mobileAuthReturnPaths.callback, { method: 'POST' }));
+  assert.equal(badMethod.status, 405);
+  assert.equal(badMethod.headers.get('allow'), 'GET, HEAD');
+  assert.equal(renderBetaAuthReturn(new Request('https://caloritracker.app' + mobileAuthReturnPaths.callback)), null);
+  assert.equal(renderBetaAuthReturn(new Request(origin + mobileAuthReturnPaths.callback + '/')), null);
+  assert.equal(renderBetaAuthReturn(new Request(origin + '/api/ai/chat')), null);
+});
+
 test('the prepared API domain does not approve a native Beta destination', () => {
   const proposed = { ...betaValues, apiOrigin: 'https://api-beta.caloritracker.app' };
   assert.throws(() => validateDistributionConfiguration('beta', proposed), /no approved destinations/);
@@ -149,6 +235,40 @@ test('the CLI keeps unprovisioned channels off and does not sync them into Calor
   assert.equal(associations.status, 1);
   assert.match(associations.stderr, /no approved destinations/);
   assert.equal(associations.stdout, '');
+});
+
+test('the association CLI can prepare only public Beta files while distribution is disabled', () => {
+  const certificate = Array.from({ length: 32 }, () => 'a1').join(':');
+  const prefix = 'TESTAPP001';
+  const publicIdentity = {
+    CALORI_BETA_APPLE_APP_ID_PREFIX: prefix,
+    CALORI_BETA_ANDROID_CERT_SHA256: certificate,
+  };
+  const command = (args, env) => spawnSync(process.execPath,
+    ['scripts/mobile/association-contract.mjs', ...args], { cwd: root, encoding: 'utf8', env });
+
+  const result = command(['--prepare'], publicIdentity);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const draft = JSON.parse(result.stdout);
+  const origin = betaDistributionDestination.apiOrigin;
+  assert.deepEqual(draft, renderBetaAssociations({
+    channel: 'beta',
+    authCallback: origin + mobileAuthReturnPaths.callback,
+    recoveryCallback: origin + mobileAuthReturnPaths.recovery,
+  }, prefix, certificate));
+  assert.doesNotMatch(result.stdout, /supabase|sb_publishable_|sb_secret_/i);
+  const withoutPrefix = command(['--prepare'], {
+    CALORI_BETA_APPLE_TEAM_ID: 'TESTTEAM01',
+    CALORI_BETA_ANDROID_CERT_SHA256: certificate,
+  });
+  assert.equal(withoutPrefix.status, 1);
+  assert.match(withoutPrefix.stderr, /Invalid Calori Beta association signing identifiers/);
+  assert.equal(withoutPrefix.stdout, '');
+  const inactive = command([], publicIdentity);
+  assert.equal(inactive.status, 1);
+  assert.match(inactive.stderr, /no approved destinations/);
+  assert.equal(inactive.stdout, '');
 });
 
 test('HTTPS callbacks are exact, deduplicated and tied to the configured channel', async () => {
@@ -266,4 +386,90 @@ test('native cleartext overrides stay in Debug sources', () => {
   assert.match(read('android/app/src/debug/AndroidManifest.xml'), /calori_lab_network_security_config/);
   assert.doesNotMatch(read('ios/App/App/Info.plist'), /NSAppTransportSecurity|NSAllowsLocalNetworking/);
   assert.equal(read('ios/App/App.xcodeproj/project.pbxproj').match(/INFOPLIST_FILE = App\/Info-Debug\.generated\.plist;/g)?.length, 1);
+});
+
+const templateFiles = {
+  androidManifest: 'android/app/src/main/AndroidManifest.xml',
+  androidStrings: 'android/app/src/main/res/values/strings.xml',
+  iosInfo: 'ios/App/App/Info.plist',
+};
+const loadTemplates = () => Object.fromEntries(Object.entries(templateFiles)
+  .map(([key, path]) => [key, readFileSync(join(root, path), 'utf8')]));
+const origin = 'https://api-beta.caloritracker.app';
+const returnPaths = ['/mobile/auth/callback', '/mobile/auth/recovery'];
+
+test('the inert Beta plan narrows App Links to the exact two callback paths', () => {
+  const { metadata, files } = renderBetaNativePlan(loadTemplates());
+  assert.equal(metadata.appId, 'app.caloritracker.beta');
+  assert.deepEqual(metadata.authCallbacks, returnPaths.map(path => origin + path));
+  assert.equal(metadata.distributionEnabled, false);
+  assert.equal(metadata.signed, false);
+  assert.equal(metadata.salesEnabled, false);
+  assert.deepEqual(metadata.android, {
+    applicationId: metadata.appId, buildType: 'release', cleartext: false, allowMixedContent: false,
+  });
+
+  const manifest = files['android/AndroidManifest.xml'];
+  const filters = [...manifest.matchAll(/<intent-filter android:autoVerify="true">([\s\S]*?)<\/intent-filter>/g)];
+  assert.equal(filters.length, 2);
+  filters.forEach(([, filter], index) => {
+    assert.match(filter, /android.intent.action.VIEW/);
+    assert.match(filter, /android:scheme="https"/);
+    assert.match(filter, /android:scheme="http"/);
+    assert.ok(filter.includes('android:host="api-beta.caloritracker.app" android:path="' + returnPaths[index] + '"'));
+    assert.doesNotMatch(filter, /android:path(?:Prefix|Pattern)|android:host="\*/);
+  });
+  assert.match(manifest, /android:usesCleartextTraffic="false"/);
+  assert.match(manifest, /android:allowBackup="false"/);
+  assert.match(manifest, /android:authorities="\$\{applicationId\}\.fileprovider"/);
+  assert.match(manifest, /android\.permission\.CAMERA/);
+  assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
+  assert.doesNotMatch(manifest, /calorilab|android:networkSecurityConfig|usesCleartextTraffic="true"/);
+  assert.match(files['android/strings.xml'], />Calori Beta</);
+  assert.doesNotMatch(files['android/strings.xml'], /caloritracker\.lab|custom_url_scheme/);
+});
+
+test('the inert iOS inputs keep release network defaults without importing lab URL schemes', () => {
+  const { metadata, files } = renderBetaNativePlan(loadTemplates());
+  const info = files['ios/CaloriBeta/Info.plist'];
+  assert.match(info, />Calori Beta</);
+  assert.match(info, /NSCameraUsageDescription/);
+  assert.match(info, /NSMicrophoneUsageDescription/);
+  assert.match(info, /NSPhotoLibraryUsageDescription/);
+  assert.doesNotMatch(info, /calorilab|CFBundleURLTypes|NSAppTransportSecurity|NSLocalNetworkUsageDescription/);
+  assert.deepEqual(metadata.ios, {
+    bundleIdentifier: metadata.appId, configuration: 'Release', appTransportSecurity: 'default',
+  });
+  assert.match(files['ios/CaloriBeta/Beta.xcconfig'], /PRODUCT_BUNDLE_IDENTIFIER = app\.caloritracker\.beta/);
+  assert.match(files['ios/CaloriBeta/Beta.xcconfig'], /CODE_SIGN_ENTITLEMENTS = App\/CaloriBeta\/Beta\.entitlements/);
+  assert.doesNotMatch(files['ios/CaloriBeta/Beta.xcconfig'], /DEVELOPMENT_TEAM|PROVISIONING_PROFILE/);
+  assert.match(files['ios/CaloriBeta/Beta.entitlements'], /applinks:api-beta\.caloritracker\.app/);
+  assert.doesNotMatch(JSON.stringify(files), /sb_(?:secret|publishable)_|BEGIN PRIVATE KEY|localhost/);
+});
+
+test('the review fails closed if a lab template is moved or contains debug networking', () => {
+  const templates = loadTemplates();
+  assert.throws(() => renderBetaNativePlan({
+    ...templates, androidManifest: templates.androidManifest.replace('calorilab', 'unreviewed'),
+  }), /template changed/);
+  assert.throws(() => renderBetaNativePlan({
+    ...templates, androidManifest: templates.androidManifest.replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"'),
+  }), /disable cleartext/);
+  assert.throws(() => renderBetaNativePlan({
+    ...templates, iosInfo: templates.iosInfo.replace('<dict>', '<dict><key>NSAppTransportSecurity</key><dict/>'),
+  }), /omit lab networking/);
+});
+
+test('the CLI generates review files outside the repository without changing the Lab sources', t => {
+  const before = loadTemplates();
+  const result = spawnSync(process.execPath, ['scripts/mobile/beta-native-plan.mjs'], { cwd: root, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const directory = result.stdout.trim();
+  assert.match(directory, /[\\/]calori-beta-native-plan-[^\\/]+$/);
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  assert.ok(!directory.startsWith(root));
+  assert.deepEqual(readdirSync(directory).sort(), ['android', 'ios', 'native-plan.json']);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'native-plan.json'), 'utf8')), renderBetaNativePlan(before).metadata);
+  assert.deepEqual(loadTemplates(), before);
 });

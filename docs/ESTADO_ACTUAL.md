@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 8D.4A · Preparación de distribución móvil Beta
+
+El dominio HTTPS de la API Beta aprobó en 8D.3D autenticación, CORS, aislamiento, objetivos, Coach sintético y cuota de barras con Supabase Staging. 8D.4A deja contratos y configuración nativa de revisión para iOS y Android. La activación queda pendiente de verificar un transporte de retornos de Auth que mantenga los códigos fuera de las solicitudes web, las identidades de firma y las asociaciones en teléfonos físicos. Beta conserva sus destinos desactivados en el compilador. [Diseño y procedimiento](mobile-beta-distribution-8d4a.md)
+
 ## Etapa 8D.3B · Cuota distribuida de código de barras
 
 Se prepara una reserva atómica de 5 consultas por usuario y 12 agregadas por minuto para el adaptador Beta. La propuesta y las regresiones se ensayan con PostgreSQL y PostgREST locales. Quedan pendientes la aplicación y el ensayo real en Staging antes de asociar el subdominio. [Diseño y activación](mobile-beta-barcode-quota-8d3b.md)

@@ -1,10 +1,23 @@
-import { readDistributionConfiguration, renderBetaAssociations } from '../../build/mobileDistribution.ts';
+import {
+  betaDistributionDestination, mobileAuthReturnPaths, readDistributionConfiguration, renderBetaAssociations,
+} from '../../build/mobileDistribution.ts';
 import { projectRoot } from './environment.mjs';
 
 try {
-  const beta = readDistributionConfiguration('beta', projectRoot);
-  const associations = renderBetaAssociations(beta,
-    process.env.CALORI_BETA_APPLE_TEAM_ID, process.env.CALORI_BETA_ANDROID_CERT_SHA256);
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--prepare')) {
+    throw new Error('Usage: node scripts/mobile/association-contract.mjs [--prepare]');
+  }
+  const prepare = args[0] === '--prepare';
+  const origin = betaDistributionDestination.apiOrigin;
+  const beta = prepare ? {
+    channel: 'beta',
+    authCallback: origin + mobileAuthReturnPaths.callback,
+    recoveryCallback: origin + mobileAuthReturnPaths.recovery,
+  } : readDistributionConfiguration('beta', projectRoot);
+  const appleAppIdPrefix = process.env.CALORI_BETA_APPLE_APP_ID_PREFIX ??
+    (prepare ? undefined : process.env.CALORI_BETA_APPLE_TEAM_ID);
+  const associations = renderBetaAssociations(beta, appleAppIdPrefix, process.env.CALORI_BETA_ANDROID_CERT_SHA256);
   console.log(JSON.stringify(associations, null, 2));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Could not prepare Calori Beta associations');
