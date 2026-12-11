@@ -32,6 +32,9 @@ function renderAndroidManifest(manifest) {
     '            </intent-filter>',
   ].join('\n')).join('\n\n');
   const customSchemeFilter = /^ +<intent-filter>(?:(?!<\/intent-filter>)[\s\S])*?<data android:scheme="calorilab" android:host="auth" \/>\s*<\/intent-filter>/gm;
+  if (!manifest.includes('android:allowBackup="false"') || /android:(?:debuggable|testOnly)\s*=/.test(manifest)) {
+    throw new Error('The Beta manifest must disable backups and omit debug and test overrides.');
+  }
   if (!manifest.includes('android:usesCleartextTraffic="false"') ||
       manifest.includes('android:networkSecurityConfig=') || manifest.includes('android:usesCleartextTraffic="true"')) {
     throw new Error('The Android release template must disable cleartext and omit lab networking.');
@@ -40,6 +43,17 @@ function renderAndroidManifest(manifest) {
     throw new Error('The Android template must contain only the Lab callback before preparation.');
   }
   return replaceOnce(manifest, customSchemeFilter, filters);
+}
+
+function renderUnsignedAndroidGradle(gradle) {
+  // Review inputs must not inherit a signing configuration from the Lab template.
+  const unsafe = /\b(?:initWith|productFlavors|setApplicationId|(?:set)?(?:signingConfigs?|storeFile|storePassword|keyAlias|keyPassword|applicationIdSuffix|(?:is)?debuggable))\b/i;
+  if (unsafe.test(gradle) ||
+      (gradle.match(/\bapplicationId\b/g) ?? []).length !== 1) {
+    throw new Error('The Android template changed. Review signing, package and debug settings before preparing Beta.');
+  }
+  // Keep the namespace of the Java sources. Only the installed package ID changes.
+  return replaceOnce(gradle, /applicationId "app\.caloritracker\.lab"/g, 'applicationId "' + appId + '"');
 }
 
 function renderAndroidStrings(strings) {
@@ -61,9 +75,7 @@ export function renderBetaNativePlan({ androidManifest, androidStrings, androidG
   const files = {
     'android/AndroidManifest.xml': renderAndroidManifest(androidManifest),
     'android/strings.xml': renderAndroidStrings(androidStrings),
-    // Keep the namespace of the Java sources. Only the installed package ID changes.
-    'android/build.gradle': replaceOnce(androidGradle, /applicationId "app\.caloritracker\.lab"/g,
-      'applicationId "' + appId + '"'),
+    'android/build.gradle': renderUnsignedAndroidGradle(androidGradle),
     'ios/CaloriBeta/Info.plist': renderIosInfo(iosInfo),
     'ios/CaloriBeta/Beta.entitlements': [
       '<?xml version="1.0" encoding="UTF-8"?>',

@@ -142,11 +142,25 @@ export function distributionContract(configuration: MobileCallbacks & { channel:
   };
 }
 
+/** Only a public SHA-256 fingerprint is needed to review Digital Asset Links. */
+export function renderBetaAssetLinks(androidCertificateSha256: unknown) {
+  if (typeof androidCertificateSha256 !== 'string' || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(androidCertificateSha256)) {
+    throw new Error('Invalid Calori Beta association signing identifiers');
+  }
+  return [{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: distributionProfiles.beta.appId,
+      sha256_cert_fingerprints: [androidCertificateSha256.toUpperCase()],
+    },
+  }];
+}
+
 /** Prepare public association payloads locally. The deployment and native signing stay separate. */
 export function renderBetaAssociations(configuration: MobileCallbacks & { channel: 'beta' },
   appleAppIdPrefix: unknown, androidCertificateSha256: unknown) {
-  if (configuration.channel !== 'beta' || typeof appleAppIdPrefix !== 'string' || !/^[A-Z0-9]{10}$/.test(appleAppIdPrefix) ||
-      typeof androidCertificateSha256 !== 'string' || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(androidCertificateSha256)) {
+  if (configuration.channel !== 'beta' || typeof appleAppIdPrefix !== 'string' || !/^[A-Z0-9]{10}$/.test(appleAppIdPrefix)) {
     throw new Error('Invalid Calori Beta association signing identifiers');
   }
   const authOrigin = httpsOrigin(URL.parse(configuration.authCallback)?.origin);
@@ -169,14 +183,7 @@ export function renderBetaAssociations(configuration: MobileCallbacks & { channe
           }],
         },
       },
-      [betaAssociationPaths.android]: [{
-        relation: ['delegate_permission/common.handle_all_urls'],
-        target: {
-          namespace: 'android_app',
-          package_name: appId,
-          sha256_cert_fingerprints: [androidCertificateSha256.toUpperCase()],
-        },
-      }],
+      [betaAssociationPaths.android]: renderBetaAssetLinks(androidCertificateSha256),
     },
   };
 }
