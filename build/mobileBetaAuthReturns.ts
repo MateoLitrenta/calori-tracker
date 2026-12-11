@@ -2,7 +2,7 @@ import { betaDistributionDestination, mobileAuthReturnPaths } from './mobileDist
 
 function fallbackPage(recovery: boolean) {
   const instruction = recovery
-    ? 'Pedí un enlace nuevo para cambiar tu contraseña y abrilo en el dispositivo donde lo solicitaste.'
+    ? 'En Calori Beta, elegí «¿Olvidaste tu contraseña?» para pedir un enlace nuevo. Abrilo en el dispositivo donde lo solicitaste.'
     : 'Si ya confirmaste tu correo, iniciá sesión con la contraseña que elegiste al registrarte.';
   return `<!doctype html>
 <html lang="es">
@@ -25,19 +25,22 @@ const headers = {
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
-// This response contract is intentionally unmounted. Rejecting a query here does
-// not keep it out of upstream logs. Auth must omit sensitive query data at source.
+// A query may already have reached upstream logs. Never echo or redirect it.
 export function renderBetaAuthReturn(request: Request): Response | null {
   const { origin, pathname, search } = new URL(request.url);
   if (origin !== betaDistributionDestination.apiOrigin ||
       (pathname !== mobileAuthReturnPaths.callback && pathname !== mobileAuthReturnPaths.recovery)) return null;
 
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  return betaFallbackResponse(pathname, request.method, Boolean(search));
+}
+
+export function betaFallbackResponse(pathname: string, method: string, hasQuery: boolean) {
+  if (method !== 'GET' && method !== 'HEAD') {
     return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
   }
   const recovery = pathname === mobileAuthReturnPaths.recovery;
-  return new Response(request.method === 'HEAD' ? null : fallbackPage(recovery), {
-    status: search ? 400 : 200,
+  return new Response(method === 'HEAD' ? null : fallbackPage(recovery), {
+    status: hasQuery ? 400 : 200,
     headers,
   });
 }

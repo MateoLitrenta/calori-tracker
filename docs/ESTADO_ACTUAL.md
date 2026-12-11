@@ -1,8 +1,12 @@
 # Estado actual de Calori
 
-## Etapa 8D.4B · Autenticación móvil Beta en revisión
+## Etapa 8D.4C · Retornos de autenticación y firma Beta
 
-GoTrue y Mailpit locales confirmaron que PKCE exige el verificador de la instalación original y que el OTP de seis dígitos también funciona en otra instalación. El PR #139 prioriza enlaces verificados, descarta el ingreso manual del hash y protege el cambio de contraseña ante sesiones concurrentes. Falta resolver la privacidad del retorno web, aprobar la política de OTP y verificar firma y enlaces en teléfonos físicos antes de habilitar Beta. [Resultados y decisiones](mobile-beta-auth-8d4b.md)
+El PR #139 prepara Universal Links y Android App Links con PKCE para una Beta interna. No habrá OTP manual ni copia del hash. El paquete local permite revisar ambos retornos y mantiene bloqueadas las dos asociaciones. Falta aceptar el riesgo de que el hosting reciba la URL, comprobar las firmas, configurar Auth Staging y validar los enlaces en teléfonos. Los destinos móviles siguen deshabilitados. [Procedimiento y controles](mobile-beta-auth-8d4c.md)
+
+## Etapa 8D.4B · Ensayo de autenticación
+
+GoTrue y Mailpit locales confirmaron que PKCE exige el verificador de la instalación original y que el OTP de seis dígitos también funciona en otra instalación. Se protegió el cambio de contraseña ante sesiones concurrentes. [Resultados del laboratorio](mobile-beta-auth-8d4b.md)
 
 ## Etapa 8D.4A · Preparación de distribución móvil Beta
 

@@ -29,6 +29,11 @@ export const mobileAuthReturnPaths = {
   recovery: '/mobile/auth/recovery',
 } as const;
 
+export const betaAssociationPaths = {
+  apple: '/.well-known/apple-app-site-association',
+  android: '/.well-known/assetlinks.json',
+} as const;
+
 const invalid = () => new Error('Invalid Calori mobile distribution configuration');
 const productionWebHosts = [
   'caloritracker.app', 'calori-tracker.vercel.app', 'calori-tracker-tan.vercel.app', new URL(webSupabaseUrl).hostname,
@@ -156,7 +161,7 @@ export function renderBetaAssociations(configuration: MobileCallbacks & { channe
     host: android.appLinks.host,
     native: { android, ios },
     files: {
-      '/.well-known/apple-app-site-association': {
+      [betaAssociationPaths.apple]: {
         applinks: {
           details: [{
             appIDs: [appleAppIdPrefix + '.' + appId],
@@ -164,7 +169,7 @@ export function renderBetaAssociations(configuration: MobileCallbacks & { channe
           }],
         },
       },
-      '/.well-known/assetlinks.json': [{
+      [betaAssociationPaths.android]: [{
         relation: ['delegate_permission/common.handle_all_urls'],
         target: {
           namespace: 'android_app',

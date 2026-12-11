@@ -182,7 +182,7 @@ test('association payloads reject loose paths, cross-origin returns and Producti
   ]) assert.throws(() => render(input));
 });
 
-test('the unmounted Beta return page has no token handling, redirection or third-party content', async () => {
+test('the Beta return page has no token handling, redirection or third-party content', async () => {
   const origin = betaDistributionDestination.apiOrigin;
   const invalid = '?code=unreturned-code&access_token=unreturned-token&next=https://elsewhere.invalid/';
   for (const path of Object.values(mobileAuthReturnPaths)) {
@@ -390,6 +390,7 @@ test('native cleartext overrides stay in Debug sources', () => {
 });
 
 const templateFiles = {
+  androidGradle: 'android/app/build.gradle',
   androidManifest: 'android/app/src/main/AndroidManifest.xml',
   androidStrings: 'android/app/src/main/res/values/strings.xml',
   iosInfo: 'ios/App/App/Info.plist',
@@ -411,6 +412,9 @@ test('the inert Beta plan narrows App Links to the exact two callback paths', ()
   });
 
   const manifest = files['android/AndroidManifest.xml'];
+  assert.match(files['android/build.gradle'], /applicationId "app\.caloritracker\.beta"/);
+  assert.doesNotMatch(files['android/build.gradle'], /applicationId "app\.caloritracker\.lab"/);
+  assert.match(files['android/build.gradle'], /namespace = "app\.caloritracker\.lab"/);
   const filters = [...manifest.matchAll(/<intent-filter android:autoVerify="true">([\s\S]*?)<\/intent-filter>/g)];
   assert.equal(filters.length, 2);
   filters.forEach(([, filter], index) => {
@@ -450,6 +454,9 @@ test('the inert iOS inputs keep release network defaults without importing lab U
 
 test('the review fails closed if a lab template is moved or contains debug networking', () => {
   const templates = loadTemplates();
+  assert.throws(() => renderBetaNativePlan({
+    ...templates, androidGradle: templates.androidGradle.replace('applicationId ', 'otherId '),
+  }), /template changed/);
   assert.throws(() => renderBetaNativePlan({
     ...templates, androidManifest: templates.androidManifest.replace('calorilab', 'unreviewed'),
   }), /template changed/);

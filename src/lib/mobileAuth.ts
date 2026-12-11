@@ -14,7 +14,8 @@ export type MobileAuthState =
 
 /** Match the selected channel's exact callback URLs before processing PKCE metadata. */
 export function parseMobileAuthCallback(value: string, callbacks: MobileCallbacks = labCallbacks): MobileAuthCallback | null {
-  if (value.length > 4096) return null;
+  // URL parsing silently strips tabs and newlines, even within a code or parameter name.
+  if (value.length > 4096 || /[\r\n\t]/.test(value) || value.trim() !== value) return null;
   let url: URL;
   try { url = new URL(value); } catch { return null; }
   if (url.username || url.password) return null;

@@ -1,6 +1,7 @@
 import type { Catalog } from './language.ts';
 
 interface AccessMessages {
+  confirmationFailed: string;
   login: { title: string; description: string; action: string };
   register: { title: string; description: string; action: string };
   back: string;
@@ -39,6 +40,7 @@ interface AccessMessages {
 
 export const access = {
   es: {
+    confirmationFailed: 'No pudimos abrir el enlace. Si ya confirmaste tu correo, iniciá sesión con tu contraseña.',
     login: { title: 'Volvé a Calori.', description: 'Tu día, tus hábitos y tu Coach te esperan.', action: 'Iniciar sesión' },
     register: { title: 'Menos esfuerzo. Más contexto.', description: 'Creá tu cuenta. Después, te conocemos un poco mejor.', action: 'Crear cuenta' },
     back: 'Volver a Calori',
@@ -78,6 +80,7 @@ export const access = {
     },
   },
   en: {
+    confirmationFailed: 'We couldn’t open the link. If you already confirmed your email, log in with your password.',
     login: { title: 'Welcome back to Calori.', description: 'Your day, your habits, and your Coach are waiting.', action: 'Log in' },
     register: { title: 'Less effort. More context.', description: 'Create your account and tell us a little about yourself.', action: 'Create account' },
     back: 'Back to Calori',

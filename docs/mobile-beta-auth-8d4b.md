@@ -1,5 +1,7 @@
 # Calori 8D.4B · Confirmación y recuperación móvil
 
+Esta página conserva las alternativas ensayadas. La [decisión de 8D.4C](mobile-beta-auth-8d4c.md) reemplaza la recomendación y el orden de activación de esta etapa.
+
 ## Decisión recomendada
 
 Priorizar Universal Links y App Links con PKCE para completar el acceso en la instalación que lo inició. Si el correo de alta se confirmó en el navegador, ofrecer iniciar sesión con la contraseña elegida. Si el enlace de recuperación se consumió antes de abrir la app, pedir un nuevo correo desde Calori Beta. El OTP de seis dígitos es la alternativa de menor fricción para ese segundo correo, sujeta a aceptar explícitamente la pérdida de la vinculación PKCE al dispositivo. Descartamos pedir que la persona copie una cadena técnica larga.

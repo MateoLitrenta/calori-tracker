@@ -57,10 +57,13 @@ function renderIosInfo(info) {
   return replaceOnce(renamed, /^[ \t]+<key>CFBundleURLTypes<\/key>\s*<array>[\s\S]*?<\/dict>\s*<\/array>\r?\n/gm, '');
 }
 
-export function renderBetaNativePlan({ androidManifest, androidStrings, iosInfo }) {
+export function renderBetaNativePlan({ androidManifest, androidStrings, androidGradle, iosInfo }) {
   const files = {
     'android/AndroidManifest.xml': renderAndroidManifest(androidManifest),
     'android/strings.xml': renderAndroidStrings(androidStrings),
+    // Keep the namespace of the Java sources. Only the installed package ID changes.
+    'android/build.gradle': replaceOnce(androidGradle, /applicationId "app\.caloritracker\.lab"/g,
+      'applicationId "' + appId + '"'),
     'ios/CaloriBeta/Info.plist': renderIosInfo(iosInfo),
     'ios/CaloriBeta/Beta.entitlements': [
       '<?xml version="1.0" encoding="UTF-8"?>',
@@ -99,12 +102,13 @@ export function renderBetaNativePlan({ androidManifest, androidStrings, iosInfo 
 }
 
 async function writeNativePlan() {
-  const [androidManifest, androidStrings, iosInfo] = await Promise.all([
+  const [androidManifest, androidStrings, androidGradle, iosInfo] = await Promise.all([
     readFile(new URL('../../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8'),
     readFile(new URL('../../android/app/src/main/res/values/strings.xml', import.meta.url), 'utf8'),
+    readFile(new URL('../../android/app/build.gradle', import.meta.url), 'utf8'),
     readFile(new URL('../../ios/App/App/Info.plist', import.meta.url), 'utf8'),
   ]);
-  const { metadata, files } = renderBetaNativePlan({ androidManifest, androidStrings, iosInfo });
+  const { metadata, files } = renderBetaNativePlan({ androidManifest, androidStrings, androidGradle, iosInfo });
   const directory = await mkdtemp(join(tmpdir(), 'calori-beta-native-plan-'));
   for (const [name, content] of Object.entries({ ...files, 'native-plan.json': JSON.stringify(metadata, null, 2) + '\n' })) {
     const file = join(directory, name);

@@ -91,7 +91,8 @@ test('mobile gateway executes real handlers against isolated Auth and synthetic 
   const authUrl = 'http://127.0.0.1:' + auth.address().port;
   acceptedToken = ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({
     sub: owner, iss: authUrl + '/auth/v1', aud: 'authenticated', role: 'authenticated',
-    exp: Math.floor(Date.now() / 1000) + 60,
+    // The synthetic session spans the whole gateway rehearsal, including cold starts on Windows.
+    exp: Math.floor(Date.now() / 1000) + 3600,
   })).toString('base64url'), 'synthetic_signature'].join('.');
   const lab = await startMobileLab({ supabaseUrl: authUrl, publishableKey, port: 8787 }, { ephemeralPort: true });
   t.after(() => lab.close());

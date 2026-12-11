@@ -99,7 +99,7 @@ export function MobileRoot() {
   const failed = state.screen === 'callback' && state.status === 'failed';
   return <main className="auth-entry min-h-dvh flex items-center justify-center p-4">
     <div className="auth-entry-card w-full max-w-sm text-center">
-      <p role={failed ? 'alert' : 'status'}>{failed ? access[language].errors.fallback : access[language].pending}</p>
+      <p role={failed ? 'alert' : 'status'}>{failed ? access[language].confirmationFailed : access[language].pending}</p>
       {failed && <button type="button" className="auth-primary w-full mt-6 p-3" onClick={() => navigate('/login')}>{access[language].login.action}</button>}
     </div>
   </main>;

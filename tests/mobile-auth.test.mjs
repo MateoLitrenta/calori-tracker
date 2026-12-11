@@ -77,6 +77,7 @@ test('native callbacks require the registered origin/path and a single PKCE code
     callback('recovery') + '#access_token=secret&type=recovery', callback() + '&code=second-code',
     callback() + '&sb_flow_id=short', callback() + '&sb_flow_id=flow_123456&sb_flow_id=flow_789123',
     callback() + '&type=recovery', callback() + '&redirect_to=https://example.com', 'broken-url',
+    callback().replace('code=', 'co\tde='), callback('recovery', 'synthetic-\ncode-123'), callback() + ' ',
   ]) assert.equal(parseMobileAuthCallback(value), null, value);
   assert.deepEqual(parseMobileAuthCallback('calorilab://auth/recovery?error=expired&error_description=private-info'), { flow: 'recovery', error: true });
   assert.deepEqual(parseMobileAuthCallback('calorilab://auth/recovery#error=access_denied&error_code=otp_expired'), { flow: 'recovery', error: true });

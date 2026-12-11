@@ -15,8 +15,7 @@ try {
     authCallback: origin + mobileAuthReturnPaths.callback,
     recoveryCallback: origin + mobileAuthReturnPaths.recovery,
   } : readDistributionConfiguration('beta', projectRoot);
-  const appleAppIdPrefix = process.env.CALORI_BETA_APPLE_APP_ID_PREFIX ??
-    (prepare ? undefined : process.env.CALORI_BETA_APPLE_TEAM_ID);
+  const appleAppIdPrefix = process.env.CALORI_BETA_APPLE_APP_ID_PREFIX;
   const associations = renderBetaAssociations(beta, appleAppIdPrefix, process.env.CALORI_BETA_ANDROID_CERT_SHA256);
   console.log(JSON.stringify(associations, null, 2));
 } catch (error) {
