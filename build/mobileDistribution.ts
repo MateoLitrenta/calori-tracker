@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { supabaseUrl as webSupabaseUrl, supabasePublishableKey as webPublishableKey } from '../src/lib/supabaseConfig.ts';
-import { publicSupabaseKey, type DistributionChannel, type MobileEnvironment } from '../src/lib/mobileEnvironment.ts';
+import { publicSupabaseKey, type DistributionChannel, type MobileCallbacks, type MobileEnvironment } from '../src/lib/mobileEnvironment.ts';
 
 const originKeys = ['apiOrigin', 'supabaseUrl', 'authOrigin'] as const;
 type Origins = Record<typeof originKeys[number], string>;
@@ -19,6 +19,21 @@ export const distributionProfiles = {
   production: { appId: 'app.caloritracker', name: 'Calori', outDir: 'dist-mobile-production' },
 } as const;
 
+export const betaDistributionDestination = {
+  apiOrigin: 'https://api-beta.caloritracker.app',
+  supabaseProjectRef: 'lydxhwudfbfpcgftvrkp',
+} as const;
+
+export const mobileAuthReturnPaths = {
+  callback: '/mobile/auth/callback',
+  recovery: '/mobile/auth/recovery',
+} as const;
+
+export const betaAssociationPaths = {
+  apple: '/.well-known/apple-app-site-association',
+  android: '/.well-known/assetlinks.json',
+} as const;
+
 const invalid = () => new Error('Invalid Calori mobile distribution configuration');
 const productionWebHosts = [
   'caloritracker.app', 'calori-tracker.vercel.app', 'calori-tracker-tan.vercel.app', new URL(webSupabaseUrl).hostname,
@@ -26,6 +41,10 @@ const productionWebHosts = [
 
 // The current web project's generated deployments share its production Supabase config.
 const currentWebDeployment = /^calori-tracker-.+-mateolitrenta-gmailcoms-projects[.]vercel[.]app$/;
+
+function matchesDomain(hostname: string, domains: string[]) {
+  return domains.some(domain => hostname === domain || hostname.endsWith('.' + domain));
+}
 
 function validateBetaApproval(approved: BetaApproval, publishableKey: string) {
   const { supabaseProjectRef, publishableKeySha256, apiOrigin, supabaseUrl, authOrigin } = approved;
@@ -63,15 +82,23 @@ export function validateDistributionConfiguration(channel: DistributionChannel, 
     ...productionWebHosts,
     ...(production ? originKeys.map(key => httpsOrigin(production[key]).hostname) : []),
   ];
+  const betaApproval = policy.beta;
+  const usesReviewedBetaApi = betaApproval?.apiOrigin === betaDistributionDestination.apiOrigin &&
+    betaApproval.supabaseProjectRef === betaDistributionDestination.supabaseProjectRef;
   const origins = originKeys.map(key => {
     const url = httpsOrigin(values[key]);
-    if (url.origin !== approved[key] || (channel === 'beta' && (currentWebDeployment.test(url.hostname) ||
-      productionHosts.some(host => url.hostname === host || url.hostname.endsWith('.' + host))))) throw invalid();
+    // Only the verified Beta project may use this exact hostname under the public domain.
+    const betaDomain = key !== 'supabaseUrl' && usesReviewedBetaApi && url.origin === betaDistributionDestination.apiOrigin;
+    if (url.origin !== approved[key] || (channel === 'beta' &&
+      (currentWebDeployment.test(url.hostname) || (!betaDomain && matchesDomain(url.hostname, productionHosts))))) throw invalid();
     return url.origin;
   });
-  const beta = policy.beta;
-  if (channel === 'production' && beta) {
-    const betaHosts = new Set(originKeys.map(key => httpsOrigin(beta[key]).hostname));
+  if (channel === 'production') {
+    const betaHosts = new Set([
+      new URL(betaDistributionDestination.apiOrigin).hostname,
+      betaDistributionDestination.supabaseProjectRef + '.supabase.co',
+      ...(betaApproval ? originKeys.map(key => httpsOrigin(betaApproval[key]).hostname) : []),
+    ]);
     if (origins.some(origin => betaHosts.has(new URL(origin).hostname))) throw invalid();
   }
   let publishable: string;
@@ -84,8 +111,8 @@ export function validateDistributionConfiguration(channel: DistributionChannel, 
   const [apiOrigin, supabaseUrl, authOrigin] = origins;
   return {
     channel, apiOrigin, supabaseUrl, supabasePublishableKey: publishable,
-    authCallback: authOrigin + '/mobile/auth/callback',
-    recoveryCallback: authOrigin + '/mobile/auth/recovery',
+    authCallback: authOrigin + mobileAuthReturnPaths.callback,
+    recoveryCallback: authOrigin + mobileAuthReturnPaths.recovery,
   };
 }
 
@@ -100,7 +127,7 @@ export function readDistributionConfiguration<Channel extends DistributionChanne
   return { ...validateDistributionConfiguration(channel, input), channel };
 }
 
-export function distributionContract(configuration: MobileEnvironment & { channel: DistributionChannel }) {
+export function distributionContract(configuration: MobileCallbacks & { channel: DistributionChannel }) {
   const { channel, authCallback, recoveryCallback } = configuration;
   const { appId, name } = distributionProfiles[channel];
   const host = new URL(authCallback).hostname;
@@ -116,26 +143,33 @@ export function distributionContract(configuration: MobileEnvironment & { channe
 }
 
 /** Prepare public association payloads locally. The deployment and native signing stay separate. */
-export function renderBetaAssociations(configuration: MobileEnvironment & { channel: 'beta' },
-  appleTeamId: unknown, androidCertificateSha256: unknown) {
-  if (configuration.channel !== 'beta' || typeof appleTeamId !== 'string' || !/^[A-Z0-9]{10}$/.test(appleTeamId) ||
+export function renderBetaAssociations(configuration: MobileCallbacks & { channel: 'beta' },
+  appleAppIdPrefix: unknown, androidCertificateSha256: unknown) {
+  if (configuration.channel !== 'beta' || typeof appleAppIdPrefix !== 'string' || !/^[A-Z0-9]{10}$/.test(appleAppIdPrefix) ||
       typeof androidCertificateSha256 !== 'string' || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(androidCertificateSha256)) {
     throw new Error('Invalid Calori Beta association signing identifiers');
+  }
+  const authOrigin = httpsOrigin(URL.parse(configuration.authCallback)?.origin);
+  if (configuration.authCallback !== authOrigin.origin + mobileAuthReturnPaths.callback ||
+      configuration.recoveryCallback !== authOrigin.origin + mobileAuthReturnPaths.recovery ||
+      authOrigin.hostname.endsWith('.supabase.co') || currentWebDeployment.test(authOrigin.hostname) ||
+      (authOrigin.origin !== betaDistributionDestination.apiOrigin && matchesDomain(authOrigin.hostname, productionWebHosts))) {
+    throw invalid();
   }
   const { appId, android, ios } = distributionContract(configuration);
   return {
     host: android.appLinks.host,
     native: { android, ios },
     files: {
-      '/.well-known/apple-app-site-association': {
+      [betaAssociationPaths.apple]: {
         applinks: {
           details: [{
-            appIDs: [appleTeamId + '.' + appId],
+            appIDs: [appleAppIdPrefix + '.' + appId],
             components: android.appLinks.paths.map(path => ({ '/': path })),
           }],
         },
       },
-      '/.well-known/assetlinks.json': [{
+      [betaAssociationPaths.android]: [{
         relation: ['delegate_permission/common.handle_all_urls'],
         target: {
           namespace: 'android_app',

@@ -7,6 +7,8 @@ on:
       - '.github/workflows/mobile-*.yml'
       - 'android/**'
       - 'ios/**'
+      - 'beta-api/**'
+      - 'scripts/staging/build-mobile-beta-api.mjs'
       - 'scripts/mobile/**'
       - 'src/**'
       - 'public/**'
@@ -46,7 +48,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --test tests/mobile-distribution.test.mjs tests/mobile-auth.test.mjs tests/mobile-api.test.mjs tests/native-supabase-fetch.test.mjs tests/mobile-lab-gateway.test.mjs
+      - run: node --test tests/mobile-distribution.test.mjs tests/mobile-auth.test.mjs tests/mobile-api.test.mjs tests/native-supabase-fetch.test.mjs tests/mobile-lab-gateway.test.mjs tests/mobile-beta-api-artifact.test.mjs
 
   android-debug:
     runs-on: ubuntu-24.04
@@ -72,6 +74,24 @@ jobs:
       - run: npm ci
       - name: Build local bundle and Android debug APK
         run: npm run mobile:android
+      - name: Check Beta release manifest and resources in a disposable copy
+        run: |
+          plan=$(node scripts/mobile/beta-native-plan.mjs)
+          review=$(mktemp -d)
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$review/node_modules"
+          cp -R android "$review/android"
+          cd "$review/android"
+          cp "$plan/android/build.gradle" app/build.gradle
+          cp "$plan/android/AndroidManifest.xml" app/src/main/AndroidManifest.xml
+          cp "$plan/android/strings.xml" app/src/main/res/values/strings.xml
+          ./gradlew --no-daemon :app:processReleaseResources
+          manifest=$(find app/build/intermediates -path '*/release/processReleaseMainManifest/AndroidManifest.xml' -print -quit)
+          test -f "$manifest"
+          grep -F 'package="app.caloritracker.beta"' "$manifest"
+          grep -F 'android:host="api-beta.caloritracker.app"' "$manifest"
+          grep -F 'android:path="/mobile/auth/callback"' "$manifest"
+          grep -F 'android:path="/mobile/auth/recovery"' "$manifest"
+          if grep -F 'android:scheme="calorilab"' "$manifest"; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: calori-lab-android-debug
@@ -99,6 +119,10 @@ jobs:
       - run: npm ci
       - name: Build the iOS simulator app without signing
         run: npm run mobile:ios
+      - name: Validate unsigned Beta plist and Associated Domains inputs
+        run: |
+          plan=$(node scripts/mobile/beta-native-plan.mjs)
+          plutil -lint "$plan/ios/CaloriBeta/Info.plist" "$plan/ios/CaloriBeta/Beta.entitlements"
       - name: Archive the simulator app preserving bundle metadata
         run: |
           mkdir -p mobile-artifacts

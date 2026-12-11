@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { betaNodeHandler, betaOrigin, betaProject, stagingRef } from '../beta-api/handler.ts';
+import { createBetaLinkResponder } from '../beta-api/authLinks.ts';
 import { createMobileBetaStaging } from '../server/mobileBetaStaging.ts';
 
 const expectedRoutes = ['/api/ai/chat', '/api/coach/goals', '/api/commercial/status', '/api/foods/barcode'];
@@ -162,6 +163,95 @@ test('the canonical Beta domain and candidates enforce the same online Staging J
     assert.deepEqual(JSON.parse(result.body), { enabled: false });
   }
   assert.equal(calls, 3);
+});
+
+const associationRoutes = ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json'];
+const returnRoutes = ['/mobile/auth/callback', '/mobile/auth/recovery'];
+
+test('Beta link routes are restricted to the reviewed host and independent of API authentication', async () => {
+  const dispatcher = { fetch: () => assert.fail('Public routes must stay outside the authenticated API') };
+  const links = createBetaLinkResponder({
+    appleAppIdPrefix: 'TESTTEAM01', androidCertificateSha256: Array(32).fill('A1').join(':'),
+  });
+  const handler = betaNodeHandler(dispatcher, runtime, links);
+  for (const url of [...associationRoutes, ...returnRoutes]) {
+    assert.equal((await invoke(betaNodeHandler(dispatcher, runtime), { url })).status, 404);
+    for (const name of [candidate, 'caloritracker.app', 'localhost', host + '.example.com']) {
+      assert.equal((await invoke(handler, { url, headers: { host: name, 'x-forwarded-host': host } })).status, 404);
+    }
+    for (const override of [{ VERCEL_ENV: 'preview' }, { VERCEL_PROJECT_ID: undefined }, { VERCEL: undefined }]) {
+      const wrongProject = betaNodeHandler(dispatcher, { ...runtime, ...override }, links);
+      assert.equal((await invoke(wrongProject, { url })).status, 404);
+    }
+    assert.equal((await invoke(handler, { url, headers: { host, 'x-forwarded-proto': 'http' } })).status, 400);
+    assert.equal((await invoke(handler, { url: url + '/' })).status, 404);
+    assert.equal((await invoke(handler, { url: '/a/..' + url })).status, 404);
+    const post = await invoke(handler, { url, method: 'POST' });
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.allow, 'GET, HEAD');
+    const head = await invoke(handler, { url, method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.body, '');
+  }
+  for (const url of associationRoutes) {
+    const result = await invoke(handler, { url });
+    assert.equal(result.status, 200);
+    assert.equal(result.headers['content-type'], 'application/json');
+    assert.equal(result.headers.location, undefined);
+    assert.equal(result.headers['set-cookie'], undefined);
+    const parsed = JSON.parse(result.body);
+    if (url === associationRoutes[0]) {
+      assert.deepEqual(parsed.applinks.details[0].components, returnRoutes.map(path => ({ '/': path })));
+      assert.deepEqual(parsed.applinks.details[0].appIDs, ['TESTTEAM01.app.caloritracker.beta']);
+    } else {
+      assert.equal(parsed[0].target.package_name, 'app.caloritracker.beta');
+      assert.deepEqual(parsed[0].target.sha256_cert_fingerprints, [Array(32).fill('A1').join(':')]);
+    }
+    assert.equal((await invoke(handler, { url: url + '?code=private' })).status, 400);
+  }
+});
+
+test('local review package withholds both associations and never reflects PKCE codes or provider errors', async t => {
+  const script = fileURLToPath(new URL('../scripts/staging/build-mobile-beta-api.mjs', import.meta.url));
+  for (const args of [['--prepare-auth-links', '--service-fingerprint-file', 'file'],
+    ['--service-fingerprint-file', 'file', '--prepare-auth-links'], ['--prepare-auth-links', 'file']]) {
+    assert.throws(() => execFileSync(process.execPath, [script, ...args], { stdio: 'pipe' }), /para revisión local/);
+  }
+  const output = execFileSync(process.execPath, [script, '--prepare-auth-links'], { encoding: 'utf8' });
+  const directory = output.match(/^Sólo revisión local: (.+)$/m)?.[1].trim();
+  assert.match(directory, /[\\/]calori-beta-api-[^\\/]+$/);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const functions = join(directory, '.vercel', 'output', 'functions');
+  const files = await readdir(functions, { recursive: true, withFileTypes: true });
+  assert.equal(files.filter(entry => entry.isFile()).length, 16);
+  const previous = process.env;
+  process.env = { ...previous, ...runtime };
+  t.after(() => { process.env = previous; });
+  for (const url of [...expectedRoutes, ...associationRoutes, ...returnRoutes]) {
+    const index = join(functions, url.slice(1) + '.func', 'index.mjs');
+    const { default: handler } = await import(pathToFileURL(index));
+    const clean = await invoke(handler, { url });
+    if (!returnRoutes.includes(url)) {
+      assert.equal(clean.status, 503);
+      if (associationRoutes.includes(url)) assert.equal(clean.body, '');
+      continue;
+    }
+    assert.equal(clean.status, 200);
+    assert.doesNotMatch(clean.body, /<script|<form|<iframe|href=|src=/i);
+    assert.match(clean.body, url.endsWith('recovery') ? /enlace nuevo/ : /iniciá sesión/);
+    for (const query of ['?code=private-code', '?error=access_denied&error_description=private-error',
+      '?code=a&code=b', '?access_token=private-token&next=https://other.invalid']) {
+      const response = await invoke(handler, { url: url + query });
+      assert.equal(response.status, 400);
+      assert.equal(response.body, clean.body);
+      assert.deepEqual(response.headers, clean.headers);
+      assert.equal(response.headers['cache-control'], 'no-store');
+      assert.equal(response.headers['referrer-policy'], 'no-referrer');
+      assert.match(response.headers['content-security-policy'], /default-src 'none'/);
+      assert.equal(response.headers['set-cookie'], undefined);
+      assert.equal(response.headers.location, undefined);
+    }
+  }
 });
 
 test('isolated Vercel artifact reads identity at runtime and fails closed without a verified fingerprint', async t => {

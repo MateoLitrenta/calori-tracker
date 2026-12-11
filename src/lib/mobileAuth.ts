@@ -1,5 +1,6 @@
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import type { RecoveryAccess } from './passwordRecovery.ts';
+import type { PasswordUpdateResult, RecoveryPasswordWriter } from './mobileRecoveryPassword.ts';
 import { labCallbacks, type MobileCallbacks } from './mobileEnvironment.ts';
 
 type CallbackFlow = 'access' | 'recovery';
@@ -13,7 +14,8 @@ export type MobileAuthState =
 
 /** Match the selected channel's exact callback URLs before processing PKCE metadata. */
 export function parseMobileAuthCallback(value: string, callbacks: MobileCallbacks = labCallbacks): MobileAuthCallback | null {
-  if (value.length > 4096) return null;
+  // URL parsing silently strips tabs and newlines, even within a code or parameter name.
+  if (value.length > 4096 || /[\r\n\t]/.test(value) || value.trim() !== value) return null;
   let url: URL;
   try { url = new URL(value); } catch { return null; }
   if (url.username || url.password) return null;
@@ -47,9 +49,21 @@ export function parseMobileAuthCallback(value: string, callbacks: MobileCallback
 }
 
 interface AuthExchange {
+  getSession(): Promise<{ data: { session: Session | null }; error: unknown }>;
   exchangeCodeForSession(code: string, options?: { flowId?: string }): Promise<{
     data: { session: Session | null }; error: unknown;
   }>;
+}
+
+// Only compare sessions returned by the SDK. This claim never authorizes a reset
+// on its own. A refresh rotates the access token but preserves the session ID.
+function recoverySessionKey(session: Session | null): string | undefined {
+  const payload = session?.access_token?.split('.')[1];
+  if (!payload || !session?.user.id) return;
+  try {
+    const { sub, session_id } = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/')));
+    if (sub === session.user.id && typeof session_id === 'string' && session_id) return `${sub}:${session_id}`;
+  } catch { /* Missing or malformed session metadata cannot prove continuity. */ }
 }
 
 /** One coordinator handles both the cold launch and appUrlOpen without replaying a code. */
@@ -58,15 +72,50 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
   let state: MobileAuthState = { screen: 'starting' };
   let alive = true;
   let generation = 0;
-  let exchange: { generation: number; recoveryOwner?: string; invalidated: boolean } | undefined;
+  let exchange: { generation: number; flow: CallbackFlow; invalidated: boolean } | undefined;
+  let recoveryKey: string | undefined;
+  let passwordWrite: AbortController | undefined;
   const seenCodes = new Set<string>();
-  const publish = (next: MobileAuthState) => { if (alive) { state = next; onChange(next); } };
+  const publish = (next: MobileAuthState) => {
+    if (!alive) return;
+    passwordWrite?.abort();
+    passwordWrite = undefined;
+    if (next.screen !== 'recovery' || next.access.status !== 'ready') recoveryKey = undefined;
+    state = next;
+    onChange(next);
+  };
   const expired = (flow: CallbackFlow) => flow === 'recovery'
     ? publish({ screen: 'recovery', access: { status: 'expired' } })
     : publish({ screen: 'callback', status: 'failed' });
 
   return {
     getState: () => state,
+    async updateRecoveryPassword(access: RecoveryAccess, password: string,
+      write: RecoveryPasswordWriter): Promise<PasswordUpdateResult> {
+      const denied = { error: { status: 401 } };
+      if (!alive || passwordWrite || !recoveryKey || state.screen !== 'recovery' ||
+          state.access !== access || access.status !== 'ready') return denied;
+      const operation = new AbortController();
+      passwordWrite = operation;
+      try {
+        const { data: { session }, error } = await auth.getSession();
+        if (operation.signal.aborted) return denied;
+        if (error || !session || session.user.id !== access.owner || recoverySessionKey(session) !== recoveryKey) {
+          expired('recovery');
+          return denied;
+        }
+        const result = await write(access.owner, session.access_token, password, operation.signal);
+        if (operation.signal.aborted) return denied;
+        if (result.error?.status === 401 || result.error?.code === 'session_not_found') expired('recovery');
+        else if (result.error) passwordWrite = undefined;
+        // A successful write consumes the grant until the next navigation.
+        return result;
+      } catch {
+        if (operation.signal.aborted) return denied;
+        passwordWrite = undefined;
+        return { error: { code: 'update_failed' } };
+      }
+    },
     finishLaunch() { if (state.screen === 'starting') publish({ screen: 'app' }); },
     dismiss() {
       generation++;
@@ -75,14 +124,20 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
     },
     onAuthStateChange(event: AuthChangeEvent, session: Session | null) {
       if (!alive) return;
-      // Supabase emits PASSWORD_RECOVERY only after verifying PKCE and reading the
-      // locally stored recovery marker. URL parameters and INITIAL_SESSION cannot grant access.
-      if (exchange && event === 'PASSWORD_RECOVERY' && session?.user.id) exchange.recoveryOwner = session.user.id;
-      if (exchange && (event === 'SIGNED_OUT' || (exchange.recoveryOwner && session?.user.id !== exchange.recoveryOwner))) {
-        exchange.invalidated = true;
+      if (exchange && event === 'SIGNED_OUT') exchange.invalidated = true;
+      if (exchange?.flow === 'recovery') {
+        // PKCE emits exactly one recovery event. A competing login invalidates
+        // the exchange even when it arrives before the recovery event.
+        if (event === 'PASSWORD_RECOVERY') {
+          if (recoveryKey) exchange.invalidated = true;
+          else recoveryKey = recoverySessionKey(session);
+          if (!recoveryKey) exchange.invalidated = true;
+        } else if (event === 'SIGNED_IN' || (recoveryKey && recoverySessionKey(session) !== recoveryKey)) {
+          exchange.invalidated = true;
+        }
       }
       if (state.screen === 'recovery' && state.access.status === 'ready' &&
-          (event === 'SIGNED_OUT' || session?.user.id !== state.access.owner)) {
+          (event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY' || recoverySessionKey(session) !== recoveryKey)) {
         publish({ screen: 'recovery', access: { status: 'expired' } });
       }
     },
@@ -94,7 +149,7 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
       if (exchange) return 'busy';
       seenCodes.add(callback.code);
       if (seenCodes.size > 16) seenCodes.delete(seenCodes.values().next().value!);
-      const pending = { generation: ++generation, invalidated: false, recoveryOwner: undefined as string | undefined };
+      const pending = { generation: ++generation, invalidated: false, flow: callback.flow };
       exchange = pending;
       publish(callback.flow === 'recovery'
         ? { screen: 'recovery', access: { status: 'checking' } }
@@ -105,8 +160,9 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
         const owner = result.data.session?.user.id;
         if (result.error || !owner || pending.invalidated) expired(callback.flow);
         else if (callback.flow === 'recovery') {
-          if (pending.recoveryOwner === owner) publish({ screen: 'recovery', access: { status: 'ready', owner } });
-          else expired(callback.flow);
+          if (recoveryKey && recoverySessionKey(result.data.session) === recoveryKey) {
+            publish({ screen: 'recovery', access: { status: 'ready', owner } });
+          } else expired(callback.flow);
         } else publish({ screen: 'app' });
       } catch {
         if (alive && pending.generation === generation) expired(callback.flow);
@@ -115,6 +171,13 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
       }
       return 'handled';
     },
-    dispose() { alive = false; generation++; exchange = undefined; seenCodes.clear(); },
+    dispose() {
+      alive = false;
+      generation++;
+      exchange = undefined;
+      recoveryKey = undefined;
+      passwordWrite?.abort();
+      seenCodes.clear();
+    },
   };
 }

@@ -1,5 +1,17 @@
 # Estado actual de Calori
 
+## Etapa 8D.4C · Retornos de autenticación y firma Beta
+
+El PR #139 prepara Universal Links y Android App Links con PKCE para una Beta interna. No habrá OTP manual ni copia del hash. El paquete local permite revisar ambos retornos y mantiene bloqueadas las dos asociaciones. Falta aceptar el riesgo de que el hosting reciba la URL, comprobar las firmas, configurar Auth Staging y validar los enlaces en teléfonos. Los destinos móviles siguen deshabilitados. [Procedimiento y controles](mobile-beta-auth-8d4c.md)
+
+## Etapa 8D.4B · Ensayo de autenticación
+
+GoTrue y Mailpit locales confirmaron que PKCE exige el verificador de la instalación original y que el OTP de seis dígitos también funciona en otra instalación. Se protegió el cambio de contraseña ante sesiones concurrentes. [Resultados del laboratorio](mobile-beta-auth-8d4b.md)
+
+## Etapa 8D.4A · Preparación de distribución móvil Beta
+
+El dominio HTTPS de la API Beta aprobó en 8D.3D autenticación, CORS, aislamiento, objetivos, Coach sintético y cuota de barras con Supabase Staging. 8D.4A deja contratos y configuración nativa de revisión para iOS y Android. La activación queda pendiente de verificar un transporte de retornos de Auth que mantenga los códigos fuera de las solicitudes web, las identidades de firma y las asociaciones en teléfonos físicos. Beta conserva sus destinos desactivados en el compilador. [Diseño y procedimiento](mobile-beta-distribution-8d4a.md)
+
 ## Etapa 8D.3B · Cuota distribuida de código de barras
 
 Se prepara una reserva atómica de 5 consultas por usuario y 12 agregadas por minuto para el adaptador Beta. La propuesta y las regresiones se ensayan con PostgreSQL y PostgREST locales. Quedan pendientes la aplicación y el ensayo real en Staging antes de asociar el subdominio. [Diseño y activación](mobile-beta-barcode-quota-8d3b.md)
