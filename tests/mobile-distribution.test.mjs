@@ -272,6 +272,35 @@ test('the association CLI can prepare only public Beta files while distribution 
   assert.equal(inactive.stdout, '');
 });
 
+test('Android-only association review requires a public SHA-256 and cannot change host or package', () => {
+  const fingerprint = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, '0')).join(':');
+  const review = (value, ...extra) => spawnSync(process.execPath,
+    ['scripts/mobile/association-contract.mjs', '--prepare-android', ...extra], {
+      cwd: root, encoding: 'utf8',
+      env: { CALORI_BETA_ANDROID_CERT_SHA256: value, VITE_CALORI_API_ORIGIN: 'https://caloritracker.app' },
+    });
+  const result = review(fingerprint);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    host: 'api-beta.caloritracker.app',
+    files: {
+      '/.well-known/assetlinks.json': [{
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: { namespace: 'android_app', package_name: 'app.caloritracker.beta',
+          sha256_cert_fingerprints: [fingerprint.toUpperCase()] },
+      }],
+    },
+  });
+  for (const invalid of [undefined, 'DO_NOT_LOG.p12', fingerprint.slice(0, 59),
+    fingerprint.replaceAll(':', ''), fingerprint + ',' + fingerprint]) {
+    const rejected = review(invalid);
+    assert.equal(rejected.status, 1);
+    assert.equal(rejected.stdout, '');
+    assert.doesNotMatch(rejected.stderr, /DO_NOT_LOG/);
+  }
+  assert.equal(review(fingerprint, '--prepare').status, 1);
+});
+
 test('HTTPS callbacks are exact, deduplicated and tied to the configured channel', async () => {
   const environment = validate();
   const code = 'abcdefgh-1234';
@@ -450,6 +479,23 @@ test('the inert iOS inputs keep release network defaults without importing lab U
   assert.doesNotMatch(files['ios/CaloriBeta/Beta.xcconfig'], /DEVELOPMENT_TEAM|PROVISIONING_PROFILE/);
   assert.match(files['ios/CaloriBeta/Beta.entitlements'], /applinks:api-beta\.caloritracker\.app/);
   assert.doesNotMatch(JSON.stringify(files), /sb_(?:secret|publishable)_|BEGIN PRIVATE KEY|localhost/);
+});
+
+test('the Beta plan rejects signing, identity, backup and debug overrides inherited from Lab', () => {
+  const templates = loadTemplates();
+  for (const override of ['signingConfig signingConfigs.debug', 'signingConfigs { release {} }',
+    'keyPassword "DO_NOT_LOG"', 'storeFile file("DO_NOT_LOG")', 'applicationIdSuffix ".test"',
+    'applicationId "app.caloritracker"', 'debuggable true', 'isDebuggable = true', 'productFlavors {}',
+    'initWith(buildTypes.debug)', 'setSigningConfig(other)', 'setDebuggable(true)', 'setApplicationId("other")']) {
+    assert.throws(() => renderBetaNativePlan({ ...templates, androidGradle: templates.androidGradle + '\n' + override }),
+      error => /template changed/.test(error.message) && !error.message.includes('DO_NOT_LOG'));
+  }
+  for (const override of ['android:allowBackup="true"', 'android:allowBackup="false" android:debuggable="true"',
+    'android:allowBackup="false" android:testOnly="true"']) {
+    assert.throws(() => renderBetaNativePlan({
+      ...templates, androidManifest: templates.androidManifest.replace('android:allowBackup="false"', override),
+    }), /disable backups/);
+  }
 });
 
 test('the review fails closed if a lab template is moved or contains debug networking', () => {

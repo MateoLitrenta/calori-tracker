@@ -14,6 +14,16 @@ dist-mobile
 dist-mobile-beta
 dist-mobile-production
 mobile-artifacts
+# Signing material stays outside every checkout, including local backups.
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pkcs12
+key.properties
+keystore.properties
+*.apk
+*.aab
 *.local
 .env
 .env.*

@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "codex/mobile-beta-staging-8d1": false,
       "codex/mobile-beta-api-8d2b": false,
-      "codex/mobile-distribution-8d4a": false
+      "codex/mobile-distribution-8d4a": false,
+      "codex/android-beta-signing-8d5a": false
     }
   },
   "rewrites": [

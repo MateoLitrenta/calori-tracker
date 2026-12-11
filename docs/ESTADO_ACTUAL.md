@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 8D.5A · Firma interna Android
+
+El PR #139 se integró en `6a2d7ce524d82f91d429b74cda143970eba2edd2`. El plan de Android Beta rechaza configuraciones de firma o depuración heredadas. Se puede revisar Digital Asset Links sin proporcionar un identificador de Apple. La firma queda pendiente hasta comprobar la Mac y acordar un respaldo cifrado independiente. Los destinos de distribución siguen desactivados. [Procedimiento de firma y comprobación](mobile-beta-android-signing-8d5a.md)
+
 ## Etapa 8D.4C · Retornos de autenticación y firma Beta
 
 El PR #139 prepara Universal Links y Android App Links con PKCE para una Beta interna. No habrá OTP manual ni copia del hash. El paquete local permite revisar ambos retornos y mantiene bloqueadas las dos asociaciones. Falta aceptar el riesgo de que el hosting reciba la URL, comprobar las firmas, configurar Auth Staging y validar los enlaces en teléfonos. Los destinos móviles siguen deshabilitados. [Procedimiento y controles](mobile-beta-auth-8d4c.md)
