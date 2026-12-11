@@ -705,6 +705,26 @@ test('password recovery validates both fields in ES and EN and sends a single au
   assert.match(markup(view.render()), /no longer available/);
 });
 
+test('the native password form always delegates to the recovery grant, without a shared-session fallback', async t => {
+  const auth = globalThis.__entryHarness.auth;
+  const { getSession, updateUser } = auth;
+  t.after(() => { Object.assign(auth, { getSession, updateUser }); });
+  let globalCalls = 0;
+  auth.getSession = auth.updateUser = async () => { globalCalls++; };
+  let calls = 0;
+  const view = mount(PasswordRecoveryPage, { access: { status: 'ready', owner: 'A' },
+    onUpdatePassword: async () => {
+      calls++;
+      return { error: { status: 401 } };
+    } });
+  for (const id of ['reset-password', 'reset-confirm']) node(view.render(), el => el.props.id === id)
+    .props.onChange({ target: { value: 'synthetic-password' } });
+  await submit(view.render());
+  assert.equal(calls, 1);
+  assert.equal(globalCalls, 0);
+  assert.equal(nodes(view.render(), el => el.type === 'input').length, 0);
+});
+
 test('login uses password authentication, prevents duplicate submits, and closes after success', async () => {
   const calls = [];
   let resolve;

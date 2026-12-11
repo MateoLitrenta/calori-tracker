@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 8D.4B · Autenticación móvil Beta en revisión
+
+GoTrue y Mailpit locales confirmaron que PKCE exige el verificador de la instalación original y que el OTP de seis dígitos también funciona en otra instalación. El PR #139 prioriza enlaces verificados, descarta el ingreso manual del hash y protege el cambio de contraseña ante sesiones concurrentes. Falta resolver la privacidad del retorno web, aprobar la política de OTP y verificar firma y enlaces en teléfonos físicos antes de habilitar Beta. [Resultados y decisiones](mobile-beta-auth-8d4b.md)
+
 ## Etapa 8D.4A · Preparación de distribución móvil Beta
 
 El dominio HTTPS de la API Beta aprobó en 8D.3D autenticación, CORS, aislamiento, objetivos, Coach sintético y cuota de barras con Supabase Staging. 8D.4A deja contratos y configuración nativa de revisión para iOS y Android. La activación queda pendiente de verificar un transporte de retornos de Auth que mantenga los códigos fuera de las solicitudes web, las identidades de firma y las asociaciones en teléfonos físicos. Beta conserva sus destinos desactivados en el compilador. [Diseño y procedimiento](mobile-beta-distribution-8d4a.md)

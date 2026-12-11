@@ -2,13 +2,21 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { recovery } from '../i18n/recovery';
 import { useDocumentLanguage } from '../i18n/useDocumentLanguage';
 import type { RecoveryAccess } from '../lib/passwordRecovery';
+import type { PasswordUpdateResult } from '../lib/mobileRecoveryPassword';
 import { supabase } from '../lib/supabase';
 import { NATIVE_BACK_EVENT } from '../lib/nativeNavigation.ts';
 import ThemeToggle from './ThemeToggle';
 
-export default function PasswordRecoveryPage({ access, onNavigate }: {
+async function updateWebPassword(owner: string, password: string): Promise<PasswordUpdateResult> {
+  const { data } = await supabase.auth.getSession();
+  if (data.session?.user.id !== owner) return { error: { status: 401 } };
+  return supabase.auth.updateUser({ password });
+}
+
+export default function PasswordRecoveryPage({ access, onNavigate, onUpdatePassword }: {
   access: RecoveryAccess;
   onNavigate?: (path: '/login' | '/app') => void;
+  onUpdatePassword?: (password: string) => Promise<PasswordUpdateResult>;
 }) {
   const language = useDocumentLanguage();
   const copy = recovery[language];
@@ -43,9 +51,9 @@ export default function PasswordRecoveryPage({ access, onNavigate }: {
     setError(undefined);
     setStatus('saving');
     try {
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.user.id !== access.owner) { setStatus('expired'); return; }
-      const { error: failure } = await supabase.auth.updateUser({ password });
+      const { error: failure } = await (onUpdatePassword
+        ? onUpdatePassword(password)
+        : updateWebPassword(access.owner, password));
       if (failure) {
         if (failure.status === 401 || failure.code === 'session_not_found') { setStatus('expired'); return; }
         setError(failure.code === 'weak_password' ? 'weak' : failure.code === 'same_password' ? 'same' : 'failure');

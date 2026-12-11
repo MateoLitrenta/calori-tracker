@@ -10,7 +10,9 @@ import { access } from './i18n/access';
 import { AppStoreProvider } from './hooks/useAppStore';
 import { supabase } from './lib/supabase';
 import { createMobileAuthController, type MobileAuthState } from './lib/mobileAuth.ts';
-import { getMobileEnvironment } from './lib/mobileEnvironment.ts';
+import { getMobileEnvironment, isNativePlatform } from './lib/mobileEnvironment.ts';
+import { createNativeSupabaseFetch } from './lib/caloriApi.ts';
+import { createRecoveryPasswordWriter } from './lib/mobileRecoveryPassword.ts';
 import { attachMobileLifecycle } from './lib/mobileLifecycle.ts';
 import { dispatchNativeBack } from './lib/nativeNavigation.ts';
 import './MobileLayout.css';
@@ -18,6 +20,7 @@ import './MobileLayout.css';
 const mobile = getMobileEnvironment();
 if (!mobile) throw new Error('Missing Calori mobile configuration');
 const { authCallback, recoveryCallback } = mobile;
+const writePassword = createRecoveryPasswordWriter(mobile, isNativePlatform() ? createNativeSupabaseFetch(mobile) : fetch);
 
 // Callback credentials stay in the native event, never in WebView history or logs.
 history.replaceState(null, '', '/');
@@ -89,7 +92,9 @@ export function MobileRoot() {
   if (state.screen === 'app') return <AppStoreProvider><App /></AppStoreProvider>;
   if (state.screen === 'recovery') return <PasswordRecoveryPage
     key={state.access.status === 'ready' ? state.access.owner : state.access.status}
-    access={state.access} onNavigate={navigate} />;
+    access={state.access} onNavigate={navigate}
+    onUpdatePassword={password => controller.current?.updateRecoveryPassword(state.access, password, writePassword)
+      ?? Promise.resolve({ error: { status: 401 } })} />;
 
   const failed = state.screen === 'callback' && state.status === 'failed';
   return <main className="auth-entry min-h-dvh flex items-center justify-center p-4">

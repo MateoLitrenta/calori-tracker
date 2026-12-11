@@ -1,15 +1,20 @@
 import { betaDistributionDestination, mobileAuthReturnPaths } from './mobileDistribution.ts';
 
-const fallbackPage = `<!doctype html>
+function fallbackPage(recovery: boolean) {
+  const instruction = recovery
+    ? 'Pedí un enlace nuevo para cambiar tu contraseña y abrilo en el dispositivo donde lo solicitaste.'
+    : 'Si ya confirmaste tu correo, iniciá sesión con la contraseña que elegiste al registrarte.';
+  return `<!doctype html>
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Abrí Calori Beta</title>
 <main>
-  <h1>Abrí el enlace en Calori Beta</h1>
-  <p>Si el enlace no abre la app, abrí Calori Beta en el dispositivo donde iniciaste el acceso o la recuperación.</p>
+  <h1>Abrí Calori Beta</h1>
+  <p>${instruction}</p>
 </main>
 </html>`;
+}
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -30,7 +35,8 @@ export function renderBetaAuthReturn(request: Request): Response | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
   }
-  return new Response(request.method === 'HEAD' ? null : fallbackPage, {
+  const recovery = pathname === mobileAuthReturnPaths.recovery;
+  return new Response(request.method === 'HEAD' ? null : fallbackPage(recovery), {
     status: search ? 400 : 200,
     headers,
   });

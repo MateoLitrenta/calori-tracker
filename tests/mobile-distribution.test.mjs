@@ -196,6 +196,7 @@ test('the unmounted Beta return page has no token handling, redirection or third
     const safePage = await normal.text();
     assert.equal(await query.text(), safePage);
     assert.match(safePage, /Calori Beta/);
+    assert.match(safePage, path === mobileAuthReturnPaths.recovery ? /enlace nuevo/ : /iniciá sesión/);
     assert.doesNotMatch(safePage, /unreturned|<script|<iframe|<form|\bsrc=|\bhref=/i);
     for (const response of [normal, query, head]) {
       assert.equal(response.headers.get('cache-control'), 'no-store');

@@ -5,11 +5,16 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { createClient } from '@supabase/supabase-js';
 import { createMobileAuthController, parseMobileAuthCallback } from '../src/lib/mobileAuth.ts';
+import { createNativeSupabaseFetch } from '../src/lib/caloriApi.ts';
+import { createRecoveryPasswordWriter } from '../src/lib/mobileRecoveryPassword.ts';
 import { attachMobileLifecycle } from '../src/lib/mobileLifecycle.ts';
 import { dispatchNativeBack, NATIVE_BACK_EVENT } from '../src/lib/nativeNavigation.ts';
 import { resolveEntryRoute } from '../src/utils/entryRoute.ts';
 
-const session = id => ({ user: { id } });
+const session = (id, sessionId = 'synthetic-session', revision = 1) => ({
+  user: { id },
+  access_token: 'fixture.' + Buffer.from(JSON.stringify({ sub: id, session_id: sessionId, revision })).toString('base64url') + '.fixture',
+});
 const callback = (path = 'callback', code = 'synthetic-code-123') => `calorilab://auth/${path}?code=${code}`;
 
 test('the shared client preserves web defaults and injects the local bridge only into a configured native build', async t => {
@@ -154,6 +159,126 @@ test('verified recovery requires the same owner and is invalidated by logout or 
   controller.dispose();
 });
 
+test('a competing login or second recovery during PKCE permanently invalidates the pending reset', async () => {
+  const a = session('A');
+  const b = session('B');
+  const otherA = session('A', 'new-session');
+  for (const [events, result] of [
+    [[['SIGNED_IN', b], ['PASSWORD_RECOVERY', a]], a],
+    [[['PASSWORD_RECOVERY', a], ['PASSWORD_RECOVERY', b]], b],
+    [[['PASSWORD_RECOVERY', a], ['SIGNED_IN', otherA]], a],
+    [[['PASSWORD_RECOVERY', a]], otherA],
+    [[['PASSWORD_RECOVERY', { user: { id: 'A' } }]], a],
+  ]) {
+    const states = [];
+    const controller = createMobileAuthController({ exchangeCodeForSession: async () => {
+      for (const [event, current] of events) controller.onAuthStateChange(event, current);
+      return { data: { session: result }, error: null };
+    } }, state => states.push(state));
+    await controller.handleUrl(callback('recovery'));
+    assert.equal(controller.getState().access.status, 'expired');
+    assert.ok(!states.some(state => state.access?.status === 'ready'));
+    controller.dispose();
+  }
+});
+
+test('a refresh or refocus preserves recovery but another session of the same account revokes it', async () => {
+  const a = session('A');
+  const states = [];
+  const controller = createMobileAuthController({ exchangeCodeForSession: async () => {
+    controller.onAuthStateChange('PASSWORD_RECOVERY', a);
+    return { data: { session: a }, error: null };
+  } }, state => states.push(state));
+  await controller.handleUrl(callback('recovery'));
+  controller.onAuthStateChange('TOKEN_REFRESHED', session('A', 'synthetic-session', 2));
+  controller.onAuthStateChange('SIGNED_IN', session('A', 'synthetic-session', 2));
+  assert.equal(controller.getState().access.status, 'ready');
+  controller.onAuthStateChange('SIGNED_IN', session('A', 'new-session'));
+  controller.onAuthStateChange('PASSWORD_RECOVERY', a);
+  assert.equal(controller.getState().access.status, 'expired');
+  assert.doesNotMatch(JSON.stringify(states), /fixture|synthetic-session|new-session/);
+  controller.dispose();
+});
+
+const localAuth = { supabaseUrl: 'http://127.0.0.1:54321', supabasePublishableKey: 'synthetic-only' };
+async function verifiedReset(currentSession) {
+  const controller = createMobileAuthController({
+    exchangeCodeForSession: async () => {
+      const verified = session('A');
+      controller.onAuthStateChange('PASSWORD_RECOVERY', verified);
+      return { data: { session: verified }, error: null };
+    },
+    getSession: async () => ({ data: { session: currentSession }, error: null }),
+  }, () => {});
+  await controller.handleUrl(callback('recovery'));
+  const { access } = controller.getState();
+  assert.equal(access.status, 'ready');
+  return { controller, access };
+}
+
+test('a different stored session or a change before native dispatch blocks the password PUT', async () => {
+  const original = session('A');
+  for (const current of [null, session('B'), session('A', 'other-session'), original]) {
+    const { controller, access } = await verifiedReset(current);
+    let attempts = 0;
+    let writes = 0;
+    const transport = createNativeSupabaseFetch(localAuth, async () => { writes++; });
+    const writer = createRecoveryPasswordWriter(localAuth, (url, options) => {
+      attempts++;
+      const pending = transport(url, options);
+      controller.onAuthStateChange('SIGNED_IN', session('B'));
+      return pending;
+    });
+    const result = await controller.updateRecoveryPassword(access, 'synthetic-password', writer);
+    assert.equal(result.error.status, 401);
+    assert.equal(attempts, current === original ? 1 : 0);
+    assert.equal(writes, 0);
+    assert.equal(controller.getState().access.status, 'expired');
+    controller.dispose();
+  }
+});
+
+test('a dispatched password change remains pinned to A and cannot succeed in the UI after switching to B', async () => {
+  const { controller, access } = await verifiedReset(session('A'));
+  let writes = 0;
+  let sentToA = false;
+  const writer = createRecoveryPasswordWriter(localAuth, createNativeSupabaseFetch(localAuth, async request => {
+    writes++;
+    controller.onAuthStateChange('SIGNED_IN', session('B'));
+    sentToA = request.headers.authorization === 'Bearer ' + session('A').access_token;
+    return { status: 200, headers: {}, url: request.url, data: { id: 'A' } };
+  }));
+  const result = await controller.updateRecoveryPassword(access, 'synthetic-password', writer);
+  assert.equal(writes, 1);
+  assert.equal(sentToA, true);
+  assert.equal(result.error.status, 401);
+  assert.equal(controller.getState().access.status, 'expired');
+  controller.dispose();
+});
+
+test('a refreshed recovery session can retry a weak password, then consumes the grant once', async () => {
+  const renewed = session('A', 'synthetic-session', 2);
+  const { controller, access } = await verifiedReset(renewed);
+  controller.onAuthStateChange('TOKEN_REFRESHED', renewed);
+  const requests = [];
+  const writer = createRecoveryPasswordWriter(localAuth, createNativeSupabaseFetch(localAuth, async request => {
+    requests.push({ url: request.url, method: request.method, redirects: !request.disableRedirects,
+      refreshed: request.headers.authorization === 'Bearer ' + renewed.access_token, fields: Object.keys(request.data) });
+    return requests.length === 1
+      ? { status: 422, headers: {}, url: request.url, data: { code: 'weak_password', message: 'private detail' } }
+      : { status: 200, headers: {}, url: request.url, data: { id: 'A' } };
+  }));
+  const save = () => controller.updateRecoveryPassword(access, 'synthetic-password', writer);
+  assert.deepEqual(await save(), { error: { status: 422, code: 'weak_password' } });
+  const first = save();
+  assert.equal((await save()).error.status, 401);
+  assert.deepEqual(await first, { error: null });
+  assert.equal((await save()).error.status, 401);
+  assert.deepEqual(requests, Array(2).fill({ url: localAuth.supabaseUrl + '/auth/v1/user', method: 'PUT',
+    redirects: false, refreshed: true, fields: ['password'] }));
+  controller.dispose();
+});
+
 test('failed, wrong-owner and canceled exchanges expose no provider details and cannot grant recovery', async () => {
   for (const mode of ['failed', 'wrong-owner', 'signed-out', 'disposed']) {
     const states = [];
@@ -193,7 +318,7 @@ test('real Auth SDK keeps the PKCE recovery marker local and verifies the matchi
       }
       assert.equal(url.searchParams.get('grant_type'), 'pkce');
       assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'), recover.challenge);
-      return Response.json({ access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expires_in: 3600,
+      return Response.json({ access_token: session(owner).access_token, refresh_token: 'synthetic-refresh', expires_in: 3600,
         token_type: 'bearer', user });
     } },
   });
