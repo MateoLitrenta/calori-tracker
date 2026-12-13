@@ -113,7 +113,7 @@ export function renderBetaNativePlan({ androidManifest, androidStrings, androidG
   };
 }
 
-async function writeNativePlan() {
+export async function writeNativePlan() {
   const [androidManifest, androidStrings, androidGradle, iosInfo] = await Promise.all([
     readFile(new URL('../../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8'),
     readFile(new URL('../../android/app/src/main/res/values/strings.xml', import.meta.url), 'utf8'),

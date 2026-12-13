@@ -12,7 +12,36 @@ import {
 } from '../build/mobileDistribution.ts';
 import { renderBetaAuthReturn } from '../build/mobileBetaAuthReturns.ts';
 import { mobileViteConfig } from '../vite.config.ts';
-import { renderBetaNativePlan } from '../scripts/mobile/beta-native-plan.mjs';
+import { renderBetaNativePlan, writeNativePlan } from '../scripts/mobile/beta-native-plan.mjs';
+import { stageAndroidBeta } from '../scripts/mobile/build-android-beta.mjs';
+
+test('the Android Beta assembler stops before staging while destinations are disabled', () => {
+  const result = spawnSync(process.execPath, ['scripts/mobile/build-android-beta.mjs'], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Calori mobile beta has no approved destinations/);
+});
+
+test('the disposable Android Release project uses Beta Capacitor inputs without Lab sync hooks', async () => {
+  const plan = await writeNativePlan();
+  let stage;
+  try {
+    stage = await stageAndroidBeta(root, plan);
+    const read = file => readFileSync(join(stage, file), 'utf8');
+    const config = JSON.parse(read('capacitor.config.json'));
+    assert.equal(config.appId, 'app.caloritracker.beta');
+    assert.equal(config.webDir, 'dist-mobile-beta');
+    assert.deepEqual(config.server, { hostname: 'localhost', androidScheme: 'https', cleartext: false });
+    assert.equal(config.android.allowMixedContent, false);
+    assert.equal(JSON.parse(read('package.json')).scripts, undefined);
+    assert.match(read('android/app/build.gradle'), /applicationId "app[.]caloritracker[.]beta"/);
+    assert.doesNotMatch(read('android/app/src/main/AndroidManifest.xml'), /calorilab|networkSecurityConfig/);
+    assert.throws(() => read('android/app/src/debug/AndroidManifest.xml'), { code: 'ENOENT' });
+    assert.throws(() => read('android/app/src/main/assets/capacitor.config.json'), { code: 'ENOENT' });
+  } finally {
+    if (stage) rmSync(stage, { recursive: true, force: true });
+    rmSync(plan, { recursive: true, force: true });
+  }
+});
 import { createMobileAuthController, parseMobileAuthCallback } from '../src/lib/mobileAuth.ts';
 import { createCaloriApiRequest, createNativeSupabaseFetch } from '../src/lib/caloriApi.ts';
 import { supabasePublishableKey, supabaseUrl } from '../src/lib/supabaseConfig.ts';
