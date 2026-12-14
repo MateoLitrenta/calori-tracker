@@ -1,21 +1,15 @@
 import { betaFallbackResponse } from '../build/mobileBetaAuthReturns.ts';
 import {
-  betaAssociationPaths, betaDistributionDestination, mobileAuthReturnPaths, renderBetaAssociations,
+  betaAssociationPaths, mobileAuthReturnPaths, renderBetaAssetLinks,
 } from '../build/mobileDistribution.ts';
 
-const origin = betaDistributionDestination.apiOrigin;
-export const authLinkPaths = [...Object.values(mobileAuthReturnPaths), ...Object.values(betaAssociationPaths)];
+export const authLinkPaths = [...Object.values(mobileAuthReturnPaths), betaAssociationPaths.android];
 
-type SigningIdentity = { appleAppIdPrefix: string; androidCertificateSha256: string };
-// Pin both public identifiers here only after comparing them with the signed binaries.
-const reviewedIdentity: SigningIdentity | null = null;
+// Public certificate re-verified against the signed Android Beta APK from 8D.6A.
+const androidCertificateSha256 = 'A4:84:6A:6A:4C:FB:5E:A7:DA:08:62:1D:3C:93:8C:19:B2:6E:81:32:B6:8F:E8:2C:3C:DD:ED:AB:5F:42:DF:E6';
 
-export function createBetaLinkResponder(identity: SigningIdentity | null = reviewedIdentity) {
-  const files = identity && renderBetaAssociations({
-    channel: 'beta',
-    authCallback: origin + mobileAuthReturnPaths.callback,
-    recoveryCallback: origin + mobileAuthReturnPaths.recovery,
-  }, identity.appleAppIdPrefix, identity.androidCertificateSha256).files;
+export function createBetaLinkResponder() {
+  const assetLinks = JSON.stringify(renderBetaAssetLinks(androidCertificateSha256));
 
   return (path: string, method: string, hasQuery: boolean): Response => {
     if (path === mobileAuthReturnPaths.callback || path === mobileAuthReturnPaths.recovery) {
@@ -30,12 +24,11 @@ export function createBetaLinkResponder(identity: SigningIdentity | null = revie
       headers.set('Allow', 'GET, HEAD');
       return new Response(null, { status: 405, headers });
     }
-    if (path !== betaAssociationPaths.apple && path !== betaAssociationPaths.android) {
+    if (path !== betaAssociationPaths.android) {
       return new Response(null, { status: 404, headers });
     }
     if (hasQuery) return new Response(null, { status: 400, headers });
-    if (!files) return new Response(null, { status: 503, headers });
     headers.set('Content-Type', 'application/json');
-    return new Response(method === 'HEAD' ? null : JSON.stringify(files[path]), { headers });
+    return new Response(method === 'HEAD' ? null : assetLinks, { headers });
   };
 }

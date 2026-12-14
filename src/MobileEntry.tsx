@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App as NativeApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import App from './App';
 import PasswordRecoveryPage from './components/PasswordRecoveryPage';
 import { ThemeProvider } from './components/ThemeProvider';
@@ -19,7 +20,7 @@ import './MobileLayout.css';
 
 const mobile = getMobileEnvironment();
 if (!mobile) throw new Error('Missing Calori mobile configuration');
-const { authCallback, recoveryCallback } = mobile;
+const { authCallback, recoveryCallback, channel } = mobile;
 const writePassword = createRecoveryPasswordWriter(mobile, isNativePlatform() ? createNativeSupabaseFetch(mobile) : fetch);
 
 // Callback credentials stay in the native event, never in WebView history or logs.
@@ -96,11 +97,15 @@ export function MobileRoot() {
     onUpdatePassword={password => controller.current?.updateRecoveryPassword(state.access, password, writePassword)
       ?? Promise.resolve({ error: { status: 401 } })} />;
 
-  const failed = state.screen === 'callback' && state.status === 'failed';
+  const failed = state.screen === 'callback' && state.status !== 'checking';
+  const expiredAndroidBeta = channel === 'beta' && Capacitor.getPlatform() === 'android' &&
+    state.screen === 'callback' && state.status === 'expired';
+  const copy = access[language];
+  const message = expiredAndroidBeta ? copy.betaConfirmation.expired : copy.confirmationFailed;
   return <main className="auth-entry min-h-dvh flex items-center justify-center p-4">
     <div className="auth-entry-card w-full max-w-sm text-center">
-      <p role={failed ? 'alert' : 'status'}>{failed ? access[language].confirmationFailed : access[language].pending}</p>
-      {failed && <button type="button" className="auth-primary w-full mt-6 p-3" onClick={() => navigate('/login')}>{access[language].login.action}</button>}
+      <p role={failed ? 'alert' : 'status'}>{failed ? message : copy.pending}</p>
+      {failed && <button type="button" className="auth-primary w-full mt-6 p-3" onClick={() => navigate('/login')}>{copy.login.action}</button>}
     </div>
   </main>;
 }

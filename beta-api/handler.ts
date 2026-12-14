@@ -11,7 +11,7 @@ const deploymentHost = /^calori-mobile-beta(?:-api)?-[a-z0-9]{9}-mateolitrenta-g
 const publishableKeySha256 = '989262f7ad736f6e0de5443fd56b53af408589bd173a1c5830b9d25cf07f66c9';
 // Injected only into the isolated build, from an operator-verified fingerprint.
 declare const __CALORI_BETA_SERVICE_HASH__: string | null;
-declare const __CALORI_BETA_PREPARE_LINKS__: boolean;
+declare const __CALORI_BETA_AUTH_LINKS__: boolean;
 
 function reject(response: ServerResponse, status: number, code: string) {
   response.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
@@ -39,7 +39,7 @@ export function betaNodeHandler(dispatcher: { fetch(request: Request): Promise<R
       return;
     }
     const protocol = incoming.headers['x-forwarded-proto'];
-    if (protocol !== undefined && protocol !== 'https') {
+    if ((publicLink || protocol !== undefined) && protocol !== 'https') {
       reject(outgoing, 400, 'https_required');
       return;
     }
@@ -71,5 +71,5 @@ export default betaNodeHandler(createMobileBetaStaging({
   approved: serviceKeySha256 ? {
     apiOrigin: betaOrigin, vercelProjectId: betaProject, supabaseProjectRef: stagingRef, publishableKeySha256, serviceKeySha256,
   } : null,
-}), process.env, typeof __CALORI_BETA_PREPARE_LINKS__ !== 'undefined' && __CALORI_BETA_PREPARE_LINKS__
+}), process.env, typeof __CALORI_BETA_AUTH_LINKS__ !== 'undefined' && __CALORI_BETA_AUTH_LINKS__
   ? createBetaLinkResponder() : undefined);

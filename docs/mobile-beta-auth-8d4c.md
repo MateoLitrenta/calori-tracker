@@ -1,5 +1,7 @@
 # Calori 8D.4C · Retorno PKCE para la Beta interna
 
+Para Android, el alcance y el orden de autorización vigentes están en [8D.6B](mobile-beta-android-auth-8d6b.md). Este documento conserva el diseño y la evidencia de 8D.4C.
+
 La primera Beta usará Universal Links y Android App Links con PKCE. Se excluyen el OTP manual y la copia de TokenHash. El destino es exclusivamente `https://api-beta.caloritracker.app`. La configuración de distribución sigue cerrada con `approvedOrigins.beta = null`.
 
 ## Qué sucede al tocar el correo
