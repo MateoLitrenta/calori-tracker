@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3A · Informe de conciliación Paddle Sandbox
+
+El conciliador coteja el historial de una cuenta sintética en el laboratorio local con lecturas acotadas de Paddle Sandbox. Informa diferencias de eventos, pagos, cobertura, catálogo, ajustes y la asociación local con RevenueCat. La propuesta 011 agrega sólo una consulta de lectura. El informe no aplica reparaciones. La política de cambios de plan ya fue aprobada y queda para una entrega posterior, con los cambios diferidos sujetos al ensayo de fechas e importes en Paddle. [Guía de ejecución y continuidad](paddle-reconciliation-report-7c3a.md)
+
 ## Etapa 8D.5A · Firma interna Android
 
 El PR #139 se integró en `6a2d7ce524d82f91d429b74cda143970eba2edd2`. El plan de Android Beta rechaza configuraciones de firma o depuración heredadas. Se puede revisar Digital Asset Links sin proporcionar un identificador de Apple. La firma queda pendiente hasta comprobar la Mac y acordar un respaldo cifrado independiente. Los destinos de distribución siguen desactivados. [Procedimiento de firma y comprobación](mobile-beta-android-signing-8d5a.md)

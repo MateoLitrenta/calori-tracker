@@ -6,7 +6,8 @@
       "codex/mobile-distribution-8d4a": false,
       "codex/android-beta-signing-8d5a": false,
       "codex/android-beta-apk-8d5c": false,
-      "codex/android-beta-install-8d6a": false
+      "codex/android-beta-install-8d6a": false,
+      "codex/paddle-reconciliation-7c3a": false
     }
   },
   "rewrites": [

@@ -53,9 +53,11 @@ export function paddleObject(value: unknown): Record<string, unknown> {
 
 export class PaddleRequestError extends Error {
   readonly status: number;
-  constructor(status: number) {
+  readonly retryAfter?: string;
+  constructor(status: number, retryAfter?: string) {
     super('Paddle request failed');
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 
   get definiteProviderRejection() {
@@ -64,7 +66,7 @@ export class PaddleRequestError extends Error {
   }
 }
 
-async function paddleData(config: PaddleSandboxConfig, path: string, init: RequestInit = {}) {
+async function paddleEnvelope(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init: RequestInit = {}) {
   // The API key is only sent to the pinned Sandbox origin, without redirects.
   if (!path.startsWith('/') || new URL(path, sandboxAPI).origin !== sandboxAPI) throw new PaddleRequestError(0);
   try {
@@ -73,12 +75,22 @@ async function paddleData(config: PaddleSandboxConfig, path: string, init: Reque
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', 'Paddle-Version': '1' },
       cache: 'no-store', redirect: 'error',
     }, 3500, 'paddle');
-    if (!response.ok) throw new PaddleRequestError(response.status);
-    return (paddleObject(data).data);
+    if (!response.ok) {
+      throw new PaddleRequestError(response.status, response.status === 429 ? response.headers.get('Retry-After') ?? undefined : undefined);
+    }
+    return paddleObject(data);
   } catch (error) {
     if (error instanceof PaddleRequestError) throw error;
     throw new PaddleRequestError(0);
   }
+}
+
+export async function paddleReadEnvelope(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string) {
+  return paddleEnvelope(config, path, { method: 'GET' });
+}
+
+async function paddleData(config: PaddleSandboxConfig, path: string, init?: RequestInit) {
+  return (await paddleEnvelope(config, path, init)).data;
 }
 
 export async function paddleRequest(config: PaddleSandboxConfig, path: string, init?: RequestInit) {

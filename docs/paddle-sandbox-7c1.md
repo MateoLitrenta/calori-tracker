@@ -4,6 +4,8 @@ La aplicación abre un checkout de prueba para una única línea recurrente. Cal
 
 Las cifras y referencias v1 de esta guía describen el ensayo original. Para instalar los cuatro precios nuevos del laboratorio y conservar los vínculos históricos, consultá la versión aprobada. [Catálogo Sandbox de la etapa 3](suscripciones-landing.md#precios-y-asociaciones-de-paddle-sandbox)
 
+La [guía 7C.3A](paddle-reconciliation-report-7c3a.md) describe el informe de diferencias de solo lectura. La recuperación por evento conserva su procedimiento y su autorización independiente.
+
 ## 1. Preparar Paddle
 
 1. Creá una cuenta dedicada de Paddle Sandbox. En **Catalog → Products**, creá `Calori Pro` y `Calori Ultra`. Anotá los identificadores de ambos productos.

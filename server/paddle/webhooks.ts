@@ -153,6 +153,13 @@ function checkoutRef(value: Entity): string | undefined {
   return typeof ref === 'string' && uuid.test(ref) ? ref : undefined;
 }
 
+// The report uses the same canonical financial checks without passing through delivery or RPCs.
+export { billingPeriod, matchesTransaction, paymentReversed, singleItem, verifiedCapture, verifiedCredit };
+
+export function isReconciledPaddleEvent(type: string) {
+  return supported.has(type);
+}
+
 function verifiedCapture(value: Entity, unitAmountCents: number): boolean {
   const totals = asObject(asObject(value.details).totals);
   const total = amount(totals.grand_total);
