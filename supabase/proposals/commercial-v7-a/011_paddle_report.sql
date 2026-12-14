@@ -1,8 +1,8 @@
 -- Read-only Sandbox reconciliation snapshot for a single synthetic account.
 begin;
 
-create function public.read_paddle_report_snapshot(
-  p_user_id uuid, p_from timestamptz, p_to timestamptz, p_entity_ids text[] default '{}'
+create function commercial_private.read_paddle_report_snapshot(
+  p_user_id uuid, p_from timestamptz, p_to timestamptz, p_entity_ids text[]
 )
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -166,9 +166,18 @@ begin
 end;
 $$;
 
-revoke all on function public.read_paddle_report_snapshot(uuid, timestamptz, timestamptz, text[])
+create function public.read_paddle_report_snapshot(
+  p_user_id uuid, p_from timestamptz, p_to timestamptz, p_entity_ids text[] default '{}'
+)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select commercial_private.read_paddle_report_snapshot(p_user_id, p_from, p_to, p_entity_ids)
+$$;
+
+revoke all on function public.read_paddle_report_snapshot(uuid, timestamptz, timestamptz, text[]),
+  commercial_private.read_paddle_report_snapshot(uuid, timestamptz, timestamptz, text[])
   from public, anon, authenticated, service_role;
-grant execute on function public.read_paddle_report_snapshot(uuid, timestamptz, timestamptz, text[])
+grant execute on function public.read_paddle_report_snapshot(uuid, timestamptz, timestamptz, text[]),
+  commercial_private.read_paddle_report_snapshot(uuid, timestamptz, timestamptz, text[])
   to service_role;
 
 notify pgrst, 'reload schema';
