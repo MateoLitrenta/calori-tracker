@@ -59,6 +59,14 @@ Al activar SMTP mediante el panel, Supabase sube automáticamente a 30 correos p
 
 Para revertir el transporte, desactivar SMTP personalizado en Staging y confirmar otra vez el límite de 2 por hora. Conservar Site URL, plantillas, proveedores, expiración, ambos retornos existentes y altas públicas y anónimas cerradas. Guardar en privado sólo los resultados saneados.
 
+## Actualización en el Samsung
+
+Se instaló el APK Android Beta de `1876fd3d7d146991320ffa00e5d7813569c2632e` sobre la versión anterior en el Samsung SM-A055M con Android 15. El SHA-256 del APK instalado coincidió con el artefacto aprobado. Android conservó el identificador de aplicación, la fecha de primera instalación y el directorio de datos. Inicio abrió con la sesión anterior tanto después de actualizar como tras terminar y volver a abrir el proceso. Datos y Perfil cargaron con esa misma sesión. App Links volvió a quedar `verified` para el dominio Beta. Perfil mostró que el servidor no asigna un plan comercial.
+
+El ensayo HTTPS autenticado A/B, en el despliegue Beta `dpl_3ST5yxwYrZCFxwiUkRNxudoYbCtE` contra Supabase Staging, aprobó el acceso por contraseña, el estado comercial `enabled: false`, la lectura de objetivos y el Coach sintético. A y B devolvieron sólo sus propios objetivos, sin escrituras. Cada cuenta obtuvo cinco respuestas HTTP 200 del buscador de código de barras; la sexta fue HTTP 429 con `Retry-After: 60`. El límite global de 12 requiere una tercera cuenta y conserva la evidencia de 8D.3D. Sólo se cerraron las sesiones efímeras abiertas para el ensayo.
+
+El bundle firmado contiene «Reenviar confirmación». La regresión enfocada del formulario pasó con un cliente de Auth simulado y el retorno exacto de Beta. Se preservó la sesión física vigente; la comprobación del formulario sin sesión en el teléfono queda en la matriz de 8D.6B.3. La evidencia saneada se conserva en privado. Quedan pendientes los recorridos completos de confirmación y recuperación mediante correo y las variantes de la matriz que sigue.
+
 ## Ensayo aislado y matriz física pendiente
 
 En GoTrue 2.199.0 local con Mailpit y altas públicas cerradas se comprobó el rechazo del alta pública, el aprovisionamiento Admin pendiente, el reenvío con verificador local y los retornos de confirmación y recuperación con arranque frío y caliente simulados. Otro cliente sin verificador quedó sin sesión. El primer canje habilitó al dueño y un segundo canje recibió 404. El cambio de contraseña persistió y sólo se permitió una vez para la sesión verificada. El vencimiento del código a los 310 segundos ya se reprodujo en el ensayo local de [8D.4B](mobile-beta-auth-8d4b.md). Las pruebas de teléfono siguen condicionadas a la publicación, el correo de ensayo y las autorizaciones.
