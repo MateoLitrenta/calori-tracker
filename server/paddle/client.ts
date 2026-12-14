@@ -129,6 +129,7 @@ const errors = {
   paddle_checkout_pending: ['Hay un checkout pendiente para tu cuenta.', 'Your account has a pending checkout.'],
   paddle_subscription_exists: ['Ya tenés una suscripción vigente.', 'You already have a current subscription.'],
   paddle_portal_unavailable: ['El portal de prueba no está disponible para tu cuenta.', 'The test portal is unavailable for your account.'],
+  paddle_quote_unavailable: ['La cotización de prueba no está disponible.', 'The test quote is unavailable.'],
 } as const;
 
 type PaddleErrorCode = keyof typeof errors;
@@ -154,7 +155,7 @@ export async function authorizePaddleRequest(request: Request) {
   return { config, userId: await authenticateAIRequest(request) };
 }
 
-export async function readCheckoutSelection(request: Request) {
+export async function readPaddleSelectionBody(request: Request) {
   if (request.headers.get('Content-Type')?.split(';', 1)[0].trim() !== 'application/json' ||
     !request.body) throw paddleError('invalid_request', 400);
   const reader = request.body.getReader();
@@ -172,9 +173,18 @@ export async function readCheckoutSelection(request: Request) {
       offset += chunk.value.byteLength;
     }
     const value = paddleObject(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.subarray(0, offset))));
-    if (Object.keys(value).length !== 2 || (value.plan !== 'pro' && value.plan !== 'ultra') ||
-      (value.interval !== 'month' && value.interval !== 'year')) throw paddleError('invalid_request', 400);
-    return { plan: value.plan, interval: value.interval } as const;
+    if (Object.keys(value).length !== 2 || !Object.hasOwn(value, 'plan') || !Object.hasOwn(value, 'interval')) {
+      throw paddleError('invalid_request', 400);
+    }
+    return value;
   } catch { throw paddleError('invalid_request', 400); }
   finally { reader.releaseLock(); }
+}
+
+export async function readCheckoutSelection(request: Request) {
+  const { plan, interval } = await readPaddleSelectionBody(request);
+  if ((plan !== 'pro' && plan !== 'ultra') || (interval !== 'month' && interval !== 'year')) {
+    throw paddleError('invalid_request', 400);
+  }
+  return { plan, interval } as const;
 }

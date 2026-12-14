@@ -1,5 +1,7 @@
 # 7C.3B · Continuidad local de la conciliación Paddle Sandbox
 
+La [cotización 7C.3D.1](paddle-subscription-quotes-7c3d1.md) tiene un laboratorio simulado propio. La autorización histórica de lectura de esta guía mantiene su alcance original.
+
 El ejecutor retoma el informe de [7C.3A](paddle-reconciliation-report-7c3a.md) para una cuenta sintética del laboratorio local. Procesa una ventana cerrada por ejecución manual y conserva su progreso fuera del repositorio. Las pruebas locales usan respuestas simuladas. Está autorizada en la Mac una comprobación de sólo lectura en Paddle Sandbox para dos cuentas conocidas y una hora histórica, una vez verificada la copia comercial.
 
 ## Preparación

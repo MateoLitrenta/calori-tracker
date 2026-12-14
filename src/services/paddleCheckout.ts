@@ -1,7 +1,8 @@
 import { notifyCommercialStatusChanged } from '../lib/commercialStatusStore.ts';
 import { supabase } from '../lib/supabase.ts';
 import type { Language } from '../i18n/language.ts';
-import type { BillingPeriod, PlanId } from '../types/commercial.ts';
+import { commercialPlanOrder, type BillingPeriod, type PlanId } from '../types/commercial.ts';
+import type { CommercialQuote, CommercialQuoteSelection } from '../types/commercialQuote.ts';
 import { getMobileEnvironment, isNativePlatform } from '../lib/mobileEnvironment.ts';
 
 export type PaidPlan = Exclude<PlanId, 'free'>;
@@ -29,11 +30,13 @@ async function currentAccessToken(ownerId: string, signal: AbortSignal) {
   return session.access_token;
 }
 
-async function paddleAction(ownerId: string, action: 'checkout' | 'portal', body: object, signal: AbortSignal) {
+async function paddleAction(ownerId: string, action: 'checkout' | 'portal' | 'quote', body: object, signal: AbortSignal,
+  language?: Language) {
   // Native purchases belong to a later delivery; this laboratory build cannot open Paddle sales.
   if (getMobileEnvironment() || isNativePlatform()) throw new PaddleActionError('unavailable');
   const token = await currentAccessToken(ownerId, signal);
-  const response = await fetch(`/api/commercial/${action}`, {
+  const query = language ? `?lang=${language}` : '';
+  const response = await fetch(`/api/commercial/${action}${query}`, {
     method: 'POST', cache: 'no-store', signal,
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -46,6 +49,27 @@ async function paddleAction(ownerId: string, action: 'checkout' | 'portal', body
       : (typeof code === 'string' && Object.hasOwn(actionErrors, code) ? actionErrors[code] : undefined) ?? (action === 'portal' ? 'portal' : 'unavailable'));
   }
   return result;
+}
+
+export async function getPaddleSubscriptionQuote(ownerId: string, selection: CommercialQuoteSelection, language: Language,
+  signal: AbortSignal): Promise<CommercialQuote> {
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  const quote = await paddleAction(ownerId, 'quote', { plan: selection.plan, interval: selection.interval }, requestSignal, language);
+  if (quote?.status === 'unavailable' && ['same_selection', 'not_eligible', 'review_required'].includes(quote.reason)) return quote;
+  const validPreview = quote?.status === 'preview' && ['paddle_simulated', 'paddle_preview'].includes(quote.source)
+    && typeof quote.quoteToken === 'string' && quote.quoteToken.length > 0;
+  const validProjection = quote?.status === 'projection' && quote.source === 'policy';
+  const completeQuota = ['daily', 'monthly', 'photoDaily', 'audioDaily'].every(key => {
+    const bucket = quote?.quota?.[key];
+    return bucket && [bucket.used, bucket.projectedLimit].every(value => Number.isSafeInteger(value) && value >= 0);
+  });
+  if (!(validPreview || validProjection) || quote.target?.plan !== selection.plan || quote.target?.interval !== selection.interval
+    || quote.currency !== 'USD' || !commercialPlanOrder.includes(quote.current?.plan) || !quote.current?.capabilities
+    || !quote.target.capabilities || !quote.money || !completeQuota
+    || typeof quote.expiresAt !== 'string' || !Number.isFinite(Date.parse(quote.expiresAt))) {
+    throw new PaddleActionError('unavailable');
+  }
+  return quote;
 }
 
 const sandboxPortal = 'https://sandbox-customer-portal.paddle.com';

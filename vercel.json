@@ -9,7 +9,8 @@
       "codex/android-beta-install-8d6a": false,
       "codex/paddle-reconciliation-7c3a": false,
       "codex/paddle-reconciliation-continuity-7c3b": false,
-      "codex/paddle-disputes-7c3c": false
+      "codex/paddle-disputes-7c3c": false,
+      "codex/paddle-subscription-quotes-7c3d1": false
     }
   },
   "rewrites": [

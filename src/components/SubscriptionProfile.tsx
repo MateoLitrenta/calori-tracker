@@ -3,8 +3,9 @@ import { ArrowRight, ArrowUpRight, Check, CreditCard } from '@phosphor-icons/rea
 import { commercialCopy } from '../i18n/commercial.ts';
 import { commercialPaymentsCopy } from '../i18n/commercialPayments.ts';
 import { commercialProfileCopy } from '../i18n/commercialProfile.ts';
+import { commercialQuoteCopy } from '../i18n/commercialQuote.ts';
 import { formatDate, formatNumber, interpolate, translatePlural, type Language } from '../i18n/language.ts';
-import { hasPaddleSandboxPortal } from '../lib/commercialExperience.ts';
+import { hasPaddleSandboxPortal, hasPaddleSandboxQuote } from '../lib/commercialExperience.ts';
 import type { CommercialStatusResource } from '../lib/commercialStatusStore.ts';
 import { openPaddlePortal, PaddleActionError, type PaddleActionErrorCode } from '../services/paddleCheckout.ts';
 import type { CommercialSubscription } from '../types/commercial.ts';
@@ -168,7 +169,8 @@ function SubscriptionOverview({ resource, userId, language, onOpenPlans }: Overv
     </div>}
     <div className="profile-actions profile-subscription-actions">
       <button type="button" className="profile-button profile-button-primary" onClick={onOpenPlans}>
-        {copy.compare} <ArrowRight size={17} aria-hidden="true" />
+        {hasPaddleSandboxQuote(resource.value) ? commercialQuoteCopy[language].openPlans : copy.compare}
+        <ArrowRight size={17} aria-hidden="true" />
       </button>
       {hasPortal && <button type="button" className="profile-button profile-button-neutral" disabled={portalLoading}
         aria-describedby={managementId} onClick={() => { void manageSubscription(); }}>

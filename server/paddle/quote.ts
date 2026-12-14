@@ -1,0 +1,318 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { sameCommercialOffer } from '../../src/lib/commercialOffers.ts';
+import type { BillingPeriod, CommercialPrice } from '../../src/types/commercial.ts';
+import type { CommercialStatus } from '../../src/types/commercialUsage.ts';
+import type {
+  CommercialQuote, CommercialQuoteMoney, CommercialQuotePlan, CommercialQuotePreviewSource,
+  CommercialQuoteQuota, CommercialQuoteSelection, CommercialQuoteTransition,
+} from '../../src/types/commercialQuote.ts';
+import { paddleEntityId as isId, paddleObject as object } from './client.ts';
+import { paddleTimestamp } from './disputes.ts';
+import { billingPeriod, singleItem } from './webhooks.ts';
+
+type Entity = Record<string, unknown>;
+type PaidPlan = 'pro' | 'ultra';
+interface PriceBinding {
+  productId: string;
+  priceId: string;
+  internalPriceId: string;
+  plan: PaidPlan;
+  interval: BillingPeriod;
+  currency: 'USD';
+  market: 'GLOBAL';
+  amountCents: number;
+  version: number;
+  effectiveFrom: string;
+}
+
+export interface PaddleQuoteBinding {
+  ownerId: string;
+  environment: 'sandbox';
+  subscriptionId: string | null;
+  customerId: string | null;
+  membershipId: string | null;
+  periodStartsAt: string | null;
+  periodEndsAt: string | null;
+  providerUpdatedAt: string | null;
+  source: PriceBinding | null;
+  target: PriceBinding | null;
+}
+
+export interface PaddleQuotePreviewRequest {
+  method: 'PATCH';
+  path: `/subscriptions/${string}/preview`;
+  body: {
+    items: [{ price_id: string; quantity: 1 }];
+    proration_billing_mode: 'prorated_immediately';
+    on_payment_failure: 'prevent_change';
+  };
+}
+
+export interface PaddleQuoteProvider {
+  source: CommercialQuotePreviewSource;
+  readSubscription: (id: string) => Promise<unknown>;
+  previewSubscription: (id: string, preview: PaddleQuotePreviewRequest) => Promise<unknown>;
+}
+
+const quoteTtlMs = 120_000;
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const bucketNames = ['daily', 'monthly', 'photoDaily', 'audioDaily'] as const;
+const natural = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const validUuid = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
+
+function timestampNanos(value: string) {
+  const fraction = /\.(\d{1,9})(?:Z|[+-]\d\d:\d\d)$/.exec(value)?.[1] ?? '';
+  return BigInt(Date.parse(value)) * 1_000_000n + BigInt(fraction.padEnd(9, '0').slice(3));
+}
+
+const sameInstant = (a: unknown, b: unknown) => paddleTimestamp(a) && paddleTimestamp(b) && timestampNanos(a) === timestampNanos(b);
+
+function priceBinding(value: unknown): PriceBinding | null {
+  const { productId, priceId, internalPriceId, plan, interval, currency, market, amountCents, version, effectiveFrom } = object(value);
+  if (!isId(productId, 'pro') || !isId(priceId, 'pri') || (plan !== 'pro' && plan !== 'ultra') ||
+    (interval !== 'month' && interval !== 'year') || currency !== 'USD' || market !== 'GLOBAL' ||
+    !natural(amountCents) || amountCents < 1 || amountCents > 999_999_999_999 || !natural(version) || version < 1 ||
+    typeof internalPriceId !== 'string' || internalPriceId.length === 0 || internalPriceId.length > 96 ||
+    !paddleTimestamp(effectiveFrom)) return null;
+  return { productId, priceId, internalPriceId, plan, interval, currency, market, amountCents, version, effectiveFrom };
+}
+
+export function readPaddleQuoteBinding(value: unknown): PaddleQuoteBinding | null {
+  const context = object(value);
+  const { ownerId, environment, subscriptionId, customerId, membershipId, periodStartsAt, periodEndsAt, providerUpdatedAt } = context;
+  if (context.status !== 'eligible' || environment !== 'sandbox' || !validUuid(ownerId)) return null;
+  const source = priceBinding(context.source), target = priceBinding(context.target);
+  if ((!source && context.source !== null) || (!target && context.target !== null)) return null;
+  if (source) {
+    if (!isId(subscriptionId, 'sub') || !isId(customerId, 'ctm') || !validUuid(membershipId) ||
+      !paddleTimestamp(periodStartsAt) || !paddleTimestamp(periodEndsAt) || !paddleTimestamp(providerUpdatedAt) ||
+      Date.parse(periodStartsAt) >= Date.parse(periodEndsAt)) return null;
+    return { ownerId, environment, subscriptionId, customerId, membershipId, periodStartsAt, periodEndsAt,
+      providerUpdatedAt, source, target };
+  }
+  if (subscriptionId !== null || membershipId !== null || periodStartsAt !== null || periodEndsAt !== null ||
+    providerUpdatedAt !== null || (customerId !== null && !isId(customerId, 'ctm'))) return null;
+  return { ownerId, environment, subscriptionId, customerId, membershipId, periodStartsAt, periodEndsAt,
+    providerUpdatedAt, source, target };
+}
+
+function publicPrice(binding: PriceBinding): CommercialPrice {
+  const { internalPriceId: id, plan, interval: billingPeriod, currency, market, amountCents, version, effectiveFrom } = binding;
+  return { id, plan, billingPeriod, currency, market, amountCents, version, effectiveFrom };
+}
+
+function targetOffer(binding: PriceBinding | null, selection: CommercialQuoteSelection, prices: CommercialPrice[], now: number) {
+  if (selection.plan === 'free') return binding === null ? null : undefined;
+  if (!binding || Date.parse(binding.effectiveFrom) > now || binding.plan !== selection.plan || binding.interval !== selection.interval) return undefined;
+  const price = publicPrice(binding);
+  const matches = prices.filter(candidate => candidate.plan === price.plan && candidate.billingPeriod === price.billingPeriod &&
+    candidate.market === price.market && candidate.currency === price.currency);
+  if (matches.length !== 1) return undefined;
+  const [offer] = matches;
+  return offer.id === price.id && offer.version === price.version && sameInstant(offer.effectiveFrom, price.effectiveFrom) &&
+    sameCommercialOffer(offer, price) ? price : undefined;
+}
+
+function policy(current: CommercialQuotePlan, target: CommercialQuotePlan): CommercialQuoteTransition | null {
+  if (current.plan === target.plan && current.interval === target.interval) return null;
+  if (current.plan === 'free') return 'purchase';
+  if (target.plan === 'free') return 'cancel';
+  if (current.plan === target.plan) return 'interval_change';
+  if (current.interval !== target.interval) return 'plan_and_interval';
+  return current.plan === 'pro' && target.plan === 'ultra' ? 'upgrade' : 'downgrade';
+}
+
+function verifySubscription(value: Entity, binding: PaddleQuoteBinding, price: PriceBinding) {
+  const item = singleItem(value.items), cycle = object(value.billing_cycle);
+  const period = billingPeriod(value.current_billing_period);
+  return value.id === binding.subscriptionId && value.customer_id === binding.customerId &&
+    value.status === 'active' && value.currency_code === price.currency && value.collection_mode === 'automatic' &&
+    value.scheduled_change === null && value.discount === null && cycle.interval === price.interval && cycle.frequency === 1 &&
+    paddleTimestamp(value.updated_at) && paddleTimestamp(binding.providerUpdatedAt) &&
+    timestampNanos(value.updated_at) >= timestampNanos(binding.providerUpdatedAt) &&
+    sameInstant(period?.periodStartsAt, binding.periodStartsAt) && sameInstant(period?.periodEndsAt, binding.periodEndsAt) &&
+    sameInstant(value.next_billed_at, binding.periodEndsAt) &&
+    item?.priceId === price.priceId && item.productId === price.productId && item.interval === price.interval &&
+    item.unitAmountCents === price.amountCents;
+}
+
+function currencyAmount(value: unknown, signed = false) {
+  if (typeof value !== 'string' || !(signed ? /^-?\d{1,12}$/ : /^\d{1,12}$/).test(value)) return null;
+  return Number(value);
+}
+
+function summaryAmount(value: unknown, signed = false) {
+  const item = object(value);
+  return item.currency_code === 'USD' ? currencyAmount(item.amount, signed) : null;
+}
+
+function transactionTotals(value: unknown, expectedPrice: string, originalPrice?: string) {
+  const transaction = object(value), details = object(transaction.details), totals = object(details.totals);
+  const period = billingPeriod(transaction.billing_period);
+  const lines = Array.isArray(details.line_items) ? details.line_items.map(object) : [];
+  const lineIds = new Set(lines.map(line => line.price_id));
+  if (!period || !lines.length || lines.length !== lineIds.size || !lineIds.has(expectedPrice) ||
+    lines.some(line => line.quantity !== 1 || !isId(line.price_id, 'pri') ||
+      (line.price_id !== expectedPrice && line.price_id !== originalPrice)) ||
+    totals.currency_code !== 'USD') return null;
+  const subtotal = currencyAmount(totals.subtotal), tax = currencyAmount(totals.tax);
+  const total = currencyAmount(totals.total), existingCredit = currencyAmount(totals.credit);
+  const grandTotal = currencyAmount(totals.grand_total), netTax = currencyAmount(totals.grand_total_tax);
+  if (subtotal === null || tax === null || total === null || existingCredit === null || grandTotal === null || netTax === null ||
+    currencyAmount(totals.discount) !== 0 || currencyAmount(totals.credit_to_balance) !== 0 ||
+    subtotal + tax !== total || total - existingCredit !== grandTotal || currencyAmount(totals.balance) !== grandTotal ||
+    netTax > tax || netTax > grandTotal || (existingCredit === 0 && netTax !== tax)) return null;
+  return { period, total, due: grandTotal, existingCredit, netTax };
+}
+
+function previewAmounts(preview: Entity, source: PriceBinding, target: PriceBinding, binding: PaddleQuoteBinding, now: number) {
+  if (!verifySubscription(preview, binding, target)) return null;
+  const immediate = transactionTotals(preview.immediate_transaction, target.priceId, source.priceId);
+  const next = transactionTotals(preview.next_transaction, target.priceId);
+  const summary = object(preview.update_summary);
+  const credit = summaryAmount(summary.credit, true), charge = summaryAmount(summary.charge);
+  const result = summaryAmount(summary.result);
+  if (!immediate || !next || credit === null || charge === null || credit > 0 || charge <= 0 ||
+    object(summary.result).action !== 'charge' || result !== charge + credit || result !== immediate.total ||
+    !sameInstant(immediate.period.periodEndsAt, binding.periodEndsAt) ||
+    Date.parse(immediate.period.periodStartsAt) < Date.parse(binding.periodStartsAt ?? '') ||
+    Math.abs(Date.parse(immediate.period.periodStartsAt) - now) > quoteTtlMs ||
+    !sameInstant(next.period.periodStartsAt, binding.periodEndsAt)) return null;
+  return {
+    money: {
+      remainingTimeCreditCents: Math.abs(credit), newProratedChargeCents: charge,
+      taxCents: immediate.netTax, existingCreditCents: immediate.existingCredit,
+      dueTodayCents: immediate.due, nextChargeCents: next.due,
+    },
+    effectiveAt: immediate.period.periodStartsAt,
+    renewsAt: next.period.periodStartsAt,
+    nextPeriodEndsAt: next.period.periodEndsAt,
+  };
+}
+
+const emptyAmounts: CommercialQuoteMoney = {
+  remainingTimeCreditCents: null, newProratedChargeCents: null, taxCents: null,
+  existingCreditCents: null, dueTodayCents: null, nextChargeCents: null,
+};
+
+const authenticatedDigest = (secret: string, input: unknown) =>
+  createHmac('sha256', secret).update(JSON.stringify(input)).digest('base64url');
+
+function signQuote(secret: string, expiresAt: number, scope: unknown) {
+  const fingerprint = authenticatedDigest(secret, ['calori:paddle:quote:terms:v1', scope]);
+  const signature = authenticatedDigest(secret, ['calori:paddle:quote:signature:v1', expiresAt, fingerprint]);
+  return `v1.${expiresAt}.${fingerprint}.${signature}`;
+}
+
+function parseSignedQuote(token: string, secret: string) {
+  const match = /^v1\.([1-9]\d{0,14})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!match) return null;
+  const [, expiry, fingerprint, signature] = match, expiresAt = Number(expiry);
+  const expected = authenticatedDigest(secret, ['calori:paddle:quote:signature:v1', expiresAt, fingerprint]);
+  return timingSafeEqual(Buffer.from(signature), Buffer.from(expected)) ? { expiresAt, fingerprint } : null;
+}
+
+/** Compare the accepted token against terms fetched again for the same authenticated request. */
+export function verifyPaddleQuoteToken(token: string, currentToken: string, secret: string, now: number) {
+  if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32 || !natural(now)) return 'invalid';
+  const accepted = parseSignedQuote(token, secret), current = parseSignedQuote(currentToken, secret);
+  if (!accepted || !current) return 'invalid';
+  if (now >= accepted.expiresAt || now >= current.expiresAt) return 'expired';
+  return timingSafeEqual(Buffer.from(accepted.fingerprint), Buffer.from(current.fingerprint)) ? 'valid' : 'changed';
+}
+
+export async function buildPaddleQuote({
+  ownerId, selection, status, binding, now, secret, provider,
+}: {
+  ownerId: string;
+  selection: CommercialQuoteSelection;
+  status: CommercialStatus;
+  binding: PaddleQuoteBinding | null;
+  now: number;
+  secret: string;
+  provider: PaddleQuoteProvider;
+}): Promise<CommercialQuote> {
+  if (!status.enabled || (binding && (binding.ownerId !== ownerId || binding.environment !== 'sandbox')) || !natural(now)) {
+    return { status: 'unavailable', reason: 'not_eligible' };
+  }
+  const { entitlements, usage } = status;
+  const subscription = entitlements.subscription;
+  const currentPlan = entitlements.catalog.find(plan => plan.plan === entitlements.plan);
+  const targetPlan = entitlements.catalog.find(plan => plan.plan === selection.plan);
+  if (!currentPlan || !targetPlan) return { status: 'unavailable', reason: 'not_eligible' };
+  const currentInterval = currentPlan.plan === 'free' ? null : subscription?.billingPeriod ?? null;
+  if (currentPlan.plan === selection.plan && currentInterval === selection.interval) {
+    return { status: 'unavailable', reason: 'same_selection' };
+  }
+  if (!binding) return { status: 'unavailable', reason: 'not_eligible' };
+  const targetPrice = targetOffer(binding.target, selection, entitlements.prices, now);
+  if (targetPrice === undefined) return { status: 'unavailable', reason: 'not_eligible' };
+  const original = binding.source, offer = binding.target;
+  const paidEnd = binding.periodEndsAt ? Date.parse(binding.periodEndsAt) : null;
+  if (original) {
+    if (!subscription || subscription.source !== 'web' || subscription.status !== 'active' || !subscription.autoRenew ||
+      subscription.cancelAtPeriodEnd || subscription.id !== binding.membershipId || subscription.plan !== original.plan ||
+      subscription.plan !== currentPlan.plan || subscription.billingPeriod !== original.interval ||
+      subscription.priceId !== original.internalPriceId || Date.parse(original.effectiveFrom) > now ||
+      !sameInstant(subscription.periodStartsAt, binding.periodStartsAt) || !sameInstant(subscription.periodEndsAt, binding.periodEndsAt) ||
+      Date.parse(subscription.periodStartsAt) > now || paidEnd === null || paidEnd <= now ||
+      (offer !== null && offer.priceId === original.priceId)) return { status: 'unavailable', reason: 'not_eligible' };
+  } else if (entitlements.plan !== 'free' ||
+    (subscription && !['expired', 'cancelled', 'refunded'].includes(subscription.status))) {
+    return { status: 'unavailable', reason: 'not_eligible' };
+  }
+
+  const current = { ...currentPlan, interval: currentInterval, price: original && publicPrice(original) };
+  const target = { ...targetPlan, interval: selection.interval, price: targetPrice };
+  const transition = policy(current, target);
+  if (!transition) return { status: 'unavailable', reason: 'same_selection' };
+  const quota = Object.fromEntries(bucketNames.map(name => [name, {
+    used: usage[name].used, currentLimit: current.limits[name], projectedLimit: target.limits[name],
+    projectedRemaining: Math.max(0, target.limits[name] - usage[name].used),
+  }])) as CommercialQuoteQuota;
+  const expiresAt = Math.min(now + quoteTtlMs, paidEnd ?? Infinity);
+  const expiresDate = new Date(expiresAt);
+  if (!Number.isFinite(expiresDate.getTime())) return { status: 'unavailable', reason: 'review_required' };
+  const common = { transition, current, target, currency: 'USD' as const, expiresAt: expiresDate.toISOString(), quota };
+  try {
+    let canonical: Entity | null = null;
+    const subscriptionId = binding.subscriptionId;
+    if (subscriptionId && original) {
+      canonical = object(await provider.readSubscription(subscriptionId));
+      if (!verifySubscription(canonical, binding, original)) return { status: 'unavailable', reason: 'not_eligible' };
+    }
+    if (transition !== 'upgrade') {
+      return {
+        ...common, status: 'projection', source: 'policy', quoteToken: null,
+        money: { ...emptyAmounts, dueTodayCents: transition === 'purchase' ? null : 0 },
+        effectiveAt: binding.periodEndsAt, renewsAt: transition === 'cancel' ? null : binding.periodEndsAt,
+      };
+    }
+    if (!subscriptionId || !original || !offer || !canonical || Buffer.byteLength(secret) < 32 ||
+      (provider.source !== 'paddle_preview' && provider.source !== 'paddle_simulated')) {
+      return { status: 'unavailable', reason: 'review_required' };
+    }
+    const preview = object(await provider.previewSubscription(subscriptionId, {
+      method: 'PATCH',
+      path: `/subscriptions/${subscriptionId}/preview`,
+      body: {
+        items: [{ price_id: offer.priceId, quantity: 1 }],
+        proration_billing_mode: 'prorated_immediately',
+        on_payment_failure: 'prevent_change',
+      },
+    }));
+    const amounts = previewAmounts(preview, original, offer, binding, now);
+    if (!amounts) return { status: 'unavailable', reason: 'review_required' };
+    const { renewsAt, effectiveAt, money, nextPeriodEndsAt } = amounts;
+    // Bind only stable terms. The preview starts when recalculated, and quota use may change
+    // independently of price. A future confirmation must still read the live account and quota.
+    const quoteToken = signQuote(secret, expiresAt, [
+      binding.environment, ownerId, binding.membershipId, subscriptionId, binding.customerId,
+      binding.periodStartsAt, binding.periodEndsAt, canonical.updated_at, original, offer, provider.source,
+      renewsAt, nextPeriodEndsAt, money,
+    ]);
+    return { ...common, status: 'preview', source: provider.source, money, effectiveAt, renewsAt, quoteToken };
+  } catch {
+    return { status: 'unavailable', reason: 'review_required' };
+  }
+}
