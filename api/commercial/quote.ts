@@ -1,13 +1,11 @@
-import { randomBytes } from 'node:crypto';
 import { authenticateAIRequest } from '../../server/aiSecurity.ts';
-import { getCommercialStatus } from '../../server/commercial.ts';
-import { paddleError, paddleErrorResponse, paddleReply, paddleRpc, readPaddleSelectionBody } from '../../server/paddle/client.ts';
-import { buildPaddleQuote, readPaddleQuoteBinding, type PaddleQuoteBinding, type PaddleQuoteProvider } from '../../server/paddle/quote.ts';
+import { paddleError, paddleErrorResponse, paddleReply, readPaddleSelectionBody } from '../../server/paddle/client.ts';
 import { paddleQuoteLaboratoryEnabled, paddleQuoteOrigin } from '../../server/paddle/quoteLaboratory.ts';
-import { simulatedPaddleQuoteProvider } from '../../server/paddle/quoteSimulation.ts';
+import {
+  generatePaddleLaboratoryQuote, laboratoryQuoteDependencies, type LaboratoryQuoteDependencies,
+} from '../../server/paddle/quoteService.ts';
 import type { CommercialQuoteSelection } from '../../src/types/commercialQuote.ts';
 
-const simulationSecret = randomBytes(32).toString('hex');
 const disabled = () => paddleError('paddle_quote_unavailable', 503);
 
 async function readSelection(request: Request): Promise<CommercialQuoteSelection> {
@@ -17,24 +15,13 @@ async function readSelection(request: Request): Promise<CommercialQuoteSelection
   throw paddleError('invalid_request', 400);
 }
 
-interface QuoteDependencies {
+interface QuoteDependencies extends LaboratoryQuoteDependencies {
   enabled: () => boolean;
   authenticate: typeof authenticateAIRequest;
-  status: typeof getCommercialStatus;
-  rpc: typeof paddleRpc;
-  provider: (binding: PaddleQuoteBinding | null, now: number) => PaddleQuoteProvider;
-  now: () => number;
-}
-
-function readContext(ownerId: string, selection: CommercialQuoteSelection, rpc: typeof paddleRpc) {
-  return rpc('read_paddle_quote_context', {
-    p_user_id: ownerId, p_plan: selection.plan, p_interval: selection.interval,
-  });
 }
 
 export function createPaddleQuoteHandler(dependencies: QuoteDependencies = {
-  enabled: paddleQuoteLaboratoryEnabled, authenticate: authenticateAIRequest, status: getCommercialStatus,
-  rpc: paddleRpc, provider: simulatedPaddleQuoteProvider, now: Date.now,
+  ...laboratoryQuoteDependencies, enabled: paddleQuoteLaboratoryEnabled, authenticate: authenticateAIRequest,
 }) {
   return {
     async fetch(request: Request): Promise<Response> {
@@ -52,16 +39,8 @@ export function createPaddleQuoteHandler(dependencies: QuoteDependencies = {
         const ownerId = await dependencies.authenticate(request);
         const selection = await readSelection(request);
         const language = url.searchParams.get('lang') === 'en' ? 'en' : 'es';
-        const [status, rawBinding] = await Promise.all([
-          dependencies.status(ownerId, language), readContext(ownerId, selection, dependencies.rpc),
-        ]);
-        const binding = readPaddleQuoteBinding(rawBinding);
-        const now = dependencies.now();
-        const provider = dependencies.provider(binding, now);
-        if (provider.source !== 'paddle_simulated') throw disabled();
-        return paddleReply(await buildPaddleQuote({
-          ownerId, selection, status, binding, now, secret: simulationSecret, provider,
-        }));
+        const { quote } = await generatePaddleLaboratoryQuote(ownerId, selection, language, dependencies);
+        return paddleReply(quote);
       } catch (error) {
         return paddleErrorResponse(request, error, 'paddle_quote_unavailable');
       }

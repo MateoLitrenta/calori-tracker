@@ -2,6 +2,8 @@
 
 Mi suscripción conserva el comparador, el selector mensual/anual, la oferta vigente del catálogo y el resumen de uso. En el laboratorio de cotizaciones, **Comparar planes y cotizar** abre la revisión monetaria. La confirmación aparece deshabilitada en español e inglés.
 
+El modo de [ejecución simulada 7C.3D.2](paddle-upgrade-settlement-7c3d2.md) habilita la confirmación explícita para un upgrade Pro → Ultra en el mismo intervalo.
+
 ## Política que aplica la cotización
 
 | Transición | Momento previsto | Tratamiento del importe |

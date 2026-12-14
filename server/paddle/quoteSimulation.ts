@@ -1,6 +1,18 @@
 import type { PaddleQuoteBinding, PaddleQuoteProvider } from './quote.ts';
 
 type Price = NonNullable<PaddleQuoteBinding['source']>;
+const simulatedTax = (subtotal: number) => Math.round(subtotal / 10);
+
+export function simulatedPaddleProration(binding: PaddleQuoteBinding, now: number) {
+  if (!binding.source || !binding.target || !binding.periodStartsAt || !binding.periodEndsAt) return null;
+  const start = Date.parse(binding.periodStartsAt), end = Date.parse(binding.periodEndsAt);
+  const remaining = (end - now) / (end - start);
+  if (!(remaining > 0 && remaining <= 1)) return null;
+  const oldSubtotalCents = Math.round(binding.source.amountCents * remaining);
+  const newSubtotalCents = Math.round(binding.target.amountCents * remaining);
+  return { oldSubtotalCents, oldTaxCents: simulatedTax(oldSubtotalCents),
+    newSubtotalCents, newTaxCents: simulatedTax(newSubtotalCents) };
+}
 
 function item(price: Price) {
   return { quantity: 1, price: {
@@ -54,14 +66,12 @@ export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null,
         throw new Error('Unexpected synthetic quote request');
       }
       const starts = Date.parse(binding.periodStartsAt), ends = Date.parse(binding.periodEndsAt);
-      const remaining = (ends - now) / (ends - starts);
-      const oldSubtotal = Math.round(binding.source.amountCents * remaining);
-      const newSubtotal = Math.round(binding.target.amountCents * remaining);
-      const simulatedTax = (subtotal: number) => Math.round(subtotal / 10);
-      const credit = oldSubtotal + simulatedTax(oldSubtotal);
-      const charge = newSubtotal + simulatedTax(newSubtotal);
+      const split = simulatedPaddleProration(binding, now);
+      if (!split) throw new Error('Synthetic quote outside the eligible period');
+      const credit = split.oldSubtotalCents + split.oldTaxCents;
+      const charge = split.newSubtotalCents + split.newTaxCents;
       const net = charge - credit;
-      if (!(remaining > 0 && remaining <= 1 && net > 0)) throw new Error('Synthetic quote outside the eligible period');
+      if (net <= 0) throw new Error('Synthetic quote outside the eligible period');
       const creditOnAccount = Math.min(net, binding.target.interval === 'year' ? 125 : 25);
       return {
         ...subscription(id, binding.target),
@@ -71,7 +81,7 @@ export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null,
           result: { currency_code: 'USD', action: 'charge', amount: String(net) },
         },
         immediate_transaction: transaction(binding.target, new Date(now).toISOString(), binding.periodEndsAt,
-          newSubtotal - oldSubtotal, simulatedTax(newSubtotal) - simulatedTax(oldSubtotal), creditOnAccount),
+          split.newSubtotalCents - split.oldSubtotalCents, split.newTaxCents - split.oldTaxCents, creditOnAccount),
         next_transaction: transaction(binding.target, binding.periodEndsAt, new Date(ends + (ends - starts)).toISOString(),
           binding.target.amountCents, simulatedTax(binding.target.amountCents), 0),
       };

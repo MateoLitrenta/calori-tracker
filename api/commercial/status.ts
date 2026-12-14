@@ -3,7 +3,7 @@ import { getCommercialStatus } from '../../server/commercial.ts';
 import { isPaddleSandboxCheckoutReady } from '../../server/paddle/checkout.ts';
 import { getPaddleSandboxConfig, paddleEntityId } from '../../server/paddle/client.ts';
 import { readPaddleCustomer } from '../../server/paddle/portal.ts';
-import { paddleQuoteLaboratoryEnabled, paddleQuoteOrigin } from '../../server/paddle/quoteLaboratory.ts';
+import { paddleQuoteLaboratoryEnabled, paddleQuoteOrigin, paddleUpgradeLaboratoryEnabled } from '../../server/paddle/quoteLaboratory.ts';
 
 export default {
   async fetch(request: Request): Promise<Response> {
@@ -16,7 +16,9 @@ export default {
       const headers = { 'Cache-Control': 'no-store' };
       if (paddleQuoteLaboratoryEnabled()) {
         if (status.enabled && url.origin === paddleQuoteOrigin) {
-          return Response.json({ ...status, paddleSandbox: { checkout: false, portal: false, quote: true } }, { headers });
+          return Response.json({ ...status, paddleSandbox: {
+            checkout: false, portal: false, quote: true, ...(paddleUpgradeLaboratoryEnabled() ? { upgrade: true } : {}),
+          } }, { headers });
         }
         return Response.json(status, { headers });
       }

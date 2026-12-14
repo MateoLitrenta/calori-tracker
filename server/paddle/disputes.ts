@@ -16,6 +16,15 @@ export type PaddleDisputeEvidence = { complete: boolean; payment: PaidLine | nul
 export const paddleTimestamp = (value: unknown): value is string => typeof value === 'string' &&
   /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value));
 
+export function paddleTimestampNanos(value: string) {
+  const fraction = /\.(\d{1,9})(?:Z|[+-]\d\d:\d\d)$/.exec(value)?.[1] ?? '';
+  return BigInt(Date.parse(value)) * 1_000_000n + BigInt(fraction.padEnd(9, '0').slice(3));
+}
+
+export function samePaddleInstant(a: unknown, b: unknown) {
+  return paddleTimestamp(a) && paddleTimestamp(b) && paddleTimestampNanos(a) === paddleTimestampNanos(b);
+}
+
 export function matchesTransaction(adjustment: Entity, transaction: Entity, adjustmentId?: string): adjustment is Entity & { id: string } {
   return isId(adjustment.id, 'adj') && (!adjustmentId || adjustment.id === adjustmentId) &&
     adjustment.transaction_id === transaction.id && adjustment.subscription_id === transaction.subscription_id &&

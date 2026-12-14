@@ -5,13 +5,16 @@ import checkout from '../../api/commercial/checkout.ts';
 import portal from '../../api/commercial/portal.ts';
 import quote from '../../api/commercial/quote.ts';
 import status from '../../api/commercial/status.ts';
+import upgrade from '../../api/commercial/upgrade.ts';
 import webhook from '../../api/commercial/paddle/webhook.ts';
 import { getPaddleSandboxConfig } from '../../server/paddle/client.ts';
-import { paddleQuoteLaboratoryEnabled, paddleQuoteOrigin } from '../../server/paddle/quoteLaboratory.ts';
+import { paddleQuoteLaboratoryEnabled, paddleQuoteOrigin, paddleUpgradeLaboratoryEnabled } from '../../server/paddle/quoteLaboratory.ts';
 
 const quoteMode = paddleQuoteLaboratoryEnabled();
+const upgradeMode = paddleUpgradeLaboratoryEnabled();
 const origin = quoteMode ? paddleQuoteOrigin : getPaddleSandboxConfig()?.checkoutOrigin;
-if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE_QUOTE_MODE !== undefined && !quoteMode)) {
+if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE_QUOTE_MODE !== undefined && !quoteMode) ||
+  (process.env.CALORI_PADDLE_UPGRADE_MODE !== undefined && !upgradeMode)) {
   process.exitCode = 1;
   console.error('Falta la configuración local de Paddle Sandbox o el checkout apunta a otro Supabase.');
 } else {
@@ -24,6 +27,10 @@ if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE
     ['/api/commercial/portal', portal],
     ['/api/commercial/paddle/webhook', webhook],
   ]);
+  if (upgradeMode) {
+    routes.set('/api/commercial/upgrade', upgrade);
+    routes.set('/api/commercial/upgrade/reconcile', upgrade);
+  }
   const server = await createServer({
     server: { host: '127.0.0.1', port: 4230, strictPort: true },
     plugins: [{

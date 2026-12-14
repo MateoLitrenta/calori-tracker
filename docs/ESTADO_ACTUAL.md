@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3D.2 · Confirmación y liquidación de upgrades simulados
+
+La propuesta 014 registra una intención idempotente para pasar de Pro a Ultra en el mismo intervalo. La liquidación simulada pasa por el webhook firmado y conserva el vencimiento, el pago histórico, el UUID comercial y las cuotas ya usadas. Mi suscripción distingue procesamiento, pendiente, fallo, cotización cambiada y liquidación asentada. La ejecución permanece limitada al laboratorio. [Procedimiento y validación pendiente en Paddle Sandbox](paddle-upgrade-settlement-7c3d2.md)
+
 ## Etapa 7C.3D.1 · Cotización de cambios de suscripción
 
 El laboratorio de cotizaciones resuelve el vínculo comercial y los precios versionados con la propuesta 013 de solo lectura. Mi suscripción distingue una vista previa simulada con prorrateo de una proyección de cambio al renovar. El consumo se conserva y la confirmación permanece deshabilitada. La verificación contra Paddle Sandbox real requiere autorización independiente. [Contrato, pruebas y retoma](paddle-subscription-quotes-7c3d1.md)
