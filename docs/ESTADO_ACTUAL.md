@@ -2,7 +2,7 @@
 
 ## Etapa 8D.6B · App Links y correo PKCE de Android Beta en revisión
 
-El candidato local prepara Digital Asset Links para el certificado de Android Beta verificado en el Samsung, los dos retornos HTTPS y el reenvío de confirmación desde la misma instalación con altas cerradas. El APK de 8D.6A conserva los filtros de App Links y la recuperación. La prueba completa de confirmación necesita firmar e instalar el APK que incorpora el reenvío. El ensayo GoTrue/Mailpit validó confirmación y recuperación con cuentas sintéticas y arranque frío y caliente simulados. Se requiere autorización independiente para publicar las rutas, auditar la exposición de marcadores en Vercel, configurar los retornos de Auth Staging y probar el correo en el teléfono. [Auditoría, matriz y reversión](mobile-beta-android-auth-8d6b.md)
+El APK actualizado de Android Beta quedó instalado y App Links verificó el dominio Beta. En 8D.6B.3 Supabase Staging entregó el correo real a Mailtrap. El enlace abrió Calori Beta en el Samsung y el correo se confirmó en Staging, que también emitió el código PKCE. El teléfono mostró el acceso y Staging no registró ninguna sesión de esa cuenta. La recuperación y el resto de la matriz quedan en pausa hasta resolver ese bloqueo. [Resultado físico y matriz](mobile-beta-android-auth-8d6b.md#primer-ensayo-físico-de-correo-en-8d6b3)
 
 ## Etapa 8D.6A · Primera instalación Android Beta
 

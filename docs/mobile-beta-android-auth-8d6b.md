@@ -67,6 +67,23 @@ El ensayo HTTPS autenticado A/B, en el despliegue Beta `dpl_3ST5yxwYrZCFxwiUkRNx
 
 El bundle firmado contiene «Reenviar confirmación». La regresión enfocada del formulario pasó con un cliente de Auth simulado y el retorno exacto de Beta. Se preservó la sesión física vigente; la comprobación del formulario sin sesión en el teléfono queda en la matriz de 8D.6B.3. La evidencia saneada se conserva en privado. Quedan pendientes los recorridos completos de confirmación y recuperación mediante correo y las variantes de la matriz que sigue.
 
+## Primer ensayo físico de correo en 8D.6B.3
+
+El 14 de diciembre de 2026 se comprobó «Reenviar confirmación» en el Samsung SM-A055M con Android 15 y se pidió un correo desde la cuenta sintética pendiente. Mailtrap capturó un mensaje de Supabase Staging, con un enlace directo al verificador y retorno exacto de Beta. El correo usó PKCE y no incluyó píxeles de seguimiento ni recursos externos.
+
+El operador tocó el botón original en el mismo teléfono. Calori Beta abrió con el proceso previamente cerrado. Staging confirmó el correo y emitió el código PKCE `email/signup`, pero la pantalla quedó en acceso y la cuenta no registró inicio ni sesión. La identidad y persistencia de la sesión de confirmación quedan pendientes. Con los metadatos saneados no se distingue si la app recibió un retorno utilizable, lo descartó o si falló el canje.
+
+| Control | Resultado de esta etapa |
+| --- | --- |
+| Formulario de confirmación, entrega y confirmación en Staging | Aprobado en el teléfono y en servicios alojados |
+| Arranque en frío, canje PKCE, identidad y persistencia | La app abrió. El canje quedó sin aprobar y no hubo sesión |
+| Recuperación, contraseña anterior/nueva y reuso en Android | Pendiente. Se detuvieron los envíos tras el fallo de confirmación |
+| Enlace vencido, verificador ausente, cambio de cuenta e interrupción | Evidencia aislada de laboratorio o pruebas locales. Pendiente el recorrido alojado desde el teléfono |
+| Retorno web sin app | HTML alojado verificado con URLs limpias y marcadores ficticios. Pendiente el recorrido con correo real sin app |
+| Aislamiento Lab/Production | Asociación y contrato aprobados. Pendiente el recorrido real de correo separado por canal |
+
+Pasaron 24 pruebas locales de Auth nativa y transporte. Para investigar el bloqueo físico, distinguir si Android entregó el retorno, si el cliente lo aceptó y si el SDK completó el canje. Registrar sólo resultados de cada fase. El correo de ensayo ya quedó confirmado; la repetición del flujo inicial requiere acordar una identidad pendiente y un nuevo envío. El ensayo queda abierto y la integración espera el resultado de ambos recorridos reales.
+
 ## Ensayo aislado y matriz física pendiente
 
 En GoTrue 2.199.0 local con Mailpit y altas públicas cerradas se comprobó el rechazo del alta pública, el aprovisionamiento Admin pendiente, el reenvío con verificador local y los retornos de confirmación y recuperación con arranque frío y caliente simulados. Otro cliente sin verificador quedó sin sesión. El primer canje habilitó al dueño y un segundo canje recibió 404. El cambio de contraseña persistió y sólo se permitió una vez para la sesión verificada. El vencimiento del código a los 310 segundos ya se reprodujo en el ensayo local de [8D.4B](mobile-beta-auth-8d4b.md). Las pruebas de teléfono siguen condicionadas a la publicación, el correo de ensayo y las autorizaciones.
