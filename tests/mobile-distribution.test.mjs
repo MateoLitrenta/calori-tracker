@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import {
-  betaDistributionDestination, distributionContract, mobileAuthReturnPaths, renderBetaAssociations,
+  approvedOrigins, betaDistributionDestination, distributionContract, mobileAuthReturnPaths,
+  readDistributionConfiguration, renderBetaAssociations,
   validateDistributionConfiguration,
 } from '../build/mobileDistribution.ts';
 import { renderBetaAuthReturn } from '../build/mobileBetaAuthReturns.ts';
@@ -15,10 +17,21 @@ import { mobileViteConfig } from '../vite.config.ts';
 import { renderBetaNativePlan, writeNativePlan } from '../scripts/mobile/beta-native-plan.mjs';
 import { stageAndroidBeta } from '../scripts/mobile/build-android-beta.mjs';
 
-test('the Android Beta assembler stops before staging while destinations are disabled', () => {
-  const result = spawnSync(process.execPath, ['scripts/mobile/build-android-beta.mjs'], { cwd: root, encoding: 'utf8' });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /Calori mobile beta has no approved destinations/);
+test('Beta rejects missing and mismatched local input before building', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'calori-distribution-input-'));
+  try {
+    assert.throws(() => readDistributionConfiguration('beta', directory), /Missing or invalid mobile-beta[.]local/);
+    writeFileSync(join(directory, 'mobile-beta.local'), JSON.stringify({
+      channel: 'beta',
+      apiOrigin: 'https://api-beta.caloritracker.app',
+      authOrigin: 'https://api-beta.caloritracker.app',
+      supabaseUrl: 'https://lydxhwudfbfpcgftvrkp.supabase.co',
+      supabasePublishableKey: 'sb_publishable_other_project_build_check',
+    }));
+    assert.throws(() => readDistributionConfiguration('beta', directory), /Invalid Calori mobile distribution configuration/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('the disposable Android Release project uses Beta Capacitor inputs without Lab sync hooks', async () => {
@@ -244,30 +257,46 @@ test('the Beta return page has no token handling, redirection or third-party con
   assert.equal(renderBetaAuthReturn(new Request(origin + '/api/ai/chat')), null);
 });
 
-test('the prepared API domain does not approve a native Beta destination', () => {
-  const proposed = { ...betaValues, apiOrigin: 'https://api-beta.caloritracker.app' };
-  assert.throws(() => validateDistributionConfiguration('beta', proposed), /no approved destinations/);
+test('the internal Beta policy pins Staging and keeps Production disabled', () => {
+  assert.deepEqual(approvedOrigins, {
+    beta: {
+      apiOrigin: 'https://api-beta.caloritracker.app',
+      authOrigin: 'https://api-beta.caloritracker.app',
+      supabaseUrl: 'https://lydxhwudfbfpcgftvrkp.supabase.co',
+      supabaseProjectRef: 'lydxhwudfbfpcgftvrkp',
+      publishableKeySha256: '989262f7ad736f6e0de5443fd56b53af408589bd173a1c5830b9d25cf07f66c9',
+    },
+    production: null,
+  });
+  const { apiOrigin, authOrigin, supabaseUrl } = approvedOrigins.beta;
+  const destinations = { apiOrigin, authOrigin, supabaseUrl };
+  const fixture = { ...betaValues, ...destinations };
+  const fixturePolicy = {
+    beta: { ...approvedOrigins.beta, publishableKeySha256: policy.beta.publishableKeySha256 },
+    production: null,
+  };
+  assert.deepEqual(distributionContract(validate(fixture, fixturePolicy)).authCallbacks, [
+    apiOrigin + '/mobile/auth/callback', apiOrigin + '/mobile/auth/recovery',
+  ]);
+  for (const override of [
+    { apiOrigin: 'http://10.0.2.2:8787' }, { authOrigin: 'https://caloritracker.app' },
+    { supabaseUrl: 'http://127.0.0.1:54321' }, { supabaseUrl: productionValues.supabaseUrl },
+    { supabasePublishableKey }, { channel: 'lab' },
+  ]) assert.throws(() => validate({ ...fixture, ...override }, fixturePolicy));
 });
 
-test('the CLI keeps unprovisioned channels off and does not sync them into Calori Lab', () => {
-  for (const channel of ['beta', 'production']) {
-    const result = spawnSync(process.execPath, ['scripts/mobile/build.mjs', channel], { cwd: root, encoding: 'utf8' });
-    assert.ifError(result.error);
-    assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /no approved destinations/);
-  }
+test('the CLI keeps Production off and does not sync Beta into Calori Lab', () => {
+  const productionBuild = spawnSync(process.execPath, ['scripts/mobile/build.mjs', 'production'], { cwd: root, encoding: 'utf8' });
+  assert.ifError(productionBuild.error);
+  assert.equal(productionBuild.status, 1, productionBuild.stderr);
+  assert.match(productionBuild.stderr, /no approved destinations/);
   const result = spawnSync(process.execPath, ['scripts/mobile/sync.mjs', 'android', 'beta'], { cwd: root, encoding: 'utf8' });
   assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Calori Lab sync accepts only/);
-  const associations = spawnSync(process.execPath, ['scripts/mobile/association-contract.mjs'], { cwd: root, encoding: 'utf8' });
-  assert.ifError(associations.error);
-  assert.equal(associations.status, 1);
-  assert.match(associations.stderr, /no approved destinations/);
-  assert.equal(associations.stdout, '');
 });
 
-test('the association CLI can prepare only public Beta files while distribution is disabled', () => {
+test('association review emits only the public Beta files', () => {
   const certificate = Array.from({ length: 32 }, () => 'a1').join(':');
   const prefix = 'TESTAPP001';
   const publicIdentity = {
@@ -295,10 +324,6 @@ test('the association CLI can prepare only public Beta files while distribution 
   assert.equal(withoutPrefix.status, 1);
   assert.match(withoutPrefix.stderr, /Invalid Calori Beta association signing identifiers/);
   assert.equal(withoutPrefix.stdout, '');
-  const inactive = command([], publicIdentity);
-  assert.equal(inactive.status, 1);
-  assert.match(inactive.stderr, /no approved destinations/);
-  assert.equal(inactive.stdout, '');
 });
 
 test('Android-only association review requires a public SHA-256 and cannot change host or package', () => {

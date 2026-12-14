@@ -5,7 +5,8 @@
       "codex/mobile-beta-api-8d2b": false,
       "codex/mobile-distribution-8d4a": false,
       "codex/android-beta-signing-8d5a": false,
-      "codex/android-beta-apk-8d5c": false
+      "codex/android-beta-apk-8d5c": false,
+      "codex/android-beta-install-8d6a": false
     }
   },
   "rewrites": [
