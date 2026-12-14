@@ -20,7 +20,8 @@ interface AuthModalProps {
 
 export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal' }: AuthModalProps) {
   const mobile = getMobileEnvironment();
-  const androidBeta = mobile?.channel === 'beta' && Capacitor.getPlatform() === 'android';
+  const platform = Capacitor.getPlatform();
+  const nativeBeta = mobile?.channel === 'beta' && (platform === 'android' || platform === 'ios');
   const { language } = useLanguage();
   const copy = access[language];
   const [isLogin, setIsLogin] = useState(initialMode === 'login');
@@ -36,9 +37,9 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
   const recoveryFocus = useRef(false);
   const page = presentation === 'page';
-  const confirmingBetaEmail = androidBeta && !isLogin && !recovering;
+  const confirmingBetaEmail = nativeBeta && !isLogin && !recovering;
   const emailOnly = recovering || confirmingBetaEmail;
-  const registration = androidBeta ? copy.betaConfirmation : copy.register;
+  const registration = nativeBeta ? copy.betaConfirmation : copy.register;
   const current = recovering ? copy.recovery : isLogin ? copy.login : registration;
   const emailInvalid = error === 'emailRequired' || error === 'emailInvalid';
   const passwordInvalid = error === 'passwordRequired' || error === 'passwordTooShort' || error === 'weakPassword';
@@ -169,7 +170,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
         </div>
         {!recovering && <div className="auth-modal-header flex shrink-0 gap-5 px-6">
           <button type="button" disabled={loading} onClick={() => changeMode('login')} className={`auth-tab text-sm font-medium ${isLogin ? 'auth-tab-active' : ''}`} aria-pressed={isLogin}>{copy.login.action}</button>
-          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>{androidBeta ? copy.betaConfirmation.tab : copy.register.action}</button>
+          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>{nativeBeta ? copy.betaConfirmation.tab : copy.register.action}</button>
         </div>}
         <div className="auth-form-scroll min-h-0 overflow-y-auto p-5 sm:p-6">
           {confirmationSent ? <div className="auth-confirmation" role="status">

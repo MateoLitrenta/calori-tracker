@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { mobileEnvironment, projectRoot } from './environment.mjs';
+import { pinCapacitorSwiftPackage } from './pin-capacitor-swift.mjs';
 
 const xml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
@@ -49,15 +50,7 @@ ${httpHosts.map(host => `        <domain includeSubdomains="false">${xml(host)}<
 
   // Capacitor emits a semver range; preserve the exact native version selected in npm.
   // The hook reapplies this after every sync, including direct `npx cap sync` calls.
-  const swiftFile = resolve(projectRoot, 'ios/App/CapApp-SPM/Package.swift');
-  const swift = await readFile(swiftFile, 'utf8');
-  const packageJSON = JSON.parse(await readFile(resolve(projectRoot, 'package.json'), 'utf8'));
-  const nativeVersion = packageJSON.dependencies['@capacitor/ios'];
-  if (!/^\d+\.\d+\.\d+$/.test(nativeVersion)) throw new Error('Capacitor iOS must use an exact version');
-  const dependency = /url: "https:\/\/github\.com\/ionic-team\/capacitor-swift-pm\.git",\s*(?:from|exact): "[^"]+"/;
-  if (!dependency.test(swift)) throw new Error('Cannot locate the Capacitor Swift package dependency');
-  await writeFile(swiftFile, swift.replace(dependency,
-    `url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "${nativeVersion}"`));
+  await pinCapacitorSwiftPackage(projectRoot);
   console.info('Calori Lab native settings ready; local HTTP exceptions exist only in Debug.');
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Calori Lab native preparation failed');
