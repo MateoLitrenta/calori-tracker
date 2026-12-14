@@ -16,6 +16,8 @@ const severityByCode = Object.freeze({
   missing_coverage: 'high', invalid_coverage: 'high', missing_renewal: 'high', credit_mismatch: 'high',
   pending_event: 'medium', missing_event: 'medium', price_mismatch: 'high', period_mismatch: 'high',
   adjustment_unapplied: 'high', dispute_pending: 'high', ambiguous_binding: 'high', revenuecat_mismatch: 'medium',
+  chargeback_active: 'high', reversal_confirmed: 'medium', revocation_other: 'high',
+  coverage_potentially_restorable: 'medium', coverage_restore_blocked: 'high', dispute_evidence_insufficient: 'high',
   provider_unverified: 'medium', provider_not_found: 'medium', subscription_state_mismatch: 'high',
 });
 const recoveries = new Set(['review', 'provider_redelivery', 'check_existing_recovery', 'needs_development']);

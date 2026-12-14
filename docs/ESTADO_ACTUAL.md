@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3C · Disputas, contracargos y reversos de cobertura
+
+La propuesta comercial 012 registra las decisiones sobre ajustes en el laboratorio Sandbox y permite restaurar el período original cuando se confirma un reverso y la cobertura conserva vigencia. El conciliador informa la evidencia y las razones que impiden una restauración. La validación en Windows utiliza datos sintéticos y bases descartables. La consulta en Paddle Sandbox real sigue reservada a la retoma autorizada desde macOS. [Matriz y procedimiento](paddle-disputes-7c3c.md)
+
 ## Etapa 7C.3B · Continuidad local de la conciliación Paddle Sandbox
 
 El ejecutor de Windows y macOS conserva el progreso privado de una cuenta sintética, relee un tramo solapado y confirma cada ventana completa. Una lectura parcial conserva el punto confirmado y los hallazgos abiertos quedan disponibles para revisión manual. El ensayo real de dos cuentas y una hora en Paddle Sandbox está autorizado para la Mac una vez verificada la copia comercial y preparada la clave dedicada de sólo lectura. En Windows quedaron pendientes la ubicación de un respaldo comercial verificable y la inspección de los volúmenes de Docker. [Procedimiento de retoma y alcance del ensayo](paddle-reconciliation-continuity-7c3b.md)
