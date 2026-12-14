@@ -2,7 +2,7 @@
 
 ## Etapa 8D.6B · App Links y correo PKCE de Android Beta en revisión
 
-El APK actualizado de Android Beta quedó instalado y App Links verificó el dominio Beta. En 8D.6B.3 Supabase Staging entregó el correo real a Mailtrap. El enlace abrió Calori Beta en el Samsung y el correo se confirmó en Staging, que también emitió el código PKCE. El teléfono mostró el acceso y Staging no registró ninguna sesión de esa cuenta. La recuperación y el resto de la matriz quedan en pausa hasta resolver ese bloqueo. [Resultado físico y matriz](mobile-beta-android-auth-8d6b.md#primer-ensayo-físico-de-correo-en-8d6b3)
+El APK actualizado de Android Beta quedó instalado y App Links verificó el dominio Beta. En 8D.6B.3 Supabase Staging entregó el correo real a Mailtrap. El enlace abrió Calori Beta en el Samsung y el correo se confirmó en Staging, que también emitió el código PKCE. El teléfono mostró el acceso y Staging no registró ninguna sesión de esa cuenta. En 8D.6B.3A, los registros agregados de Staging confirmaron que GoTrue rechazó el canje con `422 flow_state_expired` tras 627 segundos desde la solicitud. El candidato de corrección informa el plazo y el vencimiento en Android Beta. La repetición física completa y la recuperación siguen pendientes. [Resultado físico y matriz](mobile-beta-android-auth-8d6b.md#primer-ensayo-físico-de-correo-en-8d6b3)
 
 ## Etapa 8D.6A · Primera instalación Android Beta
 

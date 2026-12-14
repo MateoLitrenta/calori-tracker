@@ -2073,7 +2073,7 @@ test('Android Beta provisions confirmation through the native PKCE client while 
     inputs[0].props.onChange({ target: { value: 'synthetic@example.test' } });
     await submit(view.render());
     const status = node(view.render(), element => element.props.role === 'status');
-    assert.match(node(status, element => element.type === 'p').props.children, /^Si tu cuenta Beta está pendiente/);
+    assert.match(node(status, element => element.type === 'p').props.children, /^Si tu cuenta Beta está pendiente.*5 minutos desde la solicitud/);
   }
   assert.deepEqual(calls, Array.from({ length: 4 }, () => ({
     type: 'signup', email: 'synthetic@example.test', options: { emailRedirectTo: authCallback },

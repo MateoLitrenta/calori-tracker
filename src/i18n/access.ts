@@ -4,7 +4,7 @@ interface AccessMessages {
   confirmationFailed: string;
   login: { title: string; description: string; action: string };
   register: { title: string; description: string; action: string };
-  betaConfirmation: { tab: string; title: string; description: string; action: string; confirmation: string };
+  betaConfirmation: { tab: string; title: string; description: string; action: string; confirmation: string; expired: string };
   back: string;
   close: string;
   email: { label: string; placeholder: string };
@@ -46,9 +46,10 @@ export const access = {
     register: { title: 'Menos esfuerzo. Más contexto.', description: 'Creá tu cuenta. Después, te conocemos un poco mejor.', action: 'Crear cuenta' },
     betaConfirmation: {
       tab: 'Confirmar correo', title: 'Confirmá tu correo',
-      description: 'Ingresá el email de tu cuenta Beta y abrí el enlace en este mismo teléfono.',
+      description: 'Prepará tu buzón antes de pedir el correo. Abrí el enlace en este teléfono dentro de los 5 minutos de solicitarlo.',
       action: 'Reenviar confirmación',
-      confirmation: 'Si tu cuenta Beta está pendiente de confirmación, te llegará un correo. Abrí el enlace en este mismo teléfono.',
+      confirmation: 'Si tu cuenta Beta está pendiente de confirmación, te llegará un correo. Abrí el enlace en este teléfono antes de que pasen 5 minutos desde la solicitud.',
+      expired: 'Venció el plazo para iniciar sesión con el enlace. Si ya confirmaste tu correo, iniciá sesión con tu contraseña.',
     },
     back: 'Volver a Calori',
     close: 'Cerrar',
@@ -92,9 +93,10 @@ export const access = {
     register: { title: 'Less effort. More context.', description: 'Create your account and tell us a little about yourself.', action: 'Create account' },
     betaConfirmation: {
       tab: 'Confirm email', title: 'Confirm your email',
-      description: 'Enter your Beta account email and open the link on this same phone.',
+      description: 'Have your inbox ready before requesting the email. Open the link on this phone within 5 minutes of requesting it.',
       action: 'Resend confirmation',
-      confirmation: 'If your Beta account is awaiting confirmation, you’ll get an email. Open the link on this same phone.',
+      confirmation: 'If your Beta account is awaiting confirmation, you’ll get an email. Open the link on this phone within 5 minutes of requesting it.',
+      expired: 'The time to sign in with this link has expired. If you already confirmed your email, log in with your password.',
     },
     back: 'Back to Calori',
     close: 'Close',
