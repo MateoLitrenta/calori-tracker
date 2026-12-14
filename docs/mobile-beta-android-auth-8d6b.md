@@ -45,6 +45,45 @@ Antes de tocar Auth Staging o enviar correos, realizar esta comprobación de reg
 2. En el proyecto Beta localizar las peticiones por identificador o por intervalo, host y path. Inspeccionar **Request Details → Search Params**, logs de funciones, trazas, observabilidad de borde y firewall, y cualquier destino de exportación habilitado. Comprobar qué roles e integraciones pueden leerlos y su retención. Registrar únicamente presencia o ausencia del marcador por superficie y plazo observado.
 3. Evitar exportar URLs completas y conservar las evidencias saneadas en privado. Dejar desactivado el seguimiento de enlaces del correo. El borde, el historial del navegador o un escáner de correo pueden recibir la URL antes del fallback. El código de autorización dura cinco minutos y se canjea una vez con el verificador local. Las cabeceras no eliminan la URL que el proveedor ya recibió. Solicitar la aceptación explícita del riesgo residual. Si aparece reflejo, canje sin verificador o destino de logs sin control, detener el ensayo. [PKCE en Supabase](https://supabase.com/docs/guides/auth/sessions/pkce-flow) · [Detalles de solicitud de Vercel](https://vercel.com/docs/logs/runtime#request-details)
 
+## Aceptación acotada del riesgo en 8D.6B.2
+
+La aprobación del 14 de diciembre de 2026 cubre la posible exposición de la query PKCE en Vercel Request Logs, con retención observada de 30 días, durante este ensayo interno de Android Beta en Supabase Staging con cuentas sintéticas y buzones controlados. Production y el lanzamiento público requieren una revisión y aprobación separadas. Mantener desactivado el seguimiento de enlaces y conservar sólo evidencia saneada. [Revisión previa al lanzamiento](plan-visual-y-nutricion.md#arreglos-previos-al-lanzamiento-en-android)
+
+En 8D.6B.2 se agregaron las dos URLs exactas a Auth Staging y se releyó la lista después de guardar. Site URL quedó en `http://localhost:3000`. Se cotejaron proveedores, plantillas, límites, expiración de correo y altas cerradas. La organización de Staging muestra un solo buzón elegible para el servicio integrado. Se requiere resolver la entrega a dos direcciones controladas antes de iniciar el ensayo de correo. La reversión consiste en quitar únicamente las dos URLs agregadas.
+
+## Correo de ensayo en 8D.6B.2A
+
+Auth de `lydxhwudfbfpcgftvrkp` utiliza Mailtrap Email Sandbox Free en `sandbox.smtp.mailtrap.io:587` con STARTTLS. Se verificó que el Sandbox «Calori Staging» no tiene reglas de Auto Forward. Free admite 50 mensajes de prueba por mes, un Sandbox, un usuario, 10 mensajes almacenados a la vez y un envío cada 10 segundos. Las credenciales se ingresaron directamente en el panel de Staging. [Límites de Mailtrap](https://mailtrap.io/pricing/?tab=email-sandbox) · [Conexión SMTP](https://docs.mailtrap.io/email-sandbox/setup)
+
+Al activar SMTP mediante el panel, Supabase sube automáticamente a 30 correos por hora. Se restableció el límite a 2 por hora y se verificó al recargar, con intervalo mínimo de 60 segundos. Los retornos exactos de 8D.6B.2 siguen siendo los autorizados. Se capturó un único mensaje neutro enviado directamente a Mailtrap mediante SMTP, a una dirección reservada. El HTML conservó el enlace ficticio exacto y carecía de píxeles de seguimiento. Después de la captura se comprobó nuevamente que Auto Forward no tenía reglas. La prueba con enlaces reales de GoTrue corresponde a 8D.6B.3. [Configuración del SMTP de Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+
+Para revertir el transporte, desactivar SMTP personalizado en Staging y confirmar otra vez el límite de 2 por hora. Conservar Site URL, plantillas, proveedores, expiración, ambos retornos existentes y altas públicas y anónimas cerradas. Guardar en privado sólo los resultados saneados.
+
+## Actualización en el Samsung
+
+Se instaló el APK Android Beta de `1876fd3d7d146991320ffa00e5d7813569c2632e` sobre la versión anterior en el Samsung SM-A055M con Android 15. El SHA-256 del APK instalado coincidió con el artefacto aprobado. Android conservó el identificador de aplicación, la fecha de primera instalación y el directorio de datos. Inicio abrió con la sesión anterior tanto después de actualizar como tras terminar y volver a abrir el proceso. Datos y Perfil cargaron con esa misma sesión. App Links volvió a quedar `verified` para el dominio Beta. Perfil mostró que el servidor no asigna un plan comercial.
+
+El ensayo HTTPS autenticado A/B, en el despliegue Beta `dpl_3ST5yxwYrZCFxwiUkRNxudoYbCtE` contra Supabase Staging, aprobó el acceso por contraseña, el estado comercial `enabled: false`, la lectura de objetivos y el Coach sintético. A y B devolvieron sólo sus propios objetivos, sin escrituras. Cada cuenta obtuvo cinco respuestas HTTP 200 del buscador de código de barras; la sexta fue HTTP 429 con `Retry-After: 60`. El límite global de 12 requiere una tercera cuenta y conserva la evidencia de 8D.3D. Sólo se cerraron las sesiones efímeras abiertas para el ensayo.
+
+El bundle firmado contiene «Reenviar confirmación». La regresión enfocada del formulario pasó con un cliente de Auth simulado y el retorno exacto de Beta. Se preservó la sesión física vigente; la comprobación del formulario sin sesión en el teléfono queda en la matriz de 8D.6B.3. La evidencia saneada se conserva en privado. Quedan pendientes los recorridos completos de confirmación y recuperación mediante correo y las variantes de la matriz que sigue.
+
+## Primer ensayo físico de correo en 8D.6B.3
+
+El 14 de diciembre de 2026 se comprobó «Reenviar confirmación» en el Samsung SM-A055M con Android 15 y se pidió un correo desde la cuenta sintética pendiente. Mailtrap capturó un mensaje de Supabase Staging, con un enlace directo al verificador y retorno exacto de Beta. El correo usó PKCE y no incluyó píxeles de seguimiento ni recursos externos.
+
+El operador tocó el botón original en el mismo teléfono. Calori Beta abrió con el proceso previamente cerrado. Staging confirmó el correo y emitió el código PKCE `email/signup`, pero la pantalla quedó en acceso y la cuenta no registró inicio ni sesión. La identidad y persistencia de la sesión de confirmación quedan pendientes. Con los metadatos saneados no se distingue si la app recibió un retorno utilizable, lo descartó o si falló el canje.
+
+| Control | Resultado de esta etapa |
+| --- | --- |
+| Formulario de confirmación, entrega y confirmación en Staging | Aprobado en el teléfono y en servicios alojados |
+| Arranque en frío, canje PKCE, identidad y persistencia | La app abrió. El canje quedó sin aprobar y no hubo sesión |
+| Recuperación, contraseña anterior/nueva y reuso en Android | Pendiente. Se detuvieron los envíos tras el fallo de confirmación |
+| Enlace vencido, verificador ausente, cambio de cuenta e interrupción | Evidencia aislada de laboratorio o pruebas locales. Pendiente el recorrido alojado desde el teléfono |
+| Retorno web sin app | HTML alojado verificado con URLs limpias y marcadores ficticios. Pendiente el recorrido con correo real sin app |
+| Aislamiento Lab/Production | Asociación y contrato aprobados. Pendiente el recorrido real de correo separado por canal |
+
+Pasaron 24 pruebas locales de Auth nativa y transporte. Para investigar el bloqueo físico, distinguir si Android entregó el retorno, si el cliente lo aceptó y si el SDK completó el canje. Registrar sólo resultados de cada fase. El correo de ensayo ya quedó confirmado; la repetición del flujo inicial requiere acordar una identidad pendiente y un nuevo envío. El ensayo queda abierto y la integración espera el resultado de ambos recorridos reales.
+
 ## Ensayo aislado y matriz física pendiente
 
 En GoTrue 2.199.0 local con Mailpit y altas públicas cerradas se comprobó el rechazo del alta pública, el aprovisionamiento Admin pendiente, el reenvío con verificador local y los retornos de confirmación y recuperación con arranque frío y caliente simulados. Otro cliente sin verificador quedó sin sesión. El primer canje habilitó al dueño y un segundo canje recibió 404. El cambio de contraseña persistió y sólo se permitió una vez para la sesión verificada. El vencimiento del código a los 310 segundos ya se reprodujo en el ensayo local de [8D.4B](mobile-beta-auth-8d4b.md). Las pruebas de teléfono siguen condicionadas a la publicación, el correo de ensayo y las autorizaciones.

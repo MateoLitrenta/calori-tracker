@@ -7,7 +7,8 @@
       "codex/android-beta-signing-8d5a": false,
       "codex/android-beta-apk-8d5c": false,
       "codex/android-beta-install-8d6a": false,
-      "codex/android-beta-app-links-8d6b": false
+      "codex/android-beta-app-links-8d6b": false,
+      "codex/docs-privacidad-pkce-8d6b2": false
     }
   },
   "rewrites": [
