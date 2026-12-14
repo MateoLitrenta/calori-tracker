@@ -30,6 +30,7 @@ const hooks = registerHooks({
 });
 const { getPaddleReportConfig, readPaddleReportProvider } = await import('../server/paddle/reportProvider.ts');
 const { runPaddleSandboxReport } = await import('../scripts/staging/report-paddle-sandbox.mjs');
+const { buildPaddleReconciliationReport } = await import('../server/paddle/reconciliationReport.ts');
 hooks.deregister();
 
 function page(data = [], next) {
@@ -171,6 +172,49 @@ test('Paddle report resolves an adjustment for an older transaction and verifies
   assert.deepEqual(report.events, []);
   assert.doesNotMatch(JSON.stringify(report), new RegExp(other + '|secret_fixture'));
   assert.equal(calls.length, 5);
+});
+
+test('Paddle event reads compensate for the exclusive lower bound and retain the exact local window', async t => {
+  reads(t, url => {
+    if (url.pathname === '/transactions') return page();
+    assert.equal(url.pathname, '/events');
+    const previous = new Date(Date.parse(from) - 1).toISOString();
+    assert.equal(url.searchParams.get('from'), previous);
+    assert.equal(url.searchParams.get('to'), to);
+    return page([previous, from, to].map((time, index) => ({
+      event_id: id('evt', ['a', 'b', 'c'][index]), event_type: 'transaction.completed', occurred_at: time,
+      data: { id: txn, customer_id: customer },
+    })));
+  });
+  // The detail request below can fail. The exact owner in the event remains evidence.
+  const report = await readPaddleReportProvider(config, customer, from, to, local);
+  assert.deepEqual(report.events.map(event => event.occurred_at), [from]);
+});
+
+test('a canonical detail 404 is distinguished from a transient failure and cannot certify the window', async t => {
+  const calls = reads(t, url => {
+    if (url.pathname === '/transactions' || url.pathname === '/events') return page();
+    if (url.pathname === '/transactions/' + txn) {
+      return Response.json({ internal_message: 'private_fixture_not_for_report' }, { status: 404 });
+    }
+    assert.equal(url.pathname, '/subscriptions/' + sub);
+    return new Response(null, { status: 503 });
+  });
+  const provider = await readPaddleReportProvider(config, customer, from, to, {
+    transactionIds: [txn], subscriptionIds: [sub],
+  }, { wait: async () => {} });
+  assert.equal(provider.complete, false);
+  assert.deepEqual(provider.transactions, [{ id: txn, lookup_status: 'not_found' }]);
+  assert.deepEqual(provider.subscriptions, []);
+  assert.equal(calls.filter(call => call.url.pathname === '/transactions/' + txn).length, 1);
+  const report = buildPaddleReconciliationReport({
+    account: { userId: account, customerId: customer, appUserId },
+    prices: [], checkouts: [], subscriptions: [], payments: [], coverages: [], events: [], revenueCat: [],
+  }, provider, { from, to });
+  assert.equal(report.complete, false);
+  assert.ok(report.findings.some(finding => finding.code === 'provider_not_found' && finding.reference === txn));
+  assert.ok(!report.findings.some(finding => finding.reference === sub));
+  assert.doesNotMatch(JSON.stringify(report), /private_fixture/);
 });
 
 test('Paddle report command calls only the fixed read-only RPC and detects a changing ledger', async t => {

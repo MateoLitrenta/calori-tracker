@@ -99,7 +99,7 @@ export async function readPaddleReportProvider(config: ReportConfig, customerId:
   let requests = 0;
   let halted = false;
 
-  async function get(path: string): Promise<Entity | undefined> {
+  async function get(path: string, onNotFound?: () => void): Promise<Entity | undefined> {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (halted || requests >= maxRequests || Date.now() >= deadline) break;
       requests++;
@@ -107,6 +107,7 @@ export async function readPaddleReportProvider(config: ReportConfig, customerId:
         return await paddleReadEnvelope(config, path);
       } catch (error) {
         if (!(error instanceof PaddleRequestError)) break;
+        if (error.status === 404) onNotFound?.();
         const delay = attempt === 0 ? retryDelay(error) : null;
         if (delay === null || Date.now() + delay >= deadline) {
           // Paddle applies the cooldown across requests, so stop rather than try another endpoint.
@@ -190,7 +191,9 @@ export async function readPaddleReportProvider(config: ReportConfig, customerId:
   if (startsAt < eventCutoff) markIncomplete();
   if (endsAt > eventCutoff) {
     // The exact customer filter covers its transactions, subscriptions and adjustments.
-    await list('/events', { filter: customerId, from: start, to: end }, (event, id) => {
+    // Paddle treats from as exclusive. Keep the exact inclusive edge in the local filter below.
+    const exclusiveStart = new Date(startsAt - 1).toISOString();
+    await list('/events', { filter: customerId, from: exclusiveStart, to: end }, (event, id) => {
       if (typeof event.event_type !== 'string') return markIncomplete();
       if (!isReconciledPaddleEvent(event.event_type)) return;
       const kind = /^(transaction|subscription|adjustment)\.[a-z_]{1,40}$/.exec(event.event_type)?.[1];
@@ -219,7 +222,9 @@ export async function readPaddleReportProvider(config: ReportConfig, customerId:
   const foreignTransactions = new Set<string>();
   const foreignSubscriptions = new Set<string>();
   for (const id of txIds) {
-    const envelope = await get('/transactions/' + id + '?include=adjustments');
+    const envelope = await get('/transactions/' + id + '?include=adjustments', () => {
+      evidence.transactions.push({ id, lookup_status: 'not_found' });
+    });
     if (!envelope) continue;
     const transaction = paddleObject(envelope.data);
     if (transaction.id !== id || transaction.customer_id !== customerId) {
@@ -254,7 +259,9 @@ export async function readPaddleReportProvider(config: ReportConfig, customerId:
   }
 
   for (const id of subIds) {
-    const envelope = await get('/subscriptions/' + id);
+    const envelope = await get('/subscriptions/' + id, () => {
+      evidence.subscriptions.push({ id, lookup_status: 'not_found' });
+    });
     if (!envelope) continue;
     const subscription = paddleObject(envelope.data);
     if (subscription.id !== id || subscription.customer_id !== customerId) {

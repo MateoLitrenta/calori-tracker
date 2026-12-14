@@ -38,6 +38,7 @@ Usar las fechas del evento que se quiere revisar. Paddle limita su historial de 
 | `dispute_pending` | Revisar el efecto financiero del ajuste. Los avisos o reversos requieren el diseño del caso en una entrega posterior. |
 | `revenuecat_mismatch` | Revisar la cola local y el precio de la cobertura vigente. Verificar RevenueCat por separado cuando se autorice. |
 | `provider_unverified` | Tratar la lectura como parcial. Una entidad inaccesible o un período no comprobable carece de evidencia suficiente para juzgar su cobertura. |
+| `provider_not_found` | Revisar un `404` de un detalle canónico junto con el ambiente, la referencia local y la evidencia disponible. La lectura queda parcial y la cobertura requiere revisión manual. |
 
 `check_existing_recovery` señala una **posible** recuperación tras revisar el evento firmado, su estado y su vínculo. `provider_redelivery` señala una posible reentrega. Ambas indican trabajo del operador. Ninguna autoriza una reparación. El código de salida es 0 para un informe completo, incluso si trae hallazgos, 1 para uno parcial y 2 si el CLI abortó.
 
@@ -64,6 +65,6 @@ Las pruebas del informe usan PGlite con 001–011 y proveedores simulados. La in
 node --test tests/paddle-report-provider.test.mjs tests/paddle-reconciliation-report.test.mjs
 ```
 
-Para una futura corrida periódica local, persistir un punto de progreso por ambiente, cuenta y fuente, sólo al completar todas las páginas de una ventana. Volver a leer un tramo solapado, comparar por ID de evento y deduplicar por entidad y versión canónica. Tras fallos, conservar el último punto confirmado. Las colisiones de dueño, precios o disputas se manejan como casos manuales sin avanzar el estado comercial. La capa de lecturas y el comparador puro de 7C.3A ya se pueden reutilizar. El progreso, un programador persistente y las reparaciones quedan fuera de este cambio.
+Para encadenar ventanas manuales con progreso persistente y releer el borde de cada tramo, usá la [guía de continuidad de 7C.3B](paddle-reconciliation-continuity-7c3b.md). El procedimiento incluye la retoma desde una copia comercial verificada en la Mac y el alcance del ensayo real autorizado.
 
-Para 7C.3B se propone validar el informe con una copia del laboratorio retenido usando una clave de sólo lectura Sandbox y una muestra acotada de compras conocidas. Calibrar discrepancias, paginación, reentregas y seguimiento local del progreso antes de automatizar. Mantener la política ya aprobada para la etapa de cambios de plan: upgrade Pro a Ultra inmediato con prorrateo dentro del mismo período, downgrade y cambios de período al renovar, baja a Gratis al vencimiento y activación tras liquidar. Preservar el período ya pagado, consumo y precios. Los importes salen del preview de Paddle. Los cambios diferidos requieren verificar primero la fecha y el importe en Sandbox.
+La etapa futura de cambios de plan conserva la política aprobada. El upgrade Pro a Ultra es inmediato con prorrateo dentro del mismo período. El downgrade y los cambios de período se aplican al renovar, la baja a Gratis al vencimiento y el acceso pago tras liquidar. Se preservan el período ya pagado, el consumo y los precios. Los importes salen del preview de Paddle. Los cambios diferidos requieren verificar primero la fecha y el importe en Sandbox.
