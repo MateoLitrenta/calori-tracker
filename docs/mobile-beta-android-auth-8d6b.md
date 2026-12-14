@@ -51,6 +51,14 @@ La aprobación del 14 de diciembre de 2026 cubre la posible exposición de la qu
 
 En 8D.6B.2 se agregaron las dos URLs exactas a Auth Staging y se releyó la lista después de guardar. Site URL quedó en `http://localhost:3000`. Se cotejaron proveedores, plantillas, límites, expiración de correo y altas cerradas. La organización de Staging muestra un solo buzón elegible para el servicio integrado. Se requiere resolver la entrega a dos direcciones controladas antes de iniciar el ensayo de correo. La reversión consiste en quitar únicamente las dos URLs agregadas.
 
+## Correo de ensayo en 8D.6B.2A
+
+Auth de `lydxhwudfbfpcgftvrkp` utiliza Mailtrap Email Sandbox Free en `sandbox.smtp.mailtrap.io:587` con STARTTLS. Se verificó que el Sandbox «Calori Staging» no tiene reglas de Auto Forward. Free admite 50 mensajes de prueba por mes, un Sandbox, un usuario, 10 mensajes almacenados a la vez y un envío cada 10 segundos. Las credenciales se ingresaron directamente en el panel de Staging. [Límites de Mailtrap](https://mailtrap.io/pricing/?tab=email-sandbox) · [Conexión SMTP](https://docs.mailtrap.io/email-sandbox/setup)
+
+Al activar SMTP mediante el panel, Supabase sube automáticamente a 30 correos por hora. Se restableció el límite a 2 por hora y se verificó al recargar, con intervalo mínimo de 60 segundos. Los retornos exactos de 8D.6B.2 siguen siendo los autorizados. El ensayo de transporte usa un mensaje neutro dirigido únicamente a una dirección reservada, con un enlace ficticio para revisar que la captura conserve el destino original. La prueba con enlaces reales de GoTrue corresponde a 8D.6B.3. [Configuración del SMTP de Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+
+Para revertir el transporte, desactivar SMTP personalizado en Staging y confirmar otra vez el límite de 2 por hora. Conservar Site URL, plantillas, proveedores, expiración, ambos retornos existentes y altas públicas y anónimas cerradas. Guardar en privado sólo los resultados saneados.
+
 ## Ensayo aislado y matriz física pendiente
 
 En GoTrue 2.199.0 local con Mailpit y altas públicas cerradas se comprobó el rechazo del alta pública, el aprovisionamiento Admin pendiente, el reenvío con verificador local y los retornos de confirmación y recuperación con arranque frío y caliente simulados. Otro cliente sin verificador quedó sin sesión. El primer canje habilitó al dueño y un segundo canje recibió 404. El cambio de contraseña persistió y sólo se permitió una vez para la sesión verificada. El vencimiento del código a los 310 segundos ya se reprodujo en el ensayo local de [8D.4B](mobile-beta-auth-8d4b.md). Las pruebas de teléfono siguen condicionadas a la publicación, el correo de ensayo y las autorizaciones.
