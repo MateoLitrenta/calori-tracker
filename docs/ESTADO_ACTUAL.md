@@ -1,12 +1,20 @@
 # Estado actual de Calori
 
+## Etapa 8D.6A · Primera instalación Android Beta
+
+El PR #142 se integró en `60599aa2a7240343602a5b8fc5ad05f3a7feb88e`. El despliegue automático de la web pública quedó READY para ese commit. Se comprobaron la landing, el formulario de acceso y las páginas legales. La referencia de recuperación corresponde a `66fa51ec9b498a928f5f6373fab802cc8d7cb2a0`. [PR #142](https://github.com/MateoLitrenta/calori-tracker/pull/142) · [Production](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/67ZqnzLFRMmqGg7ijH5rWJNExm57) · [Despliegue anterior](https://vercel.com/mateolitrenta-gmailcoms-projects/calori-tracker/DuxdsL8keCWNUPu7jQpWegV1kJvq)
+
+La prueba física aprobada en el Samsung SM-A055M con Android 15 utilizó el APK firmado de `206edb6746ca0738a024072dea9053cfdc3d99f6`. Se verificaron instalación y apertura, acceso y persistencia de sesión, comida manual y Datos, objetivos, Coach y código de barras sintéticos, cámara y galería, aislamiento A/B y estado comercial desactivado. La evidencia se conserva en el archivo privado del ensayo. En el HEAD aprobado `5b1dcd2d871c2f41b7b84c7ee820c29d1b59a203` aprobaron Android, iOS Simulator, el contrato de distribución y el ensayo de esquema. Los dos hallazgos de interfaz siguen pendientes para el lanzamiento. [CI móvil](https://github.com/MateoLitrenta/calori-tracker/actions/runs/49193348487) · [CI de esquema](https://github.com/MateoLitrenta/calori-tracker/actions/runs/49193348517) · [Lista de arreglos](plan-visual-y-nutricion.md#arreglos-previos-al-lanzamiento-en-android)
+
+El canal Android Beta interno queda limitado a `app.caloritracker.beta`, `https://api-beta.caloritracker.app` y Supabase Staging `lydxhwudfbfpcgftvrkp`. El canal móvil de Production y las ventas siguen desactivados. App Links, confirmación de correo y recuperación con PKCE se mantienen pendientes de revisión y autorización independiente. [Retornos PKCE y controles](mobile-beta-auth-8d4c.md)
+
 ## Etapa 8D.5A · Firma interna Android
 
-El PR #139 se integró en `6a2d7ce524d82f91d429b74cda143970eba2edd2`. El plan de Android Beta rechaza configuraciones de firma o depuración heredadas. Se puede revisar Digital Asset Links sin proporcionar un identificador de Apple. La firma queda pendiente hasta comprobar la Mac y acordar un respaldo cifrado independiente. Los destinos de distribución siguen desactivados. [Procedimiento de firma y comprobación](mobile-beta-android-signing-8d5a.md)
+El PR #139 se integró en `6a2d7ce524d82f91d429b74cda143970eba2edd2`. El plan de Android Beta rechaza configuraciones de firma o depuración heredadas. Se puede revisar Digital Asset Links sin proporcionar un identificador de Apple. Esta etapa dejó pendiente la firma real. 8D.5E completó la firma Android Beta y verificó la recuperación de su respaldo cifrado. 8D.6A utilizó esa firma para la instalación interna. [Procedimiento de firma y comprobación](mobile-beta-android-signing-8d5a.md)
 
 ## Etapa 8D.4C · Retornos de autenticación y firma Beta
 
-El PR #139 prepara Universal Links y Android App Links con PKCE para una Beta interna. No habrá OTP manual ni copia del hash. El paquete local permite revisar ambos retornos y mantiene bloqueadas las dos asociaciones. Falta aceptar el riesgo de que el hosting reciba la URL, comprobar las firmas, configurar Auth Staging y validar los enlaces en teléfonos. Los destinos móviles siguen deshabilitados. [Procedimiento y controles](mobile-beta-auth-8d4c.md)
+El PR #139 prepara Universal Links y Android App Links con PKCE para una Beta interna. El flujo previsto usa el enlace del correo y el verificador local. El paquete local permite revisar ambos retornos y mantiene bloqueadas las dos asociaciones. Para la entrega de correo quedan pendientes la revisión del riesgo de que el hosting reciba la URL, la publicación de la asociación Android con la firma verificada, Auth Staging y la prueba de enlaces en el teléfono. La asociación de Apple requiere su propia validación. [Procedimiento y controles](mobile-beta-auth-8d4c.md)
 
 ## Etapa 8D.4B · Ensayo de autenticación
 
@@ -14,7 +22,7 @@ GoTrue y Mailpit locales confirmaron que PKCE exige el verificador de la instala
 
 ## Etapa 8D.4A · Preparación de distribución móvil Beta
 
-El dominio HTTPS de la API Beta aprobó en 8D.3D autenticación, CORS, aislamiento, objetivos, Coach sintético y cuota de barras con Supabase Staging. 8D.4A deja contratos y configuración nativa de revisión para iOS y Android. La activación queda pendiente de verificar un transporte de retornos de Auth que mantenga los códigos fuera de las solicitudes web, las identidades de firma y las asociaciones en teléfonos físicos. Beta conserva sus destinos desactivados en el compilador. [Diseño y procedimiento](mobile-beta-distribution-8d4a.md)
+El dominio HTTPS de la API Beta aprobó en 8D.3D autenticación, CORS, aislamiento, objetivos, Coach sintético y cuota de barras con Supabase Staging. 8D.4A deja contratos y configuración nativa de revisión para iOS y Android. La activación de los retornos de Auth requiere revisar la exposición del código en solicitudes web y validar las identidades de firma y las asociaciones en teléfonos físicos. Los destinos quedaron desactivados en la preparación de 8D.4A. La prueba interna Android de 8D.6A ya utiliza los destinos Beta autorizados. [Diseño y procedimiento](mobile-beta-distribution-8d4a.md)
 
 ## Etapa 8D.3B · Cuota distribuida de código de barras
 
