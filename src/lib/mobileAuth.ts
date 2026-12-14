@@ -9,7 +9,7 @@ export type MobileAuthCallback =
   | { flow: CallbackFlow; code: string; flowId?: string };
 export type MobileAuthState =
   | { screen: 'starting' | 'app' }
-  | { screen: 'callback'; status: 'checking' | 'failed' }
+  | { screen: 'callback'; status: 'checking' | 'failed' | 'expired' }
   | { screen: 'recovery'; access: RecoveryAccess };
 
 /** Match the selected channel's exact callback URLs before processing PKCE metadata. */
@@ -51,7 +51,7 @@ export function parseMobileAuthCallback(value: string, callbacks: MobileCallback
 interface AuthExchange {
   getSession(): Promise<{ data: { session: Session | null }; error: unknown }>;
   exchangeCodeForSession(code: string, options?: { flowId?: string }): Promise<{
-    data: { session: Session | null }; error: unknown;
+    data: { session: Session | null }; error: { code?: string } | null;
   }>;
 }
 
@@ -84,9 +84,9 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
     state = next;
     onChange(next);
   };
-  const expired = (flow: CallbackFlow) => flow === 'recovery'
+  const failCallback = (flow: CallbackFlow, confirmationStatus: 'failed' | 'expired' = 'failed') => flow === 'recovery'
     ? publish({ screen: 'recovery', access: { status: 'expired' } })
-    : publish({ screen: 'callback', status: 'failed' });
+    : publish({ screen: 'callback', status: confirmationStatus });
 
   return {
     getState: () => state,
@@ -101,12 +101,12 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
         const { data: { session }, error } = await auth.getSession();
         if (operation.signal.aborted) return denied;
         if (error || !session || session.user.id !== access.owner || recoverySessionKey(session) !== recoveryKey) {
-          expired('recovery');
+          failCallback('recovery');
           return denied;
         }
         const result = await write(access.owner, session.access_token, password, operation.signal);
         if (operation.signal.aborted) return denied;
-        if (result.error?.status === 401 || result.error?.code === 'session_not_found') expired('recovery');
+        if (result.error?.status === 401 || result.error?.code === 'session_not_found') failCallback('recovery');
         else if (result.error) passwordWrite = undefined;
         // A successful write consumes the grant until the next navigation.
         return result;
@@ -144,7 +144,7 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
     async handleUrl(value: string): Promise<'ignored' | 'duplicate' | 'busy' | 'handled'> {
       const callback = parseMobileAuthCallback(value, callbacks);
       if (!alive || !callback) return 'ignored';
-      if ('error' in callback) { if (!exchange) expired(callback.flow); return 'handled'; }
+      if ('error' in callback) { if (!exchange) failCallback(callback.flow); return 'handled'; }
       if (seenCodes.has(callback.code)) return 'duplicate';
       if (exchange) return 'busy';
       seenCodes.add(callback.code);
@@ -158,14 +158,15 @@ export function createMobileAuthController(auth: AuthExchange, onChange: (state:
         const result = await auth.exchangeCodeForSession(callback.code, callback.flowId ? { flowId: callback.flowId } : undefined);
         if (!alive || pending.generation !== generation) return 'handled';
         const owner = result.data.session?.user.id;
-        if (result.error || !owner || pending.invalidated) expired(callback.flow);
-        else if (callback.flow === 'recovery') {
+        if (result.error || !owner || pending.invalidated) {
+          failCallback(callback.flow, result.error?.code === 'flow_state_expired' ? 'expired' : 'failed');
+        } else if (callback.flow === 'recovery') {
           if (recoveryKey && recoverySessionKey(result.data.session) === recoveryKey) {
             publish({ screen: 'recovery', access: { status: 'ready', owner } });
-          } else expired(callback.flow);
+          } else failCallback(callback.flow);
         } else publish({ screen: 'app' });
       } catch {
-        if (alive && pending.generation === generation) expired(callback.flow);
+        if (alive && pending.generation === generation) failCallback(callback.flow);
       } finally {
         if (exchange === pending) exchange = undefined;
       }

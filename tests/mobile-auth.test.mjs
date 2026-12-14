@@ -106,6 +106,56 @@ test('a real GoTrue expiry callback with duplicated errors shows generic feedbac
   controller.dispose();
 });
 
+test('an expired signup flow from a cold Android Beta launch stays signed out and reports expiration', async () => {
+  const callbacks = {
+    authCallback: 'https://beta.example.test/mobile/auth/callback',
+    recoveryCallback: 'https://beta.example.test/mobile/auth/recovery',
+  };
+  const storage = new Map();
+  let challenge;
+  let exchanges = 0;
+  const makeClient = () => createClient('http://127.0.0.1:54321', 'synthetic-public-key', {
+    auth: { flowType: 'pkce', detectSessionInUrl: false, autoRefreshToken: false, storageKey: 'android-confirmation-test',
+      storage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) } },
+    global: { fetch: async (input, options) => {
+      const url = new URL(input);
+      const body = JSON.parse(options.body);
+      if (url.pathname.endsWith('/resend')) {
+        assert.equal(url.searchParams.get('redirect_to'), callbacks.authCallback);
+        assert.equal(body.code_challenge_method, 's256');
+        challenge = body.code_challenge;
+        return Response.json({});
+      }
+      assert.equal(url.pathname, '/auth/v1/token');
+      assert.equal(url.searchParams.get('grant_type'), 'pkce');
+      assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'), challenge);
+      exchanges++;
+      return Response.json({ code: 'flow_state_expired', msg: 'Synthetic provider detail' },
+        { status: 422, headers: { 'x-supabase-api-version': '2024-01-01' } });
+    } },
+  });
+  const sender = makeClient();
+  const delivery = await sender.auth.resend({ type: 'signup', email: 'synthetic@example.test',
+    options: { emailRedirectTo: callbacks.authCallback } });
+  assert.equal(delivery.error, null);
+
+  const revived = makeClient();
+  const controller = createMobileAuthController(revived.auth, () => {}, callbacks);
+  const url = callbacks.authCallback + '?code=synthetic-server-auth-code';
+  try {
+    await controller.handleUrl(url);
+    controller.finishLaunch();
+    assert.equal(exchanges, 1);
+    assert.equal((await revived.auth.getSession()).data.session, null);
+    assert.deepEqual(controller.getState(), { screen: 'callback', status: 'expired' });
+    assert.equal(await controller.handleUrl(url), 'duplicate');
+    assert.equal(exchanges, 1);
+  } finally {
+    controller.dispose();
+    await revived.auth.stopAutoRefresh();
+  }
+});
+
 test('cold and warm deliveries exchange one code once, including its PKCE flow ID', async () => {
   const calls = [];
   let finish;
