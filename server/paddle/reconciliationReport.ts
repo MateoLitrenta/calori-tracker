@@ -1,4 +1,5 @@
 import { paddleEntityId as isId, paddleObject as object } from './client.ts';
+import { paddleChargebackPair, paddleDisputeBlocksRestore, paddleDisputeEvidence } from './disputes.ts';
 import { billingPeriod, isReconciledPaddleEvent, matchesTransaction, paymentReversed, singleItem,
   verifiedCapture, verifiedCredit } from './webhooks.ts';
 
@@ -14,6 +15,9 @@ export interface LocalPaddleReport {
     kind: string; subtotalCents: number | null; taxCents: number | null; creditCents: number | null;
     capturedCents: number | null; supersededAt: string | null }[];
   coverages: { id: string; subscriptionId: string; internalPriceId: string; status: string; periodStartsAt: string; periodEndsAt: string }[];
+  disputes?: { transactionId: string; cause: 'chargeback' | 'refund' | 'ambiguous'; chargebackId: string | null;
+    reversalId: string | null; restoredAt: string | null; cancelAt: string | null; agreementUpdatedAt: string;
+    competingCoverage: boolean }[];
   events: { eventId: string; entityId: string; eventType: string; occurredAt: string; outcome: string | null;
     recoveryOutcome: string | null }[];
   revenueCat: { subscriptionId: string; appUserId: string; internalPriceId: string; syncedAt: string | null; lastError: string | null }[];
@@ -36,6 +40,12 @@ const classifications = {
   period_mismatch: 'high',
   adjustment_unapplied: 'high',
   dispute_pending: 'high',
+  chargeback_active: 'high',
+  reversal_confirmed: 'medium',
+  revocation_other: 'high',
+  coverage_potentially_restorable: 'medium',
+  coverage_restore_blocked: 'high',
+  dispute_evidence_insufficient: 'high',
   ambiguous_binding: 'high',
   revenuecat_mismatch: 'medium',
   provider_unverified: 'medium',
@@ -65,12 +75,15 @@ export function validatePaddleReportWindow({ from, to }: ReportWindow) {
 }
 
 /** Pure comparison. Requires canonical Sandbox data already scoped to one local synthetic account. */
-export function buildPaddleReconciliationReport(local: LocalPaddleReport, provider: PaddleReportProvider, window: ReportWindow) {
+export function buildPaddleReconciliationReport(local: LocalPaddleReport, provider: PaddleReportProvider, window: ReportWindow,
+  observedAt = Date.now()) {
   const scope = validatePaddleReportWindow(window);
   const start = milliseconds(scope.from), end = milliseconds(scope.to);
   const { customerId, appUserId } = local.account;
   if (!isId(customerId, 'ctm')) throw new Error('Invalid Sandbox reporting account');
   const findings = new Map<string, Finding>();
+  const confirmedReversals = new Map<string, string>();
+  const potentialRestorations = new Set<string>();
   let complete = provider.complete;
   function add(code: Code, id?: unknown, recovery: Recovery = 'review') {
     const reference = bound(id) ? id as string : null;
@@ -108,6 +121,7 @@ export function buildPaddleReconciliationReport(local: LocalPaddleReport, provid
   const payments = new Map(local.payments.map(row => [row.transactionId, row]));
   const checkouts = new Map(local.checkouts.map(row => [row.transactionId, row]));
   const coverages = new Map(local.coverages.map(row => [row.id, row]));
+  const disputes = new Map(local.disputes?.map(row => [row.transactionId, row]));
   const prices = new Map(local.prices.map(row => [row.internalPriceId, row]));
   const externalPrices = new Map(local.prices.map(row => [row.priceId, row]));
   const sync = new Map(local.revenueCat.map(row => [row.subscriptionId, row]));
@@ -166,20 +180,16 @@ export function buildPaddleReconciliationReport(local: LocalPaddleReport, provid
       continue;
     }
     const txAdjustments = transaction.adjustments.map(object);
+    const localDispute = disputes.get(id);
+    const concernsDispute = localDispute || txAdjustments.some(adjustment => typeof adjustment.action === 'string' &&
+      adjustment.action.startsWith('chargeback'));
     if (txAdjustments.some(adjustment => !matchesTransaction(adjustment, transaction))) {
       add('ambiguous_binding', id);
+      if (concernsDispute) add('dispute_evidence_insufficient', id);
       unverified(id);
       continue;
     }
-    for (const adjustment of txAdjustments) {
-      if (!matchesTransaction(adjustment, transaction)) continue;
-      ownedReferences.add(adjustment.id);
-      if (['chargeback_warning', 'chargeback_warning_reverse', 'chargeback_reverse'].includes(String(adjustment.action)) ||
-          (adjustment.action === 'chargeback' && (adjustment.status !== 'approved' || coverage?.status !== 'refunded'))) {
-        add('dispute_pending', adjustment.id, adjustment.action === 'chargeback' && adjustment.status === 'approved'
-          ? 'check_existing_recovery' : 'needs_development');
-      }
-    }
+    for (const adjustment of txAdjustments) ownedReferences.add(adjustment.id as string);
     const cash = verifiedCapture(transaction, item.unitAmountCents);
     const credit = origin === 'subscription_recurring' ? verifiedCredit(transaction, item) : undefined;
     if (!cash && !credit) {
@@ -192,6 +202,67 @@ export function buildPaddleReconciliationReport(local: LocalPaddleReport, provid
     }
 
     const approvedAdjustments = txAdjustments.filter(adjustment => adjustment.status === 'approved');
+    const calendar = billingPeriod(subscription?.current_billing_period);
+    const period = billingPeriod(transaction.billing_period) ?? (
+      transaction.billing_period == null && origin === 'api' && calendar &&
+      sameInstant(calendar.periodStartsAt, subscription?.first_billed_at) ? calendar : undefined
+    );
+    const refundRevoked = cash && approvedAdjustments.some(adjustment => adjustment.action === 'refund') &&
+      fullRefundRevokes(transaction, item, txAdjustments, id);
+    if (refundRevoked || localDispute?.cause === 'refund') add('revocation_other', id);
+    if (localDispute?.cause === 'ambiguous') add('dispute_evidence_insufficient', id);
+    if (concernsDispute) {
+      const evidence = paddleDisputeEvidence(transaction, txAdjustments);
+      for (const adjustment of evidence.adjustments) {
+        if (adjustment.action === 'chargeback' && adjustment.status === 'approved') {
+          add('chargeback_active', adjustment.id);
+        } else if ((adjustment.action === 'chargeback' && adjustment.status === 'pending_approval') ||
+            (adjustment.action === 'chargeback_warning' && ['pending_approval', 'approved'].includes(adjustment.status))) {
+          add('dispute_pending', adjustment.id);
+        }
+      }
+      const pair = paddleChargebackPair(evidence);
+      if (pair) confirmedReversals.set(id, pair.reversalId);
+      const hasReversal = txAdjustments.some(row => row.action === 'chargeback_reverse' ||
+        (row.action === 'chargeback' && row.status === 'reversed'));
+      if (!evidence.complete || (hasReversal && !pair)) add('dispute_evidence_insufficient', id);
+      if (hasReversal || pair) {
+        const agreement = agreements.get(subscriptionId);
+        const providerChange = object(subscription?.scheduled_change);
+        const canceled = agreement?.status === 'canceled' || subscription?.status === 'canceled' ||
+          milliseconds(localDispute?.cancelAt) <= observedAt ||
+          (providerChange.action === 'cancel' && milliseconds(providerChange.effective_at) <= observedAt);
+        const overlappingCancellation = coverage && (milliseconds(localDispute?.cancelAt) < milliseconds(coverage.periodEndsAt) ||
+          (providerChange.action === 'cancel' && milliseconds(providerChange.effective_at) < milliseconds(coverage.periodEndsAt)));
+        const anotherCoverage = localDispute?.competingCoverage || local.coverages.some(row =>
+          row.id !== coverage?.id && ['active', 'past_due'].includes(row.status));
+        if (canceled || refundRevoked || coverage?.status === 'cancelled') add('revocation_other', id);
+        const blocked = !!credit || (payment !== undefined && payment.kind !== 'cash') || localDispute?.cause === 'refund' ||
+          !!payment?.supersededAt || anotherCoverage || canceled || overlappingCancellation ||
+          (!!coverage && (milliseconds(coverage.periodEndsAt) <= observedAt ||
+            ['cancelled', 'expired'].includes(coverage.status))) ||
+          (pair ? paddleDisputeBlocksRestore(evidence) : refundRevoked);
+        if (blocked) {
+          add('coverage_restore_blocked', id);
+        } else if (pair && !localDispute?.restoredAt) {
+          if (localDispute?.cause === 'chargeback' && localDispute.chargebackId === pair.chargebackId &&
+              localDispute.competingCoverage === false &&
+              cash && payment?.kind === 'cash' && agreement?.status === 'active' && subscription?.status === 'active' &&
+              calendar && period && coverage?.status === 'refunded' &&
+              sameInstant(period.periodStartsAt, coverage.periodStartsAt) &&
+              sameInstant(period.periodEndsAt, coverage.periodEndsAt) &&
+              sameInstant(calendar.periodStartsAt, coverage.periodStartsAt) &&
+              milliseconds(calendar.periodEndsAt) > observedAt &&
+              milliseconds(subscription.updated_at) >= milliseconds(localDispute.agreementUpdatedAt) &&
+              (providerChange.action !== 'cancel' || Number.isFinite(milliseconds(providerChange.effective_at))) &&
+              milliseconds(coverage.periodStartsAt) <= observedAt && observedAt < milliseconds(coverage.periodEndsAt)) {
+            potentialRestorations.add(id);
+          } else {
+            add('dispute_evidence_insufficient', id);
+          }
+        }
+      }
+    }
     let reversed = false;
     try { reversed = cash && paymentReversed(transaction, item, txAdjustments); }
     catch { unverified(id); continue; }
@@ -209,11 +280,6 @@ export function buildPaddleReconciliationReport(local: LocalPaddleReport, provid
         payment.taxCents !== credit.taxCents || payment.creditCents !== credit.creditCents || payment.capturedCents !== 0
       : payment.kind !== 'cash')) add('credit_mismatch', id);
 
-    const calendar = billingPeriod(subscription?.current_billing_period);
-    const period = billingPeriod(transaction.billing_period) ?? (
-      transaction.billing_period == null && origin === 'api' && calendar &&
-      sameInstant(calendar.periodStartsAt, subscription?.first_billed_at) ? calendar : undefined
-    );
     if (!period) { unverified(id); continue; }
     if (coverage && (!sameInstant(coverage.periodStartsAt, period.periodStartsAt) ||
         !sameInstant(coverage.periodEndsAt, period.periodEndsAt))) add('period_mismatch', id);
@@ -228,6 +294,16 @@ export function buildPaddleReconciliationReport(local: LocalPaddleReport, provid
     if (coverage && activeAt(coverage, end) && (payment?.supersededAt && milliseconds(payment.supersededAt) <= end ||
         (subscription?.status === 'canceled' && milliseconds(subscription.canceled_at) <= end))) {
       add('invalid_coverage', id);
+    }
+  }
+
+  function fullRefundRevokes(transaction: Entity, item: NonNullable<ReturnType<typeof singleItem>>,
+    adjustments: Entity[], id: string) {
+    try {
+      return paymentReversed(transaction, item, adjustments.filter(adjustment => adjustment.action === 'refund'));
+    } catch {
+      unverified(id);
+      return false;
     }
   }
 
@@ -295,6 +371,11 @@ export function buildPaddleReconciliationReport(local: LocalPaddleReport, provid
     }
   }
 
+  for (const [id, reversalId] of confirmedReversals) {
+    if (complete) add('reversal_confirmed', reversalId);
+    else add('dispute_evidence_insufficient', id);
+  }
+  if (complete) for (const id of potentialRestorations) add('coverage_potentially_restorable', id);
   return {
     schemaVersion: 1, scope, complete,
     findings: [...findings.values()].sort((a, b) =>

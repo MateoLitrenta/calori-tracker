@@ -26,6 +26,7 @@ const eventId = entityId('evt', 'e');
 const otherEventId = entityId('evt', 'f');
 const lineItemId = entityId('txnitm', 'l');
 const adjustmentId = entityId('adj', 'a');
+const reversalId = entityId('adj', 'b');
 const startsAt = '2026-12-05T14:12:22.333Z';
 const endsAt = '2027-01-05T14:12:22.333Z';
 const occurredAt = '2026-12-05T14:12:24.111Z';
@@ -159,9 +160,9 @@ function providerRecords() {
 function fromProviderAdjustment(action, status, subtotal = '399', tax = '40', total = '439') {
   const totals = { subtotal, tax, total };
   return {
-    id: adjustmentId, action, status, type: 'partial', updated_at: occurredAt,
+    id: adjustmentId, action, status, type: 'partial', created_at: occurredAt, updated_at: occurredAt,
     transaction_id: transactionId, customer_id: customerId, subscription_id: subscriptionId, currency_code: 'USD',
-    items: [{ item_id: lineItemId, totals }], totals: { ...totals, currency_code: 'USD' },
+    items: [{ item_id: lineItemId, type: 'partial', totals }], totals: { ...totals, currency_code: 'USD' },
   };
 }
 
@@ -185,9 +186,9 @@ function localRecords() {
   };
 }
 
-async function buildReport(local, provider) {
+async function buildReport(local, provider, observedAt = Date.parse(window.to)) {
   const { buildPaddleReconciliationReport } = await import('../server/paddle/reconciliationReport.ts');
-  return buildPaddleReconciliationReport(local, provider, window);
+  return buildPaddleReconciliationReport(local, provider, window, observedAt);
 }
 
 function assertFindings(report, ...expected) {
@@ -261,6 +262,27 @@ test('report SQL is service-only, covers one Sandbox owner and preserves every c
   await assert.rejects(readOnlyReport(db, owner, ['not-a-provider-id']), /invalid Paddle report entity IDs/);
   assert.deepEqual(await readOnlyReport(db, owner), snapshot);
   assert.deepEqual(await commercialData(db), before);
+
+  await db.exec(await sql(proposal + '012_paddle_disputes.sql'));
+  await db.query(`insert into commercial_private.paddle_coverage_disputes(environment, event_id, transaction_id, cause)
+    values ('sandbox', $1, $2, 'ambiguous'), ('sandbox', $3, $4, 'refund')`,
+  [eventId, transactionId, otherEventId, otherTransactionId]);
+  const beforeProjection = await commercialData(db);
+  const newSnapshot = await readOnlyReport(db, owner, [otherTransactionId, otherSubscriptionId]);
+  const otherNewSnapshot = await readOnlyReport(db, otherOwner, [transactionId, subscriptionId]);
+  assert.deepEqual(newSnapshot.disputes.map(row => [row.transactionId, row.cause, row.competingCoverage]),
+    [[transactionId, 'ambiguous', false]]);
+  assert.deepEqual(otherNewSnapshot.disputes.map(row => [row.transactionId, row.cause, row.competingCoverage]),
+    [[otherTransactionId, 'refund', false]]);
+  await db.exec('set role service_role');
+  try {
+    await assert.rejects(db.query(`select commercial_private.read_paddle_report_snapshot_7c3a($1,$2,$3,'{}')`,
+      [owner, window.from, window.to]), /permission denied/);
+    await assert.rejects(db.query('select * from commercial_private.paddle_coverage_disputes'), /permission denied/);
+  } finally {
+    await db.exec('reset role');
+  }
+  assert.deepEqual(await commercialData(db), beforeProjection);
 });
 
 test('consistent historical price and equivalent timestamps yield a stable, sanitized reconciliation', async () => {
@@ -349,8 +371,81 @@ test('pending disputes and unapplied approved full refunds preserve current cove
   transaction.adjustments = [fromProviderAdjustment('refund', 'approved', '200', '20', '220')];
   assert.ok(!(await buildReport(local, provider)).findings.some(row => row.code === 'adjustment_unapplied'));
   transaction.adjustments = [fromProviderAdjustment('refund', 'approved')];
-  assertFindings(await buildReport(local, provider), 'adjustment_unapplied');
+  assertFindings(await buildReport(local, provider), 'adjustment_unapplied', 'revocation_other');
   assert.equal(local.coverages[0].status, 'active');
+});
+
+function reversedChargebackRecords() {
+  const local = localRecords();
+  const provider = providerRecords();
+  const reversalAt = '2026-12-07T14:00:00.000Z';
+  provider.transactions[0].adjustments = [
+    { ...fromProviderAdjustment('chargeback', 'reversed'), updated_at: reversalAt },
+    { ...fromProviderAdjustment('chargeback_reverse', 'approved'), id: reversalId,
+      created_at: reversalAt, updated_at: reversalAt },
+  ];
+  local.coverages[0].status = 'refunded';
+  local.disputes = [{ transactionId, cause: 'chargeback', chargebackId: adjustmentId, reversalId: null,
+    restoredAt: null, cancelAt: null, agreementUpdatedAt: occurredAt, competingCoverage: false }];
+  return { local, provider };
+}
+
+test('the report distinguishes warnings, active chargebacks and potential reversals without mutating data', async () => {
+  const { local, provider } = reversedChargebackRecords();
+  const previous = structuredClone({ local, provider });
+  const report = await buildReport(local, provider);
+  assertFindings(report, 'reversal_confirmed', 'coverage_potentially_restorable');
+  assert.equal(report.findings.find(finding => finding.code === 'reversal_confirmed').reference, reversalId);
+  assert.ok(report.findings.every(finding => finding.recovery === 'review'));
+  assert.deepEqual({ local, provider }, previous);
+  const [chargeback, reversal] = provider.transactions[0].adjustments;
+  provider.transactions[0].adjustments = [reversal, chargeback];
+  assert.deepEqual(await buildReport(local, provider), report);
+  provider.transactions[0].adjustments = [fromProviderAdjustment('chargeback_warning', 'pending_approval')];
+  assertFindings(await buildReport(local, provider), 'dispute_pending');
+  provider.transactions[0].adjustments = [fromProviderAdjustment('chargeback', 'approved')];
+  assertFindings(await buildReport(local, provider), 'chargeback_active');
+});
+
+test('a historical revocation, partial provider read or amount mismatch cannot become a restoration candidate', async () => {
+  const { local, provider } = reversedChargebackRecords();
+  const [dispute] = local.disputes;
+  delete local.disputes;
+  const historical = await buildReport(local, provider);
+  assertFindings(historical, 'reversal_confirmed', 'dispute_evidence_insufficient');
+  assert.ok(historical.findings.every(finding => finding.code !== 'coverage_potentially_restorable'));
+  local.disputes = [dispute];
+  provider.complete = false;
+  const partial = await buildReport(local, provider);
+  assertFindings(partial, 'provider_unverified', 'dispute_evidence_insufficient');
+  assert.ok(partial.findings.every(finding => !['coverage_potentially_restorable', 'reversal_confirmed'].includes(finding.code)));
+  provider.complete = true;
+  Object.assign(provider.transactions[0].adjustments[1].totals, { subtotal: '200', tax: '20', total: '220' });
+  const mismatched = await buildReport(local, provider);
+  assertFindings(mismatched, 'dispute_evidence_insufficient');
+  assert.ok(mismatched.findings.every(finding => finding.code !== 'reversal_confirmed'));
+});
+
+test('a verified reversal can remain blocked by a later refund or other coverage state', async () => {
+  const { local, provider } = reversedChargebackRecords();
+  const cases = [
+    (local, provider) => provider.transactions[0].adjustments.push({
+      ...fromProviderAdjustment('refund', 'approved'), id: entityId('adj', 'c'),
+      created_at: '2026-12-08T14:00:00.000Z', updated_at: '2026-12-08T14:00:00.000Z',
+    }),
+    (local) => { local.disputes[0].competingCoverage = true; },
+    (local) => { local.payments[0].supersededAt = '2026-12-08T14:00:00.000Z'; },
+    (local, provider) => { provider.subscriptions[0].status = 'canceled'; },
+  ];
+  for (const block of cases) {
+    const input = structuredClone({ local, provider });
+    block(input.local, input.provider);
+    const report = await buildReport(input.local, input.provider);
+    assertFindings(report, 'reversal_confirmed', 'coverage_restore_blocked');
+    assert.ok(report.findings.every(finding => finding.code !== 'coverage_potentially_restorable'));
+  }
+  assertFindings(await buildReport(local, provider, Date.parse(endsAt)),
+    'reversal_confirmed', 'coverage_restore_blocked');
 });
 
 test('provider identity mismatches and incomplete reads cannot justify automatic recovery', async () => {

@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { paddleChargebackPair } from '../server/paddle/disputes.ts';
 import { recoverRecordedPaddleEvent } from '../server/paddle/recovery.ts';
 import { handlePaddleWebhook } from '../server/paddle/webhooks.ts';
 
@@ -71,6 +72,17 @@ function event(type = 'transaction.completed') {
     data: { id: entityId, transaction_id: transactionId, status: 'completed', details: privateMarker } };
 }
 
+function disputeRecords() {
+  const chargeback = refund(399, 40, { action: 'chargeback', created_at: subUpdatedAt });
+  const reversal = refund(-399, -40, { id: id('adj', 'v'), action: 'chargeback_reverse', created_at: happenedAt });
+  return { chargeback, reversal };
+}
+
+function disputeDelivery(entityId, symbol = 'v') {
+  const payload = event('adjustment.updated');
+  return { ...payload, event_id: id('evt', symbol), data: { ...payload.data, id: entityId } };
+}
+
 function signed(body, { time = now, key = secret, raw = body } = {}) {
   const ts = Math.floor(time / 1000);
   const digest = createHmac('sha256', key).update(`${ts}:`).update(raw).digest('hex');
@@ -128,6 +140,80 @@ test('Paddle verifies original UTF-8 bytes, requires a fresh signature and never
   const response = await fixture.post(payload, { signature: `${signed(formatted)};h1=${'0'.repeat(64)}` });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
+});
+
+test('Paddle journals owned chargebacks and warnings using only canonical fields', async () => {
+  const fixture = lab();
+  const { chargeback } = disputeRecords();
+  const warning = refund(399, 40, { id: id('adj', 'w'), action: 'chargeback_warning',
+    status: 'pending_approval', created_at: subUpdatedAt, reason: privateMarker });
+  fixture.provider.transaction.adjustments = [chargeback, warning];
+  assert.equal((await fixture.post(disputeDelivery(chargeback.id))).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'revoked');
+  assert.equal(fixture.snapshot().refundRevokes, false);
+  assert.deepEqual(fixture.snapshot().disputeEvidence.payment,
+    { lineId: lineItemId, subtotalCents: 399, taxCents: 40, totalCents: 439 });
+  assert.deepEqual(fixture.snapshot().disputeEvidence.adjustments.map(({ action, status }) => [action, status]),
+    [['chargeback', 'approved'], ['chargeback_warning', 'pending_approval']]);
+  assert.equal((await fixture.post(disputeDelivery(warning.id, 'w'))).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'noop');
+  assert.doesNotMatch(JSON.stringify(fixture.calls), new RegExp(`${privateMarker}|4242|card`));
+});
+
+test('Paddle verifies a full reverse against the original and reads the subscription for the original period', async () => {
+  const fixture = lab();
+  const { chargeback, reversal } = disputeRecords();
+  chargeback.status = 'reversed';
+  fixture.provider.transaction.adjustments = [chargeback, reversal];
+  assert.equal((await fixture.post(disputeDelivery(reversal.id))).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'noop');
+  assert.deepEqual(paddleChargebackPair(fixture.snapshot().disputeEvidence),
+    { chargebackId: chargeback.id, reversalId: reversal.id });
+  assert.equal(fixture.snapshot().periodStartsAt, starts);
+  assert.equal(fixture.snapshot().periodEndsAt, monthEnd);
+  assert.equal(fixture.snapshot().subscriptionStatus, 'active');
+  assert.deepEqual(fixture.calls.filter(call => call.path).map(call => call.path),
+    [`/transactions/${transactionId}?include=adjustments`, `/subscriptions/${subscriptionId}`]);
+  fixture.calls.length = 0;
+  // Out-of-order delivery consults the current canonical status, regardless of the signed body.
+  assert.equal((await fixture.post(disputeDelivery(chargeback.id, 'a'))).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'noop');
+  assert.equal(fixture.snapshot().subscriptionStatus, 'active');
+  assert.match(fixture.calls[2].path, /subscriptions/);
+});
+
+test('Paddle leaves mismatched and independently blocked reversals for manual review', async () => {
+  for (const alter of [
+    (chargeback, reversal) => { chargeback.status = 'approved'; return [chargeback, reversal]; },
+    (chargeback, reversal) => [chargeback, { ...reversal, ...refund(-100, -10), id: reversal.id,
+      action: reversal.action, created_at: reversal.created_at }],
+    (chargeback, reversal) => { reversal.items[0].item_id = id('txnitm', 'x'); return [chargeback, reversal]; },
+    (chargeback, reversal) => { chargeback.currency_code = 'EUR'; return [chargeback, reversal]; },
+    (chargeback, reversal) => [chargeback, reversal, { ...chargeback, id: id('adj', 'b'), status: 'approved' }],
+    (chargeback, reversal) => [chargeback, reversal, refund(399, 40, { id: id('adj', 'f'), created_at: happenedAt })],
+    (chargeback, reversal) => [chargeback, reversal, { ...chargeback, id: id('adj', 'b'), customer_id: id('ctm', 'b') }],
+  ]) {
+    const fixture = lab();
+    const { chargeback, reversal } = disputeRecords();
+    chargeback.status = 'reversed';
+    fixture.provider.transaction.adjustments = alter(chargeback, reversal);
+    assert.equal((await fixture.post(disputeDelivery(reversal.id))).status, 200);
+    assert.equal(fixture.snapshot().paymentState, 'noop');
+    assert.equal(fixture.snapshot().subscriptionStatus, undefined);
+    assert.equal(fixture.calls.filter(call => call.path).length, 1);
+  }
+});
+
+test('Paddle never projects a payable restoration period from a newer unrelated subscription cycle', async () => {
+  const fixture = lab();
+  const { chargeback, reversal } = disputeRecords();
+  chargeback.status = 'reversed';
+  fixture.provider.transaction.adjustments = [chargeback, reversal];
+  fixture.provider.subscription.current_billing_period = { starts_at: monthEnd, ends_at: '2027-02-04T14:12:22.333333Z' };
+  assert.equal((await fixture.post(disputeDelivery(reversal.id))).status, 200);
+  assert.equal(fixture.snapshot().paymentState, 'noop');
+  assert.equal(fixture.snapshot().periodStartsAt, undefined);
+  assert.equal(fixture.snapshot().subscriptionPeriodStartsAt, monthEnd);
 });
 
 test('Paddle rejects off, invalid, malformed and oversized deliveries without requests or writes', async () => {
@@ -424,7 +510,8 @@ test('Paddle signed delivery and audited recovery update only the bound owner an
     create table auth.users (id uuid primary key, email text);
   `);
   for (const file of ['001_catalog.sql', '004_paddle_checkout.sql', '005_paddle_events.sql',
-    '006_paddle_renewals.sql', '007_paddle_recovery.sql', '010_paddle_credit_renewal.sql']) {
+    '006_paddle_renewals.sql', '007_paddle_recovery.sql', '008_revenuecat_paddle.sql', '010_paddle_credit_renewal.sql',
+    '011_paddle_report.sql', '012_paddle_disputes.sql']) {
     await db.exec(await readFile(new URL(`../supabase/proposals/commercial-v7-a/${file}`, import.meta.url), 'utf8'));
   }
   const fixture = lab();
@@ -481,6 +568,24 @@ test('Paddle signed delivery and audited recovery update only the bound owner an
   const reads = fixture.calls.length;
   assert.equal((await send(event())).status, 200);
   assert.equal(fixture.calls.length, reads);
+
+  // Exercise the signed webhook and both RPCs together, with the usual provider re-read.
+  const { chargeback, reversal } = disputeRecords();
+  chargeback.id = id('adj', 'q');
+  fixture.provider.transaction.adjustments = [chargeback];
+  const originalCoverage = (await entitlements(owner)).subscription;
+  assert.equal((await send(disputeDelivery(chargeback.id, 'b'))).status, 200);
+  assert.equal(await plan(owner), 'free');
+  chargeback.status = 'reversed';
+  chargeback.updated_at = '2026-12-04T14:12:25.111111Z';
+  reversal.created_at = chargeback.updated_at;
+  reversal.updated_at = chargeback.updated_at;
+  fixture.provider.transaction.adjustments = [chargeback, reversal];
+  assert.equal((await send(disputeDelivery(reversal.id, 'v'))).status, 200);
+  assert.equal(await plan(owner), 'pro');
+  assert.deepEqual((await entitlements(owner)).subscription, originalCoverage);
+  assert.equal(await plan(other), 'free');
+  delete fixture.provider.transaction.adjustments;
 
   const first = fixture.provider.transaction;
   const renewal = structuredClone(first);

@@ -3,6 +3,10 @@ import {
   getPaddleSandboxConfig, paddleEntityId as isId, paddleObject as asObject,
   paddleRequest, paddleRpc, type PaddleSandboxConfig,
 } from './client.ts';
+import {
+  matchesTransaction, paddleDisputeBlocksRestore, paddleDisputeEvidence, paddleTimestamp as timestamp,
+  type PaddleDisputeEvidence,
+} from './disputes.ts';
 
 const maxBodyBytes = 128 * 1024;
 const supported = new Set([
@@ -51,6 +55,8 @@ interface Snapshot extends Partial<Item>, Partial<BillingPeriod> {
   scheduledCancelAt?: string | null;
   paymentRevoked?: boolean;
   creditSettlement?: CreditSettlement;
+  disputeEvidence?: PaddleDisputeEvidence;
+  refundRevokes?: boolean;
 }
 interface Notification {
   id: string;
@@ -64,8 +70,6 @@ interface Notification {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const timestamp = (value: unknown): value is string => typeof value === 'string' &&
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value));
 
 class InvalidNotification extends Error {}
 class OversizedNotification extends Error {}
@@ -194,12 +198,6 @@ function verifiedCredit(value: Entity, item: Item): CreditSettlement | undefined
   return { subtotalCents, taxCents, creditCents, capturedCents: 0 };
 }
 
-function matchesTransaction(adjustment: Entity, transaction: Entity, adjustmentId?: string): adjustment is Entity & { id: string } {
-  return isId(adjustment.id, 'adj') && (!adjustmentId || adjustment.id === adjustmentId) &&
-    adjustment.transaction_id === transaction.id && adjustment.subscription_id === transaction.subscription_id &&
-    adjustment.customer_id === transaction.customer_id && adjustment.currency_code === transaction.currency_code;
-}
-
 function taxInclusiveTotals(value: unknown) {
   const fields = asObject(value);
   const subtotal = amount(fields.subtotal), tax = amount(fields.tax), total = amount(fields.total);
@@ -258,6 +256,16 @@ function paymentReversed(transaction: Entity, item: Item, adjustments: Entity[])
     if (subtotal > paid.subtotal || tax > paid.tax) throw new ReconciliationPending();
   }
   return subtotal === paid.subtotal && tax === paid.tax;
+}
+
+function refundRevokes(transaction: Entity, item: Item, adjustments: Entity[]) {
+  try {
+    return paymentReversed(transaction, item, adjustments.filter(row => row.action === 'refund'));
+  } catch (error) {
+    if (!(error instanceof ReconciliationPending)) throw error;
+    // A chargeback can already require revocation while refund attribution is uncertain.
+    return false;
+  }
 }
 
 function subscriptionMetadata(value: Entity, subscriptionId: string): Partial<Snapshot> | undefined {
@@ -320,13 +328,31 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
     const adjustment = adjustments.find(entry => matchesTransaction(entry, transaction, event.entityId));
     if (!adjustment) throw new ReconciliationPending();
     const adjustedAt = requireCurrentVersion(adjustment, event.entityUpdatedAt);
-    if (adjustment.status !== 'approved' || (adjustment.action !== 'refund' && adjustment.action !== 'chargeback')) {
+    const revocation = adjustment.status === 'approved' && (adjustment.action === 'refund' || adjustment.action === 'chargeback');
+    if (!customerId || !subscriptionId || transaction.status !== 'completed') {
+      if (revocation) throw new ReconciliationPending();
       return noop('adjustment');
     }
-    if (!customerId || !subscriptionId || transaction.status !== 'completed') throw new ReconciliationPending();
-    if (!paymentReversed(transaction, item, adjustments)) return noop('adjustment');
-    return { ...snapshot, source: 'adjustment', paymentState: 'revoked', adjustmentId: event.entityId,
-      providerUpdatedAt: adjustedAt };
+    const disputeEvidence = paddleDisputeEvidence(transaction, adjustments);
+    disputeEvidence.complete &&= verifiedCapture(transaction, item.unitAmountCents);
+    const adjustmentSnapshot: Snapshot = { ...snapshot, source: 'adjustment', paymentState: 'noop',
+      adjustmentId: event.entityId, providerUpdatedAt: adjustedAt, disputeEvidence };
+    if (revocation && paymentReversed(transaction, item, adjustments)) {
+      return { ...adjustmentSnapshot, paymentState: 'revoked', refundRevokes: refundRevokes(transaction, item, adjustments) };
+    }
+    const reversalEvent = adjustment.action === 'chargeback_reverse' ||
+      (adjustment.action === 'chargeback' && adjustment.status === 'reversed');
+    if (!reversalEvent || paddleDisputeBlocksRestore(disputeEvidence)) return adjustmentSnapshot;
+    const subscription = await read(`/subscriptions/${subscriptionId}`);
+    const sub = subscriptionMetadata(subscription, subscriptionId);
+    if (!sub || sub.customerId !== customerId || sub.priceId !== item.priceId || sub.productId !== item.productId ||
+      sub.unitAmountCents !== item.unitAmountCents || sub.interval !== item.interval) return adjustmentSnapshot;
+    // An initial checkout can lack billing_period. Paddle's first billed cycle is
+    // the only acceptable fallback and SQL must still match the original payment.
+    const canonicalPeriod = billingPeriod(subscription.current_billing_period);
+    const paidPeriod = transactionPeriod ?? (origin === 'api' && canonicalPeriod && timestamp(subscription.first_billed_at) &&
+      Date.parse(canonicalPeriod.periodStartsAt) === Date.parse(subscription.first_billed_at) ? canonicalPeriod : undefined);
+    return { ...sub, ...adjustmentSnapshot, ...paidPeriod };
   }
 
   if (transaction.status === 'canceled') return { ...snapshot, paymentState: 'canceled' };
@@ -349,6 +375,10 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
   if (credit && adjustments.some(entry => matchesTransaction(entry, transaction) &&
       entry.status === 'approved' && (entry.action === 'chargeback' || entry.action === 'refund'))) return noop('transaction');
   const paymentRevoked = cash && paymentReversed(transaction, item, adjustments);
+  const revocationEvidence = paymentRevoked && {
+    disputeEvidence: paddleDisputeEvidence(transaction, adjustments),
+    refundRevokes: refundRevokes(transaction, item, adjustments),
+  };
   if (credit && transactionPeriod && sub.subscriptionStatus === 'canceled') {
     const canceledAt = subscription.canceled_at;
     if (!timestamp(canceledAt) || !sub.subscriptionUpdatedAt ||
@@ -368,7 +398,7 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
     // Paddle can clear the calendar on cancellation or pause. A verified
     // reversal can still revoke the exact recorded payment without granting access.
     if (paymentRevoked && (sub.subscriptionStatus === 'canceled' || sub.subscriptionStatus === 'paused')) {
-      return { ...sub, ...snapshot, paymentState: 'revoked' };
+      return { ...sub, ...snapshot, ...revocationEvidence, paymentState: 'revoked' };
     }
     return noop('transaction');
   }
@@ -389,7 +419,7 @@ export async function reconcilePaddleEvent(event: Notification, read: ProviderRe
     (!timestamp(subscription.first_billed_at) || Date.parse(subscription.first_billed_at) !== paidStart)) return noop('transaction');
   return credit
     ? { ...sub, ...snapshot, ...paidPeriod, paymentState: 'credited', creditSettlement: credit }
-    : { ...sub, ...snapshot, ...paidPeriod, paymentState: 'paid', paymentRevoked };
+    : { ...sub, ...snapshot, ...paidPeriod, ...revocationEvidence, paymentState: 'paid', paymentRevoked };
 }
 
 interface WebhookDependencies {
