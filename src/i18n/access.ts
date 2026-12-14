@@ -4,6 +4,7 @@ interface AccessMessages {
   confirmationFailed: string;
   login: { title: string; description: string; action: string };
   register: { title: string; description: string; action: string };
+  betaConfirmation: { tab: string; title: string; description: string; action: string; confirmation: string };
   back: string;
   close: string;
   email: { label: string; placeholder: string };
@@ -43,6 +44,12 @@ export const access = {
     confirmationFailed: 'No pudimos abrir el enlace. Si ya confirmaste tu correo, iniciá sesión con tu contraseña.',
     login: { title: 'Volvé a Calori.', description: 'Tu día, tus hábitos y tu Coach te esperan.', action: 'Iniciar sesión' },
     register: { title: 'Menos esfuerzo. Más contexto.', description: 'Creá tu cuenta. Después, te conocemos un poco mejor.', action: 'Crear cuenta' },
+    betaConfirmation: {
+      tab: 'Confirmar correo', title: 'Confirmá tu correo',
+      description: 'Ingresá el email de tu cuenta Beta y abrí el enlace en este mismo teléfono.',
+      action: 'Reenviar confirmación',
+      confirmation: 'Si tu cuenta Beta está pendiente de confirmación, te llegará un correo. Abrí el enlace en este mismo teléfono.',
+    },
     back: 'Volver a Calori',
     close: 'Cerrar',
     email: { label: 'Email', placeholder: 'tu@email.com' },
@@ -83,6 +90,12 @@ export const access = {
     confirmationFailed: 'We couldn’t open the link. If you already confirmed your email, log in with your password.',
     login: { title: 'Welcome back to Calori.', description: 'Your day, your habits, and your Coach are waiting.', action: 'Log in' },
     register: { title: 'Less effort. More context.', description: 'Create your account and tell us a little about yourself.', action: 'Create account' },
+    betaConfirmation: {
+      tab: 'Confirm email', title: 'Confirm your email',
+      description: 'Enter your Beta account email and open the link on this same phone.',
+      action: 'Resend confirmation',
+      confirmation: 'If your Beta account is awaiting confirmation, you’ll get an email. Open the link on this same phone.',
+    },
     back: 'Back to Calori',
     close: 'Close',
     email: { label: 'Email', placeholder: 'you@example.com' },

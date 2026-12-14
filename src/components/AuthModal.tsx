@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { FormEvent } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { ArrowLeft, X, Spinner, EnvelopeSimple } from '@phosphor-icons/react';
 import { access, accessError, type AccessError } from '../i18n/access';
 import { useLanguage } from '../i18n/languageContext';
@@ -19,6 +20,7 @@ interface AuthModalProps {
 
 export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal' }: AuthModalProps) {
   const mobile = getMobileEnvironment();
+  const androidBeta = mobile?.channel === 'beta' && Capacitor.getPlatform() === 'android';
   const { language } = useLanguage();
   const copy = access[language];
   const [isLogin, setIsLogin] = useState(initialMode === 'login');
@@ -34,7 +36,10 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
   const recoveryFocus = useRef(false);
   const page = presentation === 'page';
-  const current = recovering ? copy.recovery : isLogin ? copy.login : copy.register;
+  const confirmingBetaEmail = androidBeta && !isLogin && !recovering;
+  const emailOnly = recovering || confirmingBetaEmail;
+  const registration = androidBeta ? copy.betaConfirmation : copy.register;
+  const current = recovering ? copy.recovery : isLogin ? copy.login : registration;
   const emailInvalid = error === 'emailRequired' || error === 'emailInvalid';
   const passwordInvalid = error === 'passwordRequired' || error === 'passwordTooShort' || error === 'weakPassword';
 
@@ -101,7 +106,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
     const emailField = event.currentTarget?.elements.namedItem('email') as HTMLInputElement | null;
     const passwordField = event.currentTarget?.elements.namedItem('password') as HTMLInputElement | null;
     const emailError = !email.trim() ? 'emailRequired' : emailField?.validity.typeMismatch ? 'emailInvalid' : undefined;
-    const passwordError = recovering || password.length >= 6 ? undefined : password ? 'passwordTooShort' : 'passwordRequired';
+    const passwordError = emailOnly || password.length >= 6 ? undefined : password ? 'passwordTooShort' : 'passwordRequired';
     if (emailError || passwordError) {
       setError(emailError ?? passwordError);
       (emailError ? emailField : passwordField)?.focus();
@@ -122,6 +127,15 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
         if (error) throw error;
         toast.success(copy.status.loggedIn);
         onClose();
+      } else if (confirmingBetaEmail) {
+        const { error } = await supabase.auth.resend({
+          type: 'signup', email, options: { emailRedirectTo: mobile.authCallback },
+        });
+        // The same acknowledgement covers missing, confirmed and rate-limited accounts.
+        if (error && error.status !== 404 && error.status !== 429 &&
+          error.code !== 'email_address_not_authorized') throw error;
+        setConfirmationSent(true);
+        setPassword('');
       } else {
         const { data, error } = await supabase.auth.signUp({ email, password,
           ...(mobile ? { options: { emailRedirectTo: mobile.authCallback } } : {}),
@@ -155,13 +169,13 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
         </div>
         {!recovering && <div className="auth-modal-header flex shrink-0 gap-5 px-6">
           <button type="button" disabled={loading} onClick={() => changeMode('login')} className={`auth-tab text-sm font-medium ${isLogin ? 'auth-tab-active' : ''}`} aria-pressed={isLogin}>{copy.login.action}</button>
-          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>{copy.register.action}</button>
+          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>{androidBeta ? copy.betaConfirmation.tab : copy.register.action}</button>
         </div>}
         <div className="auth-form-scroll min-h-0 overflow-y-auto p-5 sm:p-6">
           {confirmationSent ? <div className="auth-confirmation" role="status">
             <EnvelopeSimple size={32} aria-hidden="true" />
             <h2 ref={confirmationHeading} tabIndex={-1}>{copy.registrationConfirmation.title}</h2>
-            <p className="auth-secondary">{recovering ? copy.recovery.confirmation : copy.registrationConfirmation.description}</p>
+            <p className="auth-secondary">{recovering ? copy.recovery.confirmation : confirmingBetaEmail ? copy.betaConfirmation.confirmation : copy.registrationConfirmation.description}</p>
             <button type="button" className="auth-primary w-full py-3 px-4" onClick={() => recovering ? changeRecovery(false) : changeMode('login')}>
               {recovering ? copy.recovery.back : copy.registrationConfirmation.action}
             </button>
@@ -172,7 +186,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
                 onChange={event => { setEmail(event.target.value); if (emailInvalid) setError(undefined); }} disabled={loading}
                 aria-invalid={emailInvalid || undefined} aria-describedby={emailInvalid ? 'auth-form-error' : undefined} />
             </div>
-            {!recovering && <div className="flex flex-col gap-1">
+            {!emailOnly && <div className="flex flex-col gap-1">
               <label htmlFor="auth-password">{copy.password.label}</label>
               <input id="auth-password" name="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={6}
                 value={password} onChange={event => { setPassword(event.target.value); if (passwordInvalid) setError(undefined); }}

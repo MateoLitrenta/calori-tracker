@@ -8,12 +8,14 @@ import { authLinkPaths } from '../../beta-api/authLinks.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
-const [flag, file] = args;
-const prepareLinks = args.length === 1 && flag === '--prepare-auth-links';
-const apiWithFingerprint = args.length === 2 && flag === '--service-fingerprint-file' && file;
-if (args.length && !prepareLinks && !apiWithFingerprint) {
-  throw new Error('Usá --prepare-auth-links para revisión local o --service-fingerprint-file <archivo> para la API.');
+const prepareLinks = args.length === 1 && args[0] === '--prepare-auth-links';
+const withAndroidLinks = args[0] === '--with-android-auth-links';
+const apiArgs = withAndroidLinks ? args.slice(1) : args;
+const file = apiArgs.length === 2 && apiArgs[0] === '--service-fingerprint-file' ? apiArgs[1] : undefined;
+if (args.length && !prepareLinks && !file) {
+  throw new Error('Usá --prepare-auth-links para revisión local o [--with-android-auth-links] --service-fingerprint-file <archivo> para la API.');
 }
+const includeLinks = prepareLinks || withAndroidLinks;
 const fingerprint = file ? (await readFile(resolve(file), 'utf8')).trim() : null;
 if (fingerprint !== null && !/^[a-f0-9]{64}$/.test(fingerprint)) throw new Error('Huella SHA-256 inválida.');
 
@@ -25,7 +27,7 @@ const result = await build({
   publicDir: false,
   define: {
     __CALORI_BETA_SERVICE_HASH__: JSON.stringify(fingerprint),
-    __CALORI_BETA_PREPARE_LINKS__: JSON.stringify(prepareLinks),
+    __CALORI_BETA_AUTH_LINKS__: JSON.stringify(includeLinks),
   },
   plugins: [{
     name: 'no-production-defaults-in-beta-artifact',
@@ -54,7 +56,7 @@ const staging = await mkdtemp(join(tmpdir(), 'calori-beta-api-'));
 const output = join(staging, '.vercel', 'output');
 await mkdir(output, { recursive: true });
 await writeFile(join(output, 'config.json'), JSON.stringify({ version: 3 }));
-for (const path of prepareLinks ? [...paths, ...authLinkPaths] : paths) {
+for (const path of includeLinks ? [...paths, ...authLinkPaths] : paths) {
   const fn = join(output, 'functions', path.slice(1) + '.func');
   await mkdir(fn, { recursive: true });
   await writeFile(join(fn, 'index.mjs'), bundle);

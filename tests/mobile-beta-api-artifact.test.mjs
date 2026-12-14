@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
@@ -17,7 +18,7 @@ const candidate = 'calori-mobile-beta-api-abc12def3-mateolitrenta-gmailcoms-proj
 const truncatedCandidate = 'calori-mobile-beta-7vhqcyl4x-mateolitrenta-gmailcoms-projects.vercel.app';
 const runtime = { VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_ID: betaProject, VERCEL_URL: candidate };
 
-async function invoke(handler, { url, method = 'GET', headers = { host }, payload }) {
+async function invoke(handler, { url, method = 'GET', headers = { host, 'x-forwarded-proto': 'https' }, payload }) {
   const request = Object.assign(Readable.from(payload ? [Buffer.from(payload)] : []), { url, method, headers });
   const response = {
     writeHead(status, headers) { Object.assign(this, { status, headers, headersSent: true }); },
@@ -141,8 +142,9 @@ test('the canonical Beta domain and candidates enforce the same online Staging J
       return Response.json({ id: owner });
     },
   });
-  const handler = betaNodeHandler(dispatcher, environment);
-  const truncated = betaNodeHandler(dispatcher, { ...environment, VERCEL_URL: truncatedCandidate });
+  const links = createBetaLinkResponder();
+  const handler = betaNodeHandler(dispatcher, environment, links);
+  const truncated = betaNodeHandler(dispatcher, { ...environment, VERCEL_URL: truncatedCandidate }, links);
   const url = '/api/commercial/status';
   const foreignJwt = jwt('https://ziclplqhbrpvcqjjqoau.supabase.co/auth/v1');
   const listeners = [[handler, candidate], [handler, host], [truncated, truncatedCandidate]];
@@ -165,25 +167,37 @@ test('the canonical Beta domain and candidates enforce the same online Staging J
   assert.equal(calls, 3);
 });
 
-const associationRoutes = ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json'];
+const androidAssociation = '/.well-known/assetlinks.json';
+const appleAssociation = '/.well-known/apple-app-site-association';
 const returnRoutes = ['/mobile/auth/callback', '/mobile/auth/recovery'];
+const linkRoutes = [androidAssociation, ...returnRoutes];
+const reviewedAssetLinks = [{
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: {
+    namespace: 'android_app',
+    package_name: 'app.caloritracker.beta',
+    sha256_cert_fingerprints: ['A4:84:6A:6A:4C:FB:5E:A7:DA:08:62:1D:3C:93:8C:19:B2:6E:81:32:B6:8F:E8:2C:3C:DD:ED:AB:5F:42:DF:E6'],
+  },
+}];
 
-test('Beta link routes are restricted to the reviewed host and independent of API authentication', async () => {
+test('Android association and returns require the reviewed Beta host and HTTPS', async () => {
   const dispatcher = { fetch: () => assert.fail('Public routes must stay outside the authenticated API') };
-  const links = createBetaLinkResponder({
-    appleAppIdPrefix: 'TESTTEAM01', androidCertificateSha256: Array(32).fill('A1').join(':'),
-  });
+  const links = createBetaLinkResponder();
   const handler = betaNodeHandler(dispatcher, runtime, links);
-  for (const url of [...associationRoutes, ...returnRoutes]) {
+  assert.equal((await invoke(handler, { url: appleAssociation })).status, 404);
+  for (const url of linkRoutes) {
     assert.equal((await invoke(betaNodeHandler(dispatcher, runtime), { url })).status, 404);
-    for (const name of [candidate, 'caloritracker.app', 'localhost', host + '.example.com']) {
-      assert.equal((await invoke(handler, { url, headers: { host: name, 'x-forwarded-host': host } })).status, 404);
+    for (const name of [candidate, 'caloritracker.app', 'www.caloritracker.app', 'localhost', host + '.example.com']) {
+      assert.equal((await invoke(handler, { url, headers: { host: name, 'x-forwarded-host': host, 'x-forwarded-proto': 'https' } })).status, 404);
     }
-    for (const override of [{ VERCEL_ENV: 'preview' }, { VERCEL_PROJECT_ID: undefined }, { VERCEL: undefined }]) {
+    for (const override of [{ VERCEL_ENV: 'preview' }, { VERCEL_PROJECT_ID: undefined },
+      { VERCEL_PROJECT_ID: 'prj_uS28Bgl4CSeONLL3K7wrnLEHVxwj' }, { VERCEL: undefined }]) {
       const wrongProject = betaNodeHandler(dispatcher, { ...runtime, ...override }, links);
       assert.equal((await invoke(wrongProject, { url })).status, 404);
     }
-    assert.equal((await invoke(handler, { url, headers: { host, 'x-forwarded-proto': 'http' } })).status, 400);
+    for (const proto of [undefined, 'http', 'https,http']) {
+      assert.equal((await invoke(handler, { url, headers: { host, 'x-forwarded-proto': proto } })).status, 400);
+    }
     assert.equal((await invoke(handler, { url: url + '/' })).status, 404);
     assert.equal((await invoke(handler, { url: '/a/..' + url })).status, 404);
     const post = await invoke(handler, { url, method: 'POST' });
@@ -193,28 +207,22 @@ test('Beta link routes are restricted to the reviewed host and independent of AP
     assert.equal(head.status, 200);
     assert.equal(head.body, '');
   }
-  for (const url of associationRoutes) {
-    const result = await invoke(handler, { url });
-    assert.equal(result.status, 200);
-    assert.equal(result.headers['content-type'], 'application/json');
-    assert.equal(result.headers.location, undefined);
-    assert.equal(result.headers['set-cookie'], undefined);
-    const parsed = JSON.parse(result.body);
-    if (url === associationRoutes[0]) {
-      assert.deepEqual(parsed.applinks.details[0].components, returnRoutes.map(path => ({ '/': path })));
-      assert.deepEqual(parsed.applinks.details[0].appIDs, ['TESTTEAM01.app.caloritracker.beta']);
-    } else {
-      assert.equal(parsed[0].target.package_name, 'app.caloritracker.beta');
-      assert.deepEqual(parsed[0].target.sha256_cert_fingerprints, [Array(32).fill('A1').join(':')]);
-    }
-    assert.equal((await invoke(handler, { url: url + '?code=private' })).status, 400);
-  }
+  const result = await invoke(handler, { url: androidAssociation });
+  assert.equal(result.status, 200);
+  assert.equal(result.headers['content-type'], 'application/json');
+  assert.equal(result.headers.location, undefined);
+  assert.equal(result.headers['set-cookie'], undefined);
+  assert.deepEqual(JSON.parse(result.body), reviewedAssetLinks);
+  const query = await invoke(handler, { url: androidAssociation + '?code=fixture' });
+  assert.equal(query.status, 400);
+  assert.equal(query.body, '');
 });
 
-test('local review package withholds both associations and never reflects PKCE codes or provider errors', async t => {
+test('local review package keeps the API inactive and never reflects PKCE codes or provider errors', async t => {
   const script = fileURLToPath(new URL('../scripts/staging/build-mobile-beta-api.mjs', import.meta.url));
   for (const args of [['--prepare-auth-links', '--service-fingerprint-file', 'file'],
-    ['--service-fingerprint-file', 'file', '--prepare-auth-links'], ['--prepare-auth-links', 'file']]) {
+    ['--service-fingerprint-file', 'file', '--prepare-auth-links'], ['--prepare-auth-links', 'file'],
+    ['--with-android-auth-links'], ['--with-android-auth-links', '--prepare-auth-links']]) {
     assert.throws(() => execFileSync(process.execPath, [script, ...args], { stdio: 'pipe' }), /para revisión local/);
   }
   const output = execFileSync(process.execPath, [script, '--prepare-auth-links'], { encoding: 'utf8' });
@@ -223,17 +231,22 @@ test('local review package withholds both associations and never reflects PKCE c
   t.after(() => rm(directory, { recursive: true, force: true }));
   const functions = join(directory, '.vercel', 'output', 'functions');
   const files = await readdir(functions, { recursive: true, withFileTypes: true });
-  assert.equal(files.filter(entry => entry.isFile()).length, 16);
+  assert.equal(files.filter(entry => entry.isFile()).length, 14);
+  assert.ok(!files.some(entry => entry.name.includes('apple-app-site-association')));
   const previous = process.env;
   process.env = { ...previous, ...runtime };
   t.after(() => { process.env = previous; });
-  for (const url of [...expectedRoutes, ...associationRoutes, ...returnRoutes]) {
+  for (const url of [...expectedRoutes, ...linkRoutes]) {
     const index = join(functions, url.slice(1) + '.func', 'index.mjs');
     const { default: handler } = await import(pathToFileURL(index));
     const clean = await invoke(handler, { url });
-    if (!returnRoutes.includes(url)) {
+    if (expectedRoutes.includes(url)) {
       assert.equal(clean.status, 503);
-      if (associationRoutes.includes(url)) assert.equal(clean.body, '');
+      continue;
+    }
+    if (url === androidAssociation) {
+      assert.equal(clean.status, 200);
+      assert.deepEqual(JSON.parse(clean.body), reviewedAssetLinks);
       continue;
     }
     assert.equal(clean.status, 200);
@@ -293,5 +306,39 @@ test('isolated Vercel artifact reads identity at runtime and fails closed withou
     const { default: incomplete } = await import(moduleUrl);
     assert.equal((await invoke(incomplete, { url: route, headers: { host: truncatedCandidate } })).status, 404);
     assert.equal((await invoke(incomplete, { url: route })).status, 503);
+  }
+});
+
+test('the Android-only deployment candidate contains the authenticated API and exact three public routes', async t => {
+  const script = fileURLToPath(new URL('../scripts/staging/build-mobile-beta-api.mjs', import.meta.url));
+  const fixture = await mkdtemp(join(tmpdir(), 'calori-beta-fingerprint-fixture-'));
+  const fingerprint = join(fixture, 'fingerprint');
+  await writeFile(fingerprint, '9'.repeat(64), { mode: 0o600 });
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const output = execFileSync(process.execPath, [script, '--with-android-auth-links', '--service-fingerprint-file', fingerprint],
+    { encoding: 'utf8' });
+  const directory = output.match(/^Directorio de publicación independiente: (.+)$/m)?.[1].trim();
+  assert.ok(directory);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const functions = join(directory, '.vercel', 'output', 'functions');
+  const files = await readdir(functions, { recursive: true, withFileTypes: true });
+  const names = files.filter(entry => entry.isDirectory() && entry.name.endsWith('.func'))
+    .map(entry => '/' + join(entry.parentPath.slice(functions.length), entry.name.slice(0, -5)).replaceAll('\\', '/').replace(/^\//, ''));
+  assert.deepEqual(names.sort(), [...expectedRoutes, ...linkRoutes].sort());
+
+  const original = process.env;
+  process.env = { ...original, ...runtime };
+  t.after(() => { process.env = original; });
+  for (const url of [...expectedRoutes, ...linkRoutes]) {
+    const index = join(functions, url.slice(1) + '.func', 'index.mjs');
+    const bundle = await readFile(index, 'utf8');
+    assert.doesNotMatch(bundle, /ziclplqhbrpvcqjjqoau|sb_secret_[A-Za-z0-9_-]{10,}/);
+    assert.match(bundle, /9{64}/);
+    const { default: handler } = await import(pathToFileURL(index));
+    const canonical = await invoke(handler, { url });
+    const temporary = await invoke(handler, { url, headers: { host: candidate, 'x-forwarded-proto': 'https' } });
+    assert.equal(canonical.status, linkRoutes.includes(url) ? 200 : 503);
+    assert.equal(temporary.status, linkRoutes.includes(url) ? 404 : 503);
+    assert.equal((await invoke(handler, { url: appleAssociation })).status, 404);
   }
 });

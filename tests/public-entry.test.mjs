@@ -39,6 +39,7 @@ const imports = {
     export const useId = () => 'synthetic-entry-id';
     export const lazy = () => () => null;
     export const Suspense = () => null;`),
+  '@capacitor/core': stub('export const Capacitor = { getPlatform: () => globalThis.__entryHarness.platform ?? "web" };'),
   '../lib/supabase': stub('export const supabase = { auth: globalThis.__entryHarness.auth };'),
   '../lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null; export const isNativePlatform = () => false;'),
   './lib/mobileEnvironment.ts': stub('export const getMobileEnvironment = () => globalThis.__entryHarness.mobile ?? null; export const isNativePlatform = () => false;'),
@@ -2050,3 +2051,38 @@ for (const [language, expected] of Object.entries(profileNavigationMessages)) {
     assert.equal(node(withoutPhoto, element => element.props.role === 'img').props['aria-label'], expected.emptyAvatar);
   });
 }
+
+test('Android Beta provisions confirmation through the native PKCE client while other channels keep their access form', async t => {
+  const harness = localizedEntryHarness(t, 'es');
+  restoreEntryProperty(t, harness, 'mobile');
+  restoreEntryProperty(t, harness, 'platform');
+  restoreEntryProperty(t, harness.auth, 'resend');
+  restoreEntryProperty(t, harness.auth, 'signUp');
+  harness.auth.signUp = () => assert.fail('Android Beta must never attempt public signup');
+  harness.platform = 'android';
+  const authCallback = 'https://api-beta.caloritracker.app/mobile/auth/callback';
+  harness.mobile = { channel: 'beta', authCallback };
+  const calls = [];
+  for (const error of [null, { status: 404 }, { status: 429 }, { code: 'email_address_not_authorized' }]) {
+    harness.auth.resend = async options => { calls.push(options); return { error }; };
+    const view = mount(AuthModal, { onClose() { assert.fail('Resend must not close access'); }, initialMode: 'register' });
+    const viewForm = view.render();
+    const inputs = nodes(viewForm, element => element.type === 'input');
+    assert.deepEqual(inputs.map(field => field.props.name), ['email']);
+    assert.equal(node(viewForm, element => element.props.type === 'submit').props.children, 'Reenviar confirmación');
+    inputs[0].props.onChange({ target: { value: 'synthetic@example.test' } });
+    await submit(view.render());
+    const status = node(view.render(), element => element.props.role === 'status');
+    assert.match(node(status, element => element.type === 'p').props.children, /^Si tu cuenta Beta está pendiente/);
+  }
+  assert.deepEqual(calls, Array.from({ length: 4 }, () => ({
+    type: 'signup', email: 'synthetic@example.test', options: { emailRedirectTo: authCallback },
+  })));
+
+  for (const [platform, mobile] of [['ios', harness.mobile], ['android', { channel: 'lab' }], ['web', null]]) {
+    harness.platform = platform;
+    harness.mobile = mobile;
+    const view = mount(AuthModal, { onClose() {}, initialMode: 'register' });
+    assert.deepEqual(nodes(view.render(), element => element.type === 'input').map(field => field.props.name), ['email', 'password']);
+  }
+});
