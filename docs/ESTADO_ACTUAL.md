@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3D.3 · Facturación y cobertura tras un upgrade
+
+La propuesta 015 permite que la cotización lea el ciclo de Paddle junto con la cobertura efectiva y el historial de precios. Mi suscripción vuelve a proyectar un cambio al final del período tras un upgrade simulado asentado, incluso si ambos intervalos empezaron en fechas distintas. La ejecución de cambios diferidos sigue pendiente de certificar el comportamiento real de Paddle. La retoma en la Mac distingue la lectura histórica autorizada de previews y acciones que requieren aprobación propia. [Matriz y retoma comercial](paddle-billing-cycle-7c3d3.md) · [Hallazgo pendiente de Perfil](plan-visual-y-nutricion.md#arreglos-previos-al-lanzamiento-en-web)
+
 ## Etapa 7C.3D.2 · Confirmación y liquidación de upgrades simulados
 
 La propuesta 014 registra una intención idempotente para pasar de Pro a Ultra en el mismo intervalo. La liquidación simulada pasa por el webhook firmado y conserva el vencimiento, el pago histórico, el UUID comercial y las cuotas ya usadas. Mi suscripción distingue procesamiento, pendiente, fallo, cotización cambiada y liquidación asentada. La ejecución permanece limitada al laboratorio. [Procedimiento y validación pendiente en Paddle Sandbox](paddle-upgrade-settlement-7c3d2.md)

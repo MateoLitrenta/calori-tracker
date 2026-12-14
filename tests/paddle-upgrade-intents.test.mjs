@@ -3,6 +3,7 @@ import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { disposablePostgres, postgresUnavailable } from './helpers/disposable-postgres.mjs';
 import { id, install, owner, seedCatalog, seedPaid } from './helpers/paddle-quote-db.mjs';
+import { acceptedUpgradeTerms, upgradeSettlementSnapshot } from './helpers/paddle-upgrade-db.mjs';
 
 const reserve = 'select public.reserve_paddle_upgrade($1,$2,$3,$4,$5) as result';
 const read = 'select public.read_paddle_upgrade($1,$2) as result';
@@ -12,59 +13,6 @@ const apply = 'select public.apply_paddle_upgrade_event($1,$2) as result';
 const quote = "select public.read_paddle_quote_context($1,'ultra',$2) as result";
 const hash = number => number.toString(16).padStart(64, '0');
 const changeId = number => owner(1000 + number);
-
-function accepted(context, funding = 'mixed') {
-  const now = Date.now();
-  const existingCreditCents = { mixed: 25, cash: 0, credit: 200 }[funding];
-  return {
-    source: 'paddle_simulated',
-    currency: 'USD',
-    effectiveAt: new Date(now).toISOString(),
-    quoteExpiresAt: new Date(now + 110_000).toISOString(),
-    periodStartsAt: context.periodStartsAt,
-    periodEndsAt: context.periodEndsAt,
-    providerUpdatedAt: context.providerUpdatedAt,
-    subscriptionId: context.subscriptionId,
-    customerId: context.customerId,
-    membershipId: context.membershipId,
-    sourcePriceId: context.source.internalPriceId,
-    targetPriceId: context.target.internalPriceId,
-    sourcePaddlePriceId: context.source.priceId,
-    targetPaddlePriceId: context.target.priceId,
-    sourceProductId: context.source.productId,
-    targetProductId: context.target.productId,
-    sourceUnitAmountCents: context.source.amountCents,
-    targetUnitAmountCents: context.target.amountCents,
-    remainingTimeCreditCents: 150,
-    newProratedChargeCents: 350,
-    taxCents: Math.round(20 * (200 - existingCreditCents) / 200),
-    existingCreditCents,
-    dueTodayCents: 200 - existingCreditCents,
-    nextChargeCents: context.target.amountCents + 50,
-    newSubtotalCents: 315,
-    newTaxCents: 35,
-    oldSubtotalCents: 135,
-    oldTaxCents: 15,
-  };
-}
-
-function snapshot(intent, fundingState = 'paid') {
-  const { terms, transactionId, receiptAt, intentId, interval } = intent;
-  return {
-    source: 'transaction', transactionOrigin: 'subscription_update', paymentState: fundingState,
-    transactionId, providerUpdatedAt: receiptAt, subscriptionUpdatedAt: receiptAt, upgradeIntentId: intentId,
-    subscriptionId: terms.subscriptionId, customerId: terms.customerId,
-    productId: terms.targetProductId, priceId: terms.targetPaddlePriceId, currency: terms.currency, interval,
-    periodStartsAt: terms.effectiveAt, periodEndsAt: terms.periodEndsAt,
-    subscriptionPeriodStartsAt: terms.periodStartsAt, subscriptionPeriodEndsAt: terms.periodEndsAt,
-    upgradeSettlement: {
-      sourcePriceId: terms.sourcePaddlePriceId, taxCents: terms.taxCents, capturedCents: terms.dueTodayCents,
-      remainingTimeCreditCents: terms.remainingTimeCreditCents, newProratedChargeCents: terms.newProratedChargeCents,
-      subtotalCents: terms.newSubtotalCents - terms.oldSubtotalCents, grossTaxCents: terms.newTaxCents - terms.oldTaxCents,
-      existingCreditCents: terms.existingCreditCents,
-    },
-  };
-}
 
 test('PGlite exercises the durable upgrade inbox and preserves historical commercial state', async t => {
   const db = new PGlite();
@@ -78,10 +26,10 @@ test('PGlite exercises the durable upgrade inbox and preserves historical commer
     await exec(seedPaid(user, { interval }));
     const context = await call(quote, [owner(user), interval]);
     assert.equal(context.status, 'eligible');
-    return call(reserve, [owner(user), changeId(user), hash(user), interval, accepted(context, funding)]);
+    return call(reserve, [owner(user), changeId(user), hash(user), interval, acceptedUpgradeTerms(context, funding)]);
   };
   const dispatch = (user, outcome) => call(claim, [owner(user), changeId(user), outcome]);
-  const deliver = async (intent, type, state = 'paid', payload = snapshot(intent, state)) => {
+  const deliver = async (intent, type, state = 'paid', payload = upgradeSettlementSnapshot(intent, state)) => {
     const eventId = type === 'transaction.paid' ? intent.pendingEventId : intent.eventId;
     const noted = await call(record, [eventId, type, intent.receiptAt, intent.transactionId]);
     if (noted.status === 'duplicate') return noted;
@@ -200,7 +148,7 @@ test('PGlite exercises the durable upgrade inbox and preserves historical commer
     const abandoned = await begin(9);
     await db.query("update commercial_private.paddle_upgrade_intents set quote_expires_at=clock_timestamp()-interval '1 second' where intent_id=$1", [abandoned.intentId]);
     const fresh = await call(quote, [owner(9), 'month']);
-    const replacement = await call(reserve, [owner(9), changeId(90), hash(90), 'month', accepted(fresh)]);
+    const replacement = await call(reserve, [owner(9), changeId(90), hash(90), 'month', acceptedUpgradeTerms(fresh)]);
     assert.equal(replacement.status, 'requested');
     const previous = await call(read, [owner(9), abandoned.intentId]);
     assert.equal(previous.status, 'failed');
@@ -211,7 +159,7 @@ test('PGlite exercises the durable upgrade inbox and preserves historical commer
   await t.test('untrusted quote modifications and altered canonical settlement fail closed', async () => {
     await exec(seedPaid(8));
     const context = await call(quote, [owner(8), 'month']);
-    const terms = accepted(context);
+    const terms = acceptedUpgradeTerms(context);
     for (const modified of [
       { ...terms, dueTodayCents: 176 },
       { ...terms, targetPaddlePriceId: id('pri', 999) },
@@ -225,7 +173,7 @@ test('PGlite exercises the durable upgrade inbox and preserves historical commer
     assert.equal(fresh.status, 'requested');
     assert.equal((await call(reserve, [owner(8), changeId(8), hash(9), 'month', terms])).status, 'conflict');
     const claimed = await dispatch(8, 'settled');
-    const wrong = snapshot(claimed);
+    const wrong = upgradeSettlementSnapshot(claimed);
     wrong.upgradeSettlement.capturedCents += 1;
     assert.equal((await deliver(claimed, 'transaction.completed', 'paid', wrong)).status, 'ignored');
     assert.equal((await call(read, [owner(8), changeId(8)])).status, 'review_required');
@@ -238,7 +186,7 @@ test('native PostgreSQL serializes confirms and persists one atomic simulator re
   await install(sql, 14);
   await seedCatalog(sql);
   sql(seedPaid(1));
-  const terms = accepted(JSON.parse(sql("select public.read_paddle_quote_context('" + owner(1) + "','ultra','month')")));
+  const terms = acceptedUpgradeTerms(JSON.parse(sql("select public.read_paddle_quote_context('" + owner(1) + "','ultra','month')")));
   assert.equal(sql("select not has_function_privilege('authenticated','public.reserve_paddle_upgrade(uuid,uuid,text,text,jsonb)','EXECUTE')"
     + " and not has_table_privilege('service_role','commercial_private.paddle_upgrade_intents','SELECT')"), 't');
 

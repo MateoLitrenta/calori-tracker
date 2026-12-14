@@ -1,7 +1,7 @@
 name: Calori staging schema rehearsal
 on:
   pull_request:
-    branches: [main, codex/paddle-reconciliation-7c3a, codex/paddle-reconciliation-continuity-7c3b, codex/paddle-disputes-7c3c, codex/paddle-subscription-quotes-7c3d1]
+    branches: [main, codex/paddle-reconciliation-7c3a, codex/paddle-reconciliation-continuity-7c3b, codex/paddle-disputes-7c3c, codex/paddle-subscription-quotes-7c3d1, codex/paddle-upgrade-settlement-7c3d2]
     paths:
       - '.github/workflows/staging-schema-v9-1.yml'
       - 'src/**'

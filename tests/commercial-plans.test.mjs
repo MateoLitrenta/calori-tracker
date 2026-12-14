@@ -293,6 +293,40 @@ test('changing the billing period aborts a stale quote and shows only labeled pr
   assert.doesNotMatch(review.textContent, /USD\s19\.10/);
 });
 
+test('a post-upgrade projection shows the original cycle and price separately from effective coverage', async t => {
+  const { render, window } = setup(t);
+  const status = statusFor('ultra');
+  status.paddleSandbox = { quote: true, checkout: false, portal: false, upgrade: true };
+  status.entitlements.subscription = {
+    ...statusWithQuotes().entitlements.subscription, plan: 'ultra', priceId: 'ultra-year',
+  };
+  const startsAt = '2026-02-01T00:00:00Z', coverageStart = '2026-10-12T00:00:00Z', endsAt = '2027-02-01T00:00:00Z';
+  window.requestSubscriptionQuote = (_owner, selection) => {
+    const quote = quoteFixture(status, selection, true);
+    return Promise.resolve({
+      ...quote, transition: 'downgrade',
+      historicalPrice: quote.current.price,
+      current: { ...status.entitlements.catalog.find(plan => plan.plan === 'ultra'), interval: 'year',
+        price: status.entitlements.prices.find(price => price.id === 'ultra-year') },
+      billingCycle: { startsAt, endsAt, renewsAt: endsAt }, coverage: { startsAt: coverageStart, endsAt },
+    });
+  };
+  const dialog = render(status, 'en');
+  await act(async () => dialog.querySelector('[data-plan="pro"] .commercial-plan-action').click());
+  const review = dialog.querySelector('[data-quote-state]');
+  const datesFor = title => {
+    const term = [...review.querySelectorAll('dt')].find(el => el.textContent === title);
+    return [...term.nextElementSibling.querySelectorAll('time')].map(el => el.dateTime);
+  };
+  assert.equal(review.dataset.quoteState, 'projection');
+  assert.deepEqual(datesFor('Current billing cycle'), [startsAt, endsAt]);
+  assert.deepEqual(datesFor('Effective coverage'), [coverageStart, endsAt]);
+  assert.match(review.textContent, /Price at the start of the cyclePro · Annual · USD\s29\.93/);
+  assert.match(review.textContent, /Current planUltra · AnnualUSD\s71\.93 per billing period/);
+  assert.match(review.textContent, /Next charge amountAmount pending verification/);
+  assert.equal(review.querySelector('button').disabled, true);
+});
+
 test('expired quote details disappear and refreshing obtains a new preview', async t => {
   const { render, window } = setup(t);
   const status = statusWithQuotes();

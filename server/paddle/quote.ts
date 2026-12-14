@@ -33,7 +33,10 @@ export interface PaddleQuoteBinding {
   membershipId: string | null;
   periodStartsAt: string | null;
   periodEndsAt: string | null;
+  billingPeriodStartsAt: string | null;
+  billingPeriodEndsAt: string | null;
   providerUpdatedAt: string | null;
+  historical: PriceBinding | null;
   source: PriceBinding | null;
   target: PriceBinding | null;
 }
@@ -76,22 +79,40 @@ export function readPaddleQuoteBinding(value: unknown): PaddleQuoteBinding | nul
   if (context.status !== 'eligible' || environment !== 'sandbox' || !validUuid(ownerId)) return null;
   const source = priceBinding(context.source), target = priceBinding(context.target);
   if ((!source && context.source !== null) || (!target && context.target !== null)) return null;
+  // 013 only returns paid coverage whose dates exactly match the stored provider cycle.
+  // A partial 015 response cannot use that older contract.
+  const hasBillingCycle = ['billingPeriodStartsAt', 'billingPeriodEndsAt', 'historical'].some(key => Object.hasOwn(context, key));
+  const billingPeriodStartsAt = hasBillingCycle ? context.billingPeriodStartsAt : periodStartsAt;
+  const billingPeriodEndsAt = hasBillingCycle ? context.billingPeriodEndsAt : periodEndsAt;
+  const historical = hasBillingCycle ? priceBinding(context.historical) : source;
   if (source) {
     if (!isId(subscriptionId, 'sub') || !isId(customerId, 'ctm') || !validUuid(membershipId) ||
       !paddleTimestamp(periodStartsAt) || !paddleTimestamp(periodEndsAt) || !paddleTimestamp(providerUpdatedAt) ||
-      Date.parse(periodStartsAt) >= Date.parse(periodEndsAt)) return null;
+      !paddleTimestamp(billingPeriodStartsAt) || !paddleTimestamp(billingPeriodEndsAt) || !historical ||
+      paddleTimestampNanos(periodStartsAt) >= paddleTimestampNanos(periodEndsAt) ||
+      paddleTimestampNanos(billingPeriodStartsAt) > paddleTimestampNanos(periodStartsAt) ||
+      !sameInstant(billingPeriodEndsAt, periodEndsAt) || historical.interval !== source.interval) return null;
+    const aligned = sameInstant(billingPeriodStartsAt, periodStartsAt);
+    if (aligned ? !samePriceVersion(historical, source) : source.plan !== 'ultra' || historical.plan !== 'pro') return null;
     return { ownerId, environment, subscriptionId, customerId, membershipId, periodStartsAt, periodEndsAt,
-      providerUpdatedAt, source, target };
+      billingPeriodStartsAt, billingPeriodEndsAt, providerUpdatedAt, historical, source, target };
   }
   if (subscriptionId !== null || membershipId !== null || periodStartsAt !== null || periodEndsAt !== null ||
+    billingPeriodStartsAt !== null || billingPeriodEndsAt !== null || (hasBillingCycle && context.historical !== null) ||
     providerUpdatedAt !== null || (customerId !== null && !isId(customerId, 'ctm'))) return null;
   return { ownerId, environment, subscriptionId, customerId, membershipId, periodStartsAt, periodEndsAt,
-    providerUpdatedAt, source, target };
+    billingPeriodStartsAt, billingPeriodEndsAt, providerUpdatedAt, historical: null, source, target };
 }
 
 function publicPrice(binding: PriceBinding): CommercialPrice {
   const { internalPriceId: id, plan, interval: billingPeriod, currency, market, amountCents, version, effectiveFrom } = binding;
   return { id, plan, billingPeriod, currency, market, amountCents, version, effectiveFrom };
+}
+
+function samePriceVersion(a: PriceBinding, b: PriceBinding) {
+  return a.internalPriceId === b.internalPriceId && a.priceId === b.priceId && a.productId === b.productId &&
+    a.version === b.version && sameInstant(a.effectiveFrom, b.effectiveFrom) &&
+    sameCommercialOffer(publicPrice(a), publicPrice(b));
 }
 
 function targetOffer(binding: PriceBinding | null, selection: CommercialQuoteSelection, prices: CommercialPrice[], now: number) {
@@ -115,18 +136,22 @@ function policy(current: CommercialQuotePlan, target: CommercialQuotePlan): Comm
   return current.plan === 'pro' && target.plan === 'ultra' ? 'upgrade' : 'downgrade';
 }
 
-function verifySubscription(value: Entity, binding: PaddleQuoteBinding, price: PriceBinding) {
+function verifiedBillingCycle(value: Entity, binding: PaddleQuoteBinding, price: PriceBinding) {
   const item = singleItem(value.items), cycle = object(value.billing_cycle);
   const period = billingPeriod(value.current_billing_period);
-  return value.id === binding.subscriptionId && value.customer_id === binding.customerId &&
+  const renewal = value.next_billed_at;
+  if (period && paddleTimestamp(renewal) && value.id === binding.subscriptionId && value.customer_id === binding.customerId &&
     value.status === 'active' && value.currency_code === price.currency && value.collection_mode === 'automatic' &&
     value.scheduled_change === null && value.discount === null && cycle.interval === price.interval && cycle.frequency === 1 &&
     paddleTimestamp(value.updated_at) && paddleTimestamp(binding.providerUpdatedAt) &&
     paddleTimestampNanos(value.updated_at) >= paddleTimestampNanos(binding.providerUpdatedAt) &&
-    sameInstant(period?.periodStartsAt, binding.periodStartsAt) && sameInstant(period?.periodEndsAt, binding.periodEndsAt) &&
-    sameInstant(value.next_billed_at, binding.periodEndsAt) &&
+    sameInstant(period.periodStartsAt, binding.billingPeriodStartsAt) && sameInstant(period.periodEndsAt, binding.billingPeriodEndsAt) &&
+    sameInstant(renewal, period.periodEndsAt) && sameInstant(renewal, binding.periodEndsAt) &&
     item?.priceId === price.priceId && item.productId === price.productId && item.interval === price.interval &&
-    item.unitAmountCents === price.amountCents;
+    item.unitAmountCents === price.amountCents) {
+    return { startsAt: period.periodStartsAt, endsAt: period.periodEndsAt, renewsAt: renewal };
+  }
+  return null;
 }
 
 function currencyAmount(value: unknown, signed = false) {
@@ -159,7 +184,8 @@ function transactionTotals(value: unknown, expectedPrice: string, originalPrice?
 }
 
 function previewAmounts(preview: Entity, source: PriceBinding, target: PriceBinding, binding: PaddleQuoteBinding, now: number) {
-  if (!verifySubscription(preview, binding, target)) return null;
+  const cycle = verifiedBillingCycle(preview, binding, target);
+  if (!cycle) return null;
   const immediate = transactionTotals(preview.immediate_transaction, target.priceId, source.priceId);
   const next = transactionTotals(preview.next_transaction, target.priceId);
   const summary = object(preview.update_summary);
@@ -167,10 +193,10 @@ function previewAmounts(preview: Entity, source: PriceBinding, target: PriceBind
   const result = summaryAmount(summary.result);
   if (!immediate || !next || credit === null || charge === null || credit > 0 || charge <= 0 ||
     object(summary.result).action !== 'charge' || result !== charge + credit || result !== immediate.total ||
-    !sameInstant(immediate.period.periodEndsAt, binding.periodEndsAt) ||
+    !sameInstant(immediate.period.periodEndsAt, cycle.endsAt) ||
     Date.parse(immediate.period.periodStartsAt) < Date.parse(binding.periodStartsAt ?? '') ||
     Math.abs(Date.parse(immediate.period.periodStartsAt) - now) > quoteTtlMs ||
-    !sameInstant(next.period.periodStartsAt, binding.periodEndsAt)) return null;
+    !sameInstant(next.period.periodStartsAt, cycle.renewsAt)) return null;
   return {
     money: {
       remainingTimeCreditCents: Math.abs(credit), newProratedChargeCents: charge,
@@ -270,19 +296,24 @@ export async function buildPaddleQuote({
   const expiresAt = Math.min(now + quoteTtlMs, paidEnd ?? Infinity);
   const expiresDate = new Date(expiresAt);
   if (!Number.isFinite(expiresDate.getTime())) return { status: 'unavailable', reason: 'review_required' };
-  const common = { transition, current, target, currency: 'USD' as const, expiresAt: expiresDate.toISOString(), quota };
   try {
     let canonical: Entity | null = null;
+    let billingCycle: ReturnType<typeof verifiedBillingCycle> = null;
     const subscriptionId = binding.subscriptionId;
     if (subscriptionId && original) {
       canonical = object(await provider.readSubscription(subscriptionId));
-      if (!verifySubscription(canonical, binding, original)) return { status: 'unavailable', reason: 'not_eligible' };
+      billingCycle = verifiedBillingCycle(canonical, binding, original);
+      if (!billingCycle) return { status: 'unavailable', reason: 'not_eligible' };
     }
+    const coverage = binding.periodStartsAt && binding.periodEndsAt
+      ? { startsAt: binding.periodStartsAt, endsAt: binding.periodEndsAt } : null;
+    const common = { transition, current, target, currency: 'USD' as const, expiresAt: expiresDate.toISOString(), quota,
+      coverage, billingCycle, historicalPrice: binding.historical && publicPrice(binding.historical) };
     if (transition !== 'upgrade') {
       return {
         ...common, status: 'projection', source: 'policy', quoteToken: null,
         money: { ...emptyAmounts, dueTodayCents: transition === 'purchase' ? null : 0 },
-        effectiveAt: binding.periodEndsAt, renewsAt: transition === 'cancel' ? null : binding.periodEndsAt,
+        effectiveAt: billingCycle?.renewsAt ?? null, renewsAt: transition === 'cancel' ? null : billingCycle?.renewsAt ?? null,
       };
     }
     if (!subscriptionId || !original || !offer || !canonical || Buffer.byteLength(secret) < 32 ||
@@ -305,7 +336,7 @@ export async function buildPaddleQuote({
     // independently of price. A future confirmation must still read the live account and quota.
     const quoteToken = signQuote(secret, expiresAt, [
       binding.environment, ownerId, binding.membershipId, subscriptionId, binding.customerId,
-      binding.periodStartsAt, binding.periodEndsAt, canonical.updated_at, original, offer, provider.source,
+      coverage, billingCycle, binding.historical, canonical.updated_at, original, offer, provider.source,
       renewsAt, nextPeriodEndsAt, money,
     ]);
     return { ...common, status: 'preview', source: provider.source, money, effectiveAt, renewsAt, quoteToken };
