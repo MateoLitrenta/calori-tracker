@@ -12,8 +12,6 @@ type ApprovedOrigins = Readonly<{ beta: BetaApproval | null; production: Origins
 
 // Activate a channel only after reviewing its hosting, backend and link domains.
 // Keep this policy independent from the per-build input file.
-const approvedOrigins: ApprovedOrigins = { beta: null, production: null };
-
 export const distributionProfiles = {
   beta: { appId: 'app.caloritracker.beta', name: 'Calori Beta', outDir: 'dist-mobile-beta' },
   production: { appId: 'app.caloritracker', name: 'Calori', outDir: 'dist-mobile-production' },
@@ -23,6 +21,17 @@ export const betaDistributionDestination = {
   apiOrigin: 'https://api-beta.caloritracker.app',
   supabaseProjectRef: 'lydxhwudfbfpcgftvrkp',
 } as const;
+
+export const approvedOrigins: ApprovedOrigins = {
+  beta: {
+    apiOrigin: betaDistributionDestination.apiOrigin,
+    authOrigin: betaDistributionDestination.apiOrigin,
+    supabaseProjectRef: betaDistributionDestination.supabaseProjectRef,
+    supabaseUrl: 'https://' + betaDistributionDestination.supabaseProjectRef + '.supabase.co',
+    publishableKeySha256: '989262f7ad736f6e0de5443fd56b53af408589bd173a1c5830b9d25cf07f66c9',
+  },
+  production: null,
+};
 
 export const mobileAuthReturnPaths = {
   callback: '/mobile/auth/callback',

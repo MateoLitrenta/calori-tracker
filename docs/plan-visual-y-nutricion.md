@@ -34,3 +34,10 @@ La implementación separa persistencia, registro y revisión, visualización y c
 El PR #127 se integró en `main` como `f0513bde627da44939e04acd7afbeb16413154b8`. [PR #127](https://github.com/MateoLitrenta/calori-tracker/pull/127) · [Arquitectura, límites y licencia](codigo-de-barras.md)
 
 Escanear con la cámara o ingresar el código, buscar el producto y mostrar su información nutricional. Pedir la cantidad consumida y su unidad, recalcular los valores y presentar la revisión antes de confirmar una vez. Contemplar producto desconocido, datos incompletos, red y permisos de cámara. La verificación de lectura con envases corresponde a dispositivos físicos.
+
+## Arreglos previos al lanzamiento en Android
+
+Hallazgos del ensayo 8D.6A en un Samsung SM-A055M con Android 15. [PR Draft #142](https://github.com/MateoLitrenta/calori-tracker/pull/142)
+
+- [ ] Respetar el estado de altas de Beta en la pantalla de acceso. El formulario muestra «Crear cuenta» aunque Staging tiene el registro público cerrado. Ocultar o deshabilitar esa opción con una explicación cuando las altas estén cerradas. Verificar que el acceso con cuentas confirmadas siga disponible.
+- [ ] Identificar el catálogo sintético de Beta como datos de prueba. La búsqueda del código `2000000000015` devuelve «Cereal de laboratorio» con marca «Calori Beta», pero la ficha muestra «Datos de Open Food Facts (ODbL)». Diferenciar el origen del catálogo sintético y conservar la atribución donde los datos sí provengan de Open Food Facts.
