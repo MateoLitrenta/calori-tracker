@@ -7,7 +7,7 @@ import type {
   CommercialQuoteQuota, CommercialQuoteSelection, CommercialQuoteTransition,
 } from '../../src/types/commercialQuote.ts';
 import { paddleEntityId as isId, paddleObject as object } from './client.ts';
-import { paddleTimestamp } from './disputes.ts';
+import { paddleTimestamp, paddleTimestampNanos, samePaddleInstant as sameInstant } from './disputes.ts';
 import { billingPeriod, singleItem } from './webhooks.ts';
 
 type Entity = Record<string, unknown>;
@@ -59,13 +59,6 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const bucketNames = ['daily', 'monthly', 'photoDaily', 'audioDaily'] as const;
 const natural = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const validUuid = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
-
-function timestampNanos(value: string) {
-  const fraction = /\.(\d{1,9})(?:Z|[+-]\d\d:\d\d)$/.exec(value)?.[1] ?? '';
-  return BigInt(Date.parse(value)) * 1_000_000n + BigInt(fraction.padEnd(9, '0').slice(3));
-}
-
-const sameInstant = (a: unknown, b: unknown) => paddleTimestamp(a) && paddleTimestamp(b) && timestampNanos(a) === timestampNanos(b);
 
 function priceBinding(value: unknown): PriceBinding | null {
   const { productId, priceId, internalPriceId, plan, interval, currency, market, amountCents, version, effectiveFrom } = object(value);
@@ -129,7 +122,7 @@ function verifySubscription(value: Entity, binding: PaddleQuoteBinding, price: P
     value.status === 'active' && value.currency_code === price.currency && value.collection_mode === 'automatic' &&
     value.scheduled_change === null && value.discount === null && cycle.interval === price.interval && cycle.frequency === 1 &&
     paddleTimestamp(value.updated_at) && paddleTimestamp(binding.providerUpdatedAt) &&
-    timestampNanos(value.updated_at) >= timestampNanos(binding.providerUpdatedAt) &&
+    paddleTimestampNanos(value.updated_at) >= paddleTimestampNanos(binding.providerUpdatedAt) &&
     sameInstant(period?.periodStartsAt, binding.periodStartsAt) && sameInstant(period?.periodEndsAt, binding.periodEndsAt) &&
     sameInstant(value.next_billed_at, binding.periodEndsAt) &&
     item?.priceId === price.priceId && item.productId === price.productId && item.interval === price.interval &&
@@ -210,6 +203,10 @@ function parseSignedQuote(token: string, secret: string) {
   const [, expiry, fingerprint, signature] = match, expiresAt = Number(expiry);
   const expected = authenticatedDigest(secret, ['calori:paddle:quote:signature:v1', expiresAt, fingerprint]);
   return timingSafeEqual(Buffer.from(signature), Buffer.from(expected)) ? { expiresAt, fingerprint } : null;
+}
+
+export function verifiedPaddleQuoteExpiry(token: string, secret: string) {
+  return parseSignedQuote(token, secret)?.expiresAt ?? null;
 }
 
 /** Compare the accepted token against terms fetched again for the same authenticated request. */

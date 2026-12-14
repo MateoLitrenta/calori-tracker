@@ -19,7 +19,7 @@ export interface ActiveCommercialStatus {
   enabled: true;
   entitlements: CommercialEntitlements & { enabled: true; catalog: CommercialPlanSummary[] };
   usage: CommercialUsage;
-  paddleSandbox?: { checkout: boolean; portal: boolean; quote?: boolean };
+  paddleSandbox?: { checkout: boolean; portal: boolean; quote?: boolean; upgrade?: boolean };
 }
 
 export type CommercialStatus = { enabled: false } | ActiveCommercialStatus;

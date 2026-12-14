@@ -8,7 +8,10 @@ import { formatNumber, interpolate, languageTags, translatePlural, type Language
 import { hasPaddleSandboxPortal, hasPaddleSandboxQuote } from '../lib/commercialExperience.ts';
 import { annualCommercialTerms, formatCommercialAmount, sameCommercialOffer } from '../lib/commercialOffers.ts';
 import { commercialReferencePlans, commercialReferencePrices } from '../lib/commercialReferenceCatalog.ts';
-import { openPaddleCheckout, openPaddlePortal, PaddleActionError, refreshPaddleStatus, type PaddleActionErrorCode } from '../services/paddleCheckout.ts';
+import {
+  openPaddleCheckout, openPaddlePortal, PaddleActionError, readRememberedPaddleUpgrade, refreshPaddleStatus,
+  type PaddleActionErrorCode,
+} from '../services/paddleCheckout.ts';
 import { commercialPlanOrder, type BillingPeriod, type CommercialPlanSummary, type PlanId } from '../types/commercial.ts';
 import type { ActiveCommercialStatus } from '../types/commercialUsage.ts';
 import { CommercialQuoteReview } from './CommercialQuoteReview.tsx';
@@ -142,9 +145,11 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
   const currentInterval = currentPlan === 'free' ? null : subscription?.billingPeriod ?? null;
   const quoteLaboratory = status?.paddleSandbox?.quote === true;
   const quoteEnabled = status !== null && hasPaddleSandboxQuote(status);
-  const [period, setPeriod] = useState<BillingPeriod>(() => (quoteEnabled && currentInterval) || 'month');
+  const upgradeEnabled = quoteEnabled && status?.paddleSandbox?.upgrade === true;
+  const [resumedUpgrade] = useState(() => upgradeEnabled ? readRememberedPaddleUpgrade(userId) : null);
+  const [period, setPeriod] = useState<BillingPeriod>(() => resumedUpgrade?.interval ?? ((quoteEnabled && currentInterval) || 'month'));
   const [reviewedPlan, setReviewedPlan] = useState<PlanId | null>(null);
-  const [quotedPlan, setQuotedPlan] = useState<PlanId | null>(null);
+  const [quotedPlan, setQuotedPlan] = useState<PlanId | null>(() => resumedUpgrade ? 'ultra' : null);
   const [action, setAction] = useState<'checkout' | 'portal' | null>(null);
   const [feedback, setFeedback] = useState<PaddleActionErrorCode | 'completed' | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -273,9 +278,11 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
           })}
         </div>
         {quoteEnabled && quotedPlan && currentPlan && <CommercialQuoteReview
-          key={JSON.stringify([userId, currentPlan, subscription?.id, subscription?.priceId, subscription?.status,
-            subscription?.periodEndsAt, subscription?.cancelAtPeriodEnd, quotedPlan, period, language])}
+          key={JSON.stringify([userId, quotedPlan, period])}
           id={quoteId} userId={userId} language={language} current={{ plan: currentPlan, interval: currentInterval }}
+          quoteScope={JSON.stringify([currentPlan, currentInterval, subscription?.id, subscription?.priceId,
+            subscription?.status, subscription?.periodStartsAt, subscription?.periodEndsAt, subscription?.cancelAtPeriodEnd])}
+          upgradeEnabled={upgradeEnabled}
           selection={quotedPlan === 'free' ? { plan: quotedPlan, interval: null } : { plan: quotedPlan, interval: period }} />}
         {!quoteEnabled && <p className="commercial-plans-unavailable" id={checkoutId}>{checkoutOffers.length ? payments.sandbox
           : portalEnabled ? payments.planChangesDisabled : copy.paymentsUnavailable}</p>}
