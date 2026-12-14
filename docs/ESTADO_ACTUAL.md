@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3B · Continuidad local de la conciliación Paddle Sandbox
+
+El ejecutor de Windows y macOS conserva el progreso privado de una cuenta sintética, relee un tramo solapado y confirma cada ventana completa. Una lectura parcial conserva el punto confirmado y los hallazgos abiertos quedan disponibles para revisión manual. El ensayo real de dos cuentas y una hora en Paddle Sandbox está autorizado para la Mac una vez verificada la copia comercial y preparada la clave dedicada de sólo lectura. En Windows quedaron pendientes la ubicación de un respaldo comercial verificable y la inspección de los volúmenes de Docker. [Procedimiento de retoma y alcance del ensayo](paddle-reconciliation-continuity-7c3b.md)
+
 ## Etapa 7C.3A · Informe de conciliación Paddle Sandbox
 
 El conciliador coteja el historial de una cuenta sintética en el laboratorio local con lecturas acotadas de Paddle Sandbox. Informa diferencias de eventos, pagos, cobertura, catálogo, ajustes y la asociación local con RevenueCat. La propuesta 011 agrega sólo una consulta de lectura. El informe no aplica reparaciones. La política de cambios de plan ya fue aprobada y queda para una entrega posterior, con los cambios diferidos sujetos al ensayo de fechas e importes en Paddle. [Guía de ejecución y continuidad](paddle-reconciliation-report-7c3a.md)

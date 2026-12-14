@@ -39,6 +39,7 @@ const classifications = {
   ambiguous_binding: 'high',
   revenuecat_mismatch: 'medium',
   provider_unverified: 'medium',
+  provider_not_found: 'medium',
   subscription_state_mismatch: 'high',
 } as const;
 type Code = keyof typeof classifications;
@@ -87,6 +88,11 @@ export function buildPaddleReconciliationReport(local: LocalPaddleReport, provid
     for (const value of values) {
       const id = value.id;
       if (!isId(id, prefix)) { unverified(); continue; }
+      if (value.lookup_status === 'not_found') {
+        add('provider_not_found', id);
+        complete = false;
+        continue;
+      }
       if (value.customer_id !== customerId || entries.has(id)) {
         entries.delete(id);
         ambiguous.add(id);
