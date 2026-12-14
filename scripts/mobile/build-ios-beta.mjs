@@ -145,16 +145,24 @@ function checkXcode(stage, args, sdk) {
   console.info('Xcode Release settings verified for ' + appId + ' (' + sdk + '), signing disabled.');
 }
 
+async function verifyCapacitorConfiguration(directory) {
+  const capacitor = JSON.parse(await readFile(join(directory, 'capacitor.config.json'), 'utf8'));
+  if (capacitor.appId !== appId || capacitor.appName !== name || capacitor.loggingBehavior !== 'none' ||
+      !isDeepStrictEqual(capacitor.server, webConfig.server) || !isDeepStrictEqual(capacitor.ios, webConfig.ios) ||
+      !Array.isArray(capacitor.packageClassList) ||
+      !['AppPlugin', 'CAPCameraPlugin'].every(plugin => capacitor.packageClassList.includes(plugin))) {
+    throw new Error('The iOS Beta copy is missing its network policy, Auth bridge or camera plugin');
+  }
+}
+
 async function verifyBuiltApp(stage, app, configuration, offlineSimulator) {
   const info = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', join(app, 'Info.plist')], { encoding: 'utf8' }));
-  const capacitor = JSON.parse(await readFile(join(app, 'capacitor.config.json'), 'utf8'));
   if (info.CFBundleIdentifier !== appId || info.CFBundleDisplayName !== name || info.CAPACITOR_DEBUG !== 'false' ||
       ['CFBundleURLTypes', 'NSAppTransportSecurity', 'NSLocalNetworkUsageDescription', 'NSBonjourServices'].some(key => key in info) ||
-      capacitor.appId !== appId || capacitor.appName !== name || capacitor.loggingBehavior !== 'none' ||
-      !isDeepStrictEqual(capacitor.server, webConfig.server) ||
       await exists(join(app, 'embedded.mobileprovision')) || await exists(join(app, '_CodeSignature'))) {
     throw new Error('The built app does not match the unsigned iOS Beta identity or network policy');
   }
+  await verifyCapacitorConfiguration(app);
   await verifyWebAssets(stage, join(app, 'public'), configuration, offlineSimulator);
   console.info('Built app identity, ATS, Capacitor configuration and embedded Beta web assets verified.');
 }
@@ -181,6 +189,7 @@ async function main() {
     await runNode('node_modules/@capacitor/cli/bin/capacitor', ['sync', 'ios'], { cwd: stage });
     await pinCapacitorSwiftPackage(stage);
     await verifyIosBetaProject(stage);
+    await verifyCapacitorConfiguration(join(stage, 'ios/App/App'));
     await verifyWebAssets(stage, join(stage, 'ios/App/App/public'), configuration, offlineSimulator);
     await run('plutil', ['-lint', join(stage, 'ios/App/App/Info.plist'), join(stage, 'ios/App/App/Beta.entitlements')]);
     if (mode === '--prepare-only') {
