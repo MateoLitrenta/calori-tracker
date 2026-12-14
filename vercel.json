@@ -11,7 +11,8 @@
       "codex/paddle-reconciliation-continuity-7c3b": false,
       "codex/paddle-disputes-7c3c": false,
       "codex/paddle-subscription-quotes-7c3d1": false,
-      "codex/paddle-upgrade-settlement-7c3d2": false
+      "codex/paddle-upgrade-settlement-7c3d2": false,
+      "codex/paddle-billing-cycle-7c3d3": false
     }
   },
   "rewrites": [

@@ -44,6 +44,7 @@ function QuoteTerms({ quote, language }: { quote: Exclude<CommercialQuote, { sta
   const label = commercialQuoteCopy[language];
   const common = commercialCopy[language];
   const afterSettlement = quote.transition === 'purchase' || quote.transition === 'upgrade';
+  const { billingCycle, coverage, historicalPrice } = quote;
   const preservedBenefits = [
     common.capabilities.manual,
     ...(['mealEstimate', 'coach', 'workoutEstimate', 'dictation', 'goals'] as const)
@@ -74,6 +75,27 @@ function QuoteTerms({ quote, language }: { quote: Exclude<CommercialQuote, { sta
         <dd><QuoteDate value={quote.renewsAt}
           fallback={quote.transition === 'cancel' ? label.notApplicable : label.dateUnavailable} language={language} /></dd>
       </div>
+      {billingCycle && coverage && historicalPrice && historicalPrice.id !== quote.current.price?.id && <>
+        <div>
+          <dt>{label.currentBillingCycle}</dt>
+          <dd><QuoteDate value={billingCycle.startsAt} fallback={label.dateUnavailable} language={language} /> –{' '}
+            <QuoteDate value={billingCycle.endsAt} fallback={label.dateUnavailable} language={language} /></dd>
+        </div>
+        <div>
+          <dt>{label.effectiveCoverage}</dt>
+          <dd><QuoteDate value={coverage.startsAt} fallback={label.dateUnavailable} language={language} /> –{' '}
+            <QuoteDate value={coverage.endsAt} fallback={label.dateUnavailable} language={language} /></dd>
+        </div>
+        {quote.transition === 'cancel' && <div>
+          <dt>{label.currentRenewal}</dt>
+          <dd><QuoteDate value={billingCycle.renewsAt} fallback={label.dateUnavailable} language={language} /></dd>
+        </div>}
+        <div>
+          <dt>{label.historicalPrice}</dt>
+          <dd>{common.plans[historicalPrice.plan]} · {common.periods[historicalPrice.billingPeriod]} ·{' '}
+            {formatCommercialAmount(language, historicalPrice.amountCents, historicalPrice.currency)}</dd>
+        </div>
+      </>}
       <div>
         <dt>{label.expiresAt}</dt>
         <dd><QuoteDate value={quote.expiresAt} fallback={label.dateUnavailable} language={language} /></dd>

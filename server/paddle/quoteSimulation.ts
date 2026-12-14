@@ -4,8 +4,8 @@ type Price = NonNullable<PaddleQuoteBinding['source']>;
 const simulatedTax = (subtotal: number) => Math.round(subtotal / 10);
 
 export function simulatedPaddleProration(binding: PaddleQuoteBinding, now: number) {
-  if (!binding.source || !binding.target || !binding.periodStartsAt || !binding.periodEndsAt) return null;
-  const start = Date.parse(binding.periodStartsAt), end = Date.parse(binding.periodEndsAt);
+  if (!binding.source || !binding.target || !binding.billingPeriodStartsAt || !binding.billingPeriodEndsAt) return null;
+  const start = Date.parse(binding.billingPeriodStartsAt), end = Date.parse(binding.billingPeriodEndsAt);
   const remaining = (end - now) / (end - start);
   if (!(remaining > 0 && remaining <= 1)) return null;
   const oldSubtotalCents = Math.round(binding.source.amountCents * remaining);
@@ -41,14 +41,14 @@ function transaction(price: Price, starts: string, ends: string, subtotal: numbe
 /** In-process fixture. Its numbers and tax rate are synthetic and it has no network transport. */
 export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null, now: number): PaddleQuoteProvider {
   function subscription(id: string, price: Price) {
-    if (!binding || id !== binding.subscriptionId || !binding.periodStartsAt || !binding.periodEndsAt) {
+    if (!binding || id !== binding.subscriptionId || !binding.billingPeriodStartsAt || !binding.billingPeriodEndsAt) {
       throw new Error('Missing synthetic quote subscription');
     }
     return {
       id, customer_id: binding.customerId, status: 'active', currency_code: 'USD', collection_mode: 'automatic',
-      discount: null, scheduled_change: null, updated_at: binding.providerUpdatedAt, next_billed_at: binding.periodEndsAt,
+      discount: null, scheduled_change: null, updated_at: binding.providerUpdatedAt, next_billed_at: binding.billingPeriodEndsAt,
       billing_cycle: { interval: price.interval, frequency: 1 },
-      current_billing_period: { starts_at: binding.periodStartsAt, ends_at: binding.periodEndsAt },
+      current_billing_period: { starts_at: binding.billingPeriodStartsAt, ends_at: binding.billingPeriodEndsAt },
       items: [item(price)],
     };
   }
@@ -59,13 +59,13 @@ export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null,
       return subscription(id, binding.source);
     },
     async previewSubscription(id, request) {
-      if (!binding?.source || !binding.target || !binding.periodStartsAt || !binding.periodEndsAt ||
+      if (!binding?.source || !binding.target || !binding.billingPeriodStartsAt || !binding.billingPeriodEndsAt ||
         request.method !== 'PATCH' || request.path !== `/subscriptions/${id}/preview` ||
         request.body.proration_billing_mode !== 'prorated_immediately' || request.body.on_payment_failure !== 'prevent_change' ||
         request.body.items.length !== 1 || request.body.items[0].price_id !== binding.target.priceId || request.body.items[0].quantity !== 1) {
         throw new Error('Unexpected synthetic quote request');
       }
-      const starts = Date.parse(binding.periodStartsAt), ends = Date.parse(binding.periodEndsAt);
+      const starts = Date.parse(binding.billingPeriodStartsAt), ends = Date.parse(binding.billingPeriodEndsAt);
       const split = simulatedPaddleProration(binding, now);
       if (!split) throw new Error('Synthetic quote outside the eligible period');
       const credit = split.oldSubtotalCents + split.oldTaxCents;
@@ -80,9 +80,9 @@ export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null,
           charge: { currency_code: 'USD', amount: String(charge) },
           result: { currency_code: 'USD', action: 'charge', amount: String(net) },
         },
-        immediate_transaction: transaction(binding.target, new Date(now).toISOString(), binding.periodEndsAt,
+        immediate_transaction: transaction(binding.target, new Date(now).toISOString(), binding.billingPeriodEndsAt,
           split.newSubtotalCents - split.oldSubtotalCents, split.newTaxCents - split.oldTaxCents, creditOnAccount),
-        next_transaction: transaction(binding.target, binding.periodEndsAt, new Date(ends + (ends - starts)).toISOString(),
+        next_transaction: transaction(binding.target, binding.billingPeriodEndsAt, new Date(ends + (ends - starts)).toISOString(),
           binding.target.amountCents, simulatedTax(binding.target.amountCents), 0),
       };
     },

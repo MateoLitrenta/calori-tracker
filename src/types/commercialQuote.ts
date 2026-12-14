@@ -36,6 +36,9 @@ interface CommercialAvailableQuote {
   target: CommercialQuotePlan;
   currency: 'USD';
   money: CommercialQuoteMoney;
+  coverage: { startsAt: string; endsAt: string } | null;
+  billingCycle: { startsAt: string; endsAt: string; renewsAt: string } | null;
+  historicalPrice: CommercialPrice | null;
   effectiveAt: string | null;
   renewsAt: string | null;
   expiresAt: string;

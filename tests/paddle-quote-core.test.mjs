@@ -120,6 +120,68 @@ function fixture(currentPlan = 'pro', interval = 'month', selection = { plan: 'u
   return { input: { ownerId: userId, selection, status, binding, secret, now, provider }, canonical, preview, calls, source, target };
 }
 
+function splitCoverageFixture(interval, selection) {
+  const scenario = fixture('ultra', interval, selection);
+  const coverageStart = '2026-12-08T00:00:00.000001Z';
+  const { binding, status } = scenario.input;
+  const context = {
+    ...binding, status: 'eligible', periodStartsAt: coverageStart, historical: offer('pro', interval, true),
+  };
+  scenario.input.binding = readPaddleQuoteBinding(context);
+  assert.ok(scenario.input.binding);
+  status.entitlements.subscription.periodStartsAt = coverageStart;
+  return { ...scenario, context, coverageStart };
+}
+
+test('post-upgrade projections distinguish the established cycle, effective right, prices and potential application', async () => {
+  const cases = [
+    ['month', { plan: 'pro', interval: 'month' }, 'downgrade'],
+    ['month', { plan: 'ultra', interval: 'year' }, 'interval_change'],
+    ['year', { plan: 'ultra', interval: 'month' }, 'interval_change'],
+    ['year', { plan: 'pro', interval: 'month' }, 'plan_and_interval'],
+    ['month', { plan: 'free', interval: null }, 'cancel'],
+  ];
+  for (const [interval, selection, transition] of cases) {
+    const { input, calls, source, coverageStart } = splitCoverageFixture(interval, selection);
+    const quote = await buildPaddleQuote(input);
+    const { start, end } = cycle[interval];
+    assert.equal(quote.status, 'projection');
+    assert.equal(quote.transition, transition);
+    assert.equal(quote.source, 'policy');
+    assert.equal(quote.quoteToken, null);
+    assert.equal(quote.current.price.id, source.internalPriceId);
+    assert.equal(quote.historicalPrice.id, offer('pro', interval, true).internalPriceId);
+    assert.deepEqual(quote.billingCycle, { startsAt: start, endsAt: end, renewsAt: end });
+    assert.deepEqual(quote.coverage, { startsAt: coverageStart, endsAt: end });
+    assert.equal(quote.effectiveAt, end);
+    assert.equal(quote.renewsAt, transition === 'cancel' ? null : end);
+    assert.equal(quote.money.nextChargeCents, null);
+    assert.equal(quote.quota.monthly.used, input.status.usage.monthly.used);
+    assert.deepEqual(calls, [['GET', subscriptionId]]);
+  }
+});
+
+test('incomplete split bindings, mismatched historical plans, and unverified provider dates fail closed', async () => {
+  const selection = { plan: 'pro', interval: 'month' };
+  const { input, canonical, context } = splitCoverageFixture('month', selection);
+  const { historical, ...incomplete } = context;
+  assert.equal(readPaddleQuoteBinding(incomplete), null);
+  assert.equal(readPaddleQuoteBinding({ ...context, historical: { ...historical, interval: 'year' } }), null);
+  assert.equal(readPaddleQuoteBinding({ ...context, historical: context.source }), null);
+  assert.equal(readPaddleQuoteBinding({ ...context, billingPeriodStartsAt: '2026-12-09T00:00:00Z' }), null);
+  assert.equal(readPaddleQuoteBinding({ ...context, billingPeriodEndsAt: '2027-01-02T00:00:00Z' }), null);
+  assert.equal(readPaddleQuoteBinding({ ...context, periodEndsAt: '2027-01-01T00:00:00.000001Z' }), null);
+
+  for (const bad of [
+    { ...canonical, next_billed_at: null },
+    { ...canonical, next_billed_at: '2027-01-01T00:00:00.000001Z' },
+    { ...canonical, current_billing_period: { ...canonical.current_billing_period, starts_at: context.periodStartsAt } },
+  ]) {
+    const provider = { ...input.provider, readSubscription: async () => bad };
+    assert.deepEqual(await buildPaddleQuote({ ...input, provider }), { status: 'unavailable', reason: 'not_eligible' });
+  }
+});
+
 test('monthly upgrade reads historical Paddle terms and quotes only the approved target from the provider', async () => {
   const { input, calls, source, target } = fixture();
   const originalStatus = structuredClone(input.status);

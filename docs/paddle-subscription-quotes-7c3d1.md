@@ -4,6 +4,8 @@ Mi suscripción conserva el comparador, el selector mensual/anual, la oferta vig
 
 El modo de [ejecución simulada 7C.3D.2](paddle-upgrade-settlement-7c3d2.md) habilita la confirmación explícita para un upgrade Pro → Ultra en el mismo intervalo.
 
+La [propuesta 015 de 7C.3D.3](paddle-billing-cycle-7c3d3.md) agrega al contrato el ciclo de facturación, la cobertura efectiva y el precio histórico. La revisión muestra ambos períodos cuando difieren después de un upgrade.
+
 ## Política que aplica la cotización
 
 | Transición | Momento previsto | Tratamiento del importe |
