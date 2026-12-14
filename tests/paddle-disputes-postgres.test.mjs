@@ -329,9 +329,12 @@ test('Paddle disputes preserve the original ledger and only restore an eligible 
 
   await t.test('an expired period and an effective cancellation block restoration', async () => {
     const elapsed = await lab.seed({ start: lab.at(-31 * day), end: lab.at(-day / 2) });
-    await lab.deliver(lab.reverseEvidence(elapsed, (await lab.revoke(elapsed)).funds).data);
+    const expiredReverse = lab.reverseEvidence(elapsed, (await lab.revoke(elapsed)).funds);
+    await lab.deliver(expiredReverse.data);
     assert.equal(await lab.plan(elapsed), 'free');
-    assert.ok((await lab.disputes(elapsed)).every(entry => entry.restored_at === null));
+    const [expiredDispute] = await lab.disputes(elapsed);
+    assert.equal(expiredDispute.reversal_id, expiredReverse.reverse.id, 'the confirmed financial link survives an expired entitlement');
+    assert.equal(expiredDispute.restored_at, null);
 
     const account = await lab.seed();
     const { data } = lab.reverseEvidence(account, (await lab.revoke(account)).funds);
@@ -426,7 +429,7 @@ test('native PostgreSQL installs the dispute proposal with an isolated read-only
     sql(`insert into auth.users(id,email) values ('${owner}','calori-staging-dispute@example.test');
       insert into commercial_private.paddle_accounts (environment,user_id,customer_id) values ('sandbox','${owner}','${customer}');`);
     const report = JSON.parse(sql(`begin read only; set local role service_role;
-      select public.read_paddle_report_snapshot('${owner}',now()-interval 'hour',now()); rollback;`));
+      select public.read_paddle_report_snapshot('${owner}',now()-interval '1 hour',now()); rollback;`));
     assert.equal(report.account.customerId, customer);
     assert.deepEqual(report.disputes, []);
   });
