@@ -276,3 +276,11 @@ test('a known subscription keeps its title and shows the consumption skeleton du
   assert.match(markup, /Actualizando tu consumo/);
   assert.doesNotMatch(markup, /<progress/);
 });
+
+test('Mi suscripción links to the quote review only when the laboratory exposes it', () => {
+  const value = status('ultra', 1, { ...subscription, source: 'web' });
+  assert.doesNotMatch(render({ status: 'ready', value }), /Comparar planes y cotizar/);
+  value.paddleSandbox = { quote: true, portal: false, checkout: false };
+  assert.match(render({ status: 'ready', value }), /Comparar planes y cotizar/);
+  assert.match(render({ status: 'ready', value }, 'en'), /Compare plans and get a quote/);
+});

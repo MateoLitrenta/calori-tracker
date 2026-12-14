@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3D.1 · Cotización de cambios de suscripción
+
+El laboratorio de cotizaciones resuelve el vínculo comercial y los precios versionados con la propuesta 013 de solo lectura. Mi suscripción distingue una vista previa simulada con prorrateo de una proyección de cambio al renovar. El consumo se conserva y la confirmación permanece deshabilitada. La verificación contra Paddle Sandbox real requiere autorización independiente. [Contrato, pruebas y retoma](paddle-subscription-quotes-7c3d1.md)
+
 ## Etapa 7C.3C · Disputas, contracargos y reversos de cobertura
 
 La propuesta comercial 012 registra las decisiones sobre ajustes en el laboratorio Sandbox y permite restaurar el período original cuando se confirma un reverso y la cobertura conserva vigencia. El conciliador informa la evidencia y las razones que impiden una restauración. La validación en Windows utiliza datos sintéticos y bases descartables. La consulta en Paddle Sandbox real sigue reservada a la retoma autorizada desde macOS. [Matriz y procedimiento](paddle-disputes-7c3c.md)

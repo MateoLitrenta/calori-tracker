@@ -3,13 +3,15 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { commercialCopy } from '../i18n/commercial.ts';
 import { commercialPaymentsCopy } from '../i18n/commercialPayments.ts';
 import { commercialPlansCopy } from '../i18n/commercialPlans.ts';
+import { commercialQuoteCopy } from '../i18n/commercialQuote.ts';
 import { formatNumber, interpolate, languageTags, translatePlural, type Language } from '../i18n/language.ts';
-import { hasPaddleSandboxPortal } from '../lib/commercialExperience.ts';
+import { hasPaddleSandboxPortal, hasPaddleSandboxQuote } from '../lib/commercialExperience.ts';
 import { annualCommercialTerms, formatCommercialAmount, sameCommercialOffer } from '../lib/commercialOffers.ts';
 import { commercialReferencePlans, commercialReferencePrices } from '../lib/commercialReferenceCatalog.ts';
 import { openPaddleCheckout, openPaddlePortal, PaddleActionError, refreshPaddleStatus, type PaddleActionErrorCode } from '../services/paddleCheckout.ts';
 import { commercialPlanOrder, type BillingPeriod, type CommercialPlanSummary, type PlanId } from '../types/commercial.ts';
 import type { ActiveCommercialStatus } from '../types/commercialUsage.ts';
+import { CommercialQuoteReview } from './CommercialQuoteReview.tsx';
 import SegmentedControl from './SegmentedControl';
 import './CommercialPlans.css';
 
@@ -135,8 +137,14 @@ function PlanChangePreview({ id, current, next, language }: {
 }
 
 export function CommercialPlans({ status, userId, language, onClose }: CommercialPlansProps) {
-  const [period, setPeriod] = useState<BillingPeriod>('month');
+  const currentPlan = status?.entitlements.plan;
+  const subscription = status?.entitlements.subscription;
+  const currentInterval = currentPlan === 'free' ? null : subscription?.billingPeriod ?? null;
+  const quoteLaboratory = status?.paddleSandbox?.quote === true;
+  const quoteEnabled = status !== null && hasPaddleSandboxQuote(status);
+  const [period, setPeriod] = useState<BillingPeriod>(() => (quoteEnabled && currentInterval) || 'month');
   const [reviewedPlan, setReviewedPlan] = useState<PlanId | null>(null);
+  const [quotedPlan, setQuotedPlan] = useState<PlanId | null>(null);
   const [action, setAction] = useState<'checkout' | 'portal' | null>(null);
   const [feedback, setFeedback] = useState<PaddleActionErrorCode | 'completed' | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -146,15 +154,15 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
   const checkoutId = useId();
   const comparisonId = useId();
   const changeId = useId();
+  const quoteId = useId();
   const copy = commercialPlansCopy[language];
+  const quoteCopy = commercialQuoteCopy[language];
   const payments = commercialPaymentsCopy[language];
   const shared = commercialCopy[language];
-  const currentPlan = status?.entitlements.plan;
-  const subscription = status?.entitlements.subscription;
   const catalog = status?.entitlements.catalog ?? commercialReferencePlans;
   const ordered = commercialPlanOrder.flatMap(plan => catalog.filter(summary => summary.plan === plan));
   const currentSummary = ordered.find(summary => summary.plan === currentPlan);
-  const checkoutOffers = status?.paddleSandbox?.checkout === true && currentPlan === 'free'
+  const checkoutOffers = !quoteLaboratory && status?.paddleSandbox?.checkout === true && currentPlan === 'free'
     ? status.entitlements.prices.filter(offer => offer.billingPeriod === period && offer.amountCents > 0 &&
       commercialReferencePrices.some(approved => sameCommercialOffer(approved, offer)))
     : [];
@@ -224,7 +232,8 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
         {subscription?.status === 'active' && subscription.source !== 'manual' &&
           <p className="commercial-plans-unavailable">{copy.currentBilling}</p>}
         <SegmentedControl className="commercial-plan-period segmented-control--glass" label={copy.billingPeriod}
-          options={periods.map(value => ({ value, label: shared.periods[value] }))} value={period} onChange={setPeriod} />
+          options={periods.map(value => ({ value, label: shared.periods[value] }))} value={period}
+          onChange={value => { setPeriod(value); setQuotedPlan(null); }} />
         <div className="commercial-plan-cards">
           {ordered.map(summary => {
             const { plan } = summary;
@@ -232,7 +241,8 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
             const name = shared.plans[plan];
             const canPurchase = feedback !== 'completed'
               && checkoutOffers.some(offer => offer.plan === plan);
-            const canManage = portalEnabled && current && plan !== 'free';
+            const canManage = !quoteEnabled && portalEnabled && current && plan !== 'free';
+            const canQuote = quoteEnabled && (!current || (plan !== 'free' && currentInterval !== period));
             const compared = !current && currentSummary;
             const relation = currentPlan && commercialPlanOrder.indexOf(plan) > commercialPlanOrder.indexOf(currentPlan)
               ? copy.reviewUpgrade : copy.reviewDowngrade;
@@ -245,10 +255,13 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
               </div>
               <PlanPrice language={language} period={period} plan={plan} />
               <PlanHighlights summary={summary} language={language} />
-              {canPurchase || canManage ? <button className="commercial-plan-action" type="button"
+              {canQuote ? <button className="commercial-plan-action" type="button" aria-expanded={quotedPlan === plan}
+                aria-controls={quotedPlan === plan ? quoteId : undefined} onClick={() => setQuotedPlan(plan)}>
+                {current ? quoteCopy.selectPeriod : interpolate(quoteCopy.selectPlan, { plan: name })}
+              </button> : canPurchase || canManage ? <button className="commercial-plan-action" type="button"
                 disabled={Boolean(action)} onClick={() => { void startPaddle(plan, canManage); }} aria-describedby={checkoutId}>
                 {canManage ? copy.managePlan : interpolate(copy.subscribe, { plan: name })}
-              </button> : compared && <div className="commercial-plan-preview">
+              </button> : !quoteEnabled && compared && <div className="commercial-plan-preview">
                 <button className="commercial-plan-action" type="button" aria-expanded={isReviewed}
                   aria-controls={isReviewed ? previewId : undefined}
                   onClick={() => setReviewedPlan(value => value === plan ? null : plan)}>
@@ -259,8 +272,13 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
             </article>;
           })}
         </div>
-        <p className="commercial-plans-unavailable" id={checkoutId}>{checkoutOffers.length ? payments.sandbox
-          : portalEnabled ? payments.planChangesDisabled : copy.paymentsUnavailable}</p>
+        {quoteEnabled && quotedPlan && currentPlan && <CommercialQuoteReview
+          key={JSON.stringify([userId, currentPlan, subscription?.id, subscription?.priceId, subscription?.status,
+            subscription?.periodEndsAt, subscription?.cancelAtPeriodEnd, quotedPlan, period, language])}
+          id={quoteId} userId={userId} language={language} current={{ plan: currentPlan, interval: currentInterval }}
+          selection={quotedPlan === 'free' ? { plan: quotedPlan, interval: null } : { plan: quotedPlan, interval: period }} />}
+        {!quoteEnabled && <p className="commercial-plans-unavailable" id={checkoutId}>{checkoutOffers.length ? payments.sandbox
+          : portalEnabled ? payments.planChangesDisabled : copy.paymentsUnavailable}</p>}
         {action && <p role="status" className="commercial-plans-unavailable">{action === 'portal' ? payments.openingPortal : payments.openingCheckout}</p>}
         {feedback === 'completed' && <div className="commercial-plans-payment"><p role="status">{payments.received}</p>
           <button type="button" className="commercial-plan-action" onClick={() => refreshPaddleStatus(userId)}>{payments.refresh}</button>

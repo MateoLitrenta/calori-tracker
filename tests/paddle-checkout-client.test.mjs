@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { supabase } from '../src/lib/supabase.ts';
-import { openPaddleCheckout, openPaddlePortal } from '../src/services/paddleCheckout.ts';
+import { getPaddleSubscriptionQuote, openPaddleCheckout, openPaddlePortal } from '../src/services/paddleCheckout.ts';
 import { replaceDictationGlobal } from './fixtures/coach-dictation.mjs';
 
 const transactionId = 'txn_' + 'a'.repeat(26);
@@ -17,8 +17,31 @@ test('native laboratory never requests a Paddle checkout or portal and never loa
     signal, beforeOpen: () => assert.fail('Native checkout opened'),
   }), { code: 'unavailable' });
   await assert.rejects(openPaddlePortal('account-a', signal), { code: 'unavailable' });
+  await assert.rejects(getPaddleSubscriptionQuote('account-a', { plan: 'ultra', interval: 'year' }, 'es', signal), { code: 'unavailable' });
   assert.equal(sessionRead.mock.callCount(), 0);
   assert.equal(request.mock.callCount(), 0);
+});
+
+test('the quote client sends only plan and interval and discards a response after account changes', async t => {
+  let owner = 'account-a';
+  t.mock.method(supabase.auth, 'getSession', async () => session(owner));
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ status: 'unavailable', reason: 'review_required' }));
+  const signal = new AbortController().signal;
+  const wanted = { plan: 'ultra', interval: 'year', subscriptionId: 'ignored', amount: 1 };
+  assert.deepEqual(await getPaddleSubscriptionQuote('account-a', wanted, 'es', signal),
+    { status: 'unavailable', reason: 'review_required' });
+  const [path, init] = request.mock.calls[0].arguments;
+  assert.equal(path, '/api/commercial/quote?lang=es');
+  assert.equal(init.method, 'POST');
+  assert.equal(init.cache, 'no-store');
+  assert.equal(init.headers.Authorization, 'Bearer synthetic');
+  assert.deepEqual(JSON.parse(init.body), { plan: 'ultra', interval: 'year' });
+
+  request.mock.mockImplementation(async () => {
+    owner = 'account-b';
+    return Response.json({ status: 'unavailable', reason: 'review_required' });
+  });
+  await assert.rejects(getPaddleSubscriptionQuote('account-a', wanted, 'en', signal), { code: 'session' });
 });
 
 test('a server-created Sandbox transaction goes to Paddle by reference and dismissal and logout cannot grant access', async t => {

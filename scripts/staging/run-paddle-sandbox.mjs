@@ -3,16 +3,22 @@ import { pipeline } from 'node:stream/promises';
 import { createServer } from 'vite';
 import checkout from '../../api/commercial/checkout.ts';
 import portal from '../../api/commercial/portal.ts';
+import quote from '../../api/commercial/quote.ts';
 import status from '../../api/commercial/status.ts';
 import webhook from '../../api/commercial/paddle/webhook.ts';
 import { getPaddleSandboxConfig } from '../../server/paddle/client.ts';
+import { paddleQuoteLaboratoryEnabled, paddleQuoteOrigin } from '../../server/paddle/quoteLaboratory.ts';
 
-const config = getPaddleSandboxConfig();
-if (!config || !process.env.SUPABASE_AI_SECRET_KEY) {
+const quoteMode = paddleQuoteLaboratoryEnabled();
+const origin = quoteMode ? paddleQuoteOrigin : getPaddleSandboxConfig()?.checkoutOrigin;
+if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE_QUOTE_MODE !== undefined && !quoteMode)) {
   process.exitCode = 1;
   console.error('Falta la configuración local de Paddle Sandbox o el checkout apunta a otro Supabase.');
 } else {
-  const routes = new Map([
+  const routes = quoteMode ? new Map([
+    ['/api/commercial/status', status],
+    ['/api/commercial/quote', quote],
+  ]) : new Map([
     ['/api/commercial/status', status],
     ['/api/commercial/checkout', checkout],
     ['/api/commercial/portal', portal],
@@ -24,9 +30,13 @@ if (!config || !process.env.SUPABASE_AI_SECRET_KEY) {
       name: 'calori-paddle-sandbox-api',
       configureServer(vite) {
         vite.middlewares.use(async (incoming, outgoing, next) => {
-          const url = new URL(incoming.url, config.checkoutOrigin);
+          const url = new URL(incoming.url, origin);
           const handler = routes.get(url.pathname);
-          if (!handler) return next();
+          if (!handler) {
+            if (!quoteMode || !url.pathname.startsWith('/api/commercial/')) return next();
+            outgoing.writeHead(404, { 'Cache-Control': 'no-store' }).end();
+            return;
+          }
           try {
             const method = incoming.method;
             const headers = new Headers();
@@ -49,5 +59,5 @@ if (!config || !process.env.SUPABASE_AI_SECRET_KEY) {
     }],
   });
   await server.listen();
-  console.log('Calori Paddle Sandbox · ' + config.checkoutOrigin + '/app');
+  console.log((quoteMode ? 'Calori · cotizaciones simuladas · ' : 'Calori Paddle Sandbox · ') + origin + '/app');
 }
