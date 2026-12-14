@@ -93,8 +93,9 @@ export async function smokeIos({ appPath, bundleId, artifactsDirectory, forceDis
     device = await selectDevice(useDisposable);
     console.info('iOS simulator: using ' + device.name + ' (' + device.runtime + ')');
     if (device.state !== 'Booted') await simctl('boot', ['boot', device.udid]);
-    // Fresh hosted simulators can take several minutes to migrate system data.
-    await simctl('wait for boot', ['bootstatus', device.udid, '-b'], 480_000);
+    // Give a fresh simulator's first-boot data migration time to finish before installing.
+    const bootTimeout = device.disposable ? 720_000 : 480_000;
+    await simctl('wait for boot', ['bootstatus', device.udid, '-b'], bootTimeout);
     await simctl('install app', ['install', device.udid, appPath]);
     installed = true;
 

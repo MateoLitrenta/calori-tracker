@@ -141,7 +141,7 @@ jobs:
           mkdir -p mobile-artifacts
           ditto -c -k --sequesterRsrc --keepParent ios/build/simulator/Build/Products/Debug-iphonesimulator/App.app mobile-artifacts/Calori-Lab-Simulator.zip
       - name: Install and launch the synthetic simulator app
-        timeout-minutes: 12
+        timeout-minutes: 17
         run: node scripts/mobile/smoke-ios.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

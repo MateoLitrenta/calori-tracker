@@ -41,6 +41,14 @@ En frío, `SceneDelegate` pasa las actividades de conexión a Capacitor, cuyo pr
 
 La compilación y el arranque de Calori Lab se verifican en su propio job. La prueba del simulador Beta acredita su empaquetado y arranque sintético. Apple Developer, Universal Links alojados y la instalación en un iPhone tienen controles de aceptación propios.
 
+### Seguimiento de CI · 8D.7A.1
+
+El primer intento de la ejecución `49324958514`, para `931234230c3689f9e4da2eeebb66b9899665af98`, aprobó distribución y Android. GitHub canceló los dos jobs macOS después de 15 min 01 s en cola. Ambos registraron cero pasos, cero tiempo de ejecución y `runner_id: 0`. Las anotaciones identificaron una falta de asignación de runners alojados y capacidad limitada en macOS ARM64. El repositorio es público y usa runners estándar. [Ejecución inicial](https://github.com/MateoLitrenta/calori-tracker/actions/runs/49324958514/attempts/1) · [Facturación de Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+
+Se reintentaron exclusivamente los dos jobs cancelados. Beta compiló sin firma con Xcode 26.6 y SDK de simulador 26.5. Se verificaron el Bundle ID efectivo `app.caloritracker.beta`, ATS, la configuración de plugins de Capacitor y los recursos web sintéticos aislados. El simulador siguió migrando datos en `com.apple.locationd.migrator` al vencer el límite de ocho minutos, antes de instalar Calori Beta. En una corrida previa el mismo runtime necesitó 7 min 35 s para quedar listo y casi 10 min para completar la prueba. [Log del reintento Beta](https://github.com/MateoLitrenta/calori-tracker/actions/runs/49324958514/job/151792054440) · [Arranque de referencia](https://github.com/MateoLitrenta/calori-tracker/actions/runs/49193348487/job/151333476157)
+
+Los simuladores descartables disponen de 12 minutos para completar el primer arranque y el paso de Lab tiene 17 minutos para incluir instalación, apertura y captura. La prueba sigue exigiendo arranque completo, instalación, proceso activo y captura antes de acreditar el resultado. El [PR #153](https://github.com/MateoLitrenta/calori-tracker/pull/153) registra el SHA y los resultados de la corrida de cierre.
+
 ## Retoma en la Mac
 
 ### Preparar una copia para Xcode
