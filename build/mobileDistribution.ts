@@ -166,12 +166,32 @@ export function renderBetaAssetLinks(androidCertificateSha256: unknown) {
   }];
 }
 
+function appleAssociation(appleAppIdPrefix: unknown, paths: string[]) {
+  if (typeof appleAppIdPrefix !== 'string' || !/^[A-Z0-9]{10}$/.test(appleAppIdPrefix)) {
+    throw new Error('Invalid Calori Beta association signing identifiers');
+  }
+  return {
+    applinks: {
+      details: [{
+        appIDs: [appleAppIdPrefix + '.' + distributionProfiles.beta.appId],
+        components: paths.map(path => ({ '/': path })),
+      }],
+    },
+  };
+}
+
+/** iOS-only review payload for the fixed Beta hostname and return paths. */
+export function renderBetaAppleAssociation(appleAppIdPrefix: unknown) {
+  return {
+    host: new URL(betaDistributionDestination.apiOrigin).hostname,
+    files: { [betaAssociationPaths.apple]: appleAssociation(appleAppIdPrefix, Object.values(mobileAuthReturnPaths)) },
+  };
+}
+
 /** Prepare public association payloads locally. The deployment and native signing stay separate. */
 export function renderBetaAssociations(configuration: MobileCallbacks & { channel: 'beta' },
   appleAppIdPrefix: unknown, androidCertificateSha256: unknown) {
-  if (configuration.channel !== 'beta' || typeof appleAppIdPrefix !== 'string' || !/^[A-Z0-9]{10}$/.test(appleAppIdPrefix)) {
-    throw new Error('Invalid Calori Beta association signing identifiers');
-  }
+  if (configuration.channel !== 'beta') throw new Error('Invalid Calori Beta association signing identifiers');
   const authOrigin = httpsOrigin(URL.parse(configuration.authCallback)?.origin);
   if (configuration.authCallback !== authOrigin.origin + mobileAuthReturnPaths.callback ||
       configuration.recoveryCallback !== authOrigin.origin + mobileAuthReturnPaths.recovery ||
@@ -179,19 +199,12 @@ export function renderBetaAssociations(configuration: MobileCallbacks & { channe
       (authOrigin.origin !== betaDistributionDestination.apiOrigin && matchesDomain(authOrigin.hostname, productionWebHosts))) {
     throw invalid();
   }
-  const { appId, android, ios } = distributionContract(configuration);
+  const { android, ios } = distributionContract(configuration);
   return {
     host: android.appLinks.host,
     native: { android, ios },
     files: {
-      [betaAssociationPaths.apple]: {
-        applinks: {
-          details: [{
-            appIDs: [appleAppIdPrefix + '.' + appId],
-            components: android.appLinks.paths.map(path => ({ '/': path })),
-          }],
-        },
-      },
+      [betaAssociationPaths.apple]: appleAssociation(appleAppIdPrefix, android.appLinks.paths),
       [betaAssociationPaths.android]: renderBetaAssetLinks(androidCertificateSha256),
     },
   };

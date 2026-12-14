@@ -68,16 +68,14 @@ function renderIosInfo(info) {
     throw new Error('The iOS release template must omit lab networking.');
   }
   const renamed = replaceOnce(info, /(<key>CFBundleDisplayName<\/key>\s*<string>)Calori Lab(<\/string>)/g, '$1' + name + '$2');
-  return replaceOnce(renamed, /^[ \t]+<key>CFBundleURLTypes<\/key>\s*<array>[\s\S]*?<\/dict>\s*<\/array>\r?\n/gm, '');
+  const noDebug = replaceOnce(renamed, /(<key>CAPACITOR_DEBUG<\/key>\s*<string>)\$\(CAPACITOR_DEBUG\)(<\/string>)/g, '$1false$2');
+  return replaceOnce(noDebug, /^[ \t]+<key>CFBundleURLTypes<\/key>\s*<array>[\s\S]*?<\/dict>\s*<\/array>\r?\n/gm, '');
 }
 
-export function renderBetaNativePlan({ androidManifest, androidStrings, androidGradle, iosInfo }) {
-  const files = {
-    'android/AndroidManifest.xml': renderAndroidManifest(androidManifest),
-    'android/strings.xml': renderAndroidStrings(androidStrings),
-    'android/build.gradle': renderUnsignedAndroidGradle(androidGradle),
-    'ios/CaloriBeta/Info.plist': renderIosInfo(iosInfo),
-    'ios/CaloriBeta/Beta.entitlements': [
+export function renderIosBetaInputs(iosInfo) {
+  return {
+    info: renderIosInfo(iosInfo),
+    entitlements: [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
       '<plist version="1.0">',
@@ -88,6 +86,17 @@ export function renderBetaNativePlan({ androidManifest, androidStrings, androidG
       '</plist>',
       '',
     ].join('\n'),
+  };
+}
+
+export function renderBetaNativePlan({ androidManifest, androidStrings, androidGradle, iosInfo }) {
+  const ios = renderIosBetaInputs(iosInfo);
+  const files = {
+    'android/AndroidManifest.xml': renderAndroidManifest(androidManifest),
+    'android/strings.xml': renderAndroidStrings(androidStrings),
+    'android/build.gradle': renderUnsignedAndroidGradle(androidGradle),
+    'ios/CaloriBeta/Info.plist': ios.info,
+    'ios/CaloriBeta/Beta.entitlements': ios.entitlements,
     'ios/CaloriBeta/Beta.xcconfig': [
       'PRODUCT_BUNDLE_IDENTIFIER = ' + appId,
       'INFOPLIST_FILE = App/CaloriBeta/Info.plist',

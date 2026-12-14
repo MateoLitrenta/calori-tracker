@@ -2,7 +2,7 @@ name: Calori mobile laboratory builds
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/android-pkce-cold-8d6b3a']
     paths:
       - '.github/workflows/mobile-*.yml'
       - 'android/**'
@@ -15,6 +15,7 @@ on:
       - 'build/**'
       - 'tests/mobile-*.test.mjs'
       - 'tests/native-supabase-fetch.test.mjs'
+      - 'tests/public-entry.test.mjs'
       - 'index.html'
       - 'package*.json'
       - '*config*'
@@ -27,15 +28,11 @@ concurrency:
   group: mobile-lab-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# Compilation inputs only. This fictitious public key cannot sign in or access data.
-# No production service, Paddle credential, signing certificate or CI secret is used.
-env:
-  VITE_CALORI_MOBILE: 'true'
-  VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only'
-  VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_calori_compile_only_no_backend'
-
 jobs:
   distribution-contract:
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' ||
+      (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -49,11 +46,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/mobile-distribution.test.mjs tests/mobile-auth.test.mjs tests/mobile-api.test.mjs tests/native-supabase-fetch.test.mjs tests/mobile-lab-gateway.test.mjs tests/mobile-beta-api-artifact.test.mjs
+      - name: Verify the isolated iOS Beta packaging contracts
+        run: node --test tests/mobile-ios-beta*.test.mjs tests/public-entry.test.mjs
 
   android-debug:
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' ||
+      (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    # Compilation inputs only. This fictitious key cannot sign in or access data.
     env:
+      VITE_CALORI_MOBILE: 'true'
+      VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only'
+      VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_calori_compile_only_no_backend'
       VITE_CALORI_API_ORIGIN: 'http://10.0.2.2:8787'
       VITE_CALORI_SUPABASE_URL: 'http://10.0.2.2:54321'
     steps:
@@ -100,9 +106,16 @@ jobs:
           if-no-files-found: error
 
   ios-simulator:
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' ||
+      (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: macos-26
     timeout-minutes: 30
+    # The existing Calori Lab build has its own local synthetic backend inputs.
     env:
+      VITE_CALORI_MOBILE: 'true'
+      VITE_CALORI_MOBILE_LAB_ACK: 'synthetic-only'
+      VITE_CALORI_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_calori_compile_only_no_backend'
       VITE_CALORI_API_ORIGIN: 'http://127.0.0.1:8787'
       VITE_CALORI_SUPABASE_URL: 'http://127.0.0.1:54321'
     steps:
@@ -137,3 +150,26 @@ jobs:
           path: mobile-artifacts/
           retention-days: 7
           if-no-files-found: error
+
+  ios-beta-unsigned-and-simulator:
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' ||
+      (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Identify Xcode and its iOS Simulator SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+      - run: npm ci
+      - name: Compile the unsigned iOS Beta rehearsal and launch it on a disposable simulator
+        run: npm run mobile:ios:beta -- --verify-simulator

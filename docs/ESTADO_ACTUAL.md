@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 8D.7A · Empaquetado iOS Beta en revisión
+
+El candidato de iOS parte del PR #146 y prepara un proyecto Xcode aislado con `app.caloritracker.beta`, ATS y Associated Domains del dominio Beta. Reutiliza los retornos PKCE de confirmación y recuperación y el acceso para cuentas provisionadas con altas públicas cerradas. La inspección estática y el arranque sintético en simulador se verifican por separado de Calori Lab. Siguen pendientes la activación de Apple Developer, la firma, la revisión de exposición de enlaces para iOS, la autorización de publicación de AASA y la prueba en un iPhone. TestFlight queda para una aprobación posterior. [Empaquetado y retoma en la Mac](mobile-beta-ios-packaging-8d7a.md)
+
 ## Etapa 8D.6B · App Links y correo PKCE de Android Beta en revisión
 
 El APK actualizado de Android Beta quedó instalado y App Links verificó el dominio Beta. En 8D.6B.3 Supabase Staging entregó el correo real a Mailtrap. El enlace abrió Calori Beta en el Samsung y el correo se confirmó en Staging, que también emitió el código PKCE. El teléfono mostró el acceso y Staging no registró ninguna sesión de esa cuenta. En 8D.6B.3A, los registros agregados de Staging confirmaron que GoTrue rechazó el canje con `422 flow_state_expired` tras 627 segundos desde la solicitud. El candidato de corrección informa el plazo y el vencimiento en Android Beta. La repetición física completa y la recuperación siguen pendientes. [Resultado físico y matriz](mobile-beta-android-auth-8d6b.md#primer-ensayo-físico-de-correo-en-8d6b3)
