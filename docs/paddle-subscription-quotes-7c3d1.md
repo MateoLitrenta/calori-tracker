@@ -6,6 +6,8 @@ El modo de [ejecución simulada 7C.3D.2](paddle-upgrade-settlement-7c3d2.md) hab
 
 La [propuesta 015 de 7C.3D.3](paddle-billing-cycle-7c3d3.md) agrega al contrato el ciclo de facturación, la cobertura efectiva y el precio histórico. La revisión muestra ambos períodos cuando difieren después de un upgrade.
 
+La Fase 2B documenta las diferencias del preview mensual observado en Sandbox y las regresiones locales para validar su identidad e importes. [Compatibilidad, evidencia y próximas autorizaciones](paddle-preview-compat-7c3-fase2b.md)
+
 ## Política que aplica la cotización
 
 | Transición | Momento previsto | Tratamiento del importe |

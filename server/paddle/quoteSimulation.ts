@@ -22,7 +22,11 @@ function item(price: Price) {
   } };
 }
 
-function transaction(price: Price, starts: string, ends: string, subtotal: number, tax: number, credit: number) {
+function transaction(starts: string, ends: string, lines: {
+  price: Price; quantity: 1 | -1; subtotal: number; tax: number;
+}[], credit: number, rate: string | null = null) {
+  const subtotal = lines.reduce((sum, line) => sum + line.subtotal, 0);
+  const tax = lines.reduce((sum, line) => sum + line.tax, 0);
   const total = subtotal + tax;
   const balance = total - credit;
   return {
@@ -33,7 +37,13 @@ function transaction(price: Price, starts: string, ends: string, subtotal: numbe
         credit: String(credit), credit_to_balance: '0', grand_total: String(balance),
         grand_total_tax: String(Math.round(tax * balance / Math.max(total, 1))), balance: String(balance),
       },
-      line_items: [{ price_id: price.priceId, quantity: 1 }],
+      line_items: lines.map(line => ({
+        price_id: line.price.priceId, quantity: line.quantity,
+        totals: {
+          subtotal: String(line.subtotal), tax: String(line.tax), discount: '0', total: String(line.subtotal + line.tax),
+        },
+        proration: rate === null ? null : { rate, billing_period: { starts_at: starts, ends_at: ends } },
+      })),
     },
   };
 }
@@ -45,7 +55,7 @@ export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null,
       throw new Error('Missing synthetic quote subscription');
     }
     return {
-      id, customer_id: binding.customerId, status: 'active', currency_code: 'USD', collection_mode: 'automatic',
+      customer_id: binding.customerId, status: 'active', currency_code: 'USD', collection_mode: 'automatic',
       discount: null, scheduled_change: null, updated_at: binding.providerUpdatedAt, next_billed_at: binding.billingPeriodEndsAt,
       billing_cycle: { interval: price.interval, frequency: 1 },
       current_billing_period: { starts_at: binding.billingPeriodStartsAt, ends_at: binding.billingPeriodEndsAt },
@@ -56,7 +66,7 @@ export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null,
     source: 'paddle_simulated',
     async readSubscription(id) {
       if (!binding?.source) throw new Error('Missing synthetic quote price');
-      return subscription(id, binding.source);
+      return { ...subscription(id, binding.source), id };
     },
     async previewSubscription(id, request) {
       if (!binding?.source || !binding.target || !binding.billingPeriodStartsAt || !binding.billingPeriodEndsAt ||
@@ -73,17 +83,25 @@ export function simulatedPaddleQuoteProvider(binding: PaddleQuoteBinding | null,
       const net = charge - credit;
       if (net <= 0) throw new Error('Synthetic quote outside the eligible period');
       const creditOnAccount = Math.min(net, binding.target.interval === 'year' ? 125 : 25);
+      const next = transaction(binding.billingPeriodEndsAt, new Date(ends + (ends - starts)).toISOString(), [{
+        price: binding.target, quantity: 1, subtotal: binding.target.amountCents, tax: simulatedTax(binding.target.amountCents),
+      }], 0);
       return {
-        ...subscription(id, binding.target),
-        update_summary: {
-          credit: { currency_code: 'USD', amount: String(-credit) },
-          charge: { currency_code: 'USD', amount: String(charge) },
-          result: { currency_code: 'USD', action: 'charge', amount: String(net) },
+        environment: 'sandbox', method: request.method, path: request.path,
+        data: {
+          ...subscription(id, binding.target),
+          update_summary: {
+            credit: { currency_code: 'USD', amount: String(-credit) },
+            charge: { currency_code: 'USD', amount: String(charge) },
+            result: { currency_code: 'USD', action: 'charge', amount: String(net) },
+          },
+          immediate_transaction: transaction(new Date(now).toISOString(), binding.billingPeriodEndsAt, [
+            { price: binding.target, quantity: 1, subtotal: split.newSubtotalCents, tax: split.newTaxCents },
+            { price: binding.source, quantity: -1, subtotal: -split.oldSubtotalCents, tax: -split.oldTaxCents },
+          ], creditOnAccount, ((ends - now) / (ends - starts)).toFixed(5)),
+          next_transaction: next,
+          recurring_transaction_details: next.details,
         },
-        immediate_transaction: transaction(binding.target, new Date(now).toISOString(), binding.billingPeriodEndsAt,
-          split.newSubtotalCents - split.oldSubtotalCents, split.newTaxCents - split.oldTaxCents, creditOnAccount),
-        next_transaction: transaction(binding.target, binding.billingPeriodEndsAt, new Date(ends + (ends - starts)).toISOString(),
-          binding.target.amountCents, simulatedTax(binding.target.amountCents), 0),
       };
     },
   };
