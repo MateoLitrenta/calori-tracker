@@ -8,10 +8,11 @@ import status from '../../api/commercial/status.ts';
 import upgrade from '../../api/commercial/upgrade.ts';
 import webhook from '../../api/commercial/paddle/webhook.ts';
 import { getPaddleSandboxConfig } from '../../server/paddle/client.ts';
-import { paddleQuoteLaboratoryEnabled, paddleQuoteOrigin, paddleUpgradeLaboratoryEnabled } from '../../server/paddle/quoteLaboratory.ts';
+import { inPaddleLaboratory, sandboxUpgradePermit, paddleQuoteLaboratoryEnabled, paddleQuoteOrigin, paddleUpgradeLaboratoryEnabled } from '../../server/paddle/quoteLaboratory.ts';
 
 const quoteMode = paddleQuoteLaboratoryEnabled();
-const upgradeMode = paddleUpgradeLaboratoryEnabled();
+const sandboxUpgrade = inPaddleLaboratory(sandboxUpgradePermit);
+const upgradeMode = paddleUpgradeLaboratoryEnabled() || !!sandboxUpgrade;
 const origin = quoteMode ? paddleQuoteOrigin : getPaddleSandboxConfig()?.checkoutOrigin;
 if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE_QUOTE_MODE !== undefined && !quoteMode) ||
   (process.env.CALORI_PADDLE_UPGRADE_MODE !== undefined && !upgradeMode)) {
@@ -27,6 +28,7 @@ if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE
     ['/api/commercial/portal', portal],
     ['/api/commercial/paddle/webhook', webhook],
   ]);
+  if (sandboxUpgrade) routes.set('/api/commercial/paddle/webhook', webhook);
   if (upgradeMode) {
     routes.set('/api/commercial/upgrade', upgrade);
     routes.set('/api/commercial/upgrade/reconcile', upgrade);
@@ -53,7 +55,8 @@ if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE
             }
             // Preserve the original bytes so webhook signature verification happens before parsing.
             const body = method === 'GET' || method === 'HEAD' ? undefined : Readable.toWeb(incoming);
-            const response = await handler.fetch(new Request(url, { method, headers, body, duplex: 'half' }));
+            const request = new Request(url, { method, headers, body, duplex: 'half' });
+            const response = await inPaddleLaboratory(() => handler.fetch(request));
             outgoing.writeHead(response.status, Object.fromEntries(response.headers));
             if (response.body) await pipeline(Readable.fromWeb(response.body), outgoing);
             else outgoing.end();
@@ -66,5 +69,5 @@ if (!origin || !process.env.SUPABASE_AI_SECRET_KEY || (process.env.CALORI_PADDLE
     }],
   });
   await server.listen();
-  console.log((quoteMode ? 'Calori · cotizaciones simuladas · ' : 'Calori Paddle Sandbox · ') + origin + '/app');
+  console.log('Calori Paddle Sandbox · ' + (sandboxUpgrade ? 'sandbox_once' : process.env.CALORI_PADDLE_QUOTE_MODE ?? 'checkout') + ' · ' + origin + '/app');
 }

@@ -26,7 +26,13 @@ export function acceptedSimulatedUpgrade(quote: CommercialQuote, binding: Paddle
   const split = simulatedPaddleProration(binding, now);
   if (!split || split.oldSubtotalCents + split.oldTaxCents !== quote.money.remainingTimeCreditCents ||
       split.newSubtotalCents + split.newTaxCents !== quote.money.newProratedChargeCents) return null;
-  return readTerms({
+  return readTerms(upgradeTerms(quote, binding, expiresAt, split));
+}
+
+export function upgradeTerms(quote: Extract<CommercialQuote, { status: 'preview' }>, binding: PaddleQuoteBinding,
+  expiresAt: number, split: NonNullable<ReturnType<typeof simulatedPaddleProration>>) {
+  if (!binding.source || !binding.target) return null;
+  return {
     source: quote.source, currency: quote.currency, ...quote.money, ...split,
     subscriptionId: binding.subscriptionId, customerId: binding.customerId, membershipId: binding.membershipId,
     sourcePriceId: binding.source.internalPriceId, targetPriceId: binding.target.internalPriceId,
@@ -35,7 +41,7 @@ export function acceptedSimulatedUpgrade(quote: CommercialQuote, binding: Paddle
     sourceUnitAmountCents: binding.source.amountCents, targetUnitAmountCents: binding.target.amountCents,
     providerUpdatedAt: binding.providerUpdatedAt, periodStartsAt: binding.periodStartsAt, periodEndsAt: binding.periodEndsAt,
     effectiveAt: quote.effectiveAt, quoteExpiresAt: new Date(expiresAt).toISOString(),
-  });
+  };
 }
 
 function readTerms(value: unknown): UpgradeTerms | null {

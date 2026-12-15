@@ -227,3 +227,35 @@ test('native PostgreSQL serializes confirms and persists one atomic simulator re
   assert.deepEqual(JSON.parse(replay.out), JSON.parse(committed.out));
   assert.equal(sql("select count(*) from commercial_private.paddle_upgrade_intents where state='pending' and receipt='settled'"), '1');
 });
+
+test('016 grants one irreversible dispatch across PostgreSQL sessions, without provisional provider IDs', {
+  skip: postgresUnavailable, timeout: 120_000,
+}, async t => {
+  const { sql, session, until } = await disposablePostgres(t);
+  await install(sql, 16);
+  await seedCatalog(sql);
+  sql(seedPaid(1));
+  const terms = acceptedUpgradeTerms(JSON.parse(sql("select public.read_paddle_quote_context('" + owner(1) + "','ultra','month')")));
+  terms.source = 'paddle_preview';
+  const claim = n => "select public.claim_paddle_sandbox_upgrade('" + owner(1) + "','" + changeId(n) + "','" + hash(n)
+    + "','month',$terms$" + JSON.stringify(terms) + "$terms$::jsonb);\n";
+  const first = session('begin;\nset local role service_role;\n' + claim(1));
+  try {
+    await until(() => first.out.includes('"dispatch"'), 'first dispatch claimed');
+    const second = session("set application_name='calori-sandbox-contender';\nset role service_role;\n" + claim(2));
+    second.child.stdin.end();
+    await until(() => sql("select exists (select from pg_stat_activity where application_name='calori-sandbox-contender' and wait_event_type='Lock')") === 't',
+      'second claim waits');
+    first.child.stdin.end('commit;\n');
+    const [winner, loser] = await Promise.all([first.done, second.done]);
+    assert.equal(winner.code, 0, winner.err);
+    assert.equal(loser.code, 0, loser.err);
+    assert.equal(JSON.parse(winner.out).dispatch, true);
+    assert.deepEqual(JSON.parse(loser.out), { status: 'conflict' });
+  } finally {
+    if (!first.child.stdin.writableEnded) first.child.stdin.end('rollback;\n');
+  }
+  assert.equal(JSON.parse(sql(claim(1))).status, 'conflict');
+  assert.equal(sql("select count(*) from commercial_private.paddle_upgrade_intents where state='processing' and transaction_id is null and event_id is null and response_at is null"), '1');
+  assert.equal(sql("select has_function_privilege('authenticated','public.claim_paddle_sandbox_upgrade(uuid,uuid,text,text,jsonb)','EXECUTE')"), 'f');
+});

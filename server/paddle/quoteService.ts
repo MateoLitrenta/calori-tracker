@@ -40,8 +40,13 @@ export async function generatePaddleLaboratoryQuote(ownerId: string, selection: 
   const now = dependencies.now();
   const provider = dependencies.provider(binding, now);
   if (provider.source !== (sandboxQuoteKey() ? 'paddle_preview' : 'paddle_simulated')) throw paddleError('paddle_quote_unavailable', 503);
-  const quote = await buildPaddleQuote({ ownerId, selection, status, binding, now, secret: quoteSecret, provider });
-  return { quote, binding, now };
+  // Keep verified line amounts and provider metadata server-side.
+  let evidence: { split: { newSubtotalCents: number; newTaxCents: number; oldSubtotalCents: number; oldTaxCents: number };
+    metadata: unknown } | undefined;
+  const quote = await buildPaddleQuote({ ownerId, selection, status, binding, now, secret: quoteSecret, provider,
+    onVerifiedPreview(split, metadata) { evidence = { split, metadata }; },
+  });
+  return { quote, binding, now, evidence };
 }
 
 export const laboratoryQuoteExpiry = (token: string) => verifiedPaddleQuoteExpiry(token, quoteSecret);

@@ -7,7 +7,7 @@ import {
   matchesTransaction, paddleDisputeBlocksRestore, paddleDisputeEvidence, paddleTimestamp as timestamp, samePaddleInstant,
   type PaddleDisputeEvidence,
 } from './disputes.ts';
-import { paddleUpgradeLaboratoryEnabled, paddleQuoteOrigin } from './quoteLaboratory.ts';
+import { sandboxUpgradePermit, paddleUpgradeLaboratoryEnabled, paddleQuoteOrigin } from './quoteLaboratory.ts';
 
 const maxBodyBytes = 128 * 1024;
 const supported = new Set([
@@ -19,7 +19,7 @@ const supported = new Set([
 type Entity = Record<string, unknown>;
 type Source = 'transaction' | 'subscription' | 'adjustment';
 type PaymentState = 'pending' | 'paid' | 'credited' | 'failed' | 'canceled' | 'revoked' | 'noop';
-const simulatedUpgradeEvents = new Set(['transaction.completed', 'transaction.paid', 'transaction.payment_failed']);
+const upgradeEvents = new Set(['transaction.completed', 'transaction.paid', 'transaction.payment_failed']);
 interface BillingPeriod {
   periodStartsAt: string;
   periodEndsAt: string;
@@ -40,6 +40,8 @@ interface CreditSettlement {
   capturedCents: 0;
 }
 interface UpgradeSettlement {
+  newSubtotalCents?: number;
+  newTaxCents?: number;
   sourcePriceId: string;
   remainingTimeCreditCents: number;
   newProratedChargeCents: number;
@@ -123,7 +125,7 @@ export function validPaddleSignature(header: string, raw: Uint8Array, secret: st
     timingSafeEqual(expected, Buffer.from(part.slice(3), 'hex')));
 }
 
-function notification(raw: Uint8Array): Notification {
+function notification(raw: Uint8Array, permit: ReturnType<typeof sandboxUpgradePermit>): Notification {
   let value: Entity;
   try { value = asObject(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw))); }
   catch { throw new InvalidNotification(); }
@@ -135,6 +137,10 @@ function notification(raw: Uint8Array): Notification {
   }
   const source = type.split('.')[0] as Source;
   if (!isId(data.id, { transaction: 'txn', subscription: 'sub', adjustment: 'adj' }[source])) throw new InvalidNotification();
+  if (permit && upgradeEvents.has(type) && (data.origin !== 'subscription_update' ||
+      data.subscription_id !== permit.subscription || asObject(data.custom_data).calori_upgrade_intent_id !== permit.intent)) {
+    throw new InvalidNotification();
+  }
   const reconcile = supported.has(type);
   if (!reconcile) return { id, type, entityId: data.id, occurredAt, source, reconcile };
   const transactionId = source === 'adjustment' ? data.transaction_id : undefined;
@@ -225,14 +231,14 @@ function sameTotals(left: ReturnType<typeof taxInclusiveTotals>, right: ReturnTy
   return left.subtotal === right.subtotal && left.tax === right.tax;
 }
 
-function verifyUpgradeSettlement(transaction: Entity, target: Item): UpgradeSettlement {
+function verifyUpgradeSettlement(transaction: Entity, target: Item, sandbox: boolean): UpgradeSettlement {
   const { totals: rawTotals, line_items: rawLines } = asObject(transaction.details);
   const totals = asObject(rawTotals);
   const money = taxInclusiveTotals(totals);
   const lines = Array.isArray(rawLines) ? rawLines.map(asObject) : [];
   const ids = new Set(lines.map(line => line.id));
   if (lines.length !== 2 || ids.size !== lines.length || lines.some(line =>
-    !isId(line.id, 'txnitm') || !isId(line.price_id, 'pri') || line.quantity !== 1 ||
+    !isId(line.id, 'txnitm') || !isId(line.price_id, 'pri') || line.quantity !== (sandbox && line.price_id !== target.priceId ? -1 : 1) ||
     asObject(line.totals).discount !== '0')) throw new ReconciliationPending();
 
   const destination = lines.find(line => line.price_id === target.priceId);
@@ -261,6 +267,7 @@ function verifyUpgradeSettlement(transaction: Entity, target: Item): UpgradeSett
     throw new ReconciliationPending();
   }
   return {
+    ...(sandbox ? { newSubtotalCents: charge.subtotal, newTaxCents: charge.tax } : {}),
     sourcePriceId: original.price_id, remainingTimeCreditCents: -credit.total, newProratedChargeCents: charge.total,
     subtotalCents: money.subtotal, grossTaxCents: money.tax, taxCents, existingCreditCents, capturedCents,
   };
@@ -355,7 +362,7 @@ function requireCurrentVersion(entity: Entity, floor?: string) {
   return entity.updated_at;
 }
 
-async function reconcileSimulatedUpgrade(event: Notification, read: ProviderRead): Promise<Snapshot> {
+async function reconcileUpgrade(event: Notification, read: ProviderRead, permit: ReturnType<typeof sandboxUpgradePermit>): Promise<Snapshot> {
   const transactionId = event.entityId;
   const transaction = await read(`/transactions/${transactionId}?include=adjustments`);
   const { customer_id: customerId, subscription_id: subscriptionId } = transaction;
@@ -368,6 +375,7 @@ async function reconcileSimulatedUpgrade(event: Notification, read: ProviderRead
     transaction.currency_code !== target.currency || transaction.collection_mode !== 'automatic' || transaction.discount_id != null) {
     throw new ReconciliationPending();
   }
+  if (permit && (permit.intent !== intent || permit.subscription !== subscriptionId)) throw new ReconciliationPending();
   const providerUpdatedAt = requireCurrentVersion(transaction, event.entityUpdatedAt);
   const subscription = await read(`/subscriptions/${subscriptionId}`);
   const sub = subscriptionMetadata(subscription, subscriptionId);
@@ -384,9 +392,10 @@ async function reconcileSimulatedUpgrade(event: Notification, read: ProviderRead
     transactionId, customerId, subscriptionId, providerUpdatedAt, upgradeIntentId: intent,
   } as const;
   if (event.type === 'transaction.completed') {
+    if (permit && asObject(subscription.custom_data).calori_upgrade_intent_id !== intent) throw new ReconciliationPending();
     if (transaction.status !== 'completed' || sub.priceId !== target.priceId || sub.productId !== target.productId ||
       sub.unitAmountCents !== target.unitAmountCents) throw new ReconciliationPending();
-    return { ...snapshot, paymentState: 'paid', upgradeSettlement: verifyUpgradeSettlement(transaction, target) };
+    return { ...snapshot, paymentState: 'paid', upgradeSettlement: verifyUpgradeSettlement(transaction, target, !!permit) };
   }
   if (event.type === 'transaction.payment_failed' &&
     (transaction.status === 'past_due' || transaction.status === 'canceled')) {
@@ -542,22 +551,24 @@ interface SignedWebhookDelivery {
   now: WebhookDependencies['now'];
 }
 
-async function deliverSignedPaddleEvent(request: Request, dependencies: SignedWebhookDelivery, simulatedUpgrade = false) {
+async function deliverSignedPaddleEvent(request: Request, dependencies: SignedWebhookDelivery, simulatedUpgrade = false,
+  permit: ReturnType<typeof sandboxUpgradePermit> = null) {
   const signature = request.headers.get('Paddle-Signature');
   if (!signature) return respond(401, 'invalid_signature');
   try {
     const receivedAt = dependencies.now();
     const raw = await readBody(request);
     if (!validPaddleSignature(signature, raw, dependencies.webhookSecret, receivedAt)) return respond(401, 'invalid_signature');
-    const event = notification(raw);
-    if (simulatedUpgrade && !simulatedUpgradeEvents.has(event.type)) return respond(200, 'accepted');
+    const event = notification(raw, permit);
+    if ((simulatedUpgrade || permit) && !upgradeEvents.has(event.type)) return respond(200, 'accepted');
     const recorded = asObject(await dependencies.rpc('record_paddle_event', {
       p_event_id: event.id, p_event_type: event.type, p_occurred_at: event.occurredAt, p_entity_id: event.entityId,
     }));
     if (recorded.status === 'duplicate') return respond(200, 'accepted');
     if (recorded.status !== 'pending') return respond(503, 'try_again');
-    const snapshot = await (simulatedUpgrade ? reconcileSimulatedUpgrade : reconcilePaddleEvent)(event, dependencies.read);
-    const applyRpc = simulatedUpgrade ? 'apply_paddle_upgrade_event' : 'apply_paddle_event';
+    const snapshot = simulatedUpgrade || permit ? await reconcileUpgrade(event, dependencies.read, permit)
+      : await reconcilePaddleEvent(event, dependencies.read);
+    const applyRpc = permit ? 'apply_paddle_sandbox_upgrade' : simulatedUpgrade ? 'apply_paddle_upgrade_event' : 'apply_paddle_event';
     const applied = asObject(await dependencies.rpc(applyRpc, { p_event_id: event.id, p_snapshot: snapshot }));
     return applied.status === 'applied' || applied.status === 'duplicate' || applied.status === 'ignored'
       ? respond(200, 'accepted') : respond(503, 'try_again');
@@ -571,6 +582,14 @@ async function deliverSignedPaddleEvent(request: Request, dependencies: SignedWe
 
 export async function handlePaddleWebhook(request: Request, dependencies = defaults): Promise<Response> {
   if (request.method !== 'POST') return respond(405, 'method_not_allowed');
+  const permit = sandboxUpgradePermit();
+  if (permit) {
+    if (request.url !== paddleQuoteOrigin + '/api/commercial/paddle/webhook') return respond(404, 'not_available');
+    return deliverSignedPaddleEvent(request, {
+      webhookSecret: permit.webhookSecret, read: path => paddleRequest({ apiKey: permit.apiKey }, path, { method: 'GET' }),
+      rpc: dependencies.rpc, now: dependencies.now,
+    }, false, permit);
+  }
   const config = dependencies.getConfig();
   if (!config) return respond(404, 'not_available');
   return deliverSignedPaddleEvent(request, {

@@ -194,6 +194,8 @@ function signedLineTotals(value: unknown, expectedPrice: string, originalPrice?:
   return {
     subtotal: charge.subtotal + (credit?.subtotal ?? 0), tax: charge.tax + (credit?.tax ?? 0),
     charge: charge.total, credit: credit?.total ?? 0,
+    split: { newSubtotalCents: charge.subtotal, newTaxCents: charge.tax,
+      oldSubtotalCents: Math.abs(credit?.subtotal ?? 0), oldTaxCents: Math.abs(credit?.tax ?? 0) },
   };
 }
 
@@ -210,7 +212,7 @@ function transactionTotals(value: unknown, expectedPrice: string, originalPrice?
     lines.subtotal !== subtotal || lines.tax !== tax || subtotal + tax !== total ||
     total - existingCredit !== grandTotal || currencyAmount(totals.balance) !== grandTotal ||
     netTax > tax || netTax > grandTotal || (existingCredit === 0 && netTax !== tax)) return null;
-  return { period, total, due: grandTotal, existingCredit, netTax, lineCharge: lines.charge, lineCredit: lines.credit };
+  return { split: lines.split, period, total, due: grandTotal, existingCredit, netTax, lineCharge: lines.charge, lineCredit: lines.credit };
 }
 
 function previewAmounts(preview: Entity, canonical: Entity, source: PriceBinding, target: PriceBinding,
@@ -236,7 +238,7 @@ function previewAmounts(preview: Entity, canonical: Entity, source: PriceBinding
       taxCents: immediate.netTax, existingCreditCents: immediate.existingCredit,
       dueTodayCents: immediate.due, nextChargeCents: next.due,
     },
-    effectiveAt: immediate.period.periodStartsAt,
+    split: immediate.split, effectiveAt: immediate.period.periodStartsAt,
     renewsAt: next.period.periodStartsAt,
     nextPeriodEndsAt: next.period.periodEndsAt,
   };
@@ -278,7 +280,7 @@ export function verifyPaddleQuoteToken(token: string, currentToken: string, secr
 }
 
 export async function buildPaddleQuote({
-  ownerId, selection, status, binding, now, secret, provider,
+  ownerId, selection, status, binding, now, secret, provider, onVerifiedPreview,
 }: {
   ownerId: string;
   selection: CommercialQuoteSelection;
@@ -287,6 +289,7 @@ export async function buildPaddleQuote({
   now: number;
   secret: string;
   provider: PaddleQuoteProvider;
+  onVerifiedPreview?: (split: NonNullable<ReturnType<typeof previewAmounts>>['split'], metadata: unknown) => void;
 }): Promise<CommercialQuote> {
   if (!status.enabled || (binding && (binding.ownerId !== ownerId || binding.environment !== 'sandbox')) || !natural(now)) {
     return { status: 'unavailable', reason: 'not_eligible' };
@@ -374,8 +377,9 @@ export async function buildPaddleQuote({
     const quoteToken = signQuote(secret, expiresAt, [
       binding.environment, ownerId, binding.membershipId, subscriptionId, binding.customerId,
       coverage, billingCycle, binding.historical, canonical.updated_at, original, offer, provider.source,
-      renewsAt, nextPeriodEndsAt, money,
+      renewsAt, nextPeriodEndsAt, money, amounts.split,
     ]);
+    onVerifiedPreview?.(amounts.split, canonical.custom_data);
     return { ...common, status: 'preview', source: provider.source, money, effectiveAt, renewsAt, quoteToken };
   } catch {
     return { status: 'unavailable', reason: 'review_required' };
