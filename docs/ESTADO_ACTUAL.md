@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3 · Preparación del upgrade mensual en Paddle Sandbox
+
+La Fase 2C prepara el transporte privado y la intención local de un único cambio de Pro mensual v1 a Ultra mensual v2 para A/G. La ejecución real, la conciliación canónica y la aplicación de cobertura quedan pendientes de sus autorizaciones. La propuesta 016 se limita al laboratorio descartable. [Preparación, comandos y evidencia requerida](paddle-sandbox-monthly-upgrade-7c3-fase2c.md)
+
 ## Etapa 7C.3 · Compatibilidad local con el preview de Paddle Sandbox
 
 La Fase 2A verificó un preview mensual real con dos GET canónicos idénticos. La Fase 2B prepara regresiones locales para validar la identidad del preview sin `data.id` y conciliar la línea de crédito con cantidad negativa. La API comercial desplegada conserva la simulación. El preview anual y la ejecución mensual real requieren decisiones y autorizaciones propias. [Evidencia, límites y continuidad](paddle-preview-compat-7c3-fase2b.md)

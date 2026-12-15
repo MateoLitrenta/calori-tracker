@@ -32,13 +32,17 @@ export function getPaddleSandboxConfig(): PaddleSandboxConfig | null {
   const clientToken = process.env.CALORI_PADDLE_CLIENT_TOKEN;
   const webhookSecret = process.env.CALORI_PADDLE_WEBHOOK_SECRET;
   // The destination secret is an opaque HMAC key. Keep its punctuation and bytes intact.
-  if (!apiKey || !/^pdl_sdbx_[A-Za-z0-9_]+$/.test(apiKey) ||
+  if (!paddleSandboxAPIKey(apiKey) ||
     !clientToken || !/^test_[A-Za-z0-9_]+$/.test(clientToken) ||
     !webhookSecret || !/^pdl_ntfset_[!-~]+$/.test(webhookSecret)) return null;
   return {
     apiKey, clientToken, webhookSecret, market: 'GLOBAL', checkoutOrigin: 'http://127.0.0.1:4230',
     salesEnabled: process.env.CALORI_PADDLE_SANDBOX_SALES === 'true',
   };
+}
+
+export function paddleSandboxAPIKey(value: unknown): value is string {
+  return typeof value === 'string' && /^pdl_sdbx_[A-Za-z0-9_]+$/.test(value);
 }
 
 export function paddleEntityId(value: unknown, prefix: string): value is string {
@@ -66,7 +70,7 @@ export class PaddleRequestError extends Error {
   }
 }
 
-async function paddleEnvelope(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init: RequestInit = {}) {
+async function paddleEnvelope(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init: RequestInit = {}, timeoutMs = 3500) {
   // The API key is only sent to the pinned Sandbox origin, without redirects.
   if (!path.startsWith('/') || new URL(path, sandboxAPI).origin !== sandboxAPI) throw new PaddleRequestError(0);
   try {
@@ -74,7 +78,7 @@ async function paddleEnvelope(config: Pick<PaddleSandboxConfig, 'apiKey'>, path:
       ...init,
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', 'Paddle-Version': '1' },
       cache: 'no-store', redirect: 'error',
-    }, 3500, 'paddle');
+    }, timeoutMs, 'paddle');
     if (!response.ok) {
       throw new PaddleRequestError(response.status, response.status === 429 ? response.headers.get('Retry-After') ?? undefined : undefined);
     }
@@ -89,12 +93,12 @@ export async function paddleReadEnvelope(config: Pick<PaddleSandboxConfig, 'apiK
   return paddleEnvelope(config, path, { method: 'GET' });
 }
 
-async function paddleData(config: PaddleSandboxConfig, path: string, init?: RequestInit) {
-  return (await paddleEnvelope(config, path, init)).data;
+async function paddleData(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init?: RequestInit, timeoutMs?: number) {
+  return (await paddleEnvelope(config, path, init, timeoutMs)).data;
 }
 
-export async function paddleRequest(config: PaddleSandboxConfig, path: string, init?: RequestInit) {
-  const value = paddleObject(await paddleData(config, path, init));
+export async function paddleRequest(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init?: RequestInit, timeoutMs?: number) {
+  const value = paddleObject(await paddleData(config, path, init, timeoutMs));
   if (!Object.keys(value).length) throw new PaddleRequestError(0);
   return value;
 }

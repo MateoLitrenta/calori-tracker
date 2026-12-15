@@ -13,7 +13,8 @@
       "codex/paddle-subscription-quotes-7c3d1": false,
       "codex/paddle-upgrade-settlement-7c3d2": false,
       "codex/paddle-billing-cycle-7c3d3": false,
-      "codex/paddle-preview-compat-7c3-fase2b": false
+      "codex/paddle-preview-compat-7c3-fase2b": false,
+      "codex/paddle-sandbox-upgrade-7c3-fase2c": false
     }
   },
   "rewrites": [
