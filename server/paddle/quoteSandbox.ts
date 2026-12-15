@@ -1,12 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import { paddleEntityId, paddleError, paddleRequest } from './client.ts';
 import type { PaddleQuoteBinding, PaddleQuoteProvider } from './quote.ts';
-import { sandboxQuoteKey } from './quoteLaboratory.ts';
+import { sandboxQuoteKey, sandboxUpgradePermit } from './quoteLaboratory.ts';
 
 export function sandboxPaddleQuoteProvider(binding: PaddleQuoteBinding | null): PaddleQuoteProvider {
   function subscription(id: string) {
     const apiKey = sandboxQuoteKey();
-    if (!apiKey || binding?.environment !== 'sandbox' || !paddleEntityId(id, 'sub') || id !== binding.subscriptionId) {
+    if ((process.env.CALORI_PADDLE_UPGRADE_MODE === 'sandbox_once' && sandboxUpgradePermit()?.subscription !== id) ||
+      !apiKey || binding?.environment !== 'sandbox' || !paddleEntityId(id, 'sub') || id !== binding.subscriptionId) {
       throw paddleError('paddle_quote_unavailable', 503);
     }
     return { config: { apiKey }, path: `/subscriptions/${id}` as const };

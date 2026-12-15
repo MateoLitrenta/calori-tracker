@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 import { authenticateAIRequest } from '../../server/aiSecurity.ts';
 import { paddleError, paddleErrorResponse, paddleObject, paddleReply, readPaddleSelectionBody } from '../../server/paddle/client.ts';
 import {
-  paddleQuoteOrigin, paddleUpgradeLaboratoryEnabled, paddleUpgradeSimulationOutcome,
+  sandboxUpgradePermit, paddleQuoteOrigin, paddleUpgradeLaboratoryEnabled, paddleUpgradeSimulationOutcome,
 } from '../../server/paddle/quoteLaboratory.ts';
 import {
   compareLaboratoryQuote, generatePaddleLaboratoryQuote, laboratoryQuoteDependencies, laboratoryQuoteExpiry,
   type LaboratoryQuoteDependencies,
 } from '../../server/paddle/quoteService.ts';
+import { dispatchSandboxUpgrade } from '../../server/paddle/upgradeSandbox.ts';
 import { acceptedSimulatedUpgrade, deliverSimulatedUpgrade } from '../../server/paddle/upgradeSimulation.ts';
 import type { Language } from '../../src/i18n/language.ts';
 import type { BillingPeriod } from '../../src/types/commercial.ts';
@@ -28,7 +29,7 @@ interface UpgradeDependencies extends LaboratoryQuoteDependencies {
 }
 
 const defaults: UpgradeDependencies = {
-  ...laboratoryQuoteDependencies, enabled: paddleUpgradeLaboratoryEnabled, authenticate: authenticateAIRequest,
+  ...laboratoryQuoteDependencies, enabled: () => paddleUpgradeLaboratoryEnabled() || !!sandboxUpgradePermit(), authenticate: authenticateAIRequest,
   outcome: paddleUpgradeSimulationOutcome, deliver: deliverSimulatedUpgrade,
 };
 
@@ -47,6 +48,7 @@ export function createPaddleUpgradeHandler(dependencies: UpgradeDependencies = d
   }
 
   async function reconcileReceipt(ownerId: string, intentId: string, row: Record<string, unknown>) {
+    if (sandboxUpgradePermit() || paddleObject(row.terms).source === 'paddle_preview') return row;
     if (row.status !== 'pending' || !['settled', 'failed', 'pending'].some(result => result === row.receipt)) return row;
     // Replaying an existing receipt can only redeliver the same signed event.
     try { await dependencies.deliver(row, dependencies.rpc, dependencies.now, dependencies.enabled); }
@@ -78,6 +80,7 @@ export function createPaddleUpgradeHandler(dependencies: UpgradeDependencies = d
       if (previous.quoteFingerprint !== fingerprint || previous.interval !== interval) {
         return paddleReply({ status: 'conflict' }, 409);
       }
+      if (sandboxUpgradePermit()) return progress(previous, intentId);
       return resume(ownerId, previous);
     }
 
@@ -85,10 +88,15 @@ export function createPaddleUpgradeHandler(dependencies: UpgradeDependencies = d
     if (expiresAt === null) return paddleReply({ status: 'quote_changed' }, 409);
     if (expiresAt <= dependencies.now()) return paddleReply({ status: 'quote_expired' }, 410);
     const selection = { plan: 'ultra', interval } as const;
-    const { quote, binding, now } = await generatePaddleLaboratoryQuote(ownerId, selection, language, dependencies);
+    const fresh = await generatePaddleLaboratoryQuote(ownerId, selection, language, dependencies);
+    const { quote, binding, now } = fresh;
     if (expiresAt <= dependencies.now()) return paddleReply({ status: 'quote_expired' }, 410);
     if (quote.status !== 'preview' || compareLaboratoryQuote(token, quote.quoteToken, dependencies.now()) !== 'valid') {
       return paddleReply({ status: 'quote_changed' }, 409);
+    }
+    if (quote.source === 'paddle_preview') {
+      const row = await dispatchSandboxUpgrade(ownerId, intentId, fingerprint, expiresAt, fresh, dependencies.rpc, dependencies.now);
+      return row.intentId === intentId ? progress(row, intentId) : paddleReply({ status: 'conflict' }, 409);
     }
     const terms = acceptedSimulatedUpgrade(quote, binding, expiresAt, now);
     if (!terms) return paddleReply({ status: 'quote_changed' }, 409);

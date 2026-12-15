@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { install, owner, seedCatalog, seedPaid } from './helpers/paddle-quote-db.mjs';
+import { createHmac, randomUUID } from 'node:crypto';
+import { id, install, owner, seedCatalog, seedPaid } from './helpers/paddle-quote-db.mjs';
 import { sandboxMonthlyPreviewFixture } from './fixtures/paddle-sandbox-monthly-preview.mjs';
 
 // Use the retained laboratory's loopback configuration in this test process only.
@@ -15,11 +16,12 @@ const hooks = registerHooks({
     return next(url, context);
   },
 });
-const { paddleQuoteLaboratoryEnabled, paddleUpgradeLaboratoryEnabled } = await import('../server/paddle/quoteLaboratory.ts');
+const { inPaddleLaboratory, sandboxUpgradePermit, paddleQuoteLaboratoryEnabled, paddleUpgradeLaboratoryEnabled } = await import('../server/paddle/quoteLaboratory.ts');
 const { generatePaddleLaboratoryQuote, laboratoryQuoteDependencies, compareLaboratoryQuote } =
   await import('../server/paddle/quoteService.ts');
 const { simulatedPaddleQuoteProvider } = await import('../server/paddle/quoteSimulation.ts');
-const { default: upgrade } = await import('../api/commercial/upgrade.ts');
+const { handlePaddleWebhook, reconcilePaddleEvent } = await import('../server/paddle/webhooks.ts');
+const { default: upgrade, createPaddleUpgradeHandler } = await import('../api/commercial/upgrade.ts');
 hooks.deregister();
 
 const env = {
@@ -145,4 +147,178 @@ test('annual synthetic HTTP preview works with 015 in a read-only PGlite transac
   assert.equal(quote.current.price.amountCents, 1699);
   assert.equal(quote.target.price.amountCents, binding.target.amountCents);
   await exec('rollback');
+});
+
+test('016 authenticates a single Sandbox dispatch and settles only canonical signed evidence', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const exec = sql => db.exec(sql);
+  await install(exec, 16);
+  await seedCatalog(exec);
+  const origin = 'http://127.0.0.1:4230/api/commercial/';
+  const secret = 'pdl_ntfset_' + 't'.repeat(32);
+  const write = 'pdl_sdbx_write_fixture';
+  const query = async (sql, args = []) => (await db.query(sql, args)).rows[0].result;
+  const rpc = (name, params) => {
+    const args = Object.values(params);
+    return query('select public.' + name + '(' + args.map((_, i) => '$' + (i + 1)).join(',') + ') as result',
+      args.map(x => typeof x === 'object' ? JSON.stringify(x) : x));
+  };
+  const status = user => rpc('get_commercial_status', { p_user_id: user });
+  assert.equal(sandboxUpgradePermit(), null);
+  let transport;
+  setup(t, (...args) => transport(...args));
+  for (const [index, scenario] of ['early', 'timeout', 'rejection', 'lost claim', 'lost response', 'mismatch'].entries()) {
+    await t.test(scenario, () => inPaddleLaboratory(async () => {
+      const n = index + 1;
+      const annual = scenario === 'timeout';
+      const interval = annual ? 'year' : 'month';
+      await exec(seedPaid(n, { interval, daysRemaining: annual ? 4 : 15 }));
+      await exec(`insert into commercial_private.ai_operations
+        (user_id,operation_id,operation,modality,fingerprint,requires_goals,state,reserved_at,expires_at,settled_at)
+        values ('${owner(n)}',gen_random_uuid(),'coach','text',repeat('a',64),false,'consumed',now(),now()+interval '5 minutes',now())`);
+      const intent = randomUUID();
+      const binding = await query("select public.read_paddle_quote_context($1,'ultra',$2) as result", [owner(n), interval]);
+      const uuid = () => query("select app_user_id as result from commercial_private.paddle_accounts where user_id=$1", [owner(n)]);
+      const appId = await uuid();
+      const sub = binding.subscriptionId;
+      const transactionId = id('txn', 500 + n);
+      const base = 'https://sandbox-api.paddle.com/subscriptions/' + sub;
+      process.env = { ...env, CALORI_PADDLE_UPGRADE_MODE: 'sandbox_once', CALORI_PADDLE_UPGRADE_INTENT: intent,
+        CALORI_PADDLE_UPGRADE_SUBSCRIPTION: sub, CALORI_PADDLE_UPGRADE_WEBHOOK_SECRET: secret,
+        CALORI_PADDLE_UPGRADE_WRITE_KEY: write };
+      let now = Date.now();
+      const wire = simulatedPaddleQuoteProvider(binding, now);
+      const canonical = { ...await wire.readSubscription(sub), custom_data: { calori_checkout_id: randomUUID() } };
+      let preview, transaction, subscription, occurred, earlyResult;
+      const sent = [];
+      async function notify(type = 'transaction.completed', event = n, key = secret) {
+        const body = JSON.stringify({ event_id: id('evt', event), event_type: type, occurred_at: occurred,
+          data: { id: transactionId, updated_at: occurred, origin: 'subscription_update',
+            subscription_id: sub, custom_data: { calori_upgrade_intent_id: intent } } });
+        const ts = Math.floor(Date.now() / 1000);
+        const h1 = createHmac('sha256', key).update(ts + ':' + body).digest('hex');
+        const request = new Request(origin + 'paddle/webhook', {
+          method: 'POST', headers: { 'Paddle-Signature': 'ts=' + ts + ';h1=' + h1 }, body,
+        });
+        return (await handlePaddleWebhook(request, { rpc, now: Date.now })).status;
+      }
+      transport = async (url, init) => {
+        if (url === base && init.method === 'PATCH') {
+          const body = JSON.parse(init.body);
+          sent.push({ body, auth: init.headers.Authorization, redirect: init.redirect });
+          if (scenario === 'rejection') return new Response(null, { status: 402 });
+          occurred = new Date().toISOString();
+          subscription = { ...preview, id: sub, updated_at: occurred, custom_data: body.custom_data };
+          const { details, billing_period } = structuredClone(preview.immediate_transaction);
+          const amount = details.totals.grand_total;
+          details.totals.balance = '0';
+          details.line_items.forEach((line, i) => { line.id = id('txnitm', i + 1); });
+          transaction = { id: transactionId, origin: 'subscription_update', customer_id: binding.customerId,
+            subscription_id: sub, custom_data: body.custom_data, updated_at: occurred, status: 'completed',
+            discount_id: null, currency_code: 'USD', collection_mode: 'automatic', adjustments: [],
+            items: preview.items, billing_period, details, payments: amount === '0' ? [] : [{ status: 'captured', amount }] };
+          if (scenario === 'early') earlyResult = await notify();
+          if (annual) throw new DOMException('timeout', 'AbortError');
+          return Response.json({ data: subscription });
+        }
+        assert.equal(init.headers.Authorization, 'Bearer ' + env.CALORI_PADDLE_QUOTE_API_KEY);
+        if (url === base && init.method === 'GET') return Response.json({ data: subscription ?? canonical });
+        if (url === base + '/preview' && init.method === 'PATCH') {
+          preview = (await wire.previewSubscription(sub, { method: init.method, path: new URL(url).pathname,
+            body: JSON.parse(init.body) })).data;
+          return Response.json({ data: preview });
+        }
+        if (url === 'https://sandbox-api.paddle.com/transactions/' + transactionId + '?include=adjustments') {
+          return Response.json({ data: transaction });
+        }
+        throw new Error('unexpected request');
+      };
+      const deps = { ...laboratoryQuoteDependencies, status, rpc, now: () => now };
+      const selection = { plan: 'ultra', interval };
+      const { quote } = await generatePaddleLaboratoryQuote(owner(n), selection, 'es', deps);
+      assert.equal(quote.source, 'paddle_preview');
+      const handler = createPaddleUpgradeHandler({ ...deps, enabled: paddleQuoteLaboratoryEnabled,
+        authenticate: async () => owner(n), rpc: async (name, args) => {
+          if (scenario === 'lost response' && name === 'record_paddle_sandbox_response') throw new Error();
+          const result = await rpc(name, args);
+          if (scenario === 'lost claim' && name === 'claim_paddle_sandbox_upgrade') throw new Error();
+          return result;
+        } });
+      const confirm = (quoteToken = quote.quoteToken) => handler.fetch(new Request(origin + 'upgrade', {
+        method: 'POST', headers: { origin: new URL(origin).origin, 'Content-Type': 'application/json', 'Idempotency-Key': intent },
+        body: JSON.stringify({ ...selection, quoteToken }),
+      }));
+      const read = (user = owner(n)) => rpc('read_paddle_upgrade', { p_user_id: user, p_intent_id: intent });
+      now += 121000;
+      assert.equal((await confirm()).status, 410);
+      now -= 121000;
+      assert.equal((await confirm(quote.quoteToken + 'a')).status, 409);
+      for (const key of ['pdl_live_fixture', env.CALORI_PADDLE_QUOTE_API_KEY, '']) {
+        process.env.CALORI_PADDLE_UPGRADE_WRITE_KEY = key;
+        assert.equal((await confirm()).status, 409);
+      }
+      process.env.CALORI_PADDLE_UPGRADE_WRITE_KEY = write;
+      const savedMode = process.env.CALORI_PADDLE_UPGRADE_MODE;
+      delete process.env.CALORI_PADDLE_UPGRADE_MODE;
+      process.env.CALORI_PADDLE_QUOTE_MODE = 'simulated';
+      const synthetic = await generatePaddleLaboratoryQuote(owner(n), selection, 'es', deps);
+      process.env.CALORI_PADDLE_QUOTE_MODE = 'sandbox_preview';
+      process.env.CALORI_PADDLE_UPGRADE_MODE = savedMode;
+      assert.equal(synthetic.quote.source, 'paddle_simulated');
+      assert.equal((await confirm(synthetic.quote.quoteToken)).status, 409);
+      const saved = canonical.updated_at;
+      canonical.updated_at = new Date(now).toISOString();
+      preview = null;
+      assert.equal((await confirm()).status, 409);
+      canonical.updated_at = saved;
+      assert.equal(sent.length, 0);
+      const response = await confirm();
+      assert.equal(response.status, scenario.startsWith('lost') ? 503 : 200);
+      await confirm();
+      assert.equal(sent.length, scenario === 'lost claim' ? 0 : 1);
+      assert.equal((await read(owner(99))).status, 'unavailable');
+      if (scenario === 'lost claim') return assert.equal((await read()).status, 'processing');
+      assert.deepEqual(sent[0], { auth: 'Bearer ' + write, redirect: 'error', body: {
+        items: [{ price_id: binding.target.priceId, quantity: 1 }], proration_billing_mode: 'prorated_immediately',
+        on_payment_failure: 'prevent_change', custom_data: { ...canonical.custom_data, calori_upgrade_intent_id: intent },
+      } });
+      if (scenario !== 'early') assert.equal((await status(owner(n))).entitlements.plan, 'pro');
+      else assert.equal(earlyResult, 200);
+      if (scenario === 'rejection') return assert.equal((await read()).status, 'review_required');
+      delete process.env.CALORI_PADDLE_UPGRADE_WRITE_KEY;
+      assert.equal(await notify('transaction.completed', n, 'wrong'), 401);
+      if (scenario === 'mismatch') {
+        const good = structuredClone(transaction);
+        for (const change of [{ customer_id: id('ctm', 99) }, { id: id('txn', 88) }, { origin: 'api' },
+          { custom_data: { calori_upgrade_intent_id: randomUUID() } }]) {
+          transaction = { ...good, ...change };
+          assert.equal(await notify(), 503);
+        }
+        transaction = good;
+        transaction.details.line_items[1].price_id = id('pri', 99);
+        assert.equal(await notify(), 503);
+        assert.equal((await status(owner(n))).entitlements.plan, 'pro');
+        return assert.equal((await read()).status, 'review_required');
+      }
+      assert.equal((await reconcilePaddleEvent({ reconcile: true, source: 'transaction', entityId: transactionId },
+        async () => transaction)).paymentState, 'noop');
+      if (annual) {
+        assert.equal(quote.money.dueTodayCents, 0);
+        assert.equal((await read()).status, 'review_required');
+        assert.equal(await notify('transaction.paid', n + 50), 200);
+      }
+      assert.equal(await notify(), 200);
+      assert.equal(await notify(), 200);
+      assert.equal(await notify('transaction.paid', n + 100), 200);
+      assert.equal((await read()).status, 'settled');
+      assert.equal(await uuid(), appId);
+      const after = await status(owner(n));
+      assert.equal(after.entitlements.plan, 'ultra');
+      assert.equal(after.usage.monthly.used, 1);
+      assert.equal(Date.parse(after.entitlements.subscription.periodEndsAt), Date.parse(binding.periodEndsAt));
+      assert.equal(await query('select count(*)::int as result from commercial_private.paddle_payments where user_id=$1', [owner(n)]), 2);
+    }));
+    assert.equal(sandboxUpgradePermit(), null, 'deployed handlers never inherit the loopback scope');
+  }
 });

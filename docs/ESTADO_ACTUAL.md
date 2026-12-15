@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## 7C.3 · Fase 2D · Upgrade de Sandbox bajo autorización individual
+
+El laboratorio local incorpora una reserva de envío único y liquidación por evidencia firmada. [016](../supabase/proposals/commercial-v7-a/016_paddle_sandbox_upgrades.sql) sólo se ensayó en bases descartables. El transporte se probó con HTTP simulado. La copia privada, la cotización integrada de 2C, la escritura mensual, el webhook alojado y RevenueCat requieren verificaciones y autorizaciones separadas en la Mac. [Procedimiento de 2D](paddle-sandbox-upgrades-7c3-fase2d.md)
+
 ## 7C.3 · Fase 2C · Cotizaciones en el laboratorio privado
 
 El servicio ya puede seleccionar el transporte de preview de Paddle Sandbox con ventas cerradas. Se probó con HTTP simulado y datos descartables. Falta comprobar el mapeo Ultra mensual v2 y autorizar el ensayo integrado de la Mac. La confirmación y liquidación reales siguen bloqueadas. [Procedimiento y límites](paddle-sandbox-quotes-7c3-fase2c.md)
