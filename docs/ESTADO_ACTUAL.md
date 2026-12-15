@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## 7C.3 · Webhooks Sandbox 2E.4B
+
+Los previews integrados de 2E.2 y 2E.3 aprobaron con USD 4,43 inmediatos y USD 10,88 en la siguiente renovación, sin cambio efectivo. La copia aislada conserva 001–016. El runner de laboratorio incorpora [persistencia previa al acuse y recuperación](paddle-webhook-7c3-2e4b.md). Separar evidencia sintética local, HTTPS, simulador oficial y liquidación efectiva. Siguen pendientes la certificación del proveedor y la autorización del cambio.
+
 ## Convergencia comercial · 7C.3 y 7D
 
 La línea de referencia es #155 → #156 → #157 → #158 → #160, verificada en `a82b7ae3910af4d891574e2886ae054cde0c090b` antes de la convergencia. La Terminal mensual recupera de #159 la aceptación explícita del importe y la consulta privada de estado mediante los handlers de #156/#157. Paddle conserva una sola reserva, un único PATCH y la propuesta 016 de #157. El catálogo sintético usa fechas reproducibles y los volúmenes y respaldos privados conservan su custodia. [Auditoría, dependencias y retoma entre equipos](commercial-convergence-7c3-7d.md)
