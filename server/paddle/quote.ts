@@ -51,10 +51,17 @@ export interface PaddleQuotePreviewRequest {
   };
 }
 
+// These fields describe the operation the provider actually sent. A transport
+// must attach them locally, outside the response body returned by Paddle.
+interface PaddleQuotePreviewResponse extends Pick<PaddleQuotePreviewRequest, 'method' | 'path'> {
+  environment: 'sandbox';
+  data: unknown;
+}
+
 export interface PaddleQuoteProvider {
   source: CommercialQuotePreviewSource;
   readSubscription: (id: string) => Promise<unknown>;
-  previewSubscription: (id: string, preview: PaddleQuotePreviewRequest) => Promise<unknown>;
+  previewSubscription: (id: string, preview: PaddleQuotePreviewRequest) => Promise<PaddleQuotePreviewResponse>;
 }
 
 const quoteTtlMs = 120_000;
@@ -136,15 +143,16 @@ function policy(current: CommercialQuotePlan, target: CommercialQuotePlan): Comm
   return current.plan === 'pro' && target.plan === 'ultra' ? 'upgrade' : 'downgrade';
 }
 
-function verifiedBillingCycle(value: Entity, binding: PaddleQuoteBinding, price: PriceBinding) {
+function verifiedBillingCycle(value: Entity, binding: PaddleQuoteBinding, price: PriceBinding,
+  subscriptionId: unknown, verifiedUpdatedAt: unknown) {
   const item = singleItem(value.items), cycle = object(value.billing_cycle);
   const period = billingPeriod(value.current_billing_period);
   const renewal = value.next_billed_at;
-  if (period && paddleTimestamp(renewal) && value.id === binding.subscriptionId && value.customer_id === binding.customerId &&
+  if (period && paddleTimestamp(renewal) && subscriptionId === binding.subscriptionId && value.customer_id === binding.customerId &&
     value.status === 'active' && value.currency_code === price.currency && value.collection_mode === 'automatic' &&
     value.scheduled_change === null && value.discount === null && cycle.interval === price.interval && cycle.frequency === 1 &&
-    paddleTimestamp(value.updated_at) && paddleTimestamp(binding.providerUpdatedAt) &&
-    paddleTimestampNanos(value.updated_at) >= paddleTimestampNanos(binding.providerUpdatedAt) &&
+    paddleTimestamp(value.updated_at) && paddleTimestamp(verifiedUpdatedAt) &&
+    paddleTimestampNanos(value.updated_at) >= paddleTimestampNanos(verifiedUpdatedAt) &&
     sameInstant(period.periodStartsAt, binding.billingPeriodStartsAt) && sameInstant(period.periodEndsAt, binding.billingPeriodEndsAt) &&
     sameInstant(renewal, period.periodEndsAt) && sameInstant(renewal, binding.periodEndsAt) &&
     item?.priceId === price.priceId && item.productId === price.productId && item.interval === price.interval &&
@@ -164,27 +172,51 @@ function summaryAmount(value: unknown, signed = false) {
   return item.currency_code === 'USD' ? currencyAmount(item.amount, signed) : null;
 }
 
+function signedLineTotals(value: unknown, expectedPrice: string, originalPrice?: string) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > (originalPrice ? 2 : 1)) return null;
+  const lines = new Map<string, { subtotal: number; tax: number; total: number }>();
+  for (const entry of value) {
+    const line = object(entry), priceId = line.price_id;
+    if (!isId(priceId, 'pri') || lines.has(priceId)) return null;
+    const quantity = priceId === expectedPrice ? 1 : priceId === originalPrice ? -1 : 0;
+    if (quantity === 0 || line.quantity !== quantity) return null;
+    const amounts = object(line.totals);
+    const subtotal = currencyAmount(amounts.subtotal, quantity === -1);
+    const tax = currencyAmount(amounts.tax, quantity === -1);
+    const total = currencyAmount(amounts.total, quantity === -1);
+    if (subtotal === null || tax === null || total === null || currencyAmount(amounts.discount) !== 0 ||
+      subtotal * quantity < 0 || tax * quantity < 0 || subtotal + tax !== total) return null;
+    lines.set(priceId, { subtotal, tax, total });
+  }
+  const charge = lines.get(expectedPrice);
+  if (!charge) return null;
+  const credit = originalPrice ? lines.get(originalPrice) : undefined;
+  return {
+    subtotal: charge.subtotal + (credit?.subtotal ?? 0), tax: charge.tax + (credit?.tax ?? 0),
+    charge: charge.total, credit: credit?.total ?? 0,
+  };
+}
+
 function transactionTotals(value: unknown, expectedPrice: string, originalPrice?: string) {
   const transaction = object(value), details = object(transaction.details), totals = object(details.totals);
   const period = billingPeriod(transaction.billing_period);
-  const lines = Array.isArray(details.line_items) ? details.line_items.map(object) : [];
-  const lineIds = new Set(lines.map(line => line.price_id));
-  if (!period || !lines.length || lines.length !== lineIds.size || !lineIds.has(expectedPrice) ||
-    lines.some(line => line.quantity !== 1 || !isId(line.price_id, 'pri') ||
-      (line.price_id !== expectedPrice && line.price_id !== originalPrice)) ||
-    totals.currency_code !== 'USD') return null;
+  const lines = signedLineTotals(details.line_items, expectedPrice, originalPrice);
+  if (!period || !lines || totals.currency_code !== 'USD') return null;
   const subtotal = currencyAmount(totals.subtotal), tax = currencyAmount(totals.tax);
   const total = currencyAmount(totals.total), existingCredit = currencyAmount(totals.credit);
   const grandTotal = currencyAmount(totals.grand_total), netTax = currencyAmount(totals.grand_total_tax);
   if (subtotal === null || tax === null || total === null || existingCredit === null || grandTotal === null || netTax === null ||
     currencyAmount(totals.discount) !== 0 || currencyAmount(totals.credit_to_balance) !== 0 ||
-    subtotal + tax !== total || total - existingCredit !== grandTotal || currencyAmount(totals.balance) !== grandTotal ||
+    lines.subtotal !== subtotal || lines.tax !== tax || subtotal + tax !== total ||
+    total - existingCredit !== grandTotal || currencyAmount(totals.balance) !== grandTotal ||
     netTax > tax || netTax > grandTotal || (existingCredit === 0 && netTax !== tax)) return null;
-  return { period, total, due: grandTotal, existingCredit, netTax };
+  return { period, total, due: grandTotal, existingCredit, netTax, lineCharge: lines.charge, lineCredit: lines.credit };
 }
 
-function previewAmounts(preview: Entity, source: PriceBinding, target: PriceBinding, binding: PaddleQuoteBinding, now: number) {
-  const cycle = verifiedBillingCycle(preview, binding, target);
+function previewAmounts(preview: Entity, canonical: Entity, source: PriceBinding, target: PriceBinding,
+  binding: PaddleQuoteBinding, now: number) {
+  const identity = Object.hasOwn(preview, 'id') ? preview.id : canonical.id;
+  const cycle = verifiedBillingCycle(preview, binding, target, identity, canonical.updated_at);
   if (!cycle) return null;
   const immediate = transactionTotals(preview.immediate_transaction, target.priceId, source.priceId);
   const next = transactionTotals(preview.next_transaction, target.priceId);
@@ -192,6 +224,7 @@ function previewAmounts(preview: Entity, source: PriceBinding, target: PriceBind
   const credit = summaryAmount(summary.credit, true), charge = summaryAmount(summary.charge);
   const result = summaryAmount(summary.result);
   if (!immediate || !next || credit === null || charge === null || credit > 0 || charge <= 0 ||
+    credit !== immediate.lineCredit || charge !== immediate.lineCharge ||
     object(summary.result).action !== 'charge' || result !== charge + credit || result !== immediate.total ||
     !sameInstant(immediate.period.periodEndsAt, cycle.endsAt) ||
     Date.parse(immediate.period.periodStartsAt) < Date.parse(binding.periodStartsAt ?? '') ||
@@ -302,7 +335,7 @@ export async function buildPaddleQuote({
     const subscriptionId = binding.subscriptionId;
     if (subscriptionId && original) {
       canonical = object(await provider.readSubscription(subscriptionId));
-      billingCycle = verifiedBillingCycle(canonical, binding, original);
+      billingCycle = verifiedBillingCycle(canonical, binding, original, canonical.id, binding.providerUpdatedAt);
       if (!billingCycle) return { status: 'unavailable', reason: 'not_eligible' };
     }
     const coverage = binding.periodStartsAt && binding.periodEndsAt
@@ -320,16 +353,20 @@ export async function buildPaddleQuote({
       (provider.source !== 'paddle_preview' && provider.source !== 'paddle_simulated')) {
       return { status: 'unavailable', reason: 'review_required' };
     }
-    const preview = object(await provider.previewSubscription(subscriptionId, {
+    const previewPath = `/subscriptions/${subscriptionId}/preview` as const;
+    const result = await provider.previewSubscription(subscriptionId, {
       method: 'PATCH',
-      path: `/subscriptions/${subscriptionId}/preview`,
+      path: previewPath,
       body: {
         items: [{ price_id: offer.priceId, quantity: 1 }],
         proration_billing_mode: 'prorated_immediately',
         on_payment_failure: 'prevent_change',
       },
-    }));
-    const amounts = previewAmounts(preview, original, offer, binding, now);
+    });
+    if (result.environment !== binding.environment || result.method !== 'PATCH' || result.path !== previewPath) {
+      return { status: 'unavailable', reason: 'review_required' };
+    }
+    const amounts = previewAmounts(object(result.data), canonical, original, offer, binding, now);
     if (!amounts) return { status: 'unavailable', reason: 'review_required' };
     const { renewsAt, effectiveAt, money, nextPeriodEndsAt } = amounts;
     // Bind only stable terms. The preview starts when recalculated, and quota use may change

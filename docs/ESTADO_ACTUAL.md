@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## Etapa 7C.3 · Compatibilidad local con el preview de Paddle Sandbox
+
+La Fase 2A verificó un preview mensual real con dos GET canónicos idénticos. La Fase 2B prepara regresiones locales para validar la identidad del preview sin `data.id` y conciliar la línea de crédito con cantidad negativa. La API comercial desplegada conserva la simulación. El preview anual y la ejecución mensual real requieren decisiones y autorizaciones propias. [Evidencia, límites y continuidad](paddle-preview-compat-7c3-fase2b.md)
+
 ## Etapa 7C.3D.3 · Facturación y cobertura tras un upgrade
 
 La propuesta 015 permite que la cotización lea el ciclo de Paddle junto con la cobertura efectiva y el historial de precios. Mi suscripción vuelve a proyectar un cambio al final del período tras un upgrade simulado asentado, incluso si ambos intervalos empezaron en fechas distintas. La ejecución de cambios diferidos sigue pendiente de certificar el comportamiento real de Paddle. La retoma en la Mac distingue la lectura histórica autorizada de previews y acciones que requieren aprobación propia. [Matriz y retoma comercial](paddle-billing-cycle-7c3d3.md) · [Hallazgo pendiente de Perfil](plan-visual-y-nutricion.md#arreglos-previos-al-lanzamiento-en-web)

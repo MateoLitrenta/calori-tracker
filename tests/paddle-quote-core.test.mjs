@@ -48,12 +48,18 @@ function providerState(price, dates) {
   };
 }
 
-function transaction({ start, end, prices, subtotal, tax, priorCredit, netTax }) {
+function priceLine(priceId, quantity, subtotal, tax) {
+  return { price_id: priceId, quantity, totals: {
+    subtotal: String(subtotal), tax: String(tax), discount: '0', total: String(subtotal + tax),
+  } };
+}
+
+function transaction({ start, end, lines, subtotal, tax, priorCredit, netTax }) {
   const total = subtotal + tax, due = total - priorCredit;
   return {
     billing_period: { starts_at: start, ends_at: end },
     details: {
-      line_items: prices.map(price => ({ price_id: price, quantity: 1 })),
+      line_items: lines,
       totals: {
         currency_code: 'USD', subtotal: String(subtotal), tax: String(tax), total: String(total),
         discount: '0', credit_to_balance: '0', credit: String(priorCredit), grand_total: String(due),
@@ -67,6 +73,8 @@ function syntheticPreview(source, target, dates, { tax = 20, priorCredit = 25, u
   // These are provider fixture values, independent of the checkout catalogue.
   const credit = source.interval === 'year' ? 1500 : 160;
   const charge = (source.interval === 'year' ? 2500 : 399) + uplift;
+  const creditTax = Math.round(credit / 11);
+  const chargeTax = tax + creditTax;
   const amount = value => ({ amount: String(value), currency_code: 'USD' });
   return {
     ...providerState(target, dates),
@@ -74,11 +82,13 @@ function syntheticPreview(source, target, dates, { tax = 20, priorCredit = 25, u
       credit: amount(-credit), charge: amount(charge), result: { action: 'charge', ...amount(charge - credit) },
     },
     immediate_transaction: transaction({
-      start: new Date(now).toISOString(), end: dates.end, prices: [source.priceId, target.priceId],
+      start: new Date(now).toISOString(), end: dates.end,
+      lines: [priceLine(target.priceId, 1, charge - chargeTax, chargeTax),
+        priceLine(source.priceId, -1, creditTax - credit, -creditTax)],
       subtotal: charge - credit - tax, tax, priorCredit, netTax: priorCredit === 0 ? tax : tax - 2,
     }),
     next_transaction: transaction({
-      start: dates.end, end: dates.next, prices: [target.priceId],
+      start: dates.end, end: dates.next, lines: [priceLine(target.priceId, 1, target.amountCents, 88)],
       subtotal: target.amountCents, tax: 88, priorCredit: 0, netTax: 88,
     }),
     private_DONT_EXPOSE: 'synthetic address and card data',
@@ -115,7 +125,10 @@ function fixture(currentPlan = 'pro', interval = 'month', selection = { plan: 'u
   const provider = {
     source: 'paddle_simulated',
     async readSubscription(id) { calls.push(['GET', id]); return canonical; },
-    async previewSubscription(id, body) { calls.push(['PREVIEW', id, body]); return preview; },
+    async previewSubscription(id, request) {
+      calls.push(['PREVIEW', id, request]);
+      return { environment: 'sandbox', method: request.method, path: request.path, data: preview };
+    },
   };
   return { input: { ownerId: userId, selection, status, binding, secret, now, provider }, canonical, preview, calls, source, target };
 }
