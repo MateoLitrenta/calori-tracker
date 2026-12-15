@@ -7,9 +7,11 @@ import {
   buildPaddleQuote, readPaddleQuoteBinding, verifiedPaddleQuoteExpiry, verifyPaddleQuoteToken,
   type PaddleQuoteBinding, type PaddleQuoteProvider,
 } from './quote.ts';
+import { sandboxQuoteKey } from './quoteLaboratory.ts';
+import { sandboxPaddleQuoteProvider } from './quoteSandbox.ts';
 import { simulatedPaddleQuoteProvider } from './quoteSimulation.ts';
 
-const simulationSecret = randomBytes(32).toString('hex');
+const quoteSecret = randomBytes(32).toString('hex');
 
 export interface LaboratoryQuoteDependencies {
   status: typeof getCommercialStatus;
@@ -19,7 +21,11 @@ export interface LaboratoryQuoteDependencies {
 }
 
 export const laboratoryQuoteDependencies: LaboratoryQuoteDependencies = {
-  status: getCommercialStatus, rpc: paddleRpc, provider: simulatedPaddleQuoteProvider, now: Date.now,
+  status: getCommercialStatus, rpc: paddleRpc, now: Date.now,
+  provider(binding, now) {
+    if (process.env.CALORI_PADDLE_QUOTE_MODE === 'simulated') return simulatedPaddleQuoteProvider(binding, now);
+    return sandboxPaddleQuoteProvider(binding);
+  },
 };
 
 export async function generatePaddleLaboratoryQuote(ownerId: string, selection: CommercialQuoteSelection,
@@ -33,12 +39,12 @@ export async function generatePaddleLaboratoryQuote(ownerId: string, selection: 
   const binding = readPaddleQuoteBinding(rawBinding);
   const now = dependencies.now();
   const provider = dependencies.provider(binding, now);
-  if (provider.source !== 'paddle_simulated') throw paddleError('paddle_quote_unavailable', 503);
-  const quote = await buildPaddleQuote({ ownerId, selection, status, binding, now, secret: simulationSecret, provider });
+  if (provider.source !== (sandboxQuoteKey() ? 'paddle_preview' : 'paddle_simulated')) throw paddleError('paddle_quote_unavailable', 503);
+  const quote = await buildPaddleQuote({ ownerId, selection, status, binding, now, secret: quoteSecret, provider });
   return { quote, binding, now };
 }
 
-export const laboratoryQuoteExpiry = (token: string) => verifiedPaddleQuoteExpiry(token, simulationSecret);
+export const laboratoryQuoteExpiry = (token: string) => verifiedPaddleQuoteExpiry(token, quoteSecret);
 
 export const compareLaboratoryQuote = (token: string, currentToken: string, now: number) =>
-  verifyPaddleQuoteToken(token, currentToken, simulationSecret, now);
+  verifyPaddleQuoteToken(token, currentToken, quoteSecret, now);
