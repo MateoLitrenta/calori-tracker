@@ -135,6 +135,7 @@ function notification(raw: Uint8Array, permit: ReturnType<typeof sandboxUpgradeP
     !timestamp(occurredAt)) {
     throw new InvalidNotification();
   }
+  if (permit && value.notification_id !== undefined && !isId(value.notification_id, 'ntf')) throw new InvalidNotification();
   const source = type.split('.')[0] as Source;
   if (!isId(data.id, { transaction: 'txn', subscription: 'sub', adjustment: 'adj' }[source])) throw new InvalidNotification();
   if (permit && upgradeEvents.has(type) && (data.origin !== 'subscription_update' ||
@@ -551,8 +552,42 @@ interface SignedWebhookDelivery {
   now: WebhookDependencies['now'];
 }
 
+async function processVerifiedEvent(event: Notification, dependencies: SignedWebhookDelivery,
+  simulatedUpgrade: boolean, permit: ReturnType<typeof sandboxUpgradePermit>) {
+  const recorded = asObject(await dependencies.rpc('record_paddle_event', {
+    p_event_id: event.id, p_event_type: event.type, p_occurred_at: event.occurredAt, p_entity_id: event.entityId,
+  }));
+  if (recorded.status === 'duplicate') return respond(200, 'accepted');
+  if (recorded.status !== 'pending') return respond(503, 'try_again');
+  const snapshot = simulatedUpgrade || permit ? await reconcileUpgrade(event, dependencies.read, permit)
+    : await reconcilePaddleEvent(event, dependencies.read);
+  const applyRpc = permit ? 'apply_paddle_sandbox_upgrade' : simulatedUpgrade ? 'apply_paddle_upgrade_event' : 'apply_paddle_event';
+  const applied = asObject(await dependencies.rpc(applyRpc, { p_event_id: event.id, p_snapshot: snapshot }));
+  return applied.status === 'applied' || applied.status === 'duplicate' || applied.status === 'ignored'
+    ? respond(200, 'accepted') : respond(503, 'try_again');
+}
+
+// Only the loopback runner supplies a durable inbox. No raw payload or signature is queued.
+export function upgradeInboxHandlers(permit: NonNullable<ReturnType<typeof sandboxUpgradePermit>>,
+  persist: (event: Notification) => void) {
+  const dependencies = {
+    webhookSecret: permit.webhookSecret, read: (path: string) => paddleRequest({ apiKey: permit.apiKey }, path, { method: 'GET' }),
+    rpc: defaults.rpc, now: defaults.now,
+  };
+  return {
+    fetch(request: Request) {
+      if (request.method !== 'POST') return respond(405, 'method_not_allowed');
+      if (request.url !== paddleQuoteOrigin + '/api/commercial/paddle/webhook') return respond(404, 'not_available');
+      return deliverSignedPaddleEvent(request, dependencies, false, permit, persist);
+    },
+    async process(event: Notification) {
+      return (await processVerifiedEvent(event, dependencies, false, permit)).status === 200;
+    },
+  };
+}
+
 async function deliverSignedPaddleEvent(request: Request, dependencies: SignedWebhookDelivery, simulatedUpgrade = false,
-  permit: ReturnType<typeof sandboxUpgradePermit> = null) {
+  permit: ReturnType<typeof sandboxUpgradePermit> = null, persist?: (event: Notification) => void) {
   const signature = request.headers.get('Paddle-Signature');
   if (!signature) return respond(401, 'invalid_signature');
   try {
@@ -561,17 +596,11 @@ async function deliverSignedPaddleEvent(request: Request, dependencies: SignedWe
     if (!validPaddleSignature(signature, raw, dependencies.webhookSecret, receivedAt)) return respond(401, 'invalid_signature');
     const event = notification(raw, permit);
     if ((simulatedUpgrade || permit) && !upgradeEvents.has(event.type)) return respond(200, 'accepted');
-    const recorded = asObject(await dependencies.rpc('record_paddle_event', {
-      p_event_id: event.id, p_event_type: event.type, p_occurred_at: event.occurredAt, p_entity_id: event.entityId,
-    }));
-    if (recorded.status === 'duplicate') return respond(200, 'accepted');
-    if (recorded.status !== 'pending') return respond(503, 'try_again');
-    const snapshot = simulatedUpgrade || permit ? await reconcileUpgrade(event, dependencies.read, permit)
-      : await reconcilePaddleEvent(event, dependencies.read);
-    const applyRpc = permit ? 'apply_paddle_sandbox_upgrade' : simulatedUpgrade ? 'apply_paddle_upgrade_event' : 'apply_paddle_event';
-    const applied = asObject(await dependencies.rpc(applyRpc, { p_event_id: event.id, p_snapshot: snapshot }));
-    return applied.status === 'applied' || applied.status === 'duplicate' || applied.status === 'ignored'
-      ? respond(200, 'accepted') : respond(503, 'try_again');
+    if (permit && persist) {
+      persist(event);
+      return respond(200, 'accepted');
+    }
+    return await processVerifiedEvent(event, dependencies, simulatedUpgrade, permit);
   } catch (error) {
     if (error instanceof InvalidNotification) return respond(400, 'invalid_notification');
     if (error instanceof OversizedNotification) return respond(413, 'notification_too_large');
