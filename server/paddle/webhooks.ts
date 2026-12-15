@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   getPaddleSandboxConfig, paddleEntityId as isId, paddleObject as asObject,
-  paddleRequest, paddleRpc, type PaddleSandboxConfig,
+  paddleReadEnvelope, paddleRequest, paddleRpc, type PaddleSandboxConfig,
 } from './client.ts';
 import {
   matchesTransaction, paddleDisputeBlocksRestore, paddleDisputeEvidence, paddleTimestamp as timestamp, samePaddleInstant,
@@ -40,6 +40,9 @@ interface CreditSettlement {
   capturedCents: 0;
 }
 interface UpgradeSettlement {
+  sourceProductId?: string;
+  sourceUnitAmountCents?: number;
+  creditStartsAt?: string;
   newSubtotalCents?: number;
   newTaxCents?: number;
   sourcePriceId: string;
@@ -363,16 +366,68 @@ function requireCurrentVersion(entity: Entity, floor?: string) {
   return entity.updated_at;
 }
 
+// A Sandbox update may describe the entire cycle on the transaction and
+// separate effective windows on the debit and credit. Match by price, never order.
+function proratedUpdate(transaction: Entity, cycle: BillingPeriod) {
+  const items = transaction.items;
+  const lines = asObject(transaction.details).line_items;
+  if (!Array.isArray(items) || items.length !== 2 || !Array.isArray(lines) || lines.length !== 2) {
+    throw new ReconciliationPending();
+  }
+  const part = (quantity: 1 | -1) => {
+    const row = asObject(items.find((value: unknown) => asObject(value).quantity === quantity));
+    const item = singleItem([{ ...row, quantity: Math.abs(quantity) }]);
+    const line = asObject(lines.find((value: unknown) => asObject(value).quantity === quantity));
+    const a = asObject(row.proration), b = asObject(line.proration);
+    const period = billingPeriod(a.billing_period), detail = billingPeriod(b.billing_period);
+    if (!item || line.price_id !== item.priceId || (row.price_id !== undefined && row.price_id !== item.priceId) ||
+        typeof a.rate !== 'string' || !/^0[.]\d+$/.test(a.rate) || !(Number(a.rate) > 0 && Number(a.rate) < 1) ||
+        a.rate !== b.rate || !period || !detail ||
+        !samePaddleInstant(period.periodStartsAt, detail.periodStartsAt) ||
+        !samePaddleInstant(period.periodEndsAt, detail.periodEndsAt) ||
+        !samePaddleInstant(period.periodEndsAt, cycle.periodEndsAt) ||
+        Date.parse(period.periodStartsAt) < Date.parse(cycle.periodStartsAt)) throw new ReconciliationPending();
+    return { item, period, rate: a.rate };
+  };
+  const debit = part(1), credit = part(-1);
+  // Paddle stamped these independently (3 ms apart in 2E.6).
+  if (debit.item.priceId === credit.item.priceId || debit.item.interval !== credit.item.interval ||
+      debit.rate !== credit.rate ||
+      Math.abs(Date.parse(debit.period.periodStartsAt) - Date.parse(credit.period.periodStartsAt)) > 1000) {
+    throw new ReconciliationPending();
+  }
+  return { debit, credit };
+}
+
+// An omitted expansion is not evidence of zero adjustments. Require an
+// exhaustive empty page scoped to the canonical customer and transaction.
+async function emptyAdjustments(permit: NonNullable<ReturnType<typeof sandboxUpgradePermit>>,
+  transactionId: string, customerId: string) {
+  const params = new URLSearchParams({ customer_id: customerId, transaction_id: transactionId, per_page: '20' });
+  const page = await paddleReadEnvelope(permit, '/adjustments?' + params);
+  if (!Array.isArray(page.data) || page.data.length || asObject(asObject(page.meta).pagination).has_more !== false) {
+    throw new ReconciliationPending();
+  }
+  return page.data;
+}
+
 async function reconcileUpgrade(event: Notification, read: ProviderRead, permit: ReturnType<typeof sandboxUpgradePermit>): Promise<Snapshot> {
   const transactionId = event.entityId;
   const transaction = await read(`/transactions/${transactionId}?include=adjustments`);
   const { customer_id: customerId, subscription_id: subscriptionId } = transaction;
   const intent = asObject(transaction.custom_data).calori_upgrade_intent_id;
-  const target = singleItem(transaction.items);
-  const period = billingPeriod(transaction.billing_period);
+  const cycle = billingPeriod(transaction.billing_period);
+  if (!cycle) throw new ReconciliationPending();
+  const parts = permit && Array.isArray(transaction.items) && transaction.items.length === 2
+    ? proratedUpdate(transaction, cycle) : undefined;
+  if (permit && !parts && Array.isArray(transaction.items) && transaction.items.some(item => asObject(item).proration != null)) {
+    throw new ReconciliationPending();
+  }
+  const target = parts?.debit.item ?? singleItem(transaction.items);
+  const period = parts?.debit.period ?? cycle;
   if (transaction.id !== transactionId || transaction.origin !== 'subscription_update' ||
     !isId(customerId, 'ctm') || !isId(subscriptionId, 'sub') ||
-    typeof intent !== 'string' || !uuid.test(intent) || !target || !period ||
+    typeof intent !== 'string' || !uuid.test(intent) || !target ||
     transaction.currency_code !== target.currency || transaction.collection_mode !== 'automatic' || transaction.discount_id != null) {
     throw new ReconciliationPending();
   }
@@ -383,6 +438,7 @@ async function reconcileUpgrade(event: Notification, read: ProviderRead, permit:
   const canonicalPeriod = billingPeriod(subscription.current_billing_period);
   if (!sub || sub.customerId !== customerId || sub.subscriptionStatus !== 'active' || sub.interval !== target.interval ||
     subscription.scheduled_change !== null || !canonicalPeriod ||
+    (parts && !samePaddleInstant(cycle.periodStartsAt, canonicalPeriod.periodStartsAt)) ||
     !samePaddleInstant(subscription.next_billed_at, canonicalPeriod.periodEndsAt) ||
     !samePaddleInstant(period.periodEndsAt, canonicalPeriod.periodEndsAt) ||
     Date.parse(period.periodStartsAt) < Date.parse(canonicalPeriod.periodStartsAt)) {
@@ -396,7 +452,13 @@ async function reconcileUpgrade(event: Notification, read: ProviderRead, permit:
     if (permit && asObject(subscription.custom_data).calori_upgrade_intent_id !== intent) throw new ReconciliationPending();
     if (transaction.status !== 'completed' || sub.priceId !== target.priceId || sub.productId !== target.productId ||
       sub.unitAmountCents !== target.unitAmountCents) throw new ReconciliationPending();
-    return { ...snapshot, paymentState: 'paid', upgradeSettlement: verifyUpgradeSettlement(transaction, target, !!permit) };
+    const adjustments = permit && parts && transaction.adjustments === undefined
+      ? await emptyAdjustments(permit, transactionId, customerId) : transaction.adjustments;
+    const settlement = verifyUpgradeSettlement({ ...transaction, adjustments }, target, !!permit);
+    return { ...snapshot, paymentState: 'paid', upgradeSettlement: {
+      ...settlement, ...(parts && { sourceProductId: parts.credit.item.productId,
+        sourceUnitAmountCents: parts.credit.item.unitAmountCents, creditStartsAt: parts.credit.period.periodStartsAt }),
+    } };
   }
   if (event.type === 'transaction.payment_failed' &&
     (transaction.status === 'past_due' || transaction.status === 'canceled')) {

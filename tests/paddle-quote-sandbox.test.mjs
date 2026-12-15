@@ -393,3 +393,154 @@ test('016 authenticates a single Sandbox dispatch and settles only canonical sig
     assert.equal(sandboxUpgradePermit(), null, 'deployed handlers never inherit the loopback scope');
   }
 });
+
+test('2E.6: signed monthly credit and charge settle once after inbox restart', async t => {
+  const { quotedAt, cycle, amounts, settlementFixture } = await import('./fixtures/paddle-monthly-settlement.mjs');
+  const { openUpgradeInbox } = await import('../scripts/staging/paddle-upgrade-inbox.mjs');
+  const { upgradeInboxHandlers } = await import('../server/paddle/webhooks.ts');
+  const { acceptedUpgradeTerms } = await import('./helpers/paddle-upgrade-db.mjs');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'calori-2e7-'));
+  const db = new PGlite();
+  t.after(() => db.close());
+  const signatureClock = Date.now;
+  t.mock.timers.enable({ apis: ['Date'], now: quotedAt - 40 * 86400000 });
+  const exec = sql => db.exec(sql);
+  await install(sql => { t.mock.timers.tick(1000); return exec(sql); }, 16);
+  await seedCatalog(exec);
+  t.mock.timers.setTime(quotedAt);
+  await exec(seedPaid(1).replaceAll("statement_timestamp() - interval '1 day'", "timestamptz '" + cycle.starts_at + "'"));
+  await exec(`
+    insert into commercial_private.subscriptions
+      (id,user_id,plan_id,price_id,billing_period,status,source,external_subscription_ref,period_starts_at,period_ends_at,auto_renew)
+      values ('${owner(99)}','${owner(1)}','pro','pro-month-usd-v1','month','expired','web',
+        'paddle:sandbox:${id('sub',1)}',timestamptz '${cycle.starts_at}' - interval '1 month','${cycle.starts_at}',false);
+    insert into commercial_private.paddle_payments
+      (environment,transaction_id,subscription_id,user_id,customer_id,internal_price_id,membership_id,settlement_kind)
+      values ('sandbox','${id('txn',99)}','${id('sub',1)}','${owner(1)}','${id('ctm',1)}','pro-month-usd-v1','${owner(99)}','cash');
+    insert into commercial_private.ai_operations
+      (user_id,operation_id,operation,modality,fingerprint,requires_goals,state,reserved_at,expires_at,settled_at)
+      values ('${owner(1)}',gen_random_uuid(),'coach','text',repeat('a',64),false,'consumed',now(),now()+interval '5 minutes',now())`);
+  const query = async (sql, args = []) => (await db.query(sql, args)).rows;
+  const scalar = async (sql, args) => (await query('select ' + sql, args)).map(row => Object.values(row)[0])[0];
+  const history = () => query("select to_jsonb(p)-'superseded_at'-'superseded_by_transaction_id' as payment from commercial_private.paddle_payments p where settlement_kind='cash' order by transaction_id");
+  const identity = () => scalar('app_user_id from commercial_private.paddle_accounts');
+  const consumed = () => scalar("public.get_commercial_ai_usage($1)->'monthly'->'used'", [owner(1)]);
+  const before = await history(), uuid = await identity();
+  assert.equal(before.length, 2);
+  assert.equal(await consumed(), 1);
+  const context = await scalar("public.read_paddle_quote_context($1,'ultra','month')", [owner(1)]);
+  assert.equal(context.status, 'eligible');
+  const terms = { ...acceptedUpgradeTerms(context), ...amounts, source: 'paddle_preview' };
+  const permit = { intent: randomUUID(), subscription: context.subscriptionId, webhookSecret: 'fixture', apiKey: 'offline' };
+  const claim = () => scalar("public.claim_paddle_sandbox_upgrade($1,$2,$3,'month',$4)", [owner(1), permit.intent, 'a'.repeat(64), JSON.stringify(terms)]);
+  assert.equal((await claim()).dispatch, true);
+  const fixture = settlementFixture(terms, permit.intent);
+  t.mock.timers.setTime(quotedAt + 15000);
+  const { transaction, subscription, events } = fixture;
+  const calls = [];
+  let detail = transaction;
+  let adjustmentPage = { data: [], meta: { pagination: { has_more: false } } };
+  setup(t, async (url, init) => {
+    if (url.startsWith(env.CALORI_PADDLE_LAB_LOCAL_SUPABASE_URL + '/rest/v1/rpc/')) {
+      const fn = url.split('/').at(-1);
+      assert.ok(['record_paddle_event', 'apply_paddle_sandbox_upgrade'].includes(fn));
+      const args = Object.values(JSON.parse(init.body)).map(v => typeof v === 'object' ? JSON.stringify(v) : v);
+      return Response.json(await scalar('public.' + fn + '(' + args.map((_,i) => '$' + (i+1)).join(',') + ')', args));
+    }
+    assert.equal(init.method, 'GET');
+    const base = 'https://sandbox-api.paddle.com';
+    calls.push(url);
+    if (url === base + '/transactions/' + transaction.id + '?include=adjustments') return Response.json({ data: detail });
+    if (url === base + '/subscriptions/' + subscription.id) return Response.json({ data: subscription });
+    assert.equal(url, base + '/adjustments?customer_id=' + context.customerId + '&transaction_id=' + transaction.id + '&per_page=20');
+    return Response.json(adjustmentPage);
+  });
+  process.env.SUPABASE_AI_SECRET_KEY = 'offline.test.fixture';
+  let inbox = openUpgradeInbox(permit, dir);
+  t.after(() => { inbox.close(); rmSync(dir, { recursive: true, force: true }); });
+  const signed = [];
+  const handler = upgradeInboxHandlers(permit, event => {
+    inbox.persist(event);
+    signed.push(event);
+  });
+  const notify = async event => {
+    const body = JSON.stringify(event), ts = Math.floor(signatureClock()/1000);
+    const h1 = createHmac('sha256', permit.webhookSecret).update(ts + ':' + body).digest('hex');
+    const res = await handler.fetch(new Request('http://127.0.0.1:4230/api/commercial/paddle/webhook', {
+      method: 'POST', headers: { 'Paddle-Signature': 'ts=' + ts + ';h1=' + h1 }, body,
+    }));
+    assert.equal(res.status, 200);
+  };
+  for (const event of events) await notify(event);
+  assert.equal(calls.length, 0);
+  inbox.close();
+  inbox = openUpgradeInbox(permit, dir);
+  const drain = async () => {
+    let applied = false;
+    await inbox.drain(async event => (applied = await handler.process(event)));
+    assert.equal(applied, true, 'pending webhook after canonical validation: ' + calls.length + ' reads');
+  };
+  const active = () => query("select plan_id,period_starts_at,period_ends_at from commercial_private.subscriptions where status='active'");
+  await drain();
+  assert.equal((await active())[0].plan_id, 'pro');
+  // Replay only the signed completed event. Roll back each failure, including
+  // SQL review_required, to exercise the original pending reservation again.
+  const mutations = {
+    missingCredit: x => x.items.pop(),
+    duplicate: x => x.items.push(x.items[0]),
+    wrongQuantity: x => { x.items[1].quantity = 1; },
+    foreignCredit: x => { x.items[1].price.id = x.details.line_items[1].price_id = id('pri', 777); },
+    wrongProduct: x => { x.items[1].price.product_id = id('pro', 777); },
+    wrongUnit: x => { x.items[1].price.unit_price.amount = '400'; },
+    wrongIntent: x => { x.custom_data.calori_upgrade_intent_id = randomUUID(); },
+    wrongCustomer: x => { x.customer_id = id('ctm', 55); },
+    wrongCycle: x => { x.billing_period.starts_at = '2026-12-06T18:47:00Z'; },
+    mismatchedStart: x => { x.items[0].proration.billing_period.starts_at = cycle.starts_at; },
+    staleCredit: x => {
+      x.items[1].proration.billing_period.starts_at = cycle.starts_at;
+      x.details.line_items[1].proration.billing_period.starts_at = cycle.starts_at;
+    },
+    wrongRate: x => { x.items[1].proration.rate = '0.12'; },
+    wrongTax: x => { x.details.line_items[0].totals.tax = '61'; },
+    wrongCapture: x => { x.payments[0].amount = '442'; },
+    extraCapture: x => x.payments.push(x.payments[0]),
+    adjusted: x => { x.adjustments = [{}]; },
+    incompletePage: () => { adjustmentPage.meta.pagination.has_more = true; },
+    adjustmentFound: () => { adjustmentPage.data = [{}]; },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    await exec('begin');
+    try {
+      detail = structuredClone(transaction);
+      mutate(detail);
+      const accepted = await handler.process(signed[1]).catch(() => false);
+      assert.equal(accepted, false, name);
+      assert.equal((await active())[0].plan_id, 'pro', name);
+      assert.equal(await scalar('count(*)::int from commercial_private.paddle_payments'), 2, name);
+    } finally {
+      await exec('rollback');
+      adjustmentPage = { data: [], meta: { pagination: { has_more: false } } };
+      detail = transaction;
+    }
+  }
+  calls.length = 0;
+  await drain();
+  for (const event of events) await notify(event);
+  let redelivered = false;
+  await inbox.drain(() => { redelivered = true; return false; });
+  assert.equal(redelivered, false);
+  for (const event of signed.slice(0, 2)) assert.equal(await handler.process(event), true);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(await active(), [{plan_id:'ultra', period_starts_at:new Date(events[1].occurred_at), period_ends_at:new Date(cycle.ends_at)}]);
+  assert.deepEqual(await claim(), {status: 'ineligible'});
+  assert.deepEqual(await query('select state,transaction_id from commercial_private.paddle_upgrade_intents'), [{state:'settled',transaction_id:transaction.id}]);
+  assert.equal(await scalar("count(*)::int from commercial_private.paddle_events where outcome='applied'"), 2);
+  assert.deepEqual(await query("select captured_amount_cents::int, settled_tax_cents::int from commercial_private.paddle_payments where settlement_kind='upgrade'"),
+    [{captured_amount_cents:441,settled_tax_cents:36}]);
+  assert.deepEqual(await history(), before);
+  assert.equal(await identity(), uuid);
+  assert.equal(await consumed(), 1);
+});

@@ -1,14 +1,14 @@
 # Estado actual de Calori
 
-## 7C.3 · Webhooks Sandbox 2E.4B
+## 7C.3 · Upgrade mensual de Paddle Sandbox · 2E.7
 
-Los previews integrados de 2E.2 y 2E.3 aprobaron con USD 4,43 inmediatos y USD 10,88 en la siguiente renovación, sin cambio efectivo. La copia aislada conserva 001–016. El runner de laboratorio incorpora [persistencia previa al acuse y recuperación](paddle-webhook-7c3-2e4b.md). Separar evidencia sintética local, HTTPS, simulador oficial y liquidación efectiva. Siguen pendientes la certificación del proveedor y la autorización del cambio.
+El 15/12/2026 se completó un único cambio de Pro mensual v1 a Ultra mensual v2 en Sandbox. El proveedor capturó USD 4,41. La copia local liquidó mediante adaptación privada después del bloqueo de #162. Se mantuvieron dos pagos anteriores, UUID comercial, consumo y vencimiento del 05/01/2027 a las 18:47 UTC. El canal temporal quedó cerrado. No repetir la operación.
+
+La regresión de 2E.7 reproduce automáticamente la evidencia saneada con precios de prueba y firmas locales, bandeja reiniciada, propuestas 001–016 en PGlite y transporte simulado. La corrección permanente no se ha ejecutado contra el proveedor. Ventas desactivadas. [Evidencia, controles e integración propuesta](commercial-convergence-7c3-7d.md#cierre-mensual-2e7)
 
 ## Convergencia comercial · 7C.3 y 7D
 
 La línea de referencia es #155 → #156 → #157 → #158 → #160, verificada en `a82b7ae3910af4d891574e2886ae054cde0c090b` antes de la convergencia. La Terminal mensual recupera de #159 la aceptación explícita del importe y la consulta privada de estado mediante los handlers de #156/#157. Paddle conserva una sola reserva, un único PATCH y la propuesta 016 de #157. El catálogo sintético usa fechas reproducibles y los volúmenes y respaldos privados conservan su custodia. [Auditoría, dependencias y retoma entre equipos](commercial-convergence-7c3-7d.md)
-
-La evidencia nueva se limita a proveedores simulados. La próxima etapa es verificar un preview mensual A/G desde Calori en una copia desechable de la Mac, con autorización de lectura específica. El upgrade real, su liquidación y la revisión posterior de RevenueCat requieren sus propias aprobaciones. 7D.3 queda pendiente de publicación. [Próximo procedimiento](commercial-convergence-7c3-7d.md#próxima-tarea-en-la-mac--certificar-el-preview-mensual)
 
 ## 7D.2 · Suscripciones nativas y derechos multiplataforma
 
