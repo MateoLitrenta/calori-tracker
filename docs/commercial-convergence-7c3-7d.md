@@ -1,6 +1,42 @@
 # Continuidad comercial de Calori · 7C.3 y 7D
 
+## Cierre mensual 2E.7
+
+### Evidencia y alcance
+
+| Evidencia | Resultado | Límite |
+| --- | --- | --- |
+| Paddle Sandbox, 7C.1 y 7C.2 | Checkout, pagos, renovación, reembolso y conciliación histórica. | La copia recuperada tiene una asociación de RevenueCat pendiente. En B/F, un reembolso total revocó la cobertura local aunque la suscripción seguía activa en Paddle. No se repararon esos casos. |
+| Sandbox, 2E.4C–2E.6 | Transporte HTTPS con simulador oficial y, por separado, dos eventos Platform autenticados de una sola transacción real de prueba. Una intención, una captura de USD 4,41 y cero ajustes en la consulta acotada. | La primera ejecución quedó en procesamiento. El operador recuperó la misma intención con evidencia autenticada y adaptación privada. El destino temporal está inactivo y el túnel cerrado. |
+| Reproducción de 2E.6 en 2E.7 | [Fixture saneada](../tests/fixtures/paddle-monthly-settlement.mjs) y [regresión](../tests/paddle-quote-sandbox.test.mjs) con el contrato real, reloj histórico, SQLite y PGlite independiente. Liquidación automática tras reabrir la bandeja. | Identificadores sintéticos, firmas de prueba y GET interceptados. No se conserva el cuerpo privado de las entregas. No hubo nuevo envío ni certificación remota del código corregido. |
+| Sólo simulación | Upgrade anual, fallos y respuestas ambiguas, contracargo y reverso, identidad comercial 017 y compras nativas 018 en bases descartables. | Falta evidencia de proveedor para esos escenarios. No hay compra nativa publicada. |
+
+### Diagnóstico y liquidación
+
+En #162 (`9354213581fc595f51801b12469856660f5989bc`) el modelo de la prueba de Sandbox reutilizaba el único ítem de la suscripción y el período inmediato del preview. En la transacción real, `singleItem(transaction.items)` rechazó dos ítems antes de leer la suscripción. Además, usar el comienzo del ciclo (5 de diciembre) como instante de cambio habría incumplido la ventana de 016. Paddle omitió `adjustments` en el detalle expandido. Esa omisión por sí sola no acredita ausencia de ajustes.
+
+El receptor conserva el HMAC y el acuse durable de [#162](paddle-webhook-7c3-2e4b.md). En la ruta de upgrade Sandbox, se emparejan ítems y líneas por precio y signo. El cargo +1 y el crédito −1 tienen la misma tasa y fin de ciclo. Sus inicios fueron 19:47:08.771 y 19:47:08.768 UTC del 15 de diciembre. Cada inicio debe coincidir con su propia línea. Se admite hasta un segundo entre ítems, dentro de la ventana de la intención. El inicio del cargo es el instante efectivo. SQL 016 coteja el producto y precio unitario histórico expandidos con los términos aceptados y mantiene el inicio de cobertura en el máximo entre instante efectivo y evento completado. Conserva el calendario canónico del 05/12/2026 al 05/01/2027, 18:47 UTC.
+
+Para la expansión omitida, el flujo requiere lectura de ajustes por cliente y transacción con página completa vacía. Una respuesta incompleta, un ajuste presente o una discrepancia impiden conceder Ultra. La recuperación usa la intención existente y lectura de suscripción, transacción y ajustes. Nunca repetir la actualización. La propuesta 016 revisada sólo se instaló en bases de prueba nuevas. Una copia con la versión previa requiere revisar la actualización de su función antes de reutilizarla. No volver a aplicar el archivo entero sobre una base ya migrada.
+
+| Concepto histórico en USD | Base | Impuesto | Total |
+| --- | ---: | ---: | ---: |
+| Ultra mensual v2 (9,99) | 6,75 | 0,60 | 7,35 |
+| Pro mensual v1 (3,99) | −2,70 | −0,24 | −2,94 |
+| Neto capturado | 4,05 | 0,36 | 4,41 |
+
+Crédito de cuenta aplicado USD 0,00. Renovación cotizada USD 10,88. Dos pagos previos conservados, un pago nuevo, UUID intacto y consumo mensual de 1 antes y después. El límite mensual pasó de 100 a 200 según el plan. Los importes históricos pertenecen a las pruebas. La liquidación usa los términos aceptados sin tolerancia monetaria.
+
+### Integración propuesta y pendientes
+
+1. Revisar la cadena de dependencias #147 → #148 → #149 → #150 → #151 → #152 → #155 → #156 → #157 → #158 → #160 → #161 → #162 → 2E.7. #159 aportó mejoras seleccionadas a #161 y su SQL alternativo es incompatible. #163 reproduce el HEAD de #162 sobre #160 para CI. Excluir ambos de la integración y conservarlos hasta la decisión del responsable.
+2. Preparar una rama de integración acumulada sólo tras aprobación. La comparación local con `main` en `b6d11ab` encontró conflictos en `docs/ESTADO_ACTUAL.md`, `docs/plan-visual-y-nutricion.md` y `vercel.json`. Preservar la evidencia Android y las exclusiones de despliegue de ambas ramas. Revisar el diff, correr CI sobre el resultado acumulado y mantener ventas desactivadas. Preferir un único merge hacia main tras autorización. Revisar aparte cualquier migración o publicación.
+3. Antes de vender, resolver las discrepancias de titularidad y reembolso, definir conciliación con RevenueCat, comprobar configuración Live separada, migraciones, reversión, permisos, privacidad, monitoreo, reintentos y recuperación durable. Validar la ruta operativa corregida con autorización independiente y resolver cómo se atenderán disputas y devoluciones. El laboratorio local no habilita ventas.
+4. Se puede diferir el cambio anual, la automatización avanzada de disputas y las tiendas si quedan fuera de la oferta inicial y existe atención manual para incidencias. Exigir evidencia propia antes de habilitar cada canal.
+
 ## Referencia común para Windows y macOS
+
+Los siguientes apartados conservan la auditoría y el procedimiento históricos anteriores a 2E.7. El estado vigente figura arriba.
 
 GitHub confirmó el 15 de diciembre de 2026 la secuencia de PR Draft `#155 → #156 → #157 → #158 → #160`. #159 parte de #155 y contiene una preparación independiente del mismo upgrade mensual. La rama `codex/commercial-convergence-7c3-7d` parte de #160. La consulta de PR y ramas remotas de esa fecha encontró #160 como última continuación publicada y 7D.3 quedó en planificación.
 

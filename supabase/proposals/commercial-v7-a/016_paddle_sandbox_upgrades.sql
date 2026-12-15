@@ -136,6 +136,13 @@ begin
     (p_snapshot->>'subscriptionUpdatedAt')::timestamptz between effective_at and decision_at
     and p_snapshot->>'subscriptionStatus'='active'
     and settlement->>'sourcePriceId' = accepted->>'sourcePaddlePriceId'
+    -- Expanded updates must also prove the credited product, unit price and window.
+    and (not (settlement ?| array['sourceProductId','sourceUnitAmountCents','creditStartsAt']) or (
+      settlement->>'sourceProductId' = accepted->>'sourceProductId'
+      and settlement->'sourceUnitAmountCents' = accepted->'sourceUnitAmountCents'
+      and (settlement->>'creditStartsAt')::timestamptz between (accepted->>'effectiveAt')::timestamptz - interval '5 seconds'
+        and least(intent.processing_at + interval '2 minutes',event.occurred_at)
+    ))
     and settlement->'newTaxCents' = accepted->'newTaxCents'
     and settlement->'newSubtotalCents' = accepted->'newSubtotalCents'
     and settlement->'remainingTimeCreditCents' = accepted->'remainingTimeCreditCents'
