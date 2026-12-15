@@ -35,6 +35,8 @@ begin
     or not commercial_private.paddle_upgrade_context_matches(
       commercial_private.read_paddle_quote_context(p_user_id, 'ultra', p_interval), p_terms, p_interval)
     then return '{"status":"ineligible"}'; end if;
+  if (p_terms->>'periodEndsAt')::timestamptz <= checked_at + interval '30 minutes'
+    then return '{"status":"ineligible"}'; end if;
   select app_user_id into strict account_id from commercial_private.paddle_accounts
     where environment = 'sandbox' and user_id = p_user_id and customer_id = p_terms->>'customerId';
   insert into commercial_private.paddle_upgrade_intents (

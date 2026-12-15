@@ -5,6 +5,9 @@ import { upgradeTerms } from './upgradeSimulation.ts';
 
 type Quote = Awaited<ReturnType<typeof generatePaddleLaboratoryQuote>>;
 
+const renewalLockMs = 30 * 60_000;
+const updateTimeoutMs = 25_000;
+
 export async function dispatchSandboxUpgrade(owner: string, intent: string, fingerprint: string, expires: number,
   { quote, binding, evidence }: Quote, rpc: typeof paddleRpc, now: () => number) {
   const permit = sandboxUpgradePermit();
@@ -14,8 +17,10 @@ export async function dispatchSandboxUpgrade(owner: string, intent: string, fing
       apiKey === permit.apiKey || binding?.environment !== 'sandbox' || binding.ownerId !== owner ||
       binding.subscriptionId !== permit.subscription || binding.source?.plan !== 'pro' ||
       binding.target?.plan !== 'ultra' || binding.source.interval !== binding.target.interval ||
-      !paddleEntityId(binding.target.priceId, 'pri') || !evidence || quote.status !== 'preview' ||
-      quote.source !== 'paddle_preview' || quote.transition !== 'upgrade' || expires <= now()) return unavailable;
+      !paddleEntityId(binding.target.priceId, 'pri') || !binding.periodEndsAt || !evidence || quote.status !== 'preview' ||
+      quote.source !== 'paddle_preview' || quote.transition !== 'upgrade') return unavailable;
+  const dispatchDeadline = Math.min(expires, Date.parse(binding.periodEndsAt) - renewalLockMs);
+  if (!(now() < dispatchDeadline)) return unavailable;
 
   // Paddle replaces custom_data. Preserve the known checkout reference or stop.
   const metadata = paddleObject(evidence.metadata);
@@ -34,7 +39,7 @@ export async function dispatchSandboxUpgrade(owner: string, intent: string, fing
     claim.status !== 'processing') return claim;
 
   let outcome = 'unknown';
-  if (now() >= expires) outcome = 'unsent';
+  if (now() >= dispatchDeadline) outcome = 'unsent';
   else {
     try {
       const result = await paddleRequest({ apiKey }, `/subscriptions/${permit.subscription}`, {
@@ -43,12 +48,15 @@ export async function dispatchSandboxUpgrade(owner: string, intent: string, fing
           proration_billing_mode: 'prorated_immediately', on_payment_failure: 'prevent_change',
           custom_data: { ...metadata, calori_upgrade_intent_id: intent },
         }),
-      });
+      }, updateTimeoutMs);
+      const items = Array.isArray(result.items) ? result.items : [];
+      const item = paddleObject(items[0]);
       if (result.id === permit.subscription && result.customer_id === binding.customerId &&
-        paddleObject(result.custom_data).calori_upgrade_intent_id === intent) outcome = 'acknowledged';
+        paddleObject(result.custom_data).calori_upgrade_intent_id === intent && items.length === 1 &&
+        item.quantity === 1 && paddleObject(item.price).id === binding.target.priceId) outcome = 'acknowledged';
     } catch (error) {
       // Even a rejection needs independent evidence before releasing the lock.
-      if (error instanceof PaddleRequestError && error.status >= 400 && error.status < 500) outcome = 'rejected';
+      if (error instanceof PaddleRequestError && error.definiteProviderRejection) outcome = 'rejected';
     }
   }
   return paddleObject(await rpc('record_paddle_sandbox_response', { ...identity, p_outcome: outcome }));

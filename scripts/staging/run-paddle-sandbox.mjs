@@ -32,7 +32,14 @@ if ((process.env.CALORI_COMMERCIAL_IDENTITY_MODE !== undefined && !identityMode)
     ['/api/commercial/portal', portal],
     ['/api/commercial/paddle/webhook', webhook],
   ]);
-  if (sandboxUpgrade) routes.set('/api/commercial/paddle/webhook', webhook);
+  if (sandboxUpgrade) {
+    const { openUpgradeInbox } = await import('./paddle-upgrade-inbox.mjs');
+    const { upgradeInboxHandlers } = await import('../../server/paddle/webhooks.ts');
+    const inbox = openUpgradeInbox(sandboxUpgrade);
+    const receiver = upgradeInboxHandlers(sandboxUpgrade, inbox.persist);
+    routes.set('/api/commercial/paddle/webhook', receiver);
+    inbox.start(receiver.process);
+  }
   if (upgradeMode) {
     routes.set('/api/commercial/upgrade', upgrade);
     routes.set('/api/commercial/upgrade/reconcile', upgrade);
