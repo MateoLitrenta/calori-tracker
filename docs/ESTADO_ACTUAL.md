@@ -1,5 +1,11 @@
 # Estado actual de Calori
 
+## Convergencia comercial · 7C.3 y 7D
+
+La línea de referencia es #155 → #156 → #157 → #158 → #160, verificada en `a82b7ae3910af4d891574e2886ae054cde0c090b` antes de la convergencia. La Terminal mensual recupera de #159 la aceptación explícita del importe y la consulta privada de estado mediante los handlers de #156/#157. Paddle conserva una sola reserva, un único PATCH y la propuesta 016 de #157. El catálogo sintético usa fechas reproducibles y los volúmenes y respaldos privados conservan su custodia. [Auditoría, dependencias y retoma entre equipos](commercial-convergence-7c3-7d.md)
+
+La evidencia nueva se limita a proveedores simulados. La próxima etapa es verificar un preview mensual A/G desde Calori en una copia desechable de la Mac, con autorización de lectura específica. El upgrade real, su liquidación y la revisión posterior de RevenueCat requieren sus propias aprobaciones. 7D.3 queda pendiente de publicación. [Próximo procedimiento](commercial-convergence-7c3-7d.md#próxima-tarea-en-la-mac--certificar-el-preview-mensual)
+
 ## 7D.2 · Suscripciones nativas y derechos multiplataforma
 
 La [propuesta 018](../supabase/proposals/commercial-v7-a/018_native_subscriptions.sql) ensaya con datos sintéticos los ocho mapeos Apple/Google, la continuidad de cobertura y consumo, la revisión de cobros incompatibles y el bloqueo de eliminación. El estado autenticado sigue usando el resolver de 001. No hay compras, productos publicados, SDK ni integración HTTP nativa. [Modelo, límites y retoma de RevenueCat](native-subscriptions-7d2.md)
@@ -8,7 +14,7 @@ La [propuesta 018](../supabase/proposals/commercial-v7-a/018_native_subscription
 
 La [propuesta 017](../supabase/proposals/commercial-v7-a/017_commercial_identity.sql) conserva los UUID históricos y permite resolver la identidad antes de vincular un proveedor. Sólo se ensayó con datos descartables. El endpoint de inscripción está restringido al laboratorio privado y el estado comercial sigue siendo de lectura. No se activaron compras nativas. [Diseño, pruebas y próxima etapa](commercial-identity-7d1.md)
 
-Para certificar el upgrade mensual en la Mac se mantiene el candidato de #157 en `409305af854040c952bc0fa6849890287cf45a5d` y su secuencia hasta 016. Usar una copia independiente para 7D.1.
+Para el ensayo mensual en la Mac, usar el candidato de convergencia aprobado y una copia Paddle con propuestas hasta 016. Usar otra copia para los ensayos de 7D.1 y 7D.2. [Orden de propuestas](commercial-convergence-7c3-7d.md#resultado-de-la-comparación)
 
 ## 7C.3 · Fase 2D · Upgrade de Sandbox bajo autorización individual
 

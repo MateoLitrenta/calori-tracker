@@ -21,6 +21,7 @@ const { generatePaddleLaboratoryQuote, laboratoryQuoteDependencies, compareLabor
   await import('../server/paddle/quoteService.ts');
 const { simulatedPaddleQuoteProvider } = await import('../server/paddle/quoteSimulation.ts');
 const { handlePaddleWebhook, reconcilePaddleEvent } = await import('../server/paddle/webhooks.ts');
+const { dispatchSandboxUpgrade } = await import('../server/paddle/upgradeSandbox.ts');
 const { default: upgrade, createPaddleUpgradeHandler } = await import('../api/commercial/upgrade.ts');
 hooks.deregister();
 
@@ -149,6 +150,76 @@ test('annual synthetic HTTP preview works with 015 in a read-only PGlite transac
   await exec('rollback');
 });
 
+test('sole Sandbox update observes the renewal lock and journals ambiguous outcomes without retry', async t => {
+  const { binding: base, observedAt } = sandboxMonthlyPreviewFixture();
+  const observed = Date.parse(observedAt);
+  const intent = randomUUID();
+  const fingerprint = 'a'.repeat(64);
+  let result, status, failure;
+  const transport = setup(t, () => {
+    if (failure) throw new DOMException('aborted', 'AbortError');
+    return status === 200 ? Response.json({ data: result }) : new Response(null, { status });
+  });
+  const schedule = globalThis.setTimeout;
+  const timer = t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) =>
+    schedule(callback, delay, ...args));
+  Object.assign(process.env, {
+    CALORI_PADDLE_UPGRADE_MODE: 'sandbox_once', CALORI_PADDLE_UPGRADE_INTENT: intent,
+    CALORI_PADDLE_UPGRADE_SUBSCRIPTION: base.subscriptionId,
+    CALORI_PADDLE_UPGRADE_WEBHOOK_SECRET: 'pdl_ntfset_' + 't'.repeat(32),
+    CALORI_PADDLE_UPGRADE_WRITE_KEY: 'pdl_sdbx_write_fixture',
+  });
+  const quote = {
+    status: 'preview', source: 'paddle_preview', transition: 'upgrade', currency: 'USD', effectiveAt: observedAt, money: {},
+  };
+  const evidence = { metadata: null, split: {} };
+  await inPaddleLaboratory(async () => {
+    let time, periodMs;
+    const dispatch = (rpc) => dispatchSandboxUpgrade(base.ownerId, intent, fingerprint, observed + 120_000, {
+      quote, evidence, binding: { ...base, periodEndsAt: new Date(observed + periodMs).toISOString() },
+    }, rpc, () => time);
+    time = observed;
+    periodMs = 30 * 60_000;
+    assert.equal((await dispatch(() => assert.fail('must stop before claim'))).status, 'unavailable');
+    periodMs += 500;
+    const journal = async (name, params) => {
+      if (name === 'claim_paddle_sandbox_upgrade') {
+        time = observed + 500;
+        return { dispatch: true, intentId: intent, quoteFingerprint: fingerprint, status: 'processing' };
+      }
+      assert.equal(name, 'record_paddle_sandbox_response');
+      return { outcome: params.p_outcome };
+    };
+    assert.deepEqual(await dispatch(journal), { outcome: 'unsent' });
+    assert.equal(transport.mock.callCount(), 0);
+
+    periodMs += 60_000;
+    const validItem = { quantity: 1, price: { id: base.target.priceId } };
+    const acknowledged = {
+      id: base.subscriptionId, customer_id: base.customerId, custom_data: { calori_upgrade_intent_id: intent },
+      items: [validItem],
+    };
+    for (const scenario of [
+      { status: 200, result: acknowledged, outcome: 'acknowledged' },
+      { status: 200, result: { ...acknowledged, items: [{ ...validItem, quantity: 2 }] }, outcome: 'unknown' },
+      { status: 422, outcome: 'rejected' },
+      ...[408, 409, 429, 500].map(status => ({ status, outcome: 'unknown' })),
+      { failure: true, outcome: 'unknown' },
+    ]) {
+      ({ result, status, failure } = scenario);
+      const before = transport.mock.callCount();
+      time = observed;
+      timer.mock.resetCalls();
+      assert.deepEqual(await dispatch(journal), { outcome: scenario.outcome });
+      assert.equal(transport.mock.callCount(), before + 1);
+      const [url, init] = transport.mock.calls.at(-1).arguments;
+      assert.equal(new URL(url).pathname, '/subscriptions/' + base.subscriptionId);
+      assert.equal(init.method, 'PATCH');
+      assert.ok(timer.mock.calls.some(call => call.arguments[1] === 25_000));
+    }
+  });
+});
+
 test('016 authenticates a single Sandbox dispatch and settles only canonical signed evidence', async t => {
   const db = new PGlite();
   t.after(() => db.close());
@@ -207,7 +278,7 @@ test('016 authenticates a single Sandbox dispatch and settles only canonical sig
         if (url === base && init.method === 'PATCH') {
           const body = JSON.parse(init.body);
           sent.push({ body, auth: init.headers.Authorization, redirect: init.redirect });
-          if (scenario === 'rejection') return new Response(null, { status: 402 });
+          if (scenario === 'rejection') return new Response(null, { status: 422 });
           occurred = new Date().toISOString();
           subscription = { ...preview, id: sub, updated_at: occurred, custom_data: body.custom_data };
           const { details, billing_period } = structuredClone(preview.immediate_transaction);

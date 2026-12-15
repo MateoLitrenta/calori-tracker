@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { disposablePostgres, postgresUnavailable } from './helpers/disposable-postgres.mjs';
@@ -228,6 +229,56 @@ test('native PostgreSQL serializes confirms and persists one atomic simulator re
   assert.equal(sql("select count(*) from commercial_private.paddle_upgrade_intents where state='pending' and receipt='settled'"), '1');
 });
 
+test('016 migrates a populated 015 without 017 or 018 and preserves an in-flight 014 upgrade', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const exec = statement => db.exec(statement);
+  const call = async (statement, args = []) => (await db.query(statement, args)).rows[0].result;
+  await install(exec, 15);
+  await seedCatalog(exec);
+  await exec(seedPaid(1));
+  await exec(`insert into commercial_private.ai_operations
+    (user_id,operation_id,operation,modality,fingerprint,requires_goals,state,reserved_at,expires_at,settled_at)
+    values ('${owner(1)}',gen_random_uuid(),'coach','text',repeat('a',64),false,'consumed',now(),now()+interval '5 minutes',now());
+    select commercial_private.enqueue_revenuecat_paddle_sync(null, clock_timestamp());`);
+
+  const status = () => call('select public.get_commercial_status($1) as result', [owner(1)]);
+  const terms = acceptedUpgradeTerms(await call(quote, [owner(1), 'month']));
+  assert.equal((await call(reserve, [owner(1), changeId(1), hash(1), 'month', terms])).status, 'requested');
+  const pending = await call(claim, [owner(1), changeId(1), 'settled']);
+  assert.equal(pending.status, 'pending');
+  assert.equal((await call(record, [pending.pendingEventId, 'transaction.paid', pending.receiptAt, pending.transactionId])).status, 'pending');
+  assert.equal((await call(apply, [pending.pendingEventId, upgradeSettlementSnapshot(pending, 'pending')])).status, 'applied');
+
+  const snapshots = {
+    subscriptions: 'to_jsonb(row)', paddle_subscriptions: 'to_jsonb(row)', paddle_payments: 'to_jsonb(row)',
+    paddle_accounts: 'to_jsonb(row)', paddle_prices: 'to_jsonb(row)', paddle_events: 'to_jsonb(row)',
+    ai_operations: 'to_jsonb(row)', revenuecat_paddle_sync: 'to_jsonb(row)',
+    paddle_upgrade_intents: "to_jsonb(row) - 'evidence_conflict' - 'response_kind' - 'response_at'",
+  };
+  const snapshot = () => Promise.all(Object.entries(snapshots).map(([table, columns]) => call(
+    `select jsonb_agg(${columns} order by ${columns}) as result from commercial_private.${table} row`,
+  )));
+  const before = await snapshot();
+  const migration = new URL('../supabase/proposals/commercial-v7-a/016_paddle_sandbox_upgrades.sql', import.meta.url);
+  await exec(await readFile(migration, 'utf8'));
+  assert.deepEqual(await snapshot(), before);
+  assert.equal(await call("select to_regclass('commercial_private.commercial_identities') is null and to_regclass('commercial_private.native_chains') is null as result"), true);
+  assert.equal((await status()).entitlements.plan, 'pro');
+
+  const realClaim = "select public.claim_paddle_sandbox_upgrade($1,$2,$3,'month',$4) as result";
+  assert.deepEqual(await call(realClaim, [owner(1), changeId(2), hash(2), { ...terms, source: 'paddle_preview' }]),
+    { status: 'conflict' });
+  assert.equal((await call(record, [pending.eventId, 'transaction.completed', pending.receiptAt, pending.transactionId])).status, 'pending');
+  assert.equal((await call(apply, [pending.eventId, upgradeSettlementSnapshot(pending)])).status, 'applied');
+  assert.equal((await call(apply, [pending.eventId, upgradeSettlementSnapshot(pending)])).status, 'duplicate');
+  assert.equal((await call(read, [owner(1), changeId(1)])).status, 'settled');
+  const settled = await status();
+  assert.equal(settled.entitlements.plan, 'ultra');
+  assert.equal(settled.usage.monthly.used, 1);
+  assert.equal(Date.parse(settled.entitlements.subscription.periodEndsAt), Date.parse(terms.periodEndsAt));
+});
+
 test('016 grants one irreversible dispatch across PostgreSQL sessions, without provisional provider IDs', {
   skip: postgresUnavailable, timeout: 120_000,
 }, async t => {
@@ -256,6 +307,17 @@ test('016 grants one irreversible dispatch across PostgreSQL sessions, without p
     if (!first.child.stdin.writableEnded) first.child.stdin.end('rollback;\n');
   }
   assert.equal(JSON.parse(sql(claim(1))).status, 'conflict');
+  const renewal = "statement_timestamp() + interval '29 minutes'";
+  sql(seedPaid(2).replaceAll("statement_timestamp() - interval '1 day' + interval '1 month'", renewal));
+  const closeContext = JSON.parse(sql("select public.read_paddle_quote_context('" + owner(2) + "','ultra','month')"));
+  assert.equal(closeContext.status, 'eligible');
+  const closeTerms = acceptedUpgradeTerms(closeContext);
+  const previousContract = "$terms$" + JSON.stringify(closeTerms) + "$terms$::jsonb";
+  assert.equal(sql("select commercial_private.paddle_upgrade_terms_valid(" + previousContract + ", clock_timestamp())"), 't');
+  const sandboxContract = previousContract + " || '{\"source\":\"paddle_preview\"}'::jsonb";
+  assert.deepEqual(JSON.parse(sql("select public.claim_paddle_sandbox_upgrade('" + owner(2) + "','" + changeId(9) + "','" + hash(9)
+    + "','month'," + sandboxContract + ")")), { status: 'ineligible' });
+
   assert.equal(sql("select count(*) from commercial_private.paddle_upgrade_intents where state='processing' and transaction_id is null and event_id is null and response_at is null"), '1');
   assert.equal(sql("select has_function_privilege('authenticated','public.claim_paddle_sandbox_upgrade(uuid,uuid,text,text,jsonb)','EXECUTE')"), 'f');
 });
