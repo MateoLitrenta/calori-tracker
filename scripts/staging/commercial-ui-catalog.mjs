@@ -23,11 +23,17 @@ export async function buildCatalogData() {
     await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
     await db.exec(read('tests/fixtures/staging-platform-contract.sql'));
     await db.exec(expandPsql(new URL('supabase/proposals/staging-v9-1/010_bootstrap.psql', root)));
-    await db.exec(read('supabase/proposals/commercial-v7-a/001_catalog.sql'));
+    // Seed the disposable price catalog on the same timeline as the fixed quote clock.
+    const catalog = read('supabase/proposals/commercial-v7-a/001_catalog.sql');
+    const priceDefault = 'effective_from timestamptz not null default now()';
+    assert.ok(catalog.includes(priceDefault));
+    await db.exec(catalog.replace(priceDefault, "effective_from timestamptz not null default '2026-11-01T00:00:00Z'::timestamptz"));
     await db.exec(read('supabase/proposals/commercial-v7-a/002_ai_quota.sql'));
-    for (const proposal of ['003_catalog_read.sql', '004_paddle_checkout.sql', '009_approved_prices.sql']) {
+    for (const proposal of ['003_catalog_read.sql', '004_paddle_checkout.sql']) {
       await db.exec(read('supabase/proposals/commercial-v7-a/' + proposal));
     }
+    await db.exec("alter table commercial_private.prices alter column effective_from set default '2026-12-07T00:00:00Z'::timestamptz");
+    await db.exec(read('supabase/proposals/commercial-v7-a/009_approved_prices.sql'));
     // A fixed, mid-month UTC clock makes quota and expiration review repeatable.
     await db.exec("create or replace function commercial_private.quota_now() returns timestamptz "
       + "language sql volatile security invoker set search_path='' as $$ select '2026-12-15T15:00:00Z'::timestamptz $$;");
@@ -87,12 +93,6 @@ export async function buildCatalogData() {
     for (const key of cases.filter(key => key !== 'legacy')) statuses[key] = await readRpc('get_commercial_status', key);
     await db.exec('update commercial_private.settings set enabled = false');
     statuses.legacy = await readRpc('get_commercial_status', 'legacy');
-    // Keep simulated quote dates on the fixture clock even when SQL was loaded later.
-    for (const status of Object.values(statuses)) {
-      for (const price of status.entitlements?.prices ?? []) {
-        price.effectiveFrom = price.version === 1 ? '2026-11-01T00:00:00Z' : '2026-12-01T00:00:00Z';
-      }
-    }
     const plans = statuses.free.entitlements.catalog;
     const prices = statuses.free.entitlements.prices;
     assert.equal(statuses.expired.entitlements.plan, 'free');
@@ -103,6 +103,7 @@ export async function buildCatalogData() {
     assert.equal(statuses.monthly.usage.monthly.remaining, 0);
     assert.deepEqual(prices.map(({ plan, billingPeriod }) => [plan,billingPeriod]),
       plans.flatMap(({ plan }) => [[plan,'month'],[plan,'year']]));
+    assert.ok(prices.every(price => Date.parse(price.effectiveFrom) <= Date.parse(clock)));
     return { statuses, plans, prices };
   } finally {
     await db.close();
