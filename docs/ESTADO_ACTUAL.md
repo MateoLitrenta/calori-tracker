@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## 7C.3 · Fase 2C · Cotizaciones en el laboratorio privado
+
+El servicio ya puede seleccionar el transporte de preview de Paddle Sandbox con ventas cerradas. Se probó con HTTP simulado y datos descartables. Falta comprobar el mapeo Ultra mensual v2 y autorizar el ensayo integrado de la Mac. La confirmación y liquidación reales siguen bloqueadas. [Procedimiento y límites](paddle-sandbox-quotes-7c3-fase2c.md)
+
 ## Etapa 7C.3 · Compatibilidad local con el preview de Paddle Sandbox
 
 La Fase 2A verificó un preview mensual real con dos GET canónicos idénticos. La Fase 2B prepara regresiones locales para validar la identidad del preview sin `data.id` y conciliar la línea de crédito con cantidad negativa. La API comercial desplegada conserva la simulación. El preview anual y la ejecución mensual real requieren decisiones y autorizaciones propias. [Evidencia, límites y continuidad](paddle-preview-compat-7c3-fase2b.md)

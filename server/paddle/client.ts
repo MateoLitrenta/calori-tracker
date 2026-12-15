@@ -89,11 +89,11 @@ export async function paddleReadEnvelope(config: Pick<PaddleSandboxConfig, 'apiK
   return paddleEnvelope(config, path, { method: 'GET' });
 }
 
-async function paddleData(config: PaddleSandboxConfig, path: string, init?: RequestInit) {
+async function paddleData(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init?: RequestInit) {
   return (await paddleEnvelope(config, path, init)).data;
 }
 
-export async function paddleRequest(config: PaddleSandboxConfig, path: string, init?: RequestInit) {
+export async function paddleRequest(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init?: RequestInit) {
   const value = paddleObject(await paddleData(config, path, init));
   if (!Object.keys(value).length) throw new PaddleRequestError(0);
   return value;
