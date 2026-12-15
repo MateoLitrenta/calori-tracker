@@ -87,6 +87,12 @@ export async function buildCatalogData() {
     for (const key of cases.filter(key => key !== 'legacy')) statuses[key] = await readRpc('get_commercial_status', key);
     await db.exec('update commercial_private.settings set enabled = false');
     statuses.legacy = await readRpc('get_commercial_status', 'legacy');
+    // Keep simulated quote dates on the fixture clock even when SQL was loaded later.
+    for (const status of Object.values(statuses)) {
+      for (const price of status.entitlements?.prices ?? []) {
+        price.effectiveFrom = price.version === 1 ? '2026-11-01T00:00:00Z' : '2026-12-01T00:00:00Z';
+      }
+    }
     const plans = statuses.free.entitlements.catalog;
     const prices = statuses.free.entitlements.prices;
     assert.equal(statuses.expired.entitlements.plan, 'free');

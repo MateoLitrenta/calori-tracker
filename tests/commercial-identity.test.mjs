@@ -1,3 +1,4 @@
+import { installDeletionPlatform } from './helpers/commercial-deletion-platform.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -132,23 +133,7 @@ test('8C blocks billed users, fences identity resolution and erases only the del
   const result = async sql => (await db.query(sql)).rows[0].result;
   await install(exec,17);
   await seedCatalog(exec);
-  await exec(`
-    create table auth.sessions(id uuid primary key,user_id uuid references auth.users on delete cascade,not_after timestamptz);
-    create table auth.identities(user_id uuid);
-    create table auth.refresh_tokens(user_id text);
-    alter table storage.objects add owner uuid, add owner_id text, add archived_at timestamptz,
-      add is_versioned boolean default false, add is_delete_marker boolean default false;
-    alter table storage.buckets add owner uuid, add owner_id text, add versioning_status text default 'DISABLED';
-    create table storage.s3_multipart_uploads(bucket_id text,key text,owner_id text);
-    create table storage.s3_multipart_uploads_parts(like storage.s3_multipart_uploads);
-    alter table public.profiles add unique(id,user_id);
-    alter table public.daily_logs add unique(id,user_id), add foreign key(profile_id,user_id) references public.profiles(id,user_id);
-    alter table public.meals add foreign key(daily_log_id,user_id) references public.daily_logs(id,user_id);
-    alter table public.workouts add foreign key(daily_log_id,user_id) references public.daily_logs(id,user_id);
-    create schema calori_records_private;
-    create table calori_records_private.owner_state(user_id uuid);
-    create table calori_records_private.record_operations(user_id uuid);
-    set calori.account_deletion_setup='empty-synthetic-only';`);
+  await installDeletionPlatform(exec);
   await exec(proposal('account-deletion-8c/001_account_deletion.sql'));
   await exec(seedUser(1) + ';' + seedUser(2) + ';' + seedUser(3) + `;
     insert into auth.sessions select id,id,null from auth.users;`);

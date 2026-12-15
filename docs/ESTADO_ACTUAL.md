@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## 7D.2 · Suscripciones nativas y derechos multiplataforma
+
+La [propuesta 018](../supabase/proposals/commercial-v7-a/018_native_subscriptions.sql) ensaya con datos sintéticos los ocho mapeos Apple/Google, la continuidad de cobertura y consumo, la revisión de cobros incompatibles y el bloqueo de eliminación. El estado autenticado sigue usando el resolver de 001. No hay compras, productos publicados, SDK ni integración HTTP nativa. [Modelo, límites y retoma de RevenueCat](native-subscriptions-7d2.md)
+
 ## 7D.1 · Identidad comercial de Calori
 
 La [propuesta 017](../supabase/proposals/commercial-v7-a/017_commercial_identity.sql) conserva los UUID históricos y permite resolver la identidad antes de vincular un proveedor. Sólo se ensayó con datos descartables. El endpoint de inscripción está restringido al laboratorio privado y el estado comercial sigue siendo de lectura. No se activaron compras nativas. [Diseño, pruebas y próxima etapa](commercial-identity-7d1.md)

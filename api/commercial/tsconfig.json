@@ -1,4 +1,4 @@
 {
   "extends": "../ai/tsconfig.json",
-  "include": ["**/*.ts", "../../server/paddle/*.ts"]
+  "include": ["**/*.ts", "../../server/paddle/*.ts", "../../server/nativeSubscriptions.ts"]
 }
