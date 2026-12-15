@@ -98,10 +98,11 @@ export function MobileRoot() {
       ?? Promise.resolve({ error: { status: 401 } })} />;
 
   const failed = state.screen === 'callback' && state.status !== 'checking';
-  const expiredAndroidBeta = channel === 'beta' && Capacitor.getPlatform() === 'android' &&
+  const platform = Capacitor.getPlatform();
+  const expiredNativeBeta = channel === 'beta' && (platform === 'android' || platform === 'ios') &&
     state.screen === 'callback' && state.status === 'expired';
   const copy = access[language];
-  const message = expiredAndroidBeta ? copy.betaConfirmation.expired : copy.confirmationFailed;
+  const message = expiredNativeBeta ? copy.betaConfirmation.expired : copy.confirmationFailed;
   return <main className="auth-entry min-h-dvh flex items-center justify-center p-4">
     <div className="auth-entry-card w-full max-w-sm text-center">
       <p role={failed ? 'alert' : 'status'}>{failed ? message : copy.pending}</p>

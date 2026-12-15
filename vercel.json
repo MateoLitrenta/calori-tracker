@@ -9,7 +9,9 @@
       "codex/android-beta-install-8d6a": false,
       "codex/android-beta-app-links-8d6b": false,
       "codex/docs-privacidad-pkce-8d6b2": false,
-      "codex/android-pkce-cold-8d6b3a": false
+      "codex/android-pkce-cold-8d6b3a": false,
+      "codex/ios-beta-packaging-8d7a": false,
+      "codex/ios-beta-8d7b": false
     }
   },
   "rewrites": [
