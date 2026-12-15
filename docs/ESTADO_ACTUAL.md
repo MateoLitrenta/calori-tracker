@@ -1,5 +1,11 @@
 # Estado actual de Calori
 
+## 7D.1 · Identidad comercial de Calori
+
+La [propuesta 017](../supabase/proposals/commercial-v7-a/017_commercial_identity.sql) conserva los UUID históricos y permite resolver la identidad antes de vincular un proveedor. Sólo se ensayó con datos descartables. El endpoint de inscripción está restringido al laboratorio privado y el estado comercial sigue siendo de lectura. No se activaron compras nativas. [Diseño, pruebas y próxima etapa](commercial-identity-7d1.md)
+
+Para certificar el upgrade mensual en la Mac se mantiene el candidato de #157 en `409305af854040c952bc0fa6849890287cf45a5d` y su secuencia hasta 016. Usar una copia independiente para 7D.1.
+
 ## 7C.3 · Fase 2D · Upgrade de Sandbox bajo autorización individual
 
 El laboratorio local incorpora una reserva de envío único y liquidación por evidencia firmada. [016](../supabase/proposals/commercial-v7-a/016_paddle_sandbox_upgrades.sql) sólo se ensayó en bases descartables. El transporte se probó con HTTP simulado. La copia privada, la cotización integrada de 2C, la escritura mensual, el webhook alojado y RevenueCat requieren verificaciones y autorizaciones separadas en la Mac. [Procedimiento de 2D](paddle-sandbox-upgrades-7c3-fase2d.md)

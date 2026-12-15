@@ -15,7 +15,8 @@
       "codex/paddle-billing-cycle-7c3d3": false,
       "codex/paddle-preview-compat-7c3-fase2b": false,
       "codex/paddle-sandbox-quotes-7c3-fase2c": false,
-      "codex/paddle-sandbox-upgrades-7c3-fase2d": false
+      "codex/paddle-sandbox-upgrades-7c3-fase2d": false,
+      "codex/commercial-identity-7d1": false
     }
   },
   "rewrites": [
