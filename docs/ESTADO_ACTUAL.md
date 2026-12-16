@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.2E.1 · Comprensión conversacional en laboratorio
+
+Draft dependiente de #168. [Auditoría, diseño, pruebas y costos](ia2e1-conversation.md). Reserva de 25/30 en intención y respuesta verificable con dobles, por debajo de objetivos. Mantener desactivadas las propuestas remotas. Sin nuevas generaciones reales, cambios de modelo ni cambios comerciales.
+
 ## IA.2D · Memoria personal de CALORI en revisión
 
 Draft dependiente de #167. [Arquitectura, laboratorio y límites](ia2d-memory.md). Uso Ultra y aprendizaje optativos. Gestión propia incluso sin Ultra. No desplegar ni instalar la propuesta SQL en servicios alojados. IA.1B sigue en la Mac. Revisar privacidad y compatibilidad comercial combinada antes de habilitar.

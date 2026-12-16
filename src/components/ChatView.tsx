@@ -429,6 +429,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const imageBusy = useRef(false);
   const returnFocusAfterImage = useRef(false);
   const dictation = useRef<CoachDictation | null>(null);
+  const [revisableMessage, setRevisableMessage] = useState<string>();
+  const mealDraftRef = useRef<{ ownerDay:string; token:string; message:string } | null>(null);
   const dictationTurn = useRef<{ ownerDay: string; id: string } | null>(null);
   const voiceTake = useRef<VoiceTake | null>(null);
   const removeAudioNotice = useRef<(() => void) | null>(null);
@@ -1173,8 +1175,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       const dictationId = fromComposer && !attachment && dictationTurn.current?.ownerDay === storageKey
         ? dictationTurn.current.id : undefined;
       if (fromComposer) dictationTurn.current = null;
+      const draft = mealDraftRef.current;
+      mealDraftRef.current = null;
+      const mealDraft = !attachment && draft?.ownerDay === storageKey && draft.message === current.messages.at(-1)?.id ? draft.token : undefined;
       const response = await generateAIResponse(newHistory, '', todayStr, attachment, coachContext, observationId,
-        { conversationId: conversation.getGoalConversationId(), decision }, language, dictationId, userId);
+        { conversationId: conversation.getGoalConversationId(), decision }, language, dictationId, userId, mealDraft);
       receivedResponse = true;
       if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;
       if (dictationId && response.pendingDictation) dictationTurn.current = { ownerDay: storageKey, id: dictationId };
@@ -1228,6 +1233,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
         coachCard: !requestedActions && !goalProposals.length && !nextDecision && attachment?.kind !== 'image'
           ? buildCoachCard(response.presentation, coachContext) : undefined
       };
+      setRevisableMessage(response.mealDraft ? botMsg.id : undefined);
+      if (response.mealDraft) mealDraftRef.current = { ownerDay: storageKey, token:response.mealDraft, message:botMsg.id };
       if (botMsg.goalProgress && mounted.current) void goals.reload();
       if (mounted.current) rememberReplyAnchor(botMsg.id);
       if (decisionChoice && goalProposals.length && mounted.current) revealGoalOffer.current = true;
@@ -1687,8 +1694,19 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
               <button type="button" disabled={isTyping || isPastConversation} onClick={() => {
                 const invalid = messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]');
                 if (isEditingProposal && invalid) { invalid.focus(); return; }
+                mealDraftRef.current = null;
+                setRevisableMessage(undefined);
                 setIsEditingProposal(!isEditingProposal);
               }} className="chat-secondary">{isEditingProposal && !isPastConversation ? copy.proposal.review : copy.proposal.edit}</button>
+              {!isEditingProposal && !isPastConversation && !pending.failureMessageId &&
+                revisableMessage && revisableMessage === messages.at(-1)?.id && pending.actions.length === 1 &&
+                pending.actions[0].type === 'add_meal' && (
+                  <button type="button" disabled={isTyping} className="chat-secondary" onClick={() => {
+                    if (conversation.isBusy() || mealDraftRef.current?.ownerDay !== storageKey) return;
+                    conversation.update({ pending: null, isEditingProposal: false });
+                    requestAnimationFrame(() => textInputRef.current?.focus({ preventScroll: true }));
+                  }}>{language === 'en' ? 'Revise in chat' : 'Corregir por chat'}</button>
+                )}
               <button type="button" disabled={isTyping} onClick={() => {
                 if (conversation.isBusy()) return;
                 conversation.update({ pending: null, isEditingProposal: false }); appendReply(copy.proposal.cancelled);

@@ -1,16 +1,17 @@
+import { advice } from './conversation.ts';
 import { apiFetch, apiSupabase, mobileStagingContext } from './mobileStagingContext.ts';
 import { localDay, historyPlan } from './historyPlan.ts';
-import { validActions, type DataAction } from '../src/lib/coachActions.ts';
+import { type DataAction } from '../src/lib/coachActions.ts';
 
 type Category = 'food'|'sport'|'style'|'meal'|'workout';
 export type Item = { id:string; category:Category; slot?:string; value:string; source:string;
   stale:boolean; day?:string; type?:string; kcal?:number; minutes?:number };
 type Snapshot = { owner:string; premium:boolean; enabled:boolean; learn:boolean; revision:number; items:Item[] };
 type Turn = {role:string;text:string;localTime?:string};
-type Result = {reply?:string;actions?:DataAction[];context?:string};
+type Result = {sessionOnly?:boolean;reference?:{name:string;kcal:number;type:string;revision:number}; revision?:number;reply?:string;actions?:DataAction[];context?:string};
 type Command = Record<string,unknown>;
 type Store = (cmd:Command)=>Promise<Snapshot>;
-const fold=(s:string)=>s.trim().normalize('NFD').replace(/[\u0300-\u036f¿?¡!.]/g,'').toLowerCase().replace(/\s+/g,' ');
+const fold=(s:string)=>s.replace(/’/g,"'").trim().normalize('NFD').replace(/[\u0300-\u036f¿?¡!.]/g,'').toLowerCase().replace(/\s+/g,' ');
 const unsafe=(s:string)=>!s||s.length>120||/[^\p{L}\d ,.'’-]/u.test(s)||
   /alerg|allerg|diabet|diagn|medic|pastill|insulin|asma|asthma|lesion|injur|cancer|dolor|pain|embaraz|pregnan|depres|anorex|bulim|celiac|intoler|tratamiento|ansiedad|anxiety|ignore|ignora|system|sistema|prompt|instruction|instruccion|rules|reglas|override|forget|olvida|token|password|https|admin|ejecut|execute/.test(fold(s));
 
@@ -39,7 +40,9 @@ export function mealAtVenue(text:string,name:string){
   return name+' '+place[1]+' '+place[2];
 }
 export function declaration(text:string){
-  const raw=text.trim().replace(/[.!]+$/,'').replace(/\s+/g,' ');
+  const raw=text.trim().replace(/[.!]+$/,'').replace(/\s+/g,' ').replace(/’/g,"'")
+    .replace(/,?\s+(?:acordate|recordalo|remember that|remember it)$/i,'')
+    .replace(/^(?:ten[eé] en cuenta que|keep in mind that) /i,'');
   const normalized=fold(raw);
   const q=normalized.replace(manual,'');
   const value=raw.slice(normalized.length-q.length);
@@ -47,7 +50,7 @@ export function declaration(text:string){
   const item=(category:Category,slot:string)=>({category,slot,value,source:manual.test(normalized)?'manual':'declared'});
   if(/^(llamame|decime|call me) [a-z]{2,24}$/.test(q))return item('style','name');
   if(/^(prefiero (?:que me respondas de forma |respuestas )?(?:breve|breves|cortas|detalladas)|respondeme (?:breve|corto)|i prefer (?:short|brief|detailed) (?:answers|replies)|keep (?:it|answers) short)$/.test(q))return item('style','length');
-  const food=/^(?:(?:no )?me gusta(?:n)?|me encanta|prefiero|i (?:like|love|prefer|dislike|do not like|don't like)) (?:el |la |los |las |the )?([a-z ]{2,40})$/.exec(q);
+  const food=/^(?:(?:no )?me gusta(?:n)?|no como|evito|me encanta|prefiero|i (?:like|love|prefer|dislike|do not like|don't like|avoid|don't eat|do not eat)) (?:el |la |los |las |the )?([a-z ]{2,40})$/.exec(q);
   if(food&&/^(?:pescado|pollo|carne|milanesa|brocoli|verduras|arroz|cafe|avena|yogur|fruta|ensalada|banana|fish|chicken|salad|beef|rice|fruit|coffee|yogurt|oats|broccoli|vegetables)$/.test(food[1]))
     return item('food','food_'+(({'fish':'pescado','chicken':'pollo','beef':'carne','rice':'arroz','coffee':'cafe','vegetables':'verduras','salad':'ensalada','oats':'avena','yogurt':'yogur','fruit':'fruta','broccoli':'brocoli'} as Record<string,string>)[food[1]]??food[1]));
   if(/^(mi (?:marca|producto|porcion|acompanamiento) habitual (?:es|son)|my usual (?:brand|product|portion|side) is) [a-z0-9 ]{2,35}$/.test(q)&&manual.test(normalized))
@@ -62,7 +65,7 @@ export function declaration(text:string){
 
 export function topicOf(q:string){
   if(/entren|deport|gimnasio|futbol|rutina|equip|workout|sport|train|gym|exercise|strength/.test(q))return 'sport';
-  if(/comid|comer|plato|cenar|cena|ceno|desayun|almorz|almuer|meriend|receta|food|meal|breakfast|lunch|dinner|recipe|snack/.test(q))return 'food';
+  if(/preferenc|comid|comer|plato|cenar|cena|ceno|desayun|almorz|almuer|meriend|receta|food|meal|breakfast|lunch|dinner|recipe|snack/.test(q))return 'food';
   return 'style';
 }
 
@@ -85,7 +88,7 @@ export function relevant(items:Item[],topic:string){
       facts.push('Observed on '+days.size+' dates: '+i.value+duration+weekday);
     }
   }
-  const picked=[...new Set(facts)].slice(0,4);
+  const picked=[...new Set(facts)].sort((a,b)=>Number(negative(b))-Number(negative(a))).slice(0,4);
   while(JSON.stringify(picked).length>600)picked.pop();
   return picked.length?JSON.stringify(picked):undefined;
 }
@@ -108,23 +111,40 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
   const disable=/^(?:quiero )?desactivar (?:tu |la )?memoria$|^(?:turn off|disable) (?:your )?memory$/.test(intent);
   const forget=/^(?:olvidate de|olvida|forget) (.+)$/.exec(intent);
   const list=/que (sabes|recordas|recuerdas) (?:de|sobre)|what do you (remember|know) about/.test(intent);
-  const topic=topicOf(intent);
-  const change=declaration(input);
+  const topic=advice(intent)?'food':topicOf(intent);
+  const earlier=turns.at(confirmation?-5:-3);
+  const anchor=earlier?.role==='user'?declaration(earlier.text):undefined;
+  const reverse=/^(me equivoque,? ahora si me gusta|actually i like it now)$/.test(intent);
+  const change=reverse&&anchor?.category==='food'?declaration('Me gusta '+anchor.slot.slice(5)):declaration(input);
   const guide=say('Revisá o corregí el recuerdo en Perfil → Memoria de CALORI.','Review or correct the memory in Profile → CALORI memory.');
   const indirect=/^(eso ya no es asi|deja de recordar eso|forget that|that is no longer true)$/.test(intent);
-  const same=/lo (?:mismo de siempre|de siempre)|the usual|same as (?:usual|last time)/.test(q);
+  const recall=/(?:te acordas|recordas|recuerdas|que pedi|what did i order|remember what i)/.test(q)&&/\b(en|at) [a-z0-9-]+/.test(q);
+  const same=recall||/lo (?:mismo de siempre|de siempre|mismo que aquella vez)|the usual|same as (?:usual|last time)/.test(q);
   const follow=/^(?:si|yes)(?:,? (?:pero |but )?(?:esta vez |this time )?(?:con|with) ([a-z ]{2,30}))?$/.exec(q);
-  const venue=/(?:\ben |\bat )([a-z0-9-]{2,30})\b/.exec(same?q:fold(previous?.text??''));
+  const venue=/(?:\ben |\bat )([a-z0-9-]{2,30})\b/.exec(same&&/\b(en|at) /.test(q)?q:fold(previous?.text??''));
   const priorQuestion=/^(?:¿Fue|Was it) /.test(bot)&&follow;
   const control=clear||disable||forget||list||indirect;
-  const s=await store(control?{op:'list'}:{op:'use',topic:same||priorQuestion?'food':change?.category??topic});
+  const s=await store(control?{op:'list'}:{op:'use',topic:same||priorQuestion||reverse?'food':change?.category??topic});
   const rows=s.items.filter(i=>!unsafe(i.value));
   const unavailable=say('Memoria inactiva. Podés gestionarla en Perfil.','Memory inactive. Manage it in Profile.');
   const missing=say('No tengo una referencia suficiente. ¿Qué plato pediste?','No reliable match. Which dish did you order?');
+  const failed=say('No pude verificar el cambio. Revisá Memoria.','Could not verify the change. Check Memory.');
+  const verified=async(cmd:Command)=>{
+    const next=await store({...cmd,revision:s.revision});
+    if(next.owner!==s.owner||!Number.isSafeInteger(next.revision)||next.revision!==s.revision+1)return false;
+    switch(cmd.op){
+      case 'save':return next.enabled&&next.premium&&next.items.some(i=>i.slot===cmd.slot&&i.value===cmd.value&&!i.stale);
+      case 'edit':return next.items.some(i=>i.id===cmd.id&&i.value===cmd.value&&!i.stale);
+      case 'remove':return Array.isArray(cmd.ids)&&cmd.ids.every(id=>!next.items.some(i=>i.id===id));
+      case 'clear':return !next.enabled&&!next.items.length;
+      case 'settings':return next.enabled===false&&next.learn===false;
+      default:return false;
+    }
+  };
   const ask=async(label:string,cmd:Command)=>{
     const prompt=label+' · '+say('Escribí «Confirmo»','Type “Confirm”')+' (v'+s.revision+').';
     if(!confirmation||bot!==prompt)return {reply:prompt};
-    await store({...cmd,revision:s.revision});
+    if(!await verified(cmd))return {reply:failed};
     return {reply:say('Memoria actualizada. Tus registros no cambiaron.','Memory updated. Logs unchanged.')};
   };
   if(clear)return ask(say('¿Borrar todos los recuerdos y desactivar la memoria?','Delete all memories and disable memory?'),{op:'clear'});
@@ -136,6 +156,11 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
     const i=candidates[0];
     return ask(say('¿Olvidar ','Forget ')+i.value+'?',{op:'remove',ids:[i.id]});
   }
+  if(/^(olvidate de lo que te dije antes|forget what i said before)$/.test(intent)){
+    const hit=anchor&&rows.find(i=>i.slot===anchor.slot&&i.value===anchor.value);
+    return hit?ask(say('¿Olvidar ','Forget ')+hit.value+'?',{op:'remove',ids:[hit.id]}):{reply:guide};
+  }
+  if(reverse&&!change||/no quiero que me recomiendes eso|don't recommend that/.test(intent))return {reply:say('¿Qué alimento querés que tenga en cuenta?', 'Which food do you mean?')};
   if(forget){
     const ids=rows.filter(i=>fold(i.value).split(' ').includes(forget[1])).map(i=>i.id);
     return ids.length?ask(say('¿Olvidar','Forget')+' '+forget[1]+' ('+ids.length+')?',{op:'remove',ids}):{reply:guide};
@@ -147,11 +172,19 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
   if(!s.enabled||!s.premium)return same||priorQuestion||manual.test(intent)?{reply:unavailable}:{};
   if(change){
     const old=rows.find(i=>i.slot===change.slot);
-    if(!s.learn&&change.source!=='manual')return {};
-    if(old?.value===change.value&&!old.stale)return {reply:say('Ya lo recuerdo.','Already remembered.')};
+    if(reverse&&!old)return {reply:guide};
+    if(!s.learn&&change.source!=='manual')return {reply:say('Lo tendré en cuenta en este chat, sin guardarlo.','I can use that in this chat only.')};
+    // Identical dislikes across locales require no edit. Keep abstention,
+    // restriction and preference distinct even for the same food.
+    const dislike = (value:string) => /^(?:no me gustan?|i (?:dislike|don't like|do not like)) /.test(fold(value));
+    if (old && !old.stale && (old.value === change.value ||
+        (change.category === 'food' && declaration(old.value)?.slot === change.slot &&
+          dislike(old.value) && dislike(change.value)))) {
+      return {reply:say('Ya lo recuerdo.','Already remembered.')};
+    }
     if(old)return ask(old.value+' → '+change.value+'?',{op:'edit',id:old.id,value:change.value});
     if(change.source==='manual')return ask(say('¿Guardar ','Save ')+change.value+'?',{op:'save',...change,source:'manual'});
-    await store({op:'save',...change,revision:s.revision});
+    if(!await verified({op:'save',...change}))return {reply:failed};
     return {reply:say('Guardado en Memoria de CALORI.','Saved in CALORI memory.')};
   }
   if(manual.test(intent))return {reply:say('No guardé esa información.','I did not save that information.')};
@@ -164,19 +197,15 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
       [...new Set(matches.map(i=>i.value))].slice(0,3).join(' / ')};
     const ref=matches[0];
     const prompt=say('¿Fue '+ref.value+' y una porción similar?','Was it '+ref.value+' and a similar portion?');
-    if(!priorQuestion||bot!==prompt)return {reply:prompt};
+    if(!priorQuestion||bot!==prompt)return {reply:prompt,reference:{name:ref.value,kcal:ref.kcal!,type:ref.type??'Almuerzo',revision:s.revision}};
     const side=follow![1];
     if(side&&!/^(ensalada|arroz|pure|papas|salad|rice|fries)$/.test(side))return {reply:missing};
-    const name=side?ref.value.replace(/(?: con | with )(.+?)(?= (?:en|at) [^ ]+$)/i,en?' with '+side:' con '+side):ref.value;
-    if(side&&name===ref.value)return {reply:missing};
-    const note=say('Estimación anterior sin recalcular. Revisá calorías, porción y hora antes de confirmar.','Previous estimate, not recalculated. Check calories, portion and time before confirming.');
-    const actions=validActions([{type:'add_meal',estimated:true,payload:{name,details:note,calories:ref.kcal,type:ref.type,dateStr:today,time:last.localTime}}],today);
-    return {reply:actions.length?note:missing,actions};
+    return {reference:{name:ref.value,kcal:ref.kcal!,type:ref.type??'Almuerzo',revision:s.revision}};
   }
   // History answers already have a source of truth. Suppress optional facts
   // for explicit overrides and avoid sending contradictory advice.
-  if(historyPlan(q,today)||/\b(?:hoy no|esta vez|en vez de|instead|not today|this time|sin|without)\b/.test(q))return {};
-  return {context:relevant(rows,topic)};
+  if(!advice(q)&&(historyPlan(q,today)||/\b(?:hoy no|esta vez|en vez de|instead|not today|this time|sin|without)\b/.test(q)))return {};
+  return {context:relevant(rows,topic),revision:s.revision,sessionOnly:!s.learn};
 }
 
 export async function runMemory(request:Request,user:string,turns:Turn[],en:boolean,date:string,zone:unknown):Promise<Result>{
@@ -188,3 +217,36 @@ export async function runMemory(request:Request,user:string,turns:Turn[],en:bool
     return {reply:en?'Memory unavailable. Refresh before retrying.':'Memoria no disponible. Actualizá antes de reintentar.'};
   }
 }
+
+// Conversation-only preferences are never replayed as mutations.
+export function sessionFoods(turns:Turn[]) {
+ const facts=new Map<string,string>();
+ let previous:string|undefined;
+ for(const t of turns){
+   if(t.role!=='user')continue;
+   if(/olvida|forget|borra|delete/.test(fold(t.text)))facts.clear();
+   const d=declaration(t.text);
+   if(previous&&/^(me equivoque,? ahora si me gusta|actually i like it now)$/.test(fold(t.text)))facts.delete(previous);
+   previous=d?.category==='food'?d.slot:undefined;
+   if(d?.category==='food')facts.set(d.slot,d.value);
+ }
+ return [...facts.values()].slice(-4);
+}
+const exclusions:Record<string,string>={
+ pescado:'pescados?|fish|salmon|merluza|hake|tuna|atun|trout|trucha|sardines?|sardinas?',
+ pollo:'pollo|chicken',carne:'carne|beef|steak',brocoli:'brocoli|broccoli',verduras:'verduras?|vegetables?',
+ arroz:'arroz|rice',cafe:'cafe|coffee',avena:'avena|oats?',yogur:'yogur|yogurt',fruta:'fruta|fruit',ensalada:'ensalada|salad'
+};
+const negative=(value:string)=>/(no me gusta|no como|evito|dislike|don't|do not|avoid)/.test(fold(value));
+export function conflicts(reply:string,context?:string){
+ if(!context)return false;
+ const q=fold(reply);
+ return (JSON.parse(context) as string[]).some(value=>{
+   const item=declaration(value);
+   if(item?.category!=='food'||!negative(value))return false;
+   const key=item.slot.slice(5);
+   const re=new RegExp('\\b(?:'+(exclusions[key]??key)+')\\b','g');
+   return [...q.matchAll(re)].some(m=>!/(?:sin|without|no|evitar|avoid) $/.test(q.slice(0,m.index)));
+ });
+}
+export const unverifiedClaim=(reply:string)=>/\b(?:guard[eé]|recordar[eé]|lo tendre presente|lo voy a recordar|quedo guardado|lo he guardado|memoria actualizada|i(?:'ve| have)? (?:saved|stored|remembered)|i(?:'ll| will) (?:remember|keep in mind)|saved to memory|memory updated|noted for (?:the )?future)\b/.test(fold(reply));

@@ -50,8 +50,9 @@ test('memory PostgreSQL · owner, consent, references, lifecycle, downgrade, rac
   const first=await memoryTurn([turn(text)],false,'2026-12-16',async c=>web(c));
   assert.match(first.reply,/milanesa con pure en Croxy/);
   const proposal=await memoryTurn([turn(text),{role:'bot',text:first.reply},turn('Sí, pero esta vez con ensalada.')],false,'2026-12-16',async c=>android(c));
-  assert.equal(proposal.actions[0].payload.name,'milanesa con ensalada en Croxy');
-  assert.equal(proposal.actions[0].estimated,true);
+  // A reference is not a nutritional estimate. The endpoint now requires a new estimate.
+  assert.equal(proposal.reference.name,'milanesa con pure en Croxy');
+  assert.equal(proposal.actions,undefined);
   assert.equal(sql("select count(*) from meals where description='milanesa con pure en Croxy'"),'1');
   meal('pollo en Croxy');
   assert.match((await memoryTurn([turn(text)],false,'2026-12-16',async c=>ios(c))).reply,/Cuál/);

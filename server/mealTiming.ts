@@ -4,7 +4,7 @@ import type { DataAction } from '../src/lib/coachActions.ts';
 const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const clock = /\b(?:([01]?\d|2[0-3]):([0-5]\d)|(?:a las? |at )([01]?\d|2[0-3])(?!:)|([01]?\d|2[0-3])\s*hs?)\b(?:\s*([ap])\.?m\.?)?|\b(?:al mediodia|at noon)\b/g;
 
-function timesIn(text: string) {
+export function timesIn(text: string) {
   return [...normalize(text).matchAll(clock)].map(([,hh,mm,hour,hs,meridiem]) => {
     let h = Number(hh ?? hour ?? hs ?? 12);
     if (meridiem) h = h % 12 + (meridiem === 'p' ? 12 : 0);
@@ -12,6 +12,7 @@ function timesIn(text: string) {
   });
 }
 
+const clockDelimiter=/(?:a las? |at )?\d{1,2}:\d{2}(?:\s*[ap]m)?[, .]*/g;
 const instructions = ['¿A qué hora fue', 'Please tell me the time for'];
 type Turn = {role: string; text: string};
 
@@ -21,7 +22,8 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
   const latest = messages.at(-1)!.text;
   const followup = messages.at(-2)?.role === 'bot' && instructions.some(prefix => messages.at(-2)!.text.startsWith(prefix))
     && messages.at(-3)?.role === 'user' && timesIn(latest).length > 0 &&
-    !normalize(latest).replace(clock, '').replace(/\b(?:y|and|a las|at|respectivamente)\b|[\s,;.]/g, '');
+    !/\b(?:ayer|yesterday|manana|tomorrow|registra|anota|log|record|hace|ago)\b/.test(normalize(latest)) &&
+    foods(latest).every(item=>foods(messages.at(-3)!.text).includes(item));
   const source = followup ? messages.at(-3)!.text : latest;
   const clean = normalize(source).trim();
   if (!/^(?:che,? |please )?(?:anota(?:me)?|registra(?:me)?|log|record|comi|desayune|almorce|cene|i ate|i had)\b/.test(clean) ||
@@ -29,7 +31,25 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
       /\b(?:recien|ahora|just now|right now|hace|ago)\b/.test(clean)) return;
   const date = /\b(?:ayer|anoche|yesterday|last night)\b/.test(clean) ? coachDates(today, 2)[0] : today;
   if (/\b(?:anteayer|manana|tomorrow|lunes|martes|miercoles|jueves|viernes|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d[/-]\d/.test(clean)) return;
-  const parts = clean.split(/\b(?:despues|mas tarde|later|afterwards|para la cena|for dinner|al salir del laburo|after work)\b/);
+  const parts = clean.replace(/(?:fui a entrenar y a la vuelta|i worked out and then) /g,'').split(/\b(?:despues|mas tarde|later|afterwards|para la cena|for dinner|al salir del laburo|after work)\b/);
+  // When a clarification explicitly assigns an item to a later moment,
+  // move its original quantity with it. Never copy a single item into both.
+  if(followup&&parts.length>1){
+    const answers=normalize(latest).split(clockDelimiter).filter(Boolean);
+    const gaps=parts.flatMap((part,i)=>timesIn(part).length?[]:[i]);
+    if(answers.length===gaps.length)answers.forEach((answer,index)=>{
+      const destination=gaps[index];
+      for(const item of foods(answer)){
+        const origins=parts.flatMap((part,i)=>foods(part).includes(item)?[i]:[]);
+        if(origins.length!==1||origins[0]===destination)continue;
+        const source=origins[0];
+        const phrase=parts[source].match(new RegExp('\\b(?:[0-9]+ (?:g|ml|gramos) de )?'+item+'s?\\b(?:,? (?:unos? )?[0-9]+ (?:gramos|g|ml))?'));
+        if(!phrase)continue;
+        parts[source]=parts[source].replace(phrase[0],'');
+        parts[destination]+=' '+phrase[0];
+      }
+    });
+  }
   const supplemental = followup ? timesIn(latest) : [];
   const times: string[] = [], missing: string[] = [];
   for (const part of parts) {
@@ -38,7 +58,7 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
     else if (supplemental.length) times.push(supplemental.shift()!);
     else {
       const label = part.replace(/^(?:che,? |please )?(?:anota(?:me)?|registra(?:me)?|log|record) /, '').trim()
-        .replace(/^(?:me tome|tome|comi|i ate|i had) /, '').split(/[.!?]/)[0].slice(0, 65);
+        .replace(/^(?:me tome|tome|comi|i ate|i had) /, '').split(/[.!?]/)[0].slice(0, 100);
       missing.push('«' + label + '»');
     }
   }
@@ -47,7 +67,7 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
       missing.join(' / ') + '?';
     return { question: followup ? (en ? 'Specify each meal with its time.' : 'Indicá cada comida con su hora.') : question };
   }
-  return { times, date, parts };
+  return { times, date, parts, followup };
 }
 
 function quantities(text: string) {
@@ -57,7 +77,7 @@ function quantities(text: string) {
 
 // Recognize explicit amounts and common food names only as negative evidence:
 // if a known item disappeared, never display a partial meal for confirmation.
-const foodNames = /\b(?:huevos?|tostadas?|milanesas?|pure|empanadas?|cafe|medialunas?|bananas?|manzanas?|nueces|alfajor|pan|licuado|leche|ensalada|tomate|eggs?|toast|coffee|apples?|milk|bread|salad)\b/g;
+const foodNames = /\b(?:huevos?|tostadas?|milanesas?|pure|empanadas?|cafe|medialunas?|bananas?|manzanas?|nueces|mates?|vacio|aceite|alfajor|pan|licuado|leche|ensalada|tomate|eggs?|toast|coffee|apples?|milk|bread|salad)\b/g;
 function foods(text: string) {
   return (normalize(text).match(foodNames) ?? []).map(word => word.replace(/s$/, ''));
 }
@@ -76,6 +96,10 @@ export function matchesMeals(timing: NonNullable<ReturnType<typeof mealTiming>>,
     if (type !== 'add_meal' || payload.dateStr !== timing.date || payload.time !== timing.times![i]) return false;
     const evidence = timing.parts!.length === actions.length ? timing.parts![i] : '';
     const details = String(payload.name) + ' ' + String(payload.details ?? '');
+    const counts=(s:string)=>[...normalize(s).matchAll(/\b(\d+|dos|tres|cuatro|two|three|four) (huevos?|eggs?|tostadas?|toast|empanadas?|medialunas?)\b/g)]
+      .map(([,n,w])=>String(({dos:2,tres:3,cuatro:4,two:2,three:3,four:4} as Record<string,number>)[n]??n)+w.replace(/s$/,''));
+    const requestedCounts=counts(evidence),presentCounts=counts(details);
+    if(requestedCounts.some(c=>!presentCounts.includes(c))||requestedCounts.length&&presentCounts.some(c=>!requestedCounts.includes(c)))return false;
     const measured = quantities(details);
     const requested = quantities(evidence);
     return requested.every(q => measured.includes(q)) && (!requested.length || measured.every(q => requested.includes(q)));

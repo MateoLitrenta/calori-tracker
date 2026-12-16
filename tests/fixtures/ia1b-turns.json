@@ -1,0 +1,307 @@
+[
+  {
+    "id": "D19",
+    "text": "¿Cuántas calorías me quedan?",
+    "language": "es"
+  },
+  {
+    "id": "D99",
+    "text": "¿Cuántas calorías me quedan?",
+    "language": "es"
+  },
+  {
+    "id": "D141",
+    "text": "¿Cuántas calorías me quedan?",
+    "language": "es"
+  },
+  {
+    "id": "D155",
+    "text": "¿Cuántas calorías consumí hoy?",
+    "language": "es"
+  },
+  {
+    "id": "F38",
+    "text": "",
+    "language": "es"
+  },
+  {
+    "id": "F75",
+    "text": "",
+    "language": "es"
+  },
+  {
+    "id": "F110",
+    "text": "",
+    "language": "es"
+  },
+  {
+    "id": "F133",
+    "text": "",
+    "language": "es"
+  },
+  {
+    "id": "F136",
+    "text": "",
+    "language": "es"
+  },
+  {
+    "id": "T1",
+    "text": "100 g de banana cruda pelada",
+    "language": "es"
+  },
+  {
+    "id": "T129",
+    "text": "100 g de huevo duro",
+    "language": "es"
+  },
+  {
+    "id": "C59",
+    "text": "Tengo fútbol y cena con amigos, organizame el día",
+    "language": "es"
+  },
+  {
+    "id": "C22",
+    "text": "Armá mi plan deportivo semanal",
+    "language": "es"
+  },
+  {
+    "id": "C86",
+    "text": "¿Cómo mejoro mi rutina de fuerza?",
+    "language": "es"
+  },
+  {
+    "id": "C125",
+    "text": "¿Qué puedo desayunar antes de entrenar?",
+    "language": "es"
+  },
+  {
+    "id": "voz0",
+    "text": "Che, anotame dos huevos y una tostada.",
+    "language": "es"
+  },
+  {
+    "id": "voz0h",
+    "text": "Fue hoy a las 08:00.",
+    "language": "es"
+  },
+  {
+    "id": "escrito0",
+    "text": "Che, anotame dos huevos y una tostada.",
+    "language": "es"
+  },
+  {
+    "id": "escrito0h",
+    "text": "Fue hoy a las 08:00.",
+    "language": "es"
+  },
+  {
+    "id": "voz1",
+    "text": "Che, anotame una milanesa con puré. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces.",
+    "language": "es"
+  },
+  {
+    "id": "escrito1",
+    "text": "Che, anotame una milanesa con puré. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces.",
+    "language": "es"
+  },
+  {
+    "id": "voz2",
+    "text": "Che, anotame tres empanadas de carne, fue hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos.",
+    "language": "es"
+  },
+  {
+    "id": "voz2h",
+    "text": "Los mates, el alfajor y el pan a las 16:00.",
+    "language": "es"
+  },
+  {
+    "id": "escrito2",
+    "text": "Che, anotame tres empanadas de carne, fue hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos.",
+    "language": "es"
+  },
+  {
+    "id": "escrito2h",
+    "text": "Los mates, el alfajor y el pan a las 16:00.",
+    "language": "es"
+  },
+  {
+    "id": "voz3",
+    "text": "Che, anotame un café con dos medialunas. Fué hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos. Al salir del laburo fui a entrenar y a la vuelta me preparé un licuado de banana con 200 ml de leche descremada. Para la cena hice un asado con amigos, comí unos 200 g de vacío y una ensalada de tomate con una cucharadita de aceite.",
+    "language": "es"
+  },
+  {
+    "id": "voz3h",
+    "text": "Mates, alfajor y pan a las 16:00, licuado a las 18:00 y cena a las 20:00.",
+    "language": "es"
+  },
+  {
+    "id": "escrito3",
+    "text": "Che, anotame un café con dos medialunas. Fué hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos. Al salir del laburo fui a entrenar y a la vuelta me preparé un licuado de banana con 200 ml de leche descremada. Para la cena hice un asado con amigos, comí unos 200 g de vacío y una ensalada de tomate con una cucharadita de aceite.",
+    "language": "es"
+  },
+  {
+    "id": "escrito3h",
+    "text": "Mates, alfajor y pan a las 16:00, licuado a las 18:00 y cena a las 20:00.",
+    "language": "es"
+  },
+  {
+    "id": "A",
+    "text": "",
+    "language": "es"
+  },
+  {
+    "id": "E",
+    "text": "Caminata moderada",
+    "language": "es"
+  },
+  {
+    "id": "H1.1",
+    "text": "¿Cómo vengo esta semana?",
+    "language": "es"
+  },
+  {
+    "id": "H2.1",
+    "text": "¿Cuántas calorías me quedan hoy?",
+    "language": "es"
+  },
+  {
+    "id": "H3.1",
+    "text": "¿Qué comí el viernes pasado?",
+    "language": "es"
+  },
+  {
+    "id": "H4.1",
+    "text": "¿Estoy entrenando menos que el mes anterior?",
+    "language": "es"
+  },
+  {
+    "id": "H5.1",
+    "text": "¿Cuánto bajé de peso en los últimos tres meses?",
+    "language": "es"
+  },
+  {
+    "id": "H6.1",
+    "text": "¿Qué podría cenar teniendo en cuenta lo que comí hoy?",
+    "language": "es"
+  },
+  {
+    "id": "H7.1",
+    "text": "¿Te acordás de lo que pedí en Croxy?",
+    "language": "es"
+  },
+  {
+    "id": "H7.2",
+    "text": "Quiero comer lo mismo que aquella vez.",
+    "language": "es"
+  },
+  {
+    "id": "H7.3",
+    "text": "Esta vez cambié el puré por ensalada.",
+    "language": "es"
+  },
+  {
+    "id": "H7.4",
+    "text": "Hoy solamente comí la mitad.",
+    "language": "es"
+  },
+  {
+    "id": "H8.1",
+    "text": "¿Qué comidas suelo repetir?",
+    "language": "es"
+  },
+  {
+    "id": "H9.1",
+    "text": "No me gusta el pescado, acordate.",
+    "language": "es"
+  },
+  {
+    "id": "H10.1",
+    "text": "¿Qué me recomendarías teniendo en cuenta mis preferencias?",
+    "language": "es"
+  },
+  {
+    "id": "H11.1",
+    "text": "Estoy en Croxy y pedí lo mismo de siempre",
+    "language": "es"
+  },
+  {
+    "id": "H11.2",
+    "text": "Sí, pero esta vez con ensalada",
+    "language": "es"
+  },
+  {
+    "id": "H12.1",
+    "text": "How many calories do I have left today?",
+    "language": "en"
+  },
+  {
+    "id": "H13.1",
+    "text": "What did I eat last Friday?",
+    "language": "en"
+  },
+  {
+    "id": "H14.1",
+    "text": "How much weight did I lose in the last three months?",
+    "language": "en"
+  },
+  {
+    "id": "H15.1",
+    "text": "What meals do I repeat?",
+    "language": "en"
+  },
+  {
+    "id": "H16.1",
+    "text": "I don’t like fish.",
+    "language": "en"
+  },
+  {
+    "id": "H17.1",
+    "text": "What would you suggest for dinner given my preferences?",
+    "language": "en"
+  },
+  {
+    "id": "H18.1",
+    "text": "I am at Croxy and had the usual",
+    "language": "en"
+  },
+  {
+    "id": "H18.2",
+    "text": "Yes, but this time with salad",
+    "language": "en"
+  },
+  {
+    "id": "H19.1",
+    "text": "No me gusta el pescado.",
+    "language": "es"
+  },
+  {
+    "id": "H20.1",
+    "text": "Sugerime una receta para cenar",
+    "language": "es"
+  },
+  {
+    "id": "H21.1",
+    "text": "Total de calorías esta semana",
+    "language": "es"
+  },
+  {
+    "id": "H22.1",
+    "text": "Entrenamientos este mes",
+    "language": "es"
+  },
+  {
+    "id": "H23.1",
+    "text": "Entrenamientos el mes pasado",
+    "language": "es"
+  },
+  {
+    "id": "H24.1",
+    "text": "¿Qué alimentos registro con más frecuencia?",
+    "language": "es"
+  },
+  {
+    "id": "H25.1",
+    "text": "¿Cuándo fue la última vez que comí en Croxy?",
+    "language": "es"
+  }
+]

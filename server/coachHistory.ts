@@ -53,7 +53,7 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
   if(!from&&p.op!=='goals')return missing;
   const prefix=title+' · '+(from??t('inicio','start'))+' – '+p.hi+' · ';
   const rows=e.days;
-  if(p.term)return prefix+(e.last??missing);
+  if(p.term&&p.op!=='foods')return prefix+(e.last??missing);
   if(p.op==='foods')return prefix+(e.top.map(v=>label(v.label)+' × '+v.n).join(', ')||missing);
   if(p.op==='goals')return prefix+(e.awards.map(g=>g.day+' '+g.type+' '+g.registered+'/'+g.target).join(', ')||missing);
   if(p.op==='meals')return prefix+(rows[0]?.meals.slice(0,12).map(m=>label(m.name)||'—').join(', ')||missing)+
@@ -107,11 +107,11 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
   const split=p.split??(p.group==='changes'&&lengthDays(a,p.hi)>1?
     coachDates(p.hi,1,Math.floor(lengthDays(a,p.hi)/2)-1)[0]:undefined);
   const describe=(lo:string,hi:string)=>lo+' – '+hi+' · '+stats(rows.filter(d=>lo<=d.date&&d.date<=hi),lo,hi);
-  return (split?title+' · '+describe(a,coachDates(split,1,1)[0])+' / '+describe(split,p.hi):prefix+stats(rows,a,p.hi))+note;
+  return (split?title+' · '+describe(a,coachDates(split,1,1)[0])+' / '+describe(split,p.hi):prefix+stats(rows,a,p.hi))+note+(p.split?t(' Comparación descriptiva. Los períodos pueden ser parciales y las calorías no miden calidad.','Descriptive comparison only. Periods may be partial and calories do not measure quality.'):'');
 }
 
 export async function retrieve(request:Request,user:string,text:string,zone:unknown,date:string,
-  tier:string|undefined,en:boolean,client?:CoachContext,windows:readonly number[]=[7]):Promise<{reply?:string;context?:CoachContext;note?:string}|undefined> {
+  tier:string|undefined,en:boolean,client?:CoachContext,windows:readonly number[]=[7],selected?:Plan,advisory=false):Promise<{reply?:string;context?:CoachContext;foods?:string[];note?:string}|undefined> {
   const mode=process.env.CALORI_HISTORY_MODE;
   const lab=mode==='lab'&&!process.env.VERCEL&&process.env.NODE_ENV==='test'&&!!process.env.NODE_TEST_CONTEXT
     &&['localhost','127.0.0.1','[::1]'].includes(new URL(request.url).hostname);
@@ -121,10 +121,11 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
   try {
     const today=localDay(zone);
     if(today!==date)return refuse;
-    const query=historyPlan(text,today);
+    const query=selected??historyPlan(text,today);
     if(query===null)return refuse;
     const depth=plan==='pro'?7:lab?60:windows.includes(30)?30:windows.includes(14)?14:7;
     const p:Plan=query??{op:'recent',lo:coachDates(today,depth)[0],hi:today,term:''};
+    if(!lab&&p.lo==='1900-01-01'&&['lastWorkout','foods','venue','lastMeal'].includes(p.op))p.lo=coachDates(today,depth)[0];
     if(!allowed(p,today,plan,lab)||(!lab&&lengthDays(p.lo,today)>depth))return refuse;
     const {supabaseUrl,publishableKey}=apiSupabase();
     const {op,lo,hi,term}=p;
@@ -137,6 +138,7 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
     const e=evidence(await res.text(),p,user);
     const note=en?' Local changes may still be syncing.':' Puede haber cambios locales sin sincronizar.';
     if(query)return {reply:answer(p,e,en)+(client?note:'')};
+    const foods=advisory?e.days.find(d=>d.date===today)?.meals.slice(0,8).map(m=>label(m.name)).filter(Boolean):undefined;
     const context=verifiedContext(e);
     const differs=client&&(JSON.stringify(client.targets)!==JSON.stringify(context.targets)||
       JSON.stringify(client.today.macros)!==JSON.stringify(context.today.macros)||
@@ -145,6 +147,6 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
         const local=client.historyDays.at(i-depth);
         return (['weight','steps','water','calories','workoutCount','mealCount'] as const).some(k=>local?.[k]!==d[k]);
       }));
-    return {context,note:differs?note:''};
+    return {context,foods,note:differs?note:''};
   } catch {return refuse;}
 }

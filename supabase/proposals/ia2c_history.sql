@@ -81,6 +81,7 @@ begin
         right(lower(trim(label)),length(term)+4) in (' en '||lower(term),' at '||lower(term))) end,
     'top',coalesce((select jsonb_agg(f) from (
       select lower(trim(label)) label,count(*) n from food where op='foods' and trim(label)<>''
+      and (term='' or (term='breakfast' and lower(meal_type) in ('desayuno','breakfast')))
       group by 1 order by 2 desc,1 limit 5) f),'[]')
   ) into result;
   if pg_column_size(result)>1000000 then raise exception 'History too large'; end if;

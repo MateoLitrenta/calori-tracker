@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "codex/ia2e1-conversation": false,
       "codex/ia2d-memory": false,
       "codex/ia2c-history": false,
       "codex/ia2b-metrics": false,

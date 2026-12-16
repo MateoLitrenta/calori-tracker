@@ -132,7 +132,7 @@ test('photo-only analysis never records a meal, and all estimators request local
       { estimateType: 'meal', text: 'Rice' }, { estimateType: 'meal', attachment: image },
       { estimateType: 'workout', text: 'Run', duration: 30, profile: { weight: 70 } },
     ]) {
-      const { data: estimate, status } = await mock.request({ language, mode: 'estimate', ...variant }, result);
+      const { data: estimate, status } = await mock.request({ language, mode: 'estimate', ...variant }, { ...result, quantityEvidence:'visible' });
       assert.equal(status, 200);
       assert.deepEqual(estimate.assumptions, result.assumptions);
       assert.match(mock.calls.at(-1).systemInstruction.parts[0].text, language === 'en' ? /Respond in English/ : /Respondé en español/);
