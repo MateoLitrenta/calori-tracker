@@ -98,12 +98,36 @@ const useAppStoreState = () => {
     return () => window.removeEventListener('calori-avatar-updated', onAvatarUpdated);
   }, [user]);
 
+  const targetOwner = activeProfile?.user_id;
+  useEffect(() => {
+    if (!targetOwner || targetOwner !== userId || !db.personalTargets) return;
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const rows = await db.personalTargets(targetOwner);
+        if (alive) setActiveProfile(prev => prev?.user_id === targetOwner &&
+          (rows[0]?.version ?? 0) >= (prev.targetHistory?.[0]?.version ?? 0)
+          ? { ...prev, targetHistory: rows } : prev);
+      } catch { /* Older schemas retain automatic calculation. */ }
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => { alive = false; window.removeEventListener('focus', refresh); };
+  }, [targetOwner, userId, activeProfile?.goal]);
+
+  const saveTargets = async (expected: number, values: import('../utils/personalTargets.ts').Targets, day: string) => {
+    if (!userId || targetOwner !== userId || !activeProfile?.targetHistory) throw new Error('No active owner');
+    const rows = await db.personalTargets(userId, { expected, values, day });
+    setActiveProfile(prev => prev?.user_id === userId &&
+      (prev.targetHistory?.[0]?.version ?? 0) <= rows[0].version ? { ...prev, targetHistory: rows } : prev);
+  };
+
   const updateProfile = async (updated: UserProfile) => {
     if (!user || !activeProfile || activeProfile.user_id !== user.id ||
         updated.id !== activeProfile.id || updated.user_id !== user.id) throw new Error('No hay un perfil activo');
     await db.syncProfile(updated);
     setActiveProfile(prev => prev && prev.id === updated.id
-      ? { ...prev, ...updated, activity: normalizeActivityLevel(updated.activity), records: prev.records,
+      ? { ...prev, ...updated, targetHistory: prev.targetHistory, activity: normalizeActivityLevel(updated.activity), records: prev.records,
         recordGeneration: prev.recordGeneration, recordProtocol: prev.recordProtocol, mealMacrosWritable: prev.mealMacrosWritable }
       : prev);
   };
@@ -259,6 +283,7 @@ const useAppStoreState = () => {
     avatarRevision,
     loading,
     updateProfile,
+    saveTargets,
     updateAvatarPath,
     completeOnboarding,
     updateRecord,

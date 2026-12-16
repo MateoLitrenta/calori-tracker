@@ -4,6 +4,8 @@ import EntryFormShell from './EntryFormShell';
 import CoachGoalCard, { CoachGoalCards, CoachGoalPeriod } from './CoachGoalCard';
 import CoachGoalConfirmation from './CoachGoalConfirmation';
 import CoachGoalCreateForm from './CoachGoalCreateForm';
+import PersonalTargets from './PersonalTargets';
+import { useAppStore } from '../hooks/useAppStore';
 import { CoachGoalsError, confirmCoachGoal } from '../services/coachGoals';
 import { commercialFeatureIssue, commercialIssueFrom, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
 import CommercialNotice from './CommercialNotice.tsx';
@@ -22,6 +24,7 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
   language?: Language;
 }) {
   const copy = coachGoals[language];
+  const { activeProfile, saveTargets } = useAppStore();
   const commercial = useCommercialExperience()?.resource;
   const commercialStatus = commercial?.status === 'ready' ? commercial.value : undefined;
   const [editing, setEditing] = useState<CoachGoal | null>(null);
@@ -109,6 +112,8 @@ export default function CoachGoalsPanel({ resource, history, today, userId, onCl
   </p>} onClose={() => { if (!lock.current) onClose(); }} restoreFocusTo={restoreFocusTo} desktopModal fitness liquidGlass>
     <div className="entry-form coach-goals-panel" aria-busy={saving}>
       <div ref={contentRef} className="entry-form-content coach-goals-content">
+        {!stale && !creating && !editing && !proposal && activeProfile?.user_id === userId &&
+          <PersonalTargets key={userId} profile={activeProfile} language={language} save={saveTargets} />}
         {notice && <p className="coach-goal-feedback" data-tone="success" role="status">{copy[notice]}</p>}
         {commercialIssue && <CommercialNotice issue={commercialIssue} language={language} dismiss={() => setCommercialIssue(null)} />}
         {error && <p className="coach-goal-feedback" data-tone="error" role="alert">{(language === 'es' && error.original) || copy[error.kind]}</p>}

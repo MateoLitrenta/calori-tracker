@@ -3,6 +3,7 @@ import { ForkKnife, Barbell, Drop, Trash, Check, PencilSimple, Scales, Sneaker, 
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { energyBalanceLabel } from '../i18n/energy.ts';
+import { calculateDailyCalorieTarget, getRemainingCalories } from '../utils/helpers';
 import { formatHomeDate, formatHomeTime, home } from '../i18n/home.ts';
 import { formatDecimalInput, formatNumber, interpolate, languageTags, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
 import { useLanguage } from '../i18n/languageContext';
@@ -277,20 +278,26 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const expenditure = calculateDailyExpenditure(profile, currentRecord, dayWeight);
   const summary = aggregateEnergy(records || {}, isGroup ? selectedGroup.dates : [dateStr], profile, today, weightAt);
   const ingested = isGroup ? summary.consumed : getCaloriesIngested(currentRecord);
-  const balance = emptyHistory ? null : isGroup ? summary.balance : Math.round(ingested - expenditure);
+  const balance = emptyHistory ? null : isGroup ? summary.balance :
+    currentRecord.meals.length ? Math.round(ingested - expenditure) : null;
   const classifiedBalance = isGroup ? summary.averageBalance : balance;
   const balanceLabel = energyBalanceLabel(language, classifiedBalance);
   const balanceTone = getBalanceTone(classifiedBalance);
   // Presentation only: calculations and their numeric breakdown stay unchanged.
   const noDailyEnergy = !isGroup && !hasEnergyData(currentRecord);
-  const provisionalBalance = !isGroup && !noDailyEnergy && currentRecord.meals.length === 0;
+  const provisionalBalance = isGroup ? !summary.days : !noDailyEnergy && currentRecord.meals.length === 0;
 
   const totalEntries = currentRecord.meals.length + currentRecord.workouts.length;
-  const comparisonExpenditure = isGroup ? summary.expenditure : expenditure;
+  const comparisonExpenditure = isGroup ? summary.days ? summary.expenditure :
+    [...new Set(selectedGroup.dates)].reduce((sum,date) => date <= today && hasEnergyData(records?.[date])
+      ? sum + calculateDailyExpenditure(profile, records?.[date], weightAt(date)) : sum,0) : expenditure;
+  const dailyTarget = calculateDailyCalorieTarget(profile,currentRecord,dayWeight,dateStr);
+  const remaining = getRemainingCalories(currentRecord,dailyTarget);
   const scaleMax = Math.max(ingested, comparisonExpenditure, 1);
   const energyRows = [
     { key: 'intake', label: energyCopy.intake, value: ingested, known: !noDailyEnergy && !provisionalBalance },
-    { key: 'expenditure', label: energyCopy.expenditure, value: comparisonExpenditure, known: !noDailyEnergy },
+    { key: 'expenditure', label: energyCopy.expenditure, value: comparisonExpenditure,
+      known: !noDailyEnergy && (!isGroup || !!summary.days || comparisonExpenditure > 0) },
   ];
 
   const panelTitle = copy.summaries[selectedGroup?.type ?? 'day'];
@@ -898,7 +905,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
             </div>
             {noDailyEnergy && <p className="energy-qualifier">{energyCopy.emptyHint}</p>}
             {!noDailyEnergy && !provisionalBalance && <p className="energy-qualifier">{isGroup
-              ? energyCopy.periodBasis
+              ? (language === 'en' ? 'Only days with meals are compared.' : 'Solo se comparan días con comidas.')
               : `${translatePlural(language, currentRecord.meals.length, energyCopy.mealCount)} · ${energyCopy.dayBasis}`}</p>}
             {isGroup && classifiedBalance !== null && <p>{interpolate(energyCopy.average, { value: signed(classifiedBalance) })}</p>}
           </div>
@@ -909,6 +916,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {!provisionalBalance && <dd className="fitness-track" aria-hidden="true"><span style={{ width: `${100 * Math.max(0, value) / scaleMax}%` }} /></dd>}
             </div>)}
           </dl>}
+          {!isGroup && dateStr === today && <p className="energy-qualifier">
+            {language === 'en' ? 'Daily target' : 'Objetivo diario'} · {displayNumber(dailyTarget)} kcal
+            {currentRecord.meals.length > 0 && <> · {remaining < 0 ? (language === 'en' ? 'Over' : 'Exceso') :
+              (language === 'en' ? 'Remaining' : 'Restantes')} {displayNumber(Math.abs(remaining))} kcal</>}
+          </p>}
           {!isGroup && <details className="energy-breakdown fitness-breakdown">
             <summary aria-label={energyCopy.breakdown}>
               {!noDailyEnergy && !provisionalBalance && <span className="fitness-scale-note" aria-hidden="true">{energyCopy.scale}</span>}
@@ -925,8 +937,6 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               <div>{energyCopy.bmr}: {displayNumber(calculateBMR(profile, dayWeight))} kcal</div>
               <div>{energyCopy.steps}: {displayNumber(getStepCalories(currentRecord))} kcal</div>
               <div>{energyCopy.exercise}: {displayNumber(getWorkoutCalories(currentRecord))} kcal</div>
-              {provisionalBalance && balance !== null && <p>{energyCopy.provisionalPrefix} <strong>{displayNumber(balance)} kcal</strong>. {energyCopy.provisionalSuffix}</p>}
-              {noDailyEnergy && balance !== null && <div>{interpolate(energyCopy.estimate, { value: signed(balance) })}</div>}
               {!noDailyEnergy && !provisionalBalance && <p className="fitness-balance-category">{balanceLabel}</p>}
             </div>
           </details>}

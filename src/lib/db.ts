@@ -340,6 +340,17 @@ function mapRecord(row: any, generation: string | null): DailyRecord {
 }
 
 /** Bind the request to the initiating session: an account change cannot send A's draft with B's JWT. */
+export async function personalTargets(userId: string, change?: {
+  expected: number; values: import('../utils/personalTargets.ts').Targets; day: string;
+}): Promise<import('../utils/personalTargets.ts').Revision[]> {
+  const response = await ownedRpc(userId, 'calori_targets_v1', change ? {
+    p_expected: change.expected, p_values: change.values, p_day: change.day,
+    p_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  } : {});
+  if (response.error || !Array.isArray(response.data)) throw new Error('Targets unavailable');
+  return response.data;
+}
+
 async function ownedRpc(userId: string, name: string, args: Record<string, unknown>) {
   const { data: { session }, error: sessionError } = await supabase.auth.getSession();
   if (sessionError || !session?.access_token || session.user.id !== userId)

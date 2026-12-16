@@ -29,9 +29,9 @@ const es = {
   average: { provisional: 'Promedio provisional', deficit: 'Déficit promedio', surplus: 'Superávit promedio', neutral: 'Equilibrio promedio', other: 'Balance del período' },
   shortAverage: { provisional: 'Provisional', deficit: 'Déficit', surplus: 'Superávit', neutral: 'Equilibrio', other: 'Balance del período' },
   averageBasis: {
-    empty: 'Todavía no hay días con datos energéticos para calcular un promedio.',
+    empty: 'Todavía no hay días con comidas para calcular un promedio.',
     regular: 'El promedio usa los días con comidas registradas. Pueden faltar otras comidas de esos días.',
-    partial: 'Historial incluye {days} con pasos o ejercicio. Datos usa sólo días con comidas para su balance.',
+    partial: 'El promedio excluye {days} con pasos o ejercicio. Solo cuentan días con comidas.',
   },
   provisionalDetail: 'Saldo calculado con la ingesta registrada: {value} kcal.',
   openBlocked: 'Guardá o cerrá el registro en edición antes de abrir otro día.', backToDraft: 'Volver al borrador',
@@ -40,15 +40,15 @@ const es = {
   monthFoodCoverage: '{withFood} de {elapsed}', periodDailyBalance: '{balance} {value} kcal/día · Base {base}',
   perDay: 'kcal/día', averages: 'Promedios de {days}. Los días sin datos y futuros no se completan.',
   averageBalance: 'Balance promedio', provisionalBalance: 'Balance promedio provisional',
-  energyDaysLabel: 'días con datos energéticos', periodIntake: 'Consumidas en el período', periodSpend: 'Gasto estimado del período',
+  energyDaysLabel: 'días con comidas', periodIntake: 'Consumidas en el período', periodSpend: 'Gasto estimado del período',
   coverageReminder: 'Un día con pasos o ejercicio puede no incluir todas sus comidas: su balance es provisional. Pasos y entrenamiento pueden solaparse.',
   count: {
     meal: { one: '{count} comida', other: '{count} comidas' }, workout: { one: '{count} entrenamiento', other: '{count} entrenamientos' },
     withRecords: { one: '{count} día con registros', other: '{count} días con registros' },
     withMeals: { one: '{count} día con comidas', other: '{count} días con comidas' },
     withoutMeals: { one: '{count} día sin comidas', other: '{count} días sin comidas' },
-    energy: { one: '{count} día energético', other: '{count} días energéticos' },
-    energyData: { one: '{count} día con datos energéticos', other: '{count} días con datos energéticos' },
+    energy: { one: '{count} día con comidas', other: '{count} días con comidas' },
+    energyData: { one: '{count} día con comidas', other: '{count} días con comidas' },
   },
 } as const;
 
@@ -84,9 +84,9 @@ const en = {
   average: { provisional: 'Provisional average', deficit: 'Average deficit', surplus: 'Average surplus', neutral: 'Average balance', other: 'Balance for the period' },
   shortAverage: { provisional: 'Provisional', deficit: 'Deficit', surplus: 'Surplus', neutral: 'Balanced', other: 'Balance for the period' },
   averageBasis: {
-    empty: 'There are no days with energy data to calculate an average yet.',
+    empty: 'There are no days with meals to calculate an average yet.',
     regular: 'The average uses days with meals logged. Some meals may be missing on those days.',
-    partial: 'Activity history includes {days} with steps or workouts. Insights uses only days with meals to calculate its balance.',
+    partial: 'The average excludes {days} with steps or workouts. Only days with meals count.',
   },
   provisionalDetail: 'Balance based on logged intake: {value} kcal.',
   openBlocked: 'Save or close the entry you’re editing before opening a different day.', backToDraft: 'Back to draft',
@@ -95,15 +95,15 @@ const en = {
   monthFoodCoverage: '{withFood} of {elapsed}', periodDailyBalance: '{balance} {value} kcal/day · Based on {base}',
   perDay: 'kcal/day', averages: 'Averages cover {days}. Days without data and future dates are left blank.',
   averageBalance: 'Average balance', provisionalBalance: 'Provisional average balance',
-  energyDaysLabel: 'days with energy data', periodIntake: 'Calories consumed during this period', periodSpend: 'Estimated expenditure during this period',
+  energyDaysLabel: 'days with meals', periodIntake: 'Calories consumed during this period', periodSpend: 'Estimated expenditure during this period',
   coverageReminder: 'Days with steps or workouts may be missing some meals, so their balance is provisional. Steps and workouts can overlap.',
   count: {
     meal: { one: '{count} meal', other: '{count} meals' }, workout: { one: '{count} workout', other: '{count} workouts' },
     withRecords: { one: '{count} day with records', other: '{count} days with records' },
     withMeals: { one: '{count} day with meals', other: '{count} days with meals' },
     withoutMeals: { one: '{count} day without meals', other: '{count} days without meals' },
-    energy: { one: '{count} day with energy data', other: '{count} days with energy data' },
-    energyData: { one: '{count} day with energy data', other: '{count} days with energy data' },
+    energy: { one: '{count} day with meals', other: '{count} days with meals' },
+    energyData: { one: '{count} day with meals', other: '{count} days with meals' },
   },
 } as const satisfies HistoryMessages;
 

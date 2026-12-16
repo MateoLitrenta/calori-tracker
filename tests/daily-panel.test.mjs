@@ -93,7 +93,7 @@ test('DailyPanel renders dynamic expenditure after steps and workout add/edit/de
 
 test('DailyPanel shows historical Sin datos and current energy balance', () => {
   assert.ok(render({ ...base, dateStr: '2000-01-01' }).includes('Sin datos'));
-  assert.ok(render(base).includes('-1.618 kcal'));
+  assert.ok(!render(base).includes('-1.618 kcal'));
 });
 
 test('DailyPanel displays equilibrium and surplus states', () => {
@@ -103,7 +103,7 @@ test('DailyPanel displays equilibrium and surplus states', () => {
   }
 });
 
-test('activity without meals keeps the exact provisional balance inside the closed breakdown', () => {
+test('activity without meals keeps expenditure without asserting a deficit', () => {
   const record = { ...base, steps: 7000 };
   const html = renderToStaticMarkup(React.createElement(DailyPanel, { profile, record, dateStr, records: {}, onUpdateRecord() {} }));
   assert.match(html, /data-provisional="true"/);
@@ -118,12 +118,12 @@ test('activity without meals keeps the exact provisional balance inside the clos
     assert.equal(doc.querySelector('.fitness-comparison').textContent, 'Gasto estimado1.898 kcal');
     assert.equal(doc.querySelector('.fitness-track'), null);
     assert.equal(details.querySelector('.fitness-breakdown-values dd').textContent, 'Sin ingesta registrada');
-    assert.match(details.textContent, /Saldo provisional con los registros disponibles: -1\.898 kcal/);
+    assert.doesNotMatch(details.textContent, /-1\.898 kcal/);
   } finally { dom.window.close(); }
   assert.match(html, /Sin comidas registradas/);
   assert.equal((html.match(/Sin comidas registradas/g) || []).length, 1);
-  assert.ok(render(record).includes('-1.898 kcal'));
-  assert.ok(render(base).includes('-1.618 kcal'));
+  assert.ok(!render(record).includes('-1.898 kcal'));
+  assert.ok(!render(base).includes('-1.618 kcal'));
 });
 
 test('days without energy logs name the missing energy data and keep estimates in the collapsed breakdown', () => {
@@ -147,8 +147,7 @@ test('days without energy logs name the missing energy data and keep estimates i
       assert.equal(document.querySelector('.energy-metrics'), null, 'An empty day has no measured intake or expenditure to compare');
       assert.equal(document.querySelectorAll('.fitness-track > span').length, 0);
       assert.match(breakdown.textContent, /Gasto estimado1\.618 kcal/);
-      if (day === dateStr) assert.match(breakdown.textContent, /Balance estimado: -1\.618 kcal/);
-      else assert.doesNotMatch(breakdown.textContent, /Balance estimado:/);
+      assert.doesNotMatch(breakdown.textContent, /Balance estimado:/);
       assert.deepEqual(record, snapshot);
     } finally { dom.window.close(); }
   }
@@ -1280,17 +1279,17 @@ test('visible and expanded journal rows open the same edit dialog and save once 
   }
 });
 
-test('missing meals qualify the visible balance without changing its number, expenditure or records', () => {
+test('missing meals hide balance while preserving expenditure and records', () => {
   const empty = render(base);
   assert.match(empty, /Sin datos de energía/);
-  assert.match(empty, /Balance estimado: -1\.618 kcal/);
+  assert.doesNotMatch(empty, /Balance estimado: -1\.618 kcal/);
   assert.doesNotMatch(empty, /Balance provisional|Sin comidas registradas/);
-  assert.match(empty, /-1\.618 kcal/);
+  assert.doesNotMatch(empty, /-1\.618 kcal/);
   assert.doesNotMatch(empty, /Déficit Alto/);
   const activityOnly = render({ ...base, steps: 7000 });
   assert.match(activityOnly, /Balance provisional/);
   assert.match(activityOnly, /Sin comidas registradas/);
-  assert.match(activityOnly, /-1\.898 kcal/);
+  assert.doesNotMatch(activityOnly, /-1\.898 kcal/);
   const recorded = render({ ...base, meals: [{ id: 'meal', name: 'Comida', calories: 400, type: 'Almuerzo', time: '12:00' }] });
   assert.match(recorded, /Balance energético/);
   assert.match(recorded, /-1\.218 kcal/);

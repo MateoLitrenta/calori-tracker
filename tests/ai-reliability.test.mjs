@@ -118,6 +118,16 @@ test('local day, target, unknown nutrients, owner context and registered-day den
   ]) assert.ok((await query(question)).includes(expected),question);
   assert.match(await query('How much protein do I have left?',ctx,'en'),/6 g recorded.*No nutrient target/);
   assert.match(await query('Promedio semanal de calorías'),/190 kcal/);
+  const personal = { ...ctx, targets:{ proteinG:80, fatG:25, steps:8000, weight:65 } };
+  assert.match(await query('¿Cómo voy con mis objetivos?',personal),/Proteínas · 6 \/ 80 g/);
+  for (const [question,pattern] of [
+    ['¿Cuántas proteínas me faltan?',/74 g/],['¿Estoy cumpliendo mi objetivo de grasas?',/23 g/],
+    ['¿Cuánto me falta para alcanzar mi peso objetivo?',/5 kg/],['¿Cuánta agua tomé hoy?',/Sin datos/],
+    ['¿Cuántos pasos me faltan?',/6766/],['¿Qué promedio de calorías tuve esta semana?',/190 kcal/],
+    ['¿Cuántos días registré comidas este mes?',/2\/16/],['¿Cuántos entrenamientos me quedan esta semana?',/objetivo|meta/],
+    ['How many steps do I have left?',/6766/],['How many days did I log meals this month?',/2\/16/],
+    ['Am I meeting my fat goal?',/23 g/],['How much protein do I have left?',/74 g/],
+  ]) assert.match(await query(question,personal,question.startsWith('¿')?'es':'en'),pattern,question);
   assert.match(await query('¿Cuántas proteínas consumí ayer?'),/Sin datos/);
   assert.match(await query('¿Cuánto peso hoy?',buildCoachContext({...profile,records:{}},today)),/Sin datos/);
   assert.equal(mock.calls.length,0);

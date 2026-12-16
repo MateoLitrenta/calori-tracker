@@ -1243,7 +1243,14 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       if (decisionChoice && goalProposals.length && mounted.current) revealGoalOffer.current = true;
       conversation.update(prev => ({ messages: [...prev.messages, botMsg], goalDecision: nextDecision,
         ...(goalProposals.length ? { pendingGoals: goalProposals, goalOfferIsCurrent: true } : {}) }));
-      if (direct.length) await applyActions(token, direct, todayStr);
+      if (direct.length && mounted.current && conversation.isCurrent(token)) {
+        const changes = direct.map(({ type, payload }) => type === 'add_water'
+          ? (language === 'en' ? 'Water +' : 'Agua +') + payload.water + ' ml'
+          : type === 'set_steps' ? (language === 'en' ? 'Total steps · ' : 'Pasos totales · ') + payload.steps
+          : (language === 'en' ? 'Weight · ' : 'Peso · ') + payload.weight + ' kg');
+        if (window.confirm([language === 'en' ? 'Save for today?' : '¿Guardar para hoy?', ...changes].join('\n')))
+          await applyActions(token, direct, todayStr);
+      }
       if (conversation.isCurrent(token) && proposals.length) {
         const proposalDate = proposals[0].payload.dateStr as string;
         if (proposals.every(action => action.payload.dateStr === proposalDate)) {

@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.2B · Métricas y metas personales en revisión
+
+Rama independiente sobre #165. Se unifican los balances sobre días con comidas, las consultas deterministas y el editor bilingüe con historial por titular. [Contrato, pruebas y decisiones para continuar](ia2b-metrics.md). La propuesta SQL es exclusiva de laboratorio. No está instalada en entornos alojados. IA.1B continúa en la Mac. Falta ensayar la convergencia con #164.
+
 ## IA.1 · Confiabilidad en revisión
 
 Sobre main con Android #154, IA.1 incorpora respuestas estructuradas, abstención en fotos, validación de propuestas, consultas deterministas y una continuación comercial del dictado ensayada localmente. La propuesta SQL requiere revisión antes de activar el flujo comercial. Se conservan la cadena hasta #164, iOS y los cupos vigentes. Sin nuevas llamadas reales ni despliegues. [Evidencia y matriz de revalidación](ia1-reliability.md)

@@ -1,3 +1,4 @@
+import { targetsOn } from './personalTargets.ts';
 import { remainingFromTotals } from './remainingCalories.ts';
 import { format } from 'date-fns';
 import type { ActivityLevel, DailyRecord, DailyRecordsMap, UserProfile } from '../types';
@@ -52,12 +53,21 @@ export const calculateDailyExpenditure = (profile: UserProfile, record?: DailyRe
   weight = resolveWeight(profile, record?.dateStr)): number =>
   Math.round(calculateBMR(profile, weight) + getStepCalories(record) + getWorkoutCalories(record));
 
-const adjustedTarget = (profile: UserProfile, expenditure: number) =>
-  Math.round(expenditure + (profile.goal === 'Déficit' ? DEFICIT_ADJUSTMENT
-    : profile.goal === 'Superávit' ? SURPLUS_ADJUSTMENT : 0));
+function targetForDay(profile: UserProfile, expenditure: number, date: string) {
+  const manual = targetsOn(profile.targetHistory,date).calories;
+  if (manual !== undefined) return manual;
+  let goal: string = profile.goal;
+  for (const row of profile.targetHistory ?? []) {
+    if (row.day <= date) break;
+    if (row.priorGoal) goal = row.priorGoal;
+  }
+  return Math.round(expenditure + (goal === 'Déficit' ? DEFICIT_ADJUSTMENT
+    : goal === 'Superávit' ? SURPLUS_ADJUSTMENT : 0));
+}
 
-export const calculateDailyCalorieTarget = (profile: UserProfile, record?: DailyRecord, weight?: number): number =>
-  adjustedTarget(profile, calculateDailyExpenditure(profile, record, weight));
+export const calculateDailyCalorieTarget = (profile: UserProfile, record?: DailyRecord, weight?: number,
+  date = record?.dateStr ?? formatDateStr(new Date())): number =>
+  targetForDay(profile, calculateDailyExpenditure(profile, record, weight), date);
 
 export const getRemainingCalories = (record: DailyRecord | undefined, dailyTarget: number) =>
   remainingFromTotals(dailyTarget, getCaloriesIngested(record));
@@ -76,7 +86,7 @@ export const getCaloriesBurned = (record: DailyRecord | undefined, profile: User
   hasEnergyData(record) ? calculateDailyExpenditure(profile, record) : 0;
 
 export const getEstimatedEnergyBalance = (record: DailyRecord | undefined, profile: UserProfile, weight?: number) => {
-  if (!hasEnergyData(record)) return null;
+  if (!record?.meals.length) return null;
   return Math.round(getCaloriesIngested(record) - calculateDailyExpenditure(profile, record, weight));
 };
 
@@ -86,14 +96,14 @@ export const buildDailyEnergyContext = (profile: UserProfile, record?: DailyReco
   const weight = resolveWeight(profile, date);
   const consumed = getCaloriesIngested(record);
   const expenditure = calculateDailyExpenditure(profile, record, weight);
-  const balance = Math.round(consumed - expenditure);
+  const balance = record?.meals.length ? Math.round(consumed - expenditure) : null;
   return `Nombre: ${profile.name}
 Peso actual: ${weight} kg
 TMB: ${calculateBMR(profile, weight)} kcal
-Calorías consumidas hoy (solo comida/bebida): ${consumed} kcal
+Calorías consumidas hoy (solo comida/bebida): ${balance === null ? 'sin registro' : consumed + ' kcal'}
 Gasto estimado hoy: ${expenditure} kcal
-Balance energético hoy (consumidas - gasto): ${balance} kcal
-Estado: ${balance < 0 ? 'Déficit' : balance > 0 ? 'Superávit' : 'Equilibrio'}
+Balance energético hoy (consumidas - gasto): ${balance === null ? 'sin datos' : balance + ' kcal'}
+Estado: ${balance === null ? 'sin datos' : balance < 0 ? 'Déficit' : balance > 0 ? 'Superávit' : 'Equilibrio'}
 Pasos hoy: ${record?.steps ?? 0}
 Calorías por pasos: ${getStepCalories(record)} kcal
 Calorías por ejercicio registrado: ${getWorkoutCalories(record)} kcal
@@ -112,11 +122,11 @@ export const aggregateEnergy = (records: DailyRecordsMap, dates: string[], profi
   let target = 0;
   for (const date of new Set(dates)) {
     const record = records[date];
-    if (date > today || !hasEnergyData(record)) continue;
+    if (date > today || !record?.meals.length) continue;
     consumed += getCaloriesIngested(record);
     const dailyExpenditure = calculateDailyExpenditure(profile, record, weightAt(date));
     expenditure += dailyExpenditure;
-    target += adjustedTarget(profile, dailyExpenditure);
+    target += targetForDay(profile, dailyExpenditure, date);
     days++;
   }
   const balance = days ? Math.round(consumed - expenditure) : null;

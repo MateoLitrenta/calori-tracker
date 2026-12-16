@@ -18,7 +18,7 @@ import {
   Pulse,
 } from '@phosphor-icons/react';
 import type { DailyRecordsMap, UserProfile } from '../types';
-import { calculateDailyExpenditure, createWeightResolver, formatDateStr, getCaloriesIngested, getHeatmapColor } from '../utils/helpers';
+import { hasEnergyData, calculateDailyExpenditure, createWeightResolver, formatDateStr, getCaloriesIngested, getHeatmapColor } from '../utils/helpers';
 import { buildHistoryPeriods } from '../utils/historyPeriods';
 import {
   getHistoryDay,
@@ -758,10 +758,10 @@ export default function Heatmap({
                   label={`${selectedInfo.label} · ${copy.foodLogged}`} />
               ) : (
                 <p className="ah-incomplete-note" data-balance="empty">
-                  {selectedInfo.balance === null ? copy.noEnergy : homeCopy.energy.provisional} · {homeCopy.energy.withoutMeals}
+                  {!hasEnergyData(dayRecord) ? copy.noEnergy : homeCopy.energy.provisional} · {homeCopy.energy.withoutMeals}
                 </p>
               )}
-              {selectedInfo.balance !== null && (
+              {selected <= today && hasEnergyData(dayRecord) && (
                 <dl className="ah-day-channels">
                   <div>
                     <dt>{homeCopy.energy.intake}</dt>
