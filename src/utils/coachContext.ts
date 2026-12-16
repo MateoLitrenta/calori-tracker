@@ -1,4 +1,4 @@
-import type { DailyRecord, UserProfile } from '../types';
+import type { DailyRecord, UserProfile } from '../types/index.ts';
 import { calculateDailyCalorieTarget, calculateDailyExpenditure, createWeightResolver, getCaloriesIngested, hasEnergyData } from './helpers.ts';
 import { targetsOn } from './personalTargets.ts';
 import { coachDates } from './coachDates.ts';
