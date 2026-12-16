@@ -1,3 +1,4 @@
+import { parseTargets } from './personalTargets.ts';
 import { coachDates } from './coachDates.ts';
 import type { WorkoutGoalActivity } from './workoutCategories.ts';
 import { MAX_MEAL_MACRO_GRAMS, MEAL_MACRO_KEYS, roundMacroGrams, summarizeMealMacros, type MealMacroSummary } from '../lib/mealMacros.ts';
@@ -82,7 +83,9 @@ export function sanitizeCoachContext(value: unknown, today: string) {
       workoutCount: recent ? recent.workouts.length + recent.omittedWorkouts : count(day.workoutCount),
       activities, omittedActivities: count(day.omittedActivities) };
   });
-  return { profile: { name: text(profile.name, 60), sex: text(profile.sex, 20), age: number(profile.age),
+  const targets = parseTargets(source.targets);
+  return { ...(targets && Object.keys(targets).length ? {targets} : {}),
+    profile: { name: text(profile.name, 60), sex: text(profile.sex, 20), age: number(profile.age),
     weight: number(profile.weight), height: number(profile.height),
     goal: ['Déficit', 'Mantenimiento', 'Superávit'].includes(profile.goal as string) ? profile.goal as string : null },
     today: { ...compactDay(current, today), consumed: number(current.consumed), expenditure: number(current.expenditure), target: number(current.target) },

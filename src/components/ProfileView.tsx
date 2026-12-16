@@ -14,6 +14,7 @@ import { nativePhotoMessage } from '../i18n/nativePhoto.ts';
 import UserAvatar from './UserAvatar';
 import ViewSkeleton from './ViewSkeleton';
 import ProfileAchievements from './ProfileAchievements';
+import PersonalTargets from './PersonalTargets';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import SignOutButton from './SignOutButton';
 import AccountDeletionControl from './AccountDeletionControl.tsx';
@@ -42,7 +43,7 @@ type PhotoAction = 'choose' | 'save' | 'remove';
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
-  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets } = useAppStore();
   const { theme, setTheme } = useTheme();
   const beta = getMobileEnvironment()?.channel === 'beta';
   const commercial = useCommercialExperience();
@@ -621,7 +622,8 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
         )}
       </section>
 
-      <ProfileAchievements key={user.id} userId={user.id} language={language} />
+    <PersonalTargets key={'targets-' + user.id} profile={activeProfile} language={language} save={saveTargets} />
+    <ProfileAchievements key={user.id} userId={user.id} language={language} />
 
       {commercial && <SubscriptionProfile resource={commercial.resource} userId={user.id} language={language} onOpenPlans={commercial.openPlans} />}
 

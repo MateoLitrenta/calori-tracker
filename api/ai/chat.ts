@@ -1,4 +1,4 @@
-import { coachFact } from '../../server/coachFacts.ts';
+import { coachFact, calendarQuestion, weeklySessionsQuestion } from '../../server/coachFacts.ts';
 import { mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
 import { decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
 import { validActions, isValidDateStr } from '../../src/lib/coachActions.ts';
@@ -460,10 +460,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const registrationRequest = !goalCreation && (englishRecordRequest(lastMessage.text) || /\b(?:registra(?:me|lo|la|los|las)?|anota(?:me|lo|la|los|las)?|carga(?:me|lo|la|los|las)?|agrega(?:me|lo|la|los|las)?|guarda(?:me|lo|la|los|las)?)\b|\b(?:quiero|necesito|podes|puedes|podrias|ayudame a)\b.*\b(?:registrar|anotar|cargar|agregar|guardar)\b/iu.test(lastMessage.text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
       || /^(?:recien\b|acabo de\b|comi\b|cene\b|almorce\b|desayune\b|merende\b|tome\b|bebi\b|entrene\b|jugue\b|hice\b|termine\b|me pese\b)/iu.test(lastMessage.text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
     const proactiveDiscussion = typeof body.proactiveInsightId === 'string' && !attachment && !registrationRequest;
-    const habitPeriod = resolveHabitPeriod(validMessages);
+    const calendar = !attachment ? calendarQuestion(lastMessage.text) : undefined;
+    const habitPeriod = calendar ? (calendar.period === 'week' ? 7 : 30) : resolveHabitPeriod(validMessages);
     const goalCancellation = !attachment && isGoalCancellationRequest(lastMessage.text);
     const actionableQuery = !attachment && !registrationRequest && (goalCreation || goalCancellation || isActionableCoachingQuery(validMessages));
-    const goalContextRequested = proactiveDiscussion || actionableQuery || (!attachment && (!!goalProgressQuery(lastMessage.text)
+    const goalContextRequested = proactiveDiscussion || actionableQuery || (!attachment && (weeklySessionsQuestion(lastMessage.text) || !!goalProgressQuery(lastMessage.text)
       || /^(?:[¿]?estoy cumpliendo mi objetivo semanal|am i meeting my weekly goal|my goal progress|progreso de mis objetivos)\??$/i.test(lastMessage.text.trim())));
     const explicitGoalOperation = goalCreation || goalCancellation
       || (/\bobjetivos?\b/iu.test(lastMessage.text) && /\b(?:cre\w*|defin\w*|fij\w*|establec\w*|modific\w*|cambi\w*|cancel\w*|actualiz\w*|acept\w*|guard\w*)\b/iu.test(lastMessage.text));
@@ -471,7 +472,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     entitlements = await readCommercialEntitlements(userId, language);
     const capabilities = entitlements?.capabilities;
     const periodQuery = !attachment && !registrationRequest && !goalCreation && !goalCancellation &&
-      (habitPeriod !== 7 || habitQuery || asksForPeriodBalance(lastMessage.text));
+      (calendar !== undefined || habitPeriod !== 7 || habitQuery || asksForPeriodBalance(lastMessage.text));
     if (capabilities) {
       if (!capabilities.coach || (goalCreation && !capabilities.goals) ||
         (periodQuery && !capabilities.analysisDays.includes(habitPeriod))) {

@@ -43,6 +43,7 @@ export interface DailyRecord {
 export type DailyRecordsMap = Record<string, DailyRecord>;
 
 export interface UserProfile {
+  targetHistory?: import('../utils/personalTargets.ts').Revision[];
   recordGeneration?: string;
   recordProtocol?: 'unavailable' | 'prepared' | 'atomic' | 'read_only';
   mealMacrosWritable?: boolean;

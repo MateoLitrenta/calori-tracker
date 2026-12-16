@@ -1,5 +1,6 @@
 import type { DailyRecord, UserProfile } from '../types';
 import { calculateDailyCalorieTarget, calculateDailyExpenditure, createWeightResolver, getCaloriesIngested, hasEnergyData } from './helpers.ts';
+import { targetsOn } from './personalTargets.ts';
 import { coachDates } from './coachDates.ts';
 import { sanitizeCoachContext } from './coachContextContract.ts';
 import { buildProactiveInsight } from './coachProactive.ts';
@@ -28,8 +29,9 @@ export function buildCoachContext(profile: UserProfile, today: string): CoachCon
   const weightAt = createWeightResolver(profile);
   const weight = weightAt(today);
   const context = sanitizeCoachContext({
+    targets: targetsOn(profile.targetHistory, today),
     profile: { name: profile.name, sex: profile.sex, age: profile.age, weight, height: profile.height, goal: profile.goal },
-    today: { ...summarizeDay(profile, record, today, weight), consumed: getCaloriesIngested(record), expenditure: calculateDailyExpenditure(profile, record, weight), target: calculateDailyCalorieTarget(profile, record, weight) },
+    today: { ...summarizeDay(profile, record, today, weight), consumed: getCaloriesIngested(record), expenditure: calculateDailyExpenditure(profile, record, weight), target: calculateDailyCalorieTarget(profile, record, weight, today) },
     recentDays: recentLocalDates(today).map(date => summarizeDay(profile, profile.records[date], date, weightAt(date))),
     historyDays: coachDates(today, 60).map(date => {
       const record = profile.records[date];

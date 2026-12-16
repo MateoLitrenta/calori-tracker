@@ -1,0 +1,24 @@
+.personal-targets {
+  width:100%; min-width:0; grid-column:1/-1; text-align:left; color:inherit;
+  padding: .85rem; border-radius: 1.25rem; border:1px solid color-mix(in srgb,currentColor 14%,transparent);
+  background:color-mix(in srgb,currentColor 4%,transparent); box-sizing:border-box;
+}
+.personal-targets summary { cursor:pointer; font-weight:650; line-height:1.5; padding-block:.4rem; }
+.personal-targets .personal-actions .profile-button-primary { background:var(--fit-orange,#ff9a53); color:var(--fit-on-orange,#241b14); }
+.personal-targets .profile-button-neutral { background:color-mix(in srgb,currentColor 7%,transparent); color:inherit; }
+.personal-targets .profile-button { border-radius:999px; padding-inline:1rem; }
+.personal-targets .profile-button:disabled { opacity:.6; }
+.personal-targets .personal-grid label { border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); padding-bottom:.45rem; }
+.personal-targets summary span { display:inline-block; font-size:.83rem; font-weight:500; margin-inline-start:.45rem; }
+.personal-targets p { font-size:.87rem; line-height:1.45; margin:.75rem 0; overflow-wrap:anywhere; }
+.personal-targets .personal-grid { display:grid; gap:.65rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); margin-block:1rem; }
+.personal-grid label { display:grid; gap:.4rem; min-width:0; font-size:.85rem; align-content:end; overflow-wrap:anywhere; }
+.personal-grid strong { font-size:.94rem; font-variant-numeric:tabular-nums; }
+.personal-grid input { width:100%; min-width:0; box-sizing:border-box; font:inherit; font-size:1rem; color:inherit;
+  background:color-mix(in srgb,currentColor 5%,transparent); border-radius:.85rem; padding:.6rem;
+  border:1px solid color-mix(in srgb,currentColor 32%,transparent); min-height:44px; }
+.personal-grid input::placeholder { color:inherit; opacity:.76; }
+.personal-targets :focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.personal-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+.personal-targets button { min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+.personal-targets [role=alert] { border-inline-start:3px solid currentColor; padding-inline-start:.65rem; font-weight:600; }

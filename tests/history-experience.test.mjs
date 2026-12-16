@@ -196,11 +196,11 @@ test('meal-backed deficits, surpluses and equilibrium expose the existing balanc
   assert.equal(view.saves.length, 0);
 });
 
-test('activity without food stays visibly partial and neutral despite its negative canonical estimate', async t => {
+test('activity without food stays visibly partial and neutral without an invented deficit', async t => {
   const initial = { [today]: record(today, { steps: 8500, workouts: [{ ...workout, activity: 'Fútbol' }] }),
     [yesterday]: record(yesterday, { water: 2500, weight: 71.2345 }) };
   const view = await mount(t, initial);
-  assert.ok(getNetBalance(initial[today], profile) < 0);
+  assert.equal(getNetBalance(initial[today], profile), null);
   for (const date of [today, yesterday]) {
     const cell = view.day(date);
     assert.equal(cell.dataset.balance, 'empty');
@@ -359,14 +359,14 @@ test('week and annual month averages preserve the official mixed-period denomina
   assert.match(period.textContent, /kcal\/día/);
   assert.match(document.querySelector('.ah-period-boundary').textContent, /Lunes a domingo/);
   assert.match(document.querySelector('.ah-period-summary .ah-average-basis').textContent,
-    /Historial incluye 1 día sin comidas con pasos o ejercicio\. Datos usa sólo días con comidas/);
+    /El promedio excluye 1 día sin comidas con pasos o ejercicio\. Solo cuentan días con comidas/);
   await view.scale('Año');
   const month = document.querySelector('.ah-month[data-month="2026-11"]');
   assert.equal(month.dataset.balance, 'empty');
   assert.match(month.textContent, /provisional/i);
   assert.ok(month.textContent.includes(expected.averageBalance.toLocaleString('es-AR')));
   assert.match(month.getAttribute('aria-label'), /1 de 12 días con comidas/i);
-  assert.match(month.getAttribute('aria-label'), /Base 2 días energéticos/i);
+  assert.match(month.getAttribute('aria-label'), /Base 1 día con comidas/i);
   assert.match(month.getAttribute('aria-label'), /fútbol/i);
   assert.match(month.getAttribute('aria-label'), /fútbol/i);
   assert.equal(view.saves.length, 0);
@@ -1123,7 +1123,7 @@ test('optional energy disclosure preserves official period arithmetic and does n
   assert.ok(accumulated, 'The advanced period disclosure retains the existing accumulated balance');
   assert.ok(accumulated.querySelector('dd').textContent.includes(numeric(expected.balance)));
   assert.match(accumulated.querySelector('dd').textContent, /kcal$/);
-  assert.ok(energy.textContent.includes(expected.days + ' días con datos energéticos'));
+  assert.ok(energy.textContent.includes(expected.days + ' días con comidas'));
   const originalFigures = [...energy.querySelectorAll('dd')].map(node => node.textContent);
   await view.selectDay(partialDay);
   assert.match(view.detail().textContent, /incomplet|sin comidas/i);

@@ -50,7 +50,7 @@ for (const patch of [{ steps: 8500 }, { workouts: [workout('Fútbol')] },
   test('activity without meals never becomes a confirmed deficit: ' + JSON.stringify(Object.keys(patch)), () => {
     const record = day(today, patch);
     const result = getHistoryDay(record, today, profile, today);
-    assert.ok(getNetBalance(record, profile) < 0, 'Fixture intentionally has an existing negative canonical estimate');
+    assert.equal(getNetBalance(record, profile), null, 'No paired intake');
     assert.equal(result.balance, getNetBalance(record, profile), 'Do not erase or replace the official arithmetic');
     assert.equal(result.state, 'partial');
     assert.equal(result.canColorBalance, false);
@@ -135,7 +135,7 @@ test('a mixed period preserves the official denominator and reports its food/ene
   const before = structuredClone(records);
   const result = getHistoryPeriod(records, dates, profile, today);
   assert.deepEqual(result.summary, aggregateEnergy(records, dates, profile, today));
-  assert.equal(result.summary.days, 2, 'The activity-only energy day remains in the existing denominator');
+  assert.equal(result.summary.days, 1, 'Only paired intake and expenditure enter the balance');
   assert.equal(result.elapsedDays, 5);
   assert.equal(result.foodDays, 1);
   assert.equal(result.activityDays, 3);
@@ -145,9 +145,8 @@ test('a mixed period preserves the official denominator and reports its food/ene
   assert.equal(result.canColorBalance, false);
   assert.equal(result.category, 'empty');
   assert.equal(result.label, 'Promedio provisional');
-  assert.notEqual(result.summary.averageBalance,
-    aggregateEnergy(records, [foodDate], profile, today).averageBalance,
-    'Do not substitute an independently calculated food-only mean');
+  assert.equal(result.summary.averageBalance,
+    aggregateEnergy(records, [foodDate], profile, today).averageBalance);
   assert.deepEqual(records, before);
 });
 
