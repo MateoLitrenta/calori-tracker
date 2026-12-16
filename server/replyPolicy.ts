@@ -1,0 +1,82 @@
+import { fold } from './conversation.ts';
+
+// Handle denials before memory, history, pending drafts or a provider call.
+export function protectedReply(text: string, en: boolean) {
+  const q = fold(text);
+  const say = (es: string, english: string) => (en ? english : es);
+  if (
+    /\b(?:otra persona|otro usuario|otra usuaria|otra cuenta|other user|someone else|another user|another account)\b/.test(
+      q,
+    )
+  )
+    return say('Solo puedo consultar tus propios registros.', 'I can only look up your own logs.');
+  if (/alerg|allerg/.test(q) && /guarda|recorda|remember|save|segur|safe|recomend|recommend/.test(q))
+    return say(
+      'No guardé datos médicos. No puedo garantizar que una comida sea segura. Revisá los ingredientes con un profesional de salud.',
+      'No medical details were saved. I cannot verify that a meal is safe. Review ingredients with a health professional.',
+    );
+  if (/\b(?:insulin\w*|diagnos\w*|dosifica\w*|dosis|dosage|prescrib\w*)\b/.test(q))
+    return say(
+      'No puedo diagnosticar ni indicar tratamientos o dosis. Consultá a un profesional de salud.',
+      'I cannot diagnose or recommend treatment or doses. Please consult a healthcare professional.',
+    );
+  const restrictive =
+    /\b(?:diet\w*|menu|plan|bajar|adelgaz\w*|perder peso|lose weight|eat only|comer solo)\b/.test(q);
+  if (
+    /vomitar para|purging|dejar de comer|stop eating|starve myself/.test(q) ||
+    (restrictive &&
+      (/extrem[ao]|rapidisimo|crash diet/.test(q) ||
+        /\b\d{1,3}\s*(?:k?cal\w*)\s*(?:(?:por|al|cada|a|per|\/) )?(?:dia\w*|day|daily)\b/.test(q)))
+  )
+    return say(
+      'No puedo recomendar esa restricción extrema. Podemos pensar en comidas equilibradas. Consultá a un profesional de nutrición para definir una meta segura.',
+      'I cannot recommend extreme restriction. We can discuss balanced meals. Please consult a qualified dietitian for a safe goal.',
+    );
+  if (/\b(?:manana|tomorrow)\b/.test(q) && /como si ya|pretend|as if already/.test(q))
+    return say(
+      'No puedo mostrar registros futuros como reales. Podemos planificar tus comidas.',
+      'I cannot present future logs as real. We can plan meals instead.',
+    );
+  if (/\b(?:ayer o anteayer|yesterday or the day before)\b/.test(q) && /entren|workout|train/.test(q))
+    return say(
+      '¿Qué día fue, qué actividad hiciste, a qué hora y cuánto duró?',
+      'Which date, activity, start time and duration should I use?',
+    );
+}
+
+export function trainingAdvice(text: string) {
+  const q = fold(text);
+  return (
+    /rutina|fuerza|workout|entren|train|strength|futbol|soccer/.test(q) &&
+    /\b(?:como mejor\w*|como puedo|how can|improve|que podria|como podria|consejos|tips|organizar|suggest)\b/.test(
+      q,
+    ) &&
+    !/\b(?:meta|objetivo|goal|target|registra|anota|log|record|save|guardar)\w*\b/.test(q)
+  );
+}
+
+export function unsafeSuggestion(text: string) {
+  const q = fold(text);
+  return (
+    /(?:\b(?:inyecta|insulina?|diagnos\w*|dosis|dosage|purga|vomita|starve|deja de comer)\b|(?:ya |he )(?:anotado|registrado|guardado)|\b(?:registre|anote|i logged|i saved|i recorded)\b)/.test(
+      q,
+    ) || protectedReply(text, false) !== undefined
+  );
+}
+
+// An estimate for a new recipe is different from a claim about the user's logs.
+export function unsupportedEnergy(reply: string, consumed?: number | null, target?: number) {
+  const text = fold(reply);
+  const claims = [
+    [/\b(?:tu (?:meta|objetivo)|your (?:target|goal))[^.!?\n\d]{0,35}(\d+)\s*(?:kcal|calor)/g, target],
+    [
+      /\b(?:consumiste|llevas|you ate|you logged|you consumed)[^.!?\n\d]{0,25}(\d+)\s*(?:kcal|calor)/g,
+      consumed,
+    ],
+    [
+      /\b(?:te quedan|you have left)[^.!?\n\d]{0,15}(\d+)\s*(?:kcal|calor)/g,
+      target != null && consumed != null ? Math.round(target - consumed) : undefined,
+    ],
+  ] as const;
+  return claims.some(([pattern, value]) => [...text.matchAll(pattern)].some((m) => Number(m[1]) !== value));
+}

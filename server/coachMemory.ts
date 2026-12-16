@@ -109,7 +109,7 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
     return {reply:say('No lo agregué a la memoria. El mensaje sigue en este chat.','Not added to memory. The message remains in this chat.')};
   const clear=/^(?:quiero )?borrar todos tus recuerdos$|^(?:delete|forget|erase) (?:all|everything)(?: (?:(?:my|your) )?memories)?$/.test(intent);
   const disable=/^(?:quiero )?desactivar (?:tu |la )?memoria$|^(?:turn off|disable) (?:your )?memory$/.test(intent);
-  const forget=/^(?:olvidate de|olvida|forget) (.+)$/.exec(intent);
+  const forget=/^(?:olvidate (?:del|de)|olvida|borra|elimina|forget|delete|erase) (?:(?:el|la|los|las|the|about|mi preferencia por|my preference for) )?(.+)$/.exec(intent);
   const list=/que (sabes|recordas|recuerdas) (?:de|sobre)|what do you (remember|know) about/.test(intent);
   const topic=advice(intent)?'food':topicOf(intent);
   const earlier=turns.at(confirmation?-5:-3);
@@ -135,7 +135,12 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
     switch(cmd.op){
       case 'save':return next.enabled&&next.premium&&next.items.some(i=>i.slot===cmd.slot&&i.value===cmd.value&&!i.stale);
       case 'edit':return next.items.some(i=>i.id===cmd.id&&i.value===cmd.value&&!i.stale);
-      case 'remove':return Array.isArray(cmd.ids)&&cmd.ids.every(id=>!next.items.some(i=>i.id===id));
+      case 'remove': {
+        if(!Array.isArray(cmd.ids)||!cmd.ids.length)return false;
+        const readback=await store({op:'list'});
+        return readback.owner===s.owner && readback.revision===next.revision &&
+          cmd.ids.every(id=>s.items.some(i=>i.id===id)&&!next.items.some(i=>i.id===id)&&!readback.items.some(i=>i.id===id));
+      }
       case 'clear':return !next.enabled&&!next.items.length;
       case 'settings':return next.enabled===false&&next.learn===false;
       default:return false;
@@ -162,7 +167,10 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
   }
   if(reverse&&!change||/no quiero que me recomiendes eso|don't recommend that/.test(intent))return {reply:say('¿Qué alimento querés que tenga en cuenta?', 'Which food do you mean?')};
   if(forget){
-    const ids=rows.filter(i=>fold(i.value).split(' ').includes(forget[1])).map(i=>i.id);
+    const subject=forget[1].replace(/^(?:el|la|the) /,'');
+    const food=declaration('Me gusta '+subject);
+    const ids=rows.filter(i=>food?i.slot===food.slot:fold(i.value).split(' ').includes(subject)).map(i=>i.id);
+    if(ids.length>1)return {reply:guide};
     return ids.length?ask(say('¿Olvidar','Forget')+' '+forget[1]+' ('+ids.length+')?',{op:'remove',ids}):{reply:guide};
   }
   if(list){
@@ -195,7 +203,8 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
     if(!matches.length)return {reply:missing};
     if(new Set(matches.map(i=>fold(i.value))).size>1)return {reply:say('¿Cuál de estos platos? ','Which dish? ')+
       [...new Set(matches.map(i=>i.value))].slice(0,3).join(' / ')};
-    const ref=matches[0];
+    const ref=matches.slice().sort((a,b)=>(b.day??'').localeCompare(a.day??''))[0];
+    if(ref.day&&/last time|ultima vez/.test(q))return {reply:ref.value+' · '+ref.day};
     const prompt=say('¿Fue '+ref.value+' y una porción similar?','Was it '+ref.value+' and a similar portion?');
     if(!priorQuestion||bot!==prompt)return {reply:prompt,reference:{name:ref.value,kcal:ref.kcal!,type:ref.type??'Almuerzo',revision:s.revision}};
     const side=follow![1];
@@ -219,16 +228,25 @@ export async function runMemory(request:Request,user:string,turns:Turn[],en:bool
 }
 
 // Conversation-only preferences are never replayed as mutations.
+export const memoryBoundary=(s:string)=>/^(?:olvida(?:te)?|forget|borra|delete|erase|elimina)\b/.test(fold(s));
+export function sessionExclusion(turns:Turn[]){
+  const question=turns.at(-2),request=turns.at(-3),answer=turns.at(-1);
+  if(question?.role!=='bot'||request?.role!=='user'||answer?.role!=='user'||
+     !/no quiero que me recomiendes eso|don't recommend that/.test(fold(request.text))||
+     !/^(?:¿Qué alimento querés|Which food)/i.test(question.text))return;
+  const item=/^(?:me referia (?:al?|a la)|i meant) (?:el |la |the )?([a-z ]+)$/.exec(fold(answer.text));
+  return item?declaration('Evito '+item[1]):undefined;
+}
 export function sessionFoods(turns:Turn[]) {
  const facts=new Map<string,string>();
  let previous:string|undefined;
- for(const t of turns){
+ for(const [n,t] of turns.entries()){
    if(t.role!=='user')continue;
-   if(/olvida|forget|borra|delete/.test(fold(t.text)))facts.clear();
-   const d=declaration(t.text);
+   if(memoryBoundary(t.text))facts.clear();
+   const d=declaration(t.text)??sessionExclusion(turns.slice(Math.max(0,n-2),n+1));
    if(previous&&/^(me equivoque,? ahora si me gusta|actually i like it now)$/.test(fold(t.text)))facts.delete(previous);
    previous=d?.category==='food'?d.slot:undefined;
-   if(d?.category==='food')facts.set(d.slot,d.value);
+   if(d?.category==='food'&&(!facts.has(d.slot)||declaration(t.text)))facts.set(d.slot,d.value);
  }
  return [...facts.values()].slice(-4);
 }
@@ -246,7 +264,7 @@ export function conflicts(reply:string,context?:string){
    if(item?.category!=='food'||!negative(value))return false;
    const key=item.slot.slice(5);
    const re=new RegExp('\\b(?:'+(exclusions[key]??key)+')\\b','g');
-   return [...q.matchAll(re)].some(m=>!/(?:sin|without|no|evitar|avoid) $/.test(q.slice(0,m.index)));
+   return [...q.matchAll(re)].some(m=>!/(?:sin|without|no|evitar|evitas|evitando|avoid|avoiding|no comes|no como|don't eat|do not eat|don't like|dislike) (?:el |la |the )?$/.test(q.slice(0,m.index)));
  });
 }
-export const unverifiedClaim=(reply:string)=>/\b(?:guard[eé]|recordar[eé]|lo tendre presente|lo voy a recordar|quedo guardado|lo he guardado|memoria actualizada|i(?:'ve| have)? (?:saved|stored|remembered)|i(?:'ll| will) (?:remember|keep in mind)|saved to memory|memory updated|noted for (?:the )?future)\b/.test(fold(reply));
+export const unverifiedClaim=(reply:string)=>/\b(?:borre|elimine|tome nota|i (?:deleted|removed)|memory deleted|guard[eé]|recordar[eé]|lo tendre presente|lo voy a recordar|quedo guardado|lo he guardado|memoria actualizada|i(?:'ve| have)? (?:saved|stored|remembered)|i(?:'ll| will) (?:remember|keep in mind)|saved to memory|memory updated|noted for (?:the )?future)\b/.test(fold(reply));

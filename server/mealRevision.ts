@@ -38,7 +38,8 @@ export function openDraft(token: unknown, scope: string): Draft | undefined {
 export function scale(d: Draft, ratio: number): Draft {
   const result = { ...d, factor: (d.factor ?? 1) * ratio, source: 'scaled' };
   if (d.kcal) result.kcal = Math.round(d.kcal * ratio);
-  for (const key of MEAL_MACRO_KEYS) if (typeof d[key] === 'number') result[key] = roundMacroGrams(d[key] * ratio);
+  for (const key of MEAL_MACRO_KEYS)
+    if (typeof d[key] === 'number') result[key] = roundMacroGrams(d[key] * ratio);
   return result;
 }
 export function revise(d: Draft, text: string): Draft | null | undefined {
@@ -48,6 +49,11 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
   const base = { ...d, time: clocks[0] ?? d.time };
   if (clocks.length > 1 || /\b(ayer|yesterday|tomorrow|manana)\b/.test(q)) return;
   const request = q
+    .replace(/^(?:en realidad|actually),?\s+/, '')
+    .replace(
+      /^(?:hoy comi lo mismo|i had the same),? (?:pero |but )?(?:con |with )([a-z ]+?) (?:en lugar de|instead of) ([a-z ]+)$/,
+      'replace $2 with $1',
+    )
     .replace(
       /(?:a las? |at )?\d{1,2}:\d{2}(?:\s*[ap]m)?|al mediodia|at noon|(?:a las? |at )\d{1,2}(?:\s*[ap]m)?\b/g,
       '',
@@ -75,7 +81,9 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
       request,
     );
   const swap =
-    /^(?:cambi\w*|reemplaz\w*|replace|swap) (?:el |la |the )?([a-z ]+) (?:por|with|for) ([a-z ]+)$/.exec(request);
+    /^(?:cambi\w*|reemplaz\w*|replace|swap) (?:el |la |the )?([a-z ]+) (?:por|with|for) ([a-z ]+)$/.exec(
+      request,
+    );
   const side = /^(?:con|with) ([a-z ]{2,32})$/.exec(request);
   const add = /^(?:agrega(?:le|r)?|suma(?:le)?|add) ([a-z0-9 ]{2,45})$/.exec(request);
   const remove = /^(?:sin|quita|saca|remove|without) (?:el |la |the )?([a-z ]{2,32})$/.exec(request);
@@ -88,7 +96,15 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
     const changed = name.replace(/\b\d+\s*(?:gramos?|grams?|g)\b/gi, next + ' g');
     if (!/\b(con|with|y|and)\b|[,+]/.test(name) && changed !== name)
       return { ...scale(base, next / grams), name: changed + venue, details: next + ' g', factor: d.factor };
-    if (changed === name) return null;
+    if (changed === name) {
+      if (/\b(con|with|y|and)\b|[,+]/.test(name) || !d.kcal) return null;
+      return {
+        ...scale(base, next / grams),
+        name: name + ' ' + next + ' g' + venue,
+        details: d.details?.replace(/\b\d+\s*(?:gramos?|grams?|g)\b/gi, next + ' g'),
+        factor: d.factor,
+      };
+    }
     name = changed;
   } else if (swap) {
     const start = fold(name).indexOf(swap[1]);
@@ -96,6 +112,7 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
     name = name.slice(0, start) + swap[2] + name.slice(start + swap[1].length);
   } else if (side) {
     if (name.includes(' + ')) return null;
+    if (!/ (?:con|with) /i.test(name)) name += ' ' + request;
     name = name.replace(/ (?:con|with) .+$/i, ' ' + request);
   } else if (add) name += ' + ' + add[1];
   else if (remove) {
@@ -117,6 +134,49 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
     source: 'composition',
   };
 }
+const equivalents: Record<string, string> = {
+  gramos: 'g',
+  grams: 'g',
+  salad: 'ensalada',
+  eggs: 'huevo',
+  egg: 'huevo',
+  huevos: 'huevo',
+  rice: 'arroz',
+  chicken: 'pollo',
+  tomato: 'tomate',
+  tomatoes: 'tomate',
+  mashed: 'pure',
+  baked: 'horno',
+  grilled: 'plancha',
+  two: 'dos',
+  '2': 'dos',
+  fries: 'papas',
+  fish: 'pescado',
+  bread: 'pan',
+  croissant: 'medialuna',
+};
+export function compatibleDish(name: string, description: string) {
+  const words = (s: string) =>
+    fold(s)
+      .replace(/(\d)(g|ml)\b/g, '$1 $2')
+      .replace(/mashed potatoes/g, 'pure')
+      .replace(/ (en|at) [a-z0-9-]+$/, '')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w && !/^(?:with|con|and|y|a|al|la|de|el|the|en|at)$/.test(w))
+      .map((w) => equivalents[w] ?? w);
+  const wanted = words(name),
+    got = words(description);
+  if (!wanted.length || wanted.some((w) => !got.includes(w))) return false;
+  if (/\b(?:sin|without|no)\s+/.test(fold(description))) return false;
+  const changes =
+    /^(?:sandwich|medialuna|hamburguesa|bagel|pan|wrap|pure|papas|arroz|huevo|pollo|pescado|ensalada|pizza|queso|bacon|tocino)$/;
+  const amounts = (s: string) => [...fold(s).matchAll(/\b(\d+)\s*(?:g|gramos|grams)\b/g)].map((m) => m[1]);
+  const requested = amounts(name),
+    actual = amounts(description);
+  if (requested.length && requested.some((n) => !actual.includes(n))) return false;
+  return got.every((w) => !changes.test(w) || wanted.includes(w));
+}
+
 export function estimatedDraft(d: Draft, value: Record<string, unknown>) {
   const macros = readMealMacros(value),
     kcal = value.calories;
@@ -129,9 +189,7 @@ export function estimatedDraft(d: Draft, value: Record<string, unknown>) {
     MEAL_MACRO_KEYS.some((k) => macros[k] == null)
   )
     return;
-  const dish = fold(d.name).replace(/ (en|at) [a-z0-9-]+$/, '');
-  const description = fold(value.description);
-  if (dish.split(/[^a-z0-9]+/).some((word) => word.length >= 4 && !description.includes(word))) return;
+  if (!compatibleDish(d.name, value.description)) return;
   const energy = 4 * (macros.proteinG! + macros.carbsG!) + 9 * macros.fatG!;
   if (!energy || Math.abs(energy - kcal) > Math.max(20, kcal * 0.15)) return;
   return { ...d, ...macros, kcal: Math.round(kcal), source: 'estimate' };

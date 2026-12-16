@@ -3,7 +3,7 @@ import { metricDates } from '../src/utils/personalTargets.ts';
 
 export type Operation = 'recent'|'weight'|'sessions'|'lastWorkout'|'lastMeal'|'venue'|'foods'|'meals'|
   'goals'|'targets'|'energy'|'steps'|'water'|'protein'|'carbs'|'fat'|'summary';
-export type Plan = {op:Operation;lo:string;hi:string;term:string;point?:string;split?:string;
+export type Plan = {op:Operation;lo:string;hi:string;term:string;point?:string;split?:string;view?:'elapsed'|'difference'|'missingMacros'|'exception'|'lastVenue'|'strength'|'balance';
   group?:'weekend'|'peak'|'total'|'days'|'changes'|'average'};
 const dayMs = 86400000;
 export const lengthDays = (lo:string,hi:string) => 1+(Date.parse(hi)-Date.parse(lo))/dayMs;
@@ -28,7 +28,16 @@ function period(q:string,today:string) {
   if(/\d\/\d/.test(q)) return [];
   if((q.match(/\b(?:hoy|today|ayer|yesterday|este mes|this month|mes pasado|last month|esta semana|this week|last week|semana pasada)\b/g)??[]).length>1)return [];
   const week=metricDates(today,'week')[0];
+  if(/ayer y anteayer|yesterday and the day before/.test(q))return [shift(today,-2),shift(today,-1)];
   if(/\b(ayer|yesterday)\b/.test(q)) return [shift(today,-1),shift(today,-1)];
+
+  const weekdays='domingo sunday lunes monday martes tuesday miercoles wednesday jueves thursday viernes friday sabado saturday'.split(' ');
+  const weekday=weekdays.findIndex(w=>q.split(' ').includes(w));
+  if(weekdays.filter(w=>q.split(' ').includes(w)).length>1)return [];
+  if(weekday>=0&&!/pasado|last|next|proximo|tomorrow|manana/.test(q)){
+    const date=shift(today,-((new Date(today+'T12:00Z').getUTCDay()+7-Math.floor(weekday/2))%7));
+    return /desde |since /.test(q)?[date,today]:[date,date];
+  }
   if(/viernes pasado|last friday/.test(q)){
     const d=shift(today,-((new Date(today+'T12:00Z').getUTCDay()+2)%7||7));return [d,d];
   }
@@ -61,30 +70,47 @@ function period(q:string,today:string) {
 
 // undefined keeps the established coach flow. null means clarify without generation.
 export function historyPlan(text:string,today:string):Plan|null|undefined {
-  const q=text.normalize('NFD').replace(/[\u0300-\u036f¿?!.]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
-  const range=period(q,today);
+  const q=text.normalize('NFD').replace(/[\u0300-\u036f¿?!.,]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+  if(q==='ultima sesion registrada')return {op:'sessions',lo:beginning,hi:today,term:'',view:'elapsed'};
+  if((/\b(?:quedan|faltan|restan|left|remaining|restantes)\b/.test(q)&&/calor|kcal/.test(q)&&
+      !/(ayer|yesterday|semana|week|mes|month|tomorrow|manana|\d|lunes|martes|miercoles|jueves|viernes|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday|last|anterior|pasado)/.test(q)&&
+      !months.some(m=>q.split(' ').includes(m)))||
+    /diferencia.*(?:meta|objetivo).*anotado/.test(q)&&/hoy/.test(q))
+    return {op:'targets',lo:today,hi:today,term:'',view:'balance'};
+  const range=period(q.replace(/seven days/,'7 days'),today);
+  const venue=/ultima vez que (?:fui|visite) (?:a )?([a-z0-9-]{2,32})$/.exec(q);
+  if(venue&&!/gym|gimnasio/.test(q))return {op:'meals',lo:beginning,hi:today,term:venue[1],view:'lastVenue'};
+  if(range?.length===2&&range[0]&&range[1]){
+    const [lo,hi]=range;
+    if(/ayer y anteayer|yesterday and the day before/.test(q)&&/steps|pasos/.test(q))return {op:'steps',lo,hi,term:'',view:'difference'};
+    if(/lunch|almuerzo/.test(q)&&/macros/.test(q)&&/missing|falt/.test(q))return {op:'meals',lo,hi,term:'',view:'missingMacros'};
+    const other=/(?:distinto de[l]? |other than )([a-z ]+?)(?: en | in |$)/.exec(q);
+    if(other&&/almuerzo|lunch/.test(q))return {op:'meals',lo,hi,term:other[1],view:'exception'};
+    if(/fuerza|strength/.test(q)&&/dias|days/.test(q))return {op:'recent',lo,hi,term:'',view:'strength'};
+  }
   if(!range&&/\b(pasado|pasada|hace|ago|last|anterior|yesterday|previous)\b/.test(q))return null;
   const last=/(?:ultima vez que (comi|entrene)|(?:last time i (ate|trained)|last (eat|train|work out))) (.+)$/.exec(q);
   const weekend=/fines de semana|weekends/.test(q);
   const compare=/compara|compare|vs\b|versus/.test(q);
   const op:Operation|undefined=last?(/entrene|train|work out/.test(last[0])?'lastWorkout':/ (en|at) /.test(last[0])?'venue':'lastMeal')
     :/frecuen|most often/.test(q)?'foods'
-    :/super.*(calor|kcal)|exceed.*(calor|kcal)|calorie (goal|target)|objetivo calorico/.test(q)?'targets'
+    :/pase.*meta de energia|super.*(calor|kcal)|exceed.*(calor|kcal)|calorie (goal|target)|objetivo calorico/.test(q)?'targets'
     :/logros|achievements|objetivos cumpli|goals (did i (meet|achieve)|met)/.test(q)?'goals'
     :/evoluc|habitos|habits|progress|evolv/.test(q)?'summary'
     :/pesaba|peso|weigh/.test(q)?'weight'
-    :/que comi|what did i eat/.test(q)?'meals'
+    :/que almorce|que comi|what did i eat/.test(q)?'meals'
     :/entren|workout|train/.test(q)?'sessions'
     :/pasos|steps/.test(q)?'steps':/agua|water/.test(q)?'water'
     :/protein/.test(q)?'protein':/grasas|\bfat\b/.test(q)?'fat':/carb/.test(q)?'carbs'
     :weekend||/calor|kcal|comiendo|eating|registre comidas|log meals/.test(q)?'energy':undefined;
   if(!range&&!weekend&&!compare&&op!=='goals'&&!(op==='targets'&&/dias|days/.test(q)))return;
-  if(weekend&&op!=='energy')return null;
+  if(weekend&&op!=='energy'&&op!=='foods')return null;
   if(!op)return range&&range[0]!==today?null:undefined;
   if(/faltan?|left|remaining|quedan?|need|restantes|balance/.test(q))return range?.[0]===today||!range?undefined:null;
   let [lo,hi]=range??[weekend?beginning:shift(today,-29),today];
   if(!lo||!hi||!valid(lo)||!valid(hi)||lo>hi||hi>today)return null;
-  const term=op==='foods'&&/desayuno|breakfast/.test(q)?'breakfast':last?last.at(-1)!.replace(/^(en|at) /,''):'';
+  const term=op==='foods'?(/desayuno|breakfast/.test(q)?'breakfast':
+    /almuerzo|lunch/.test(q)?'lunch':/cena|dinner/.test(q)?'dinner':''):last?last.at(-1)!.replace(/^(en|at) /,''):'';
   if(last&&/\b(?:no|never|didnt|didn't|nunca|excepto|without|sin)\b/.test(q))return null;
   if(last&&(!/^[a-z0-9 ]{2,60}$/.test(term)||range?.[0]!==beginning))return null;
   const plan:Plan={op,lo,hi,term};
@@ -97,7 +123,7 @@ export function historyPlan(text:string,today:string):Plan|null|undefined {
     plan.split=lo;
     plan.lo=/este mes|this month/.test(q)?before(lo,1):/esta semana|this week/.test(q)?shift(lo,-7):shift(lo,-lengthDays(lo,hi));
   }
-  plan.group=weekend?'weekend':/mas prote|most protein|highest|mas carb|mas grasa/.test(q)?'peak':
+  plan.group=weekend?'weekend':/mas calorias|most calories|mas prote|most protein|highest|mas carb|mas grasa/.test(q)?'peak':
     /total/.test(q)?'total':/dias registre|days did i log/.test(q)?'days':op==='summary'?'changes':'average';
   return plan;
 }
