@@ -131,3 +131,24 @@ test('all four request paths carry the effective English preference and localize
   await assert.rejects(estimateMeal({ name: 'Soup', details: '', type: 'Almuerzo' }, 'en'),
     error => /today’s request limit/.test(error.message) && error.retryAfterSeconds === 30);
 });
+
+test('dictation carries only the paid operation ID into editable text and rejects a changed owner', async t => {
+  let id;
+  const mock = client(t, () => Response.json({transcript:'Banana',reply:'OK',actions:[]},
+    {headers:{'X-Calori-Usage-Changed':'1'}}));
+  supabase.auth.getSession = async () => ({data:{session:{user:{id:'a'},access_token:'fixture'}}});
+  await transcribeAudio({kind:'audio',mimeType:'audio/mp4',data:'YWJj'},'es',{expectedOwner:'a',onDictation:value=>{id=value;}});
+  assert.equal(id,mock.requests[0].headers['Idempotency-Key']);
+  const send = owner => generateAIResponse([{role:'user',text:'Banana a las 12'}],'','2026-12-16',
+    undefined,undefined,undefined,undefined,'es',id,owner);
+  await assert.rejects(send('b'),error=>error.status===401);
+  await send('a');
+  assert.equal(mock.requests.length,2);
+  assert.equal(JSON.parse(mock.requests[1].body).dictationId,id);
+});
+
+test('insufficient food remains distinct from offline and invalid JSON in both languages',async t=>{
+  client(t,()=>Response.json({status:'insufficient_food'}));
+  for(const language of ['es','en']) await assert.rejects(estimateMeal({name:'',details:'',type:'Snack'},language),
+    error=>error.code==='insufficient_food');
+});
