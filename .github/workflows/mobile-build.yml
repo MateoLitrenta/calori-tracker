@@ -2,7 +2,7 @@ name: Calori mobile laboratory builds
 
 on:
   pull_request:
-    branches: [main, codex/ia1-reliability, codex/ia2b-metrics]
+    branches: [main, codex/ia1-reliability, codex/ia2b-metrics, codex/ia2c-history]
     paths:
       - '.github/workflows/mobile-*.yml'
       - 'android/**'

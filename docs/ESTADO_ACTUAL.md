@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.2D · Memoria personal de CALORI en revisión
+
+Draft dependiente de #167. [Arquitectura, laboratorio y límites](ia2d-memory.md). Uso Ultra y aprendizaje optativos. Gestión propia incluso sin Ultra. No desplegar ni instalar la propuesta SQL en servicios alojados. IA.1B sigue en la Mac. Revisar privacidad y compatibilidad comercial combinada antes de habilitar.
+
 ## IA.2C · Recuperación histórica en revisión
 
 Rama codex/ia2c-history sobre el Draft #166. [Arquitectura, pruebas y límites](ia2c-history.md). CALORI interpreta períodos ES/EN, consulta por titular y calcula respuestas de solo lectura. Propuesta SQL ensayada únicamente en PostgreSQL descartable. La recuperación extendida está limitada al laboratorio, sin activar servicios alojados. IA.1B permanece en la Mac. Revisar compatibilidad comercial con #164 antes de activar.

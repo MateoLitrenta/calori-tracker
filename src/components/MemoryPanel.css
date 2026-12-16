@@ -1,0 +1,14 @@
+.memory-panel { backdrop-filter:blur(18px); font-size:.94rem; line-height:1.45; overflow-wrap:anywhere; }
+.memory-panel summary span { border:1px solid currentColor; padding:.05rem .56rem; border-radius:1rem; }
+.memory-panel p { font-size:.87rem; opacity:.85; margin:.7rem 0; }
+.memory-panel label,.memory-row { display:flex; justify-content:space-between; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.48rem 0; border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent); }
+.memory-panel input { appearance:none; cursor:pointer; width:46px; height:28px; margin:0; border-radius:18px; background:color-mix(in srgb,currentColor 25%,transparent); }
+.memory-panel input:checked { background:var(--fit-orange,#ff9a53); }
+.memory-panel input::before { content:"";display:block; width:22px; height:22px; margin:3px; background:white; border-radius:50%; box-shadow:0 1px 4px #0004; }
+.memory-panel input:checked::before { transform:translateX(18px); }
+.memory-panel :disabled { opacity:.5; cursor:default; }
+.memory-panel h4 { margin:1rem 0 .15rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.07em; }
+.memory-row small { display:block; opacity:.76; margin-top:.15rem; }
+.memory-panel button { color:inherit; background:color-mix(in srgb,currentColor 8%,transparent); padding:.5rem .85rem; min-height:44px; border:none; border-radius:2rem; margin-right:.4rem; cursor:pointer; font:inherit; font-size:.87rem; }
+.memory-panel .memory-clear { margin-top:1rem; width:100%; background:color-mix(in srgb,#e96051 14%,transparent); }
+.memory-panel :focus-visible { outline:3px solid currentColor; outline-offset:3px; }
