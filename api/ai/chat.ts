@@ -1,5 +1,5 @@
 import { coachFact } from '../../server/coachFacts.ts';
-import { mealTiming, matchesMeals } from '../../server/mealTiming.ts';
+import { mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
 import { decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
 import { validActions, isValidDateStr } from '../../src/lib/coachActions.ts';
 import { goalRequestActivity } from '../../server/coachGoalLanguage.ts';
@@ -646,6 +646,13 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         return json({ reply: result.reply, actions: [], presentation: 'none' });
       }
       if (timing && result.actions.some((a: unknown) => coachObject(a).type !== 'add_meal')) throw formatError();
+      // A single explicit clock belongs to the user. Never map multiple
+      // model proposals to times by guesswork, or rewrite a different date.
+      const onlyMeal = timing?.times?.length === 1 && result.actions.length === 1 ? result.actions[0].payload : undefined;
+      if (onlyMeal?.dateStr === body.today && timing?.date === body.today && onlyMeal.time !== timing.times![0]) {
+        onlyMeal.time = timing.times![0];
+        result.reply = language === 'en' ? 'Review the meal and time before confirming.' : 'Revisá la comida y la hora antes de confirmar.';
+      }
       for (const action of result.actions) {
         if (!action || typeof action !== 'object' || !['add_meal', 'add_workout', 'set_steps', 'add_water', 'set_weight'].includes(action.type)) continue;
         const actionDate = action.payload?.dateStr;
@@ -692,6 +699,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
             (actions.some(a => ['add_meal','add_workout'].includes(a.type)) && actions.some(a => !['add_meal','add_workout'].includes(a.type)))) {
           throw formatError();
         }
+        if (timing?.times && missingMealItems(timing, actions)) {
+          state.insufficient = true;
+          return json({ reply: language === 'en' ? 'I could not include every food. Please review the items together before submitting again.'
+            : 'No pude incluir todos los alimentos. Revisá la lista completa antes de volver a enviarla.', actions: [], presentation: 'none' });
+        }
         if (timing?.times && !matchesMeals(timing, actions)) {
           throw formatError();
         }
@@ -733,7 +745,7 @@ export default {
       }
       response.headers.set('X-Calori-Usage-Changed', '1');
     }
-    logAIRequest(state, response, state.insufficient ? 'insufficient_food' : code);
+    logAIRequest(state, response, state.insufficient ? (state.mode === 'chat' ? 'incomplete_meal' : 'insufficient_food') : code);
     return response;
   }
 };

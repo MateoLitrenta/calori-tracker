@@ -7,7 +7,7 @@ import { buildCoachContext } from '../src/utils/coachContext.ts';
 import { getRemainingCalories } from '../src/utils/helpers.ts';
 import { validActions } from '../src/lib/coachActions.ts';
 
-const { transcripts, answers } = JSON.parse(readFileSync(new URL('./fixtures/ia1-synthetic.json', import.meta.url)));
+const { transcripts, answers, interpretations } = JSON.parse(readFileSync(new URL('./fixtures/ia1-synthetic.json', import.meta.url)));
 const today = '2026-12-16';
 const image = { kind: 'image', mimeType: 'image/jpeg', data: 'YWJj' };
 const meal = { mode: 'estimate', estimateType: 'meal' };
@@ -78,9 +78,11 @@ test('15 real transcripts of synthetic speech use the same editable text path an
   assert.equal(transcripts.length,15);
   for (const [j,text] of transcripts.entries()) {
     const count = mock.calls.length;
-    const res = await mock.request(ask(text),{reply:'Review',actions:[proposal('17:00')]});
-    assert.equal(res.status,j%4===1 ? 502 : 200);
-    assert.equal(res.data.actions?.length ?? 0,0);
+    const res = await mock.request(ask(text), interpretations[j] ?? {reply:'Review',actions:[proposal('17:00')]});
+    assert.equal(res.status,200);
+    assert.equal(res.data.actions.length, [1,5,13].includes(j) ? 1 : 0);
+    if (res.data.actions.length) assert.equal(res.data.actions[0].payload.time,'12:00');
+    if (j === 9) assert.match(res.data.reply,/todos los alimentos/);
     if (j%4===1) {
       assert.equal(mock.calls.length,count+1);
       assert.ok(mock.calls.at(-1).contents.at(-1).parts[0].text.includes(text));

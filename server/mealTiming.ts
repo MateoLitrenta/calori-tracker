@@ -12,7 +12,7 @@ function timesIn(text: string) {
   });
 }
 
-const instructions = ['¿A qué hora consumiste', 'Please tell me the time for'];
+const instructions = ['¿A qué hora fue', 'Please tell me the time for'];
 type Turn = {role: string; text: string};
 
 // Text and editable dictation share the same bounded conversation. Resolve a
@@ -36,10 +36,15 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
     const found = timesIn(part);
     if (found.length) times.push(...found);
     else if (supplemental.length) times.push(supplemental.shift()!);
-    else missing.push(part.replace(/^(?:che,? )?(?:anota(?:me)?|registra(?:me)?|log|record) /, '').trim().slice(0, 65).replace(/[.,]$/, ''));
+    else {
+      const label = part.replace(/^(?:che,? |please )?(?:anota(?:me)?|registra(?:me)?|log|record) /, '').trim()
+        .replace(/^(?:me tome|tome|comi|i ate|i had) /, '').split(/[.!?]/)[0].slice(0, 65);
+      missing.push('«' + label + '»');
+    }
   }
   if (missing.length || supplemental.length) {
-    const question = instructions[en ? 1 : 0] + ' ' + missing.join(' / ') + '?';
+    const question = instructions[en ? 1 : 0] + (en ? ' ' : missing.length > 1 ? ' cada consumo: ' : ' el consumo de ') +
+      missing.join(' / ') + '?';
     return { question: followup ? (en ? 'Specify each meal with its time.' : 'Indicá cada comida con su hora.') : question };
   }
   return { times, date, parts };
@@ -48,6 +53,21 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
 function quantities(text: string) {
   return [...normalize(text).matchAll(/\b(\d+(?:[.,]\d+)?)\s*(kilogramos?|kg|gramos?|grams?|g|mililitros?|ml|litros?|liters?|l)\b/g)]
     .map(([,n,u]) => Number(n.replace(',','.')) * (/^[kl]/.test(u) ? 1000 : 1) + (/^[ml]/.test(u) ? 'ml' : 'g'));
+}
+
+// Recognize explicit amounts and common food names only as negative evidence:
+// if a known item disappeared, never display a partial meal for confirmation.
+const foodNames = /\b(?:huevos?|tostadas?|milanesas?|pure|empanadas?|cafe|medialunas?|bananas?|manzanas?|nueces|alfajor|pan|licuado|leche|ensalada|tomate|eggs?|toast|coffee|apples?|milk|bread|salad)\b/g;
+function foods(text: string) {
+  return (normalize(text).match(foodNames) ?? []).map(word => word.replace(/s$/, ''));
+}
+
+export function missingMealItems(timing: NonNullable<ReturnType<typeof mealTiming>>, actions: DataAction[]) {
+  if (!timing.parts || actions.length !== timing.parts.length) return false;
+  return actions.some(({ payload }, index) => {
+    const present = foods(String(payload.name) + ' ' + String(payload.details ?? ''));
+    return foods(timing.parts![index]).some(item => !present.includes(item));
+  });
 }
 
 export function matchesMeals(timing: NonNullable<ReturnType<typeof mealTiming>>, actions: DataAction[]) {

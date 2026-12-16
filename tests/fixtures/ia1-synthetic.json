@@ -57,5 +57,91 @@
     "136": {
       "error": "Información insuficiente"
     }
+  },
+  "interpretations": {
+    "1": {
+      "reply": "Preparé el registro para tu almuerzo de hoy con la milanesa, el puré, la manzana y las nueces. Revisalo y confirmalo cuando quieras.",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Milanesa con puré, manzana y nueces",
+            "type": "Almuerzo",
+            "calories": 780,
+            "time": "13:00",
+            "details": "Milanesa con puré, una manzana chica y un puñado de nueces.",
+            "proteinG": 32.5,
+            "carbsG": 75,
+            "fatG": 38
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    },
+    "5": {
+      "reply": "Te propongo este registro para el almuerzo de hoy con los ingredientes que mencionaste.",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Huevos, tostada, manzana y nueces",
+            "type": "Almuerzo",
+            "calories": 380,
+            "time": "12:00",
+            "details": "Dos huevos, una tostada, una manzana chica y un puñado de nueces.",
+            "proteinG": 16,
+            "carbsG": 35,
+            "fatG": 20
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    },
+    "9": {
+      "reply": "Preparé el registro para tu banana de 100 gramos al mediodía. Para la manzana y las nueces, ¿las comiste en esa misma comida o en otro momento, y a qué hora?",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Banana de 100 gramos",
+            "type": "Almuerzo",
+            "calories": 89,
+            "time": "13:00",
+            "details": "100 gramos",
+            "proteinG": 1.1,
+            "carbsG": 22.8,
+            "fatG": 0.3
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    },
+    "13": {
+      "reply": "Preparé el registro para tu almuerzo de hoy con el café, las medialunas, la manzana y las nueces.",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Café con medialunas, manzana y nueces",
+            "type": "Almuerzo",
+            "calories": 420,
+            "time": "12:00",
+            "details": "Café, 2 medialunas, manzana chica y puñado de nueces",
+            "proteinG": 6.5,
+            "carbsG": 55,
+            "fatG": 18
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    }
   }
 }
