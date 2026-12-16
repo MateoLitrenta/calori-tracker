@@ -19,7 +19,7 @@ export function syntheticGeminiResponse(init?: RequestInit, channel: 'lab' | 'be
     result = { transcript: 'Hoy caminé veinte minutos. This is a ' + name + ' dictation test.' };
   } else if (estimateMeal) {
     result = {
-      calories: 320, description: 'Comida sintética del laboratorio',
+      quantityEvidence:'visible', calories: 320, description: 'Comida sintética del laboratorio',
       assumptions: ['Resultado simulado del laboratorio.'], estimated: true,
       proteinG: 14, carbsG: 39, fatG: 12,
     };

@@ -357,7 +357,7 @@ try {
   const beforeMigration = modelCalls, quotaBeforeMigration = quotaCalls;
   for (const [body, expected] of migrationCases) {
     expectedMode = body.mode || 'chat';
-    const serialized = JSON.stringify(expected);
+    const serialized = JSON.stringify(body.attachment && body.mode==='estimate' ? {...expected,quantityEvidence:'visible'} : expected);
     providerOverride = { candidates: [{ content: { parts: [
       { thought: true, text: 'synthetic_private_reasoning', thoughtSignature: 'synthetic_private_signature' },
       { text: serialized.slice(0, 10) }, { text: serialized.slice(10) },

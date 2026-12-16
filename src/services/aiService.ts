@@ -19,6 +19,7 @@ export type MediaAttachment =
 type EstimateResult = { calories: number; assumptions: string[]; estimated: true };
 async function estimate(body: Record<string, unknown>, language: Language): Promise<EstimateResult & { description?: string; activity?: string }> {
   const result = await requestAI({ mode: 'estimate', ...body, language });
+  if (result.status === 'insufficient_quantity') throw new AIRequestError(aiMessages[language].estimate, 422, 'insufficient_quantity');
   if (result.status === 'insufficient_food') throw new AIRequestError(aiMessages[language].estimate, 422, 'insufficient_food');
   if (result.estimated !== true || !Number.isFinite(result.calories) || result.calories <= 0) {
     throw new Error(aiMessages[language].estimate);
@@ -56,9 +57,11 @@ export async function generateAIResponse(
   language: Language = 'es',
   dictationId?: string,
   expectedOwner?: string,
-): Promise<{ reply: string; pendingDictation?: boolean; actions: unknown; presentation: CoachPresentationHint; goalProposal?: CoachGoalProposal;
+  mealDraft?: string,
+): Promise<{ reply: string; mealDraft?:string; pendingDictation?: boolean; actions: unknown; presentation: CoachPresentationHint; goalProposal?: CoachGoalProposal;
   goalProposals?: CoachGoalProposal[]; goalDecision?: CoachGoalDecision }> {
   const payload = await requestAI({
+    ...(mealDraft ? {mealDraft} : {}),
     messages: messages.map(({ role, text, localTime }) => ({ role, text, localTime })),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, language, ...(dictationId ? { dictationId } : {}),
     today,
@@ -75,7 +78,7 @@ export async function generateAIResponse(
   const actions = payload.actions ?? [];
   const presentation = !coachContext || attachment?.kind === 'image' || (Array.isArray(actions) && actions.length > 0)
     ? 'none' : normalizeCoachPresentation(payload.presentation);
-  const result = { reply: payload.reply.trim(), actions, presentation,
+  const result = { ...(typeof payload.mealDraft === 'string' ? {mealDraft:payload.mealDraft} : {}), reply: payload.reply.trim(), actions, presentation,
     ...(dictationId && payload.pendingDictation === true ? { pendingDictation: true } : {}) };
   if (attachment || !Array.isArray(actions) || actions.length) return result;
   const withoutGoals = () => promisesGoalConfirmation(result.reply)

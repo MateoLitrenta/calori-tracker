@@ -84,7 +84,7 @@ export function historyPlan(text:string,today:string):Plan|null|undefined {
   if(/faltan?|left|remaining|quedan?|need|restantes|balance/.test(q))return range?.[0]===today||!range?undefined:null;
   let [lo,hi]=range??[weekend?beginning:shift(today,-29),today];
   if(!lo||!hi||!valid(lo)||!valid(hi)||lo>hi||hi>today)return null;
-  const term=last?last.at(-1)!.replace(/^(en|at) /,''):'';
+  const term=op==='foods'&&/desayuno|breakfast/.test(q)?'breakfast':last?last.at(-1)!.replace(/^(en|at) /,''):'';
   if(last&&/\b(?:no|never|didnt|didn't|nunca|excepto|without|sin)\b/.test(q))return null;
   if(last&&(!/^[a-z0-9 ]{2,60}$/.test(term)||range?.[0]!==beginning))return null;
   const plan:Plan={op,lo,hi,term};
@@ -94,7 +94,8 @@ export function historyPlan(text:string,today:string):Plan|null|undefined {
   if(op==='meals'&&lo!==hi)return null;
   if(compare){
     if(!range||lengthDays(lo,hi)>366||last||weekend||plan.point||!['energy','summary','water','steps','sessions','weight'].includes(op))return null;
-    plan.split=lo;plan.lo=shift(lo,-lengthDays(lo,hi));
+    plan.split=lo;
+    plan.lo=/este mes|this month/.test(q)?before(lo,1):/esta semana|this week/.test(q)?shift(lo,-7):shift(lo,-lengthDays(lo,hi));
   }
   plan.group=weekend?'weekend':/mas prote|most protein|highest|mas carb|mas grasa/.test(q)?'peak':
     /total/.test(q)?'total':/dias registre|days did i log/.test(q)?'days':op==='summary'?'changes':'average';
