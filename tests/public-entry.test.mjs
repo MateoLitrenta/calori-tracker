@@ -113,6 +113,7 @@ imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlas
 const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 const { default: SegmentedControl } = await import(imports['./SegmentedControl']);
 imports['./CoachGoalCard'] = await moduleURL('../src/components/CoachGoalCard.tsx');
+imports['./MemoryPanel'] = stub('export default () => null;');
 imports['./PersonalTargets'] = await moduleURL('../src/components/PersonalTargets.tsx', {
   ...imports,
   '../utils/personalTargets.ts': new URL('../src/utils/personalTargets.ts', import.meta.url).href,

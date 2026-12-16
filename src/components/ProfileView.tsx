@@ -15,6 +15,7 @@ import UserAvatar from './UserAvatar';
 import ViewSkeleton from './ViewSkeleton';
 import ProfileAchievements from './ProfileAchievements';
 import PersonalTargets from './PersonalTargets';
+import MemoryPanel from './MemoryPanel';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import SignOutButton from './SignOutButton';
 import AccountDeletionControl from './AccountDeletionControl.tsx';
@@ -623,6 +624,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
       </section>
 
     <PersonalTargets key={'targets-' + user.id} profile={activeProfile} language={language} save={saveTargets} />
+    <MemoryPanel key={'memory-' + user.id} owner={user.id} language={language} />
     <ProfileAchievements key={user.id} userId={user.id} language={language} />
 
       {commercial && <SubscriptionProfile resource={commercial.resource} userId={user.id} language={language} onOpenPlans={commercial.openPlans} />}
