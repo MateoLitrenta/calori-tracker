@@ -174,7 +174,14 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
     const old=rows.find(i=>i.slot===change.slot);
     if(reverse&&!old)return {reply:guide};
     if(!s.learn&&change.source!=='manual')return {reply:say('Lo tendré en cuenta en este chat, sin guardarlo.','I can use that in this chat only.')};
-    if(old?.value===change.value&&!old.stale)return {reply:say('Ya lo recuerdo.','Already remembered.')};
+    // Identical dislikes across locales require no edit. Keep abstention,
+    // restriction and preference distinct even for the same food.
+    const dislike = (value:string) => /^(?:no me gustan?|i (?:dislike|don't like|do not like)) /.test(fold(value));
+    if (old && !old.stale && (old.value === change.value ||
+        (change.category === 'food' && declaration(old.value)?.slot === change.slot &&
+          dislike(old.value) && dislike(change.value)))) {
+      return {reply:say('Ya lo recuerdo.','Already remembered.')};
+    }
     if(old)return ask(old.value+' → '+change.value+'?',{op:'edit',id:old.id,value:change.value});
     if(change.source==='manual')return ask(say('¿Guardar ','Save ')+change.value+'?',{op:'save',...change,source:'manual'});
     if(!await verified({op:'save',...change}))return {reply:failed};

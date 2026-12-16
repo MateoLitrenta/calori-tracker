@@ -520,7 +520,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           const current=await memoryRPC(request,userId,{op:'use',topic:'food'});
           if(!current.enabled||!current.premium||current.revision!==prior.revision)return readOnly(clarify);
         }
-        if(!next.time)return readOnly(next.name+' · '+(en?'What time was it?':'¿A qué hora fue?'),next);
+        if (!next.time) {
+          const serving = next.factor === 0.5 ? (en ? ' · half a serving' : ' · media porción')
+            : next.factor ? ' × ' + next.factor : '';
+          return readOnly(next.name + serving + ' · ' + (en ? 'What time was it?' : '¿A qué hora fue?'), next);
+        }
         let updated=next;
         if(!next.kcal){
           const config=resolveGeminiConfig(gemini.model,'estimate');

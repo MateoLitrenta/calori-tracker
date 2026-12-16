@@ -356,6 +356,8 @@ test(
         if (id.endsWith('.1'))
           assert.match(result.reply, new RegExp(expected[Number(thread.slice(1)) - 1], 'i'), note);
         else assert.ok(result.mealDraft && /hora|time/.test(result.reply), note);
+        if (id === 'H7.4') assert.match(result.reply, /media porción/);
+        if (id === 'H16.1') assert.equal(result.reply, 'Already remembered.');
         if (['H6.1', 'H10.1', 'H17.1', 'H20.1'].includes(id)) {
           assert.equal(calls, start[2] + 1, note);
           assert.match(JSON.stringify(payload.contents), /Arroz con pollo/);
