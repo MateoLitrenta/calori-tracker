@@ -6,7 +6,7 @@ export const targetMax = { calories: 100000, proteinG: 10000, carbsG: 10000, fat
   weight: 1000, water: 100000, steps: 1000000 };
 export type TargetKey = keyof typeof targetMax;
 export type Targets = Partial<Record<TargetKey, number>>;
-export type Revision = { version: number; day: string; values: Targets };
+export type Revision = { version: number; day: string; values: Targets; priorGoal?: string | null };
 export const keys = Object.keys(targetMax) as TargetKey[];
 
 export function parseTargets(input: unknown): Targets | undefined {

@@ -113,6 +113,12 @@ imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlas
 const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 const { default: SegmentedControl } = await import(imports['./SegmentedControl']);
 imports['./CoachGoalCard'] = await moduleURL('../src/components/CoachGoalCard.tsx');
+imports['./PersonalTargets'] = await moduleURL('../src/components/PersonalTargets.tsx', {
+  ...imports,
+  '../utils/personalTargets.ts': new URL('../src/utils/personalTargets.ts', import.meta.url).href,
+  '../utils/helpers.ts': imports['../utils/helpers'],
+  '../lib/mealMacros.ts': new URL('../src/lib/mealMacros.ts', import.meta.url).href,
+});
 const { default: GoalCreateForm } = await loadModule('../src/components/CoachGoalCreateForm.tsx');
 const { default: ProfileAchievements } = await loadModule('../src/components/ProfileAchievements.tsx');
 

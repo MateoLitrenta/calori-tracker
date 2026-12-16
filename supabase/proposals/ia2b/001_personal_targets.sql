@@ -8,10 +8,34 @@ create table ia2b_private.target_history (
   effective_day date not null,
   created_at timestamptz not null default clock_timestamp(),
   settings jsonb not null,
+  zone text not null, prior_goal text,
   primary key(owner,revision)
 );
 alter table ia2b_private.target_history enable row level security;
 revoke all on ia2b_private.target_history from public, anon, authenticated;
+
+-- Carry forward the manual overlay on a change to the original profile mode.
+-- Before the first local-zone preference, use the existing sports goal calendar.
+create function ia2b_private.track_mode() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  previous ia2b_private.target_history;
+  zone_name text;
+begin
+  if old.user_id is distinct from new.user_id then raise insufficient_privilege; end if;
+  perform pg_advisory_xact_lock(hashtextextended('targets:' || old.user_id,0));
+  select * into previous from ia2b_private.target_history where owner=old.user_id order by revision desc limit 1;
+  zone_name := coalesce(previous.zone,'America/Argentina/Buenos_Aires');
+  insert into ia2b_private.target_history(owner,revision,effective_day,settings,zone,prior_goal)
+    values(old.user_id,coalesce(previous.revision,0)+1,
+      greatest(previous.effective_day,(clock_timestamp() at time zone zone_name)::date),
+      coalesce(previous.settings,'{}'::jsonb),zone_name,old.goal);
+  return new;
+end $$;
+revoke all on function ia2b_private.track_mode() from public, anon, authenticated;
+create trigger ia2b_profile_mode after update of goal on public.profiles
+  for each row when (old.goal is distinct from new.goal)
+  execute function ia2b_private.track_mode();
 
 create function public.calori_targets_v1(p_expected integer default null,
   p_values jsonb default null, p_zone text default null, p_day date default null)
@@ -43,11 +67,11 @@ begin
          v::numeric <> round(v::numeric,case when k in ('calories','steps','water') then 0 else 1 end)
         then raise invalid_parameter_value; end if;
     end loop;
-    insert into ia2b_private.target_history(owner,revision,effective_day,settings)
-      values(actor,p_expected+1,p_day,p_values);
+    insert into ia2b_private.target_history(owner,revision,effective_day,settings,zone)
+      values(actor,p_expected+1,p_day,p_values,p_zone);
   end if;
   return (select coalesce(jsonb_agg(jsonb_build_object('version',revision,'day',effective_day,
-    'values',settings) order by revision desc),'[]'::jsonb)
+    'values',settings,'priorGoal',prior_goal) order by revision desc),'[]'::jsonb)
     from ia2b_private.target_history where owner=actor);
 end $$;
 revoke all on function public.calori_targets_v1(integer,jsonb,text,date) from public, anon;

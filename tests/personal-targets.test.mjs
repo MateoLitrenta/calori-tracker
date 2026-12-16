@@ -20,6 +20,9 @@ test('existing automatic accounts, edit, reset and validity by local day', () =>
     {version:1,day:'2025-12-01',values:{calories:1850}}];
   const profile = {...user,targetHistory:history};
   assert.deepEqual(targetsOn(undefined,today),{});
+  const switched = {...user,targetHistory:[{day:today,priorGoal:'Déficit',version:1,values:{}}]};
+  assert.equal(calculateDailyCalorieTarget(switched,undefined,70,first),calculateDailyCalorieTarget(user)-400);
+  assert.equal(calculateDailyCalorieTarget(switched,undefined,70,today),calculateDailyCalorieTarget(user));
   assert.equal(calculateDailyCalorieTarget(profile,undefined,70,today),calculateDailyCalorieTarget(user));
   assert.equal(calculateDailyCalorieTarget(profile,undefined,70,first),1950);
   assert.equal(calculateDailyCalorieTarget(profile,undefined,70,'2025-12-31'),1850);
@@ -74,6 +77,7 @@ test('target RPC binds owner, rejects stale writers, survives reset and cascades
     const read = path => readFileSync(new URL('../'+path,import.meta.url),'utf8');
     sql('create role anon;create role authenticated;create role service_role bypassrls;');
     sql(read('tests/fixtures/staging-platform-contract.sql'));
+    sql('create table public.profiles(user_id uuid references auth.users(id) on delete cascade,goal text)');
     sql(read('supabase/proposals/ia2b/001_personal_targets.sql'));
     sql("insert into auth.users values ('"+a+"'),('"+b+"')");
     const login = id => "set role authenticated;set request.jwt.claim.sub='"+id+"';";
@@ -97,6 +101,11 @@ test('target RPC binds owner, rejects stale writers, survives reset and cascades
     assert.deepEqual(rows[0].values,{});
     assert.ok(rows[1].values.proteinG);
     sql(login(b)+write(0,{weight:70}));
+    sql("insert into public.profiles values ('"+b+"','Mantenimiento');update public.profiles set goal='Superavit'");
+    const modes = JSON.parse(sql(login(b)+list));
+    assert.equal(modes[0].priorGoal,'Mantenimiento');
+    assert.equal(modes[0].version,2);
+    assert.equal(modes[0].values.weight,70);
     sql("delete from auth.users where id='"+a+"'");
     assert.equal(sql(login(a)+list),'[]');
     assert.equal(JSON.parse(sql(login(b)+list))[0].values.weight,70);

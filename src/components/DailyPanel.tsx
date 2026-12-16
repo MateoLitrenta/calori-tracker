@@ -288,13 +288,16 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const provisionalBalance = isGroup ? !summary.days : !noDailyEnergy && currentRecord.meals.length === 0;
 
   const totalEntries = currentRecord.meals.length + currentRecord.workouts.length;
-  const comparisonExpenditure = isGroup ? summary.expenditure : expenditure;
+  const comparisonExpenditure = isGroup ? summary.days ? summary.expenditure :
+    [...new Set(selectedGroup.dates)].reduce((sum,date) => date <= today && hasEnergyData(records?.[date])
+      ? sum + calculateDailyExpenditure(profile, records?.[date], weightAt(date)) : sum,0) : expenditure;
   const dailyTarget = calculateDailyCalorieTarget(profile,currentRecord,dayWeight,dateStr);
   const remaining = getRemainingCalories(currentRecord,dailyTarget);
   const scaleMax = Math.max(ingested, comparisonExpenditure, 1);
   const energyRows = [
     { key: 'intake', label: energyCopy.intake, value: ingested, known: !noDailyEnergy && !provisionalBalance },
-    { key: 'expenditure', label: energyCopy.expenditure, value: comparisonExpenditure, known: !noDailyEnergy },
+    { key: 'expenditure', label: energyCopy.expenditure, value: comparisonExpenditure,
+      known: !noDailyEnergy && (!isGroup || !!summary.days || comparisonExpenditure > 0) },
   ];
 
   const panelTitle = copy.summaries[selectedGroup?.type ?? 'day'];

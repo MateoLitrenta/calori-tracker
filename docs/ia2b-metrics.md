@@ -21,6 +21,8 @@ Se lee al cargar perfil y recuperar foco. En conflicto, volver a cargar antes de
 
 Las consultas cerradas ES/EN se resuelven tras comprobar acceso y antes de generar. La información personal añadida se filtra por lista de campos, se usa en cálculos deterministas y se excluye del contexto adicional de Gemini. Como en IA.1 los totales de la pantalla son una entrada del cliente para lectura, no autorización para escribir. Los compromisos deportivos y su progreso proceden de las consultas autenticadas. Las restricciones de análisis se conservan. Un diálogo de confirmación protege las propuestas de agua, pasos y peso, además de la revisión existente para comidas, ejercicios y metas.
 
+La propuesta requiere public.profiles(user_id, goal). El trigger de cambios de orientación conserva el modo anterior y arrastra los ajustes manuales bajo el mismo bloqueo. Usa la última zona de personalización o Buenos Aires antes de la primera configuración. Las revisiones se vuelven a cargar tras modificar la orientación. No existe reconstrucción fiable de cambios de perfil anteriores a la instalación.
+
 ## Ensayo y continuidad
 
 Usar Node 24, npm ci, npm run build, npm run lint y tsc -p api/ai/tsconfig.json --noEmit. Ejecutar node --test tests/personal-targets.test.mjs tests/ai-reliability.test.mjs con PostgreSQL 17 local disponible para el helper security-postgres. Revisar además history-experience, daily-panel, chart-stats, coach-store-sync y pruebas de distribución. En Windows los archivos SQL con CRLF afectan los hashes del ensayo móvil. Usar copias LF desde Git o CI Linux. No debilitar comprobaciones. Las capturas de revisión representan el componente real con registros sintéticos, sin cuentas alojadas.

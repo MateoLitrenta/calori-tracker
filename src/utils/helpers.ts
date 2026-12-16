@@ -53,14 +53,21 @@ export const calculateDailyExpenditure = (profile: UserProfile, record?: DailyRe
   weight = resolveWeight(profile, record?.dateStr)): number =>
   Math.round(calculateBMR(profile, weight) + getStepCalories(record) + getWorkoutCalories(record));
 
-const adjustedTarget = (profile: UserProfile, expenditure: number) =>
-  Math.round(expenditure + (profile.goal === 'Déficit' ? DEFICIT_ADJUSTMENT
-    : profile.goal === 'Superávit' ? SURPLUS_ADJUSTMENT : 0));
+function targetForDay(profile: UserProfile, expenditure: number, date: string) {
+  const manual = targetsOn(profile.targetHistory,date).calories;
+  if (manual !== undefined) return manual;
+  let goal: string = profile.goal;
+  for (const row of profile.targetHistory ?? []) {
+    if (row.day <= date) break;
+    if (row.priorGoal) goal = row.priorGoal;
+  }
+  return Math.round(expenditure + (goal === 'Déficit' ? DEFICIT_ADJUSTMENT
+    : goal === 'Superávit' ? SURPLUS_ADJUSTMENT : 0));
+}
 
 export const calculateDailyCalorieTarget = (profile: UserProfile, record?: DailyRecord, weight?: number,
   date = record?.dateStr ?? formatDateStr(new Date())): number =>
-  targetsOn(profile.targetHistory, date).calories ??
-    adjustedTarget(profile, calculateDailyExpenditure(profile, record, weight));
+  targetForDay(profile, calculateDailyExpenditure(profile, record, weight), date);
 
 export const getRemainingCalories = (record: DailyRecord | undefined, dailyTarget: number) =>
   remainingFromTotals(dailyTarget, getCaloriesIngested(record));
@@ -119,7 +126,7 @@ export const aggregateEnergy = (records: DailyRecordsMap, dates: string[], profi
     consumed += getCaloriesIngested(record);
     const dailyExpenditure = calculateDailyExpenditure(profile, record, weightAt(date));
     expenditure += dailyExpenditure;
-    target += targetsOn(profile.targetHistory, date).calories ?? adjustedTarget(profile, dailyExpenditure);
+    target += targetForDay(profile, dailyExpenditure, date);
     days++;
   }
   const balance = days ? Math.round(consumed - expenditure) : null;

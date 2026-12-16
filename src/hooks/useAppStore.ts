@@ -113,7 +113,7 @@ const useAppStoreState = () => {
     void refresh();
     window.addEventListener('focus', refresh);
     return () => { alive = false; window.removeEventListener('focus', refresh); };
-  }, [targetOwner, userId]);
+  }, [targetOwner, userId, activeProfile?.goal]);
 
   const saveTargets = async (expected: number, values: import('../utils/personalTargets.ts').Targets, day: string) => {
     if (!userId || targetOwner !== userId || !activeProfile?.targetHistory) throw new Error('No active owner');
