@@ -47,7 +47,7 @@ export function normalizeCoachPresentation(value: unknown): CoachPresentationHin
 
 export async function generateAIResponse(
   messages: ChatMessage[],
-  systemInstruction: string,
+  _systemInstruction: string,
   today: string,
   attachment?: MediaAttachment,
   coachContext?: CoachContext,
@@ -60,7 +60,7 @@ export async function generateAIResponse(
   goalProposals?: CoachGoalProposal[]; goalDecision?: CoachGoalDecision }> {
   const payload = await requestAI({
     messages: messages.map(({ role, text, localTime }) => ({ role, text, localTime })),
-    systemInstruction, language, ...(dictationId ? { dictationId } : {}),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, language, ...(dictationId ? { dictationId } : {}),
     today,
     ...(coachContext ? { coachContext } : {}),
     ...(proactiveInsightId ? { proactiveInsightId } : {}),

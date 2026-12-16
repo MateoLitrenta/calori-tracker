@@ -1,11 +1,11 @@
 import { targetsOn } from './personalTargets.ts';
 import { remainingFromTotals } from './remainingCalories.ts';
-import { format } from 'date-fns';
-import type { ActivityLevel, DailyRecord, DailyRecordsMap, UserProfile } from '../types';
+import { civilDate } from './profileWeight.ts';
+import type { ActivityLevel, DailyRecord, DailyRecordsMap, UserProfile } from '../types/index.ts';
 import { createWeightResolver, resolveWeight } from './profileWeight.ts';
 export { createWeightResolver, resolveWeight } from './profileWeight.ts';
 
-export const formatDateStr = (date: Date) => format(date, 'yyyy-MM-dd');
+export const formatDateStr = civilDate;
 
 const caloriesFormatter = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 20 });
 // Presentation only: keep the original number for inputs, storage and calculations.

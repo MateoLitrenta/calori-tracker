@@ -38,7 +38,7 @@ import { buildProactiveInsight, proactiveWorkoutNames, type ProactiveInsight } f
 import { localizeCoachSuggestion, localizeProactiveInsight } from '../utils/coachObservationPresentation';
 import { withholdsRecordConsent } from '../utils/coachRecordIntent';
 import { useAppStore } from '../hooks/useAppStore';
-import { buildDailyEnergyContext, formatDateStr, generateUUID } from '../utils/helpers';
+import { formatDateStr, generateUUID } from '../utils/helpers';
 import type { UserProfile, MealType } from '../types';
 import { reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
 import type { RecordWriter } from '../lib/recordFeedback';
@@ -1164,18 +1164,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     try {
       // Build Dynamic Context
       const todayStr = formatDateStr(now);
-      const yesterdayStr = formatDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-      const dayBeforeStr = formatDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2));
-      const todayRecord = activeProfile?.records?.[todayStr];
       if (!activeProfile || activeProfile.user_id !== userId) throw new Error(copy.error.loadProfile);
       const coachContext = buildCoachContext(activeProfile, todayStr);
-      const systemPrompt = `Contexto diario calculado por Calori.
-${buildDailyEnergyContext(activeProfile, todayRecord, todayStr)}
-HOY: ${todayStr}.
-AYER: ${yesterdayStr}.
-ANTEAYER: ${dayBeforeStr}.
-HORA LOCAL ACTUAL: ${localTime}.
-DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
       const decision = !attachment && current.goalDecision
         ? decisionChoice ?? { token: current.goalDecision.token }
@@ -1183,7 +1173,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       const dictationId = fromComposer && !attachment && dictationTurn.current?.ownerDay === storageKey
         ? dictationTurn.current.id : undefined;
       if (fromComposer) dictationTurn.current = null;
-      const response = await generateAIResponse(newHistory, systemPrompt, todayStr, attachment, coachContext, observationId,
+      const response = await generateAIResponse(newHistory, '', todayStr, attachment, coachContext, observationId,
         { conversationId: conversation.getGoalConversationId(), decision }, language, dictationId, userId);
       receivedResponse = true;
       if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;

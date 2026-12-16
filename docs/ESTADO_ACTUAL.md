@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.2C · Recuperación histórica en revisión
+
+Rama codex/ia2c-history sobre el Draft #166. [Arquitectura, pruebas y límites](ia2c-history.md). CALORI interpreta períodos ES/EN, consulta por titular y calcula respuestas de solo lectura. Propuesta SQL ensayada únicamente en PostgreSQL descartable. La recuperación extendida está limitada al laboratorio, sin activar servicios alojados. IA.1B permanece en la Mac. Revisar compatibilidad comercial con #164 antes de activar.
+
 ## IA.2B · Métricas y metas personales en revisión
 
 Rama independiente sobre #165. Se unifican los balances sobre días con comidas, las consultas deterministas y el editor bilingüe con historial por titular. [Contrato, pruebas y decisiones para continuar](ia2b-metrics.md). La propuesta SQL es exclusiva de laboratorio. No está instalada en entornos alojados. IA.1B continúa en la Mac. Falta ensayar la convergencia con #164.

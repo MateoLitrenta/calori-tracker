@@ -1,0 +1,150 @@
+import { buildCoachContext, type CoachContext } from '../src/utils/coachContext.ts';
+import { targetsOn, periodMetrics, type Revision } from '../src/utils/personalTargets.ts';
+import type { DailyRecord, UserProfile } from '../src/types/index.ts';
+import { coachDates } from '../src/utils/coachDates.ts';
+import { roundMacroGrams } from '../src/lib/mealMacros.ts';
+import { apiSupabase, apiFetch, mobileStagingContext } from './mobileStagingContext.ts';
+import { allowed, lengthDays, localDay, historyPlan, type Plan } from './historyPlan.ts';
+
+type Row = Pick<DailyRecord,'meals'|'workouts'> & {date:string;steps:number;water:number;weight:number|null;
+  calories:number|null;mealCount:number;workoutCount:number;protein?:number;carbs?:number;fat?:number};
+type Evidence = {owner:string;lo:string;hi:string;op:string;counts:number[];days:Row[];first:string|null;
+  last:string|null;top:{label:string;n:number}[];targets:Revision[];profile:UserProfile;baseline:Row|null;
+  awards:{type:string;day:string;target:number;registered:number}[]};
+
+export function evidence(raw:string,p:Plan,user:string) {
+  if(raw.length>1000000)throw Error('size');
+  const e:Evidence=JSON.parse(raw);
+  if(e.owner!==user||e.lo!==p.lo||e.hi!==p.hi||e.op!==p.op||e.counts.length!==3||
+    e.counts.some((n,i)=>!Number.isInteger(n)||n<0||n>[3660,20000,10000][i])||
+    e.targets.length>500||e.awards.length>50||e.top.length>5||e.days.length>3660||
+    (!['lastMeal','lastWorkout','venue','foods'].includes(p.op)&&e.days.length!==e.counts[0])||
+    e.days.some((r,i)=>r.date<p.lo||r.date>p.hi||(i>0&&r.date<=e.days[i-1].date))||
+    (e.last&&(e.last<p.lo||e.last>p.hi))) throw Error('incomplete');
+  e.days=e.days.map(d=>Object.assign({steps:0,water:0,weight:null,calories:null,mealCount:0,workoutCount:0,meals:[],workouts:[]},d));
+  return e;
+}
+export function verifiedContext(e:Evidence) {
+  const p=e.profile;
+  if(!p||!p.age||!p.weight||!p.height||!p.sex||!p.goal)throw Error('profile');
+  const records:UserProfile['records']={};
+  for(const d of [...(e.baseline?[e.baseline]:[]),...e.days]){
+    records[d.date]={date:new Date(d.date+'T12:00Z'),dateStr:d.date,weight:d.weight??undefined,water:d.water??0,steps:d.steps??0,
+      meals:d.meals??[],workouts:d.workouts??[]};
+  }
+  if(!['Masculino','Femenino'].includes(p.sex))throw Error('profile');
+  const context=buildCoachContext({...p,name:'',records,targetHistory:e.targets},e.hi);
+  // Raw labels are only available in deterministic history replies. Keep them
+  // out of developer instructions, observation builders and activity lists.
+  for(const d of [context.today,...context.recentDays]) {
+    for(const m of d.meals){m.description='';m.type='';m.time='';}
+    for(const w of d.workouts)w.name='';
+  }
+  for(const d of context.historyDays){d.omittedActivities+=d.activities.length;d.activities=[];}
+  return context;
+}
+
+const label=(s:string)=>s?.replace(/[<>\u0000-\u001f]/g,' ').slice(0,120);
+export function answer(p:Plan,e:Evidence,en:boolean) {
+  const t=(es:string,english:string)=>en?english:es;
+  const missing=t('Sin evidencia registrada.','No recorded evidence.');
+  const from=p.lo==='1900-01-01'?e.first:p.lo;
+  const title=t('Registros sincronizados','Synced logs');
+  if(!from&&p.op!=='goals')return missing;
+  const prefix=title+' · '+(from??t('inicio','start'))+' – '+p.hi+' · ';
+  const rows=e.days;
+  if(p.term)return prefix+(e.last??missing);
+  if(p.op==='foods')return prefix+(e.top.map(v=>label(v.label)+' × '+v.n).join(', ')||missing);
+  if(p.op==='goals')return prefix+(e.awards.map(g=>g.day+' '+g.type+' '+g.registered+'/'+g.target).join(', ')||missing);
+  if(p.op==='meals')return prefix+(rows[0]?.meals.slice(0,12).map(m=>label(m.name)||'—').join(', ')||missing)+
+    ((rows[0]?.mealCount??0)>12?t(' (lista parcial)',' (partial list)'):'');
+  if(p.point){
+    const dist=(d:Row)=>Math.abs(Date.parse(d.date)-Date.parse(p.point!));
+    const d=rows.filter(d=>d.weight).sort((a,b)=>dist(a)-dist(b))[0];
+    return prefix+p.point+' · '+(!d?missing:(d.date===p.point?'':t('Medición cercana ','Nearest measurement '))+d.date+' · '+d.weight+' kg');
+  }
+  const note=t(' Solo días registrados. La cobertura puede ser parcial.',' Logged days only. Coverage may be partial.');
+  const stats=(ds:Row[],a:string,b:string)=>{
+    const s=periodMetrics(ds,ds.map(d=>d.date));
+    const coverage=(n:number)=>' ('+n+'/'+lengthDays(a,b)+' '+t('días','days')+')';
+    const meals=ds.filter(d=>d.calories!==null);
+    const total=p.group==='total';
+    const energy=s.mealDays?(total?meals.reduce((n,d)=>n+d.calories!,0):s.averageCalories)+
+      (total?' kcal':t(' kcal/día',' kcal/day'))+coverage(s.mealDays):missing;
+    switch(p.op){
+      case 'targets': {
+        const fixed=meals.filter(d=>targetsOn(e.targets,d.date).calories!=null);
+        return fixed.length?fixed.filter(d=>d.calories!>targetsOn(e.targets,d.date).calories!).length+
+          t(' días sobre meta manual',' days above manual target')+coverage(fixed.length):missing;
+      }
+      case 'energy':return p.group==='days'?s.mealDays+t(' días con comidas',' meal days')+coverage(s.mealDays):energy;
+      case 'sessions':return s.workoutCount?s.workoutCount+t(' sesiones',' sessions')+coverage(s.workoutDays):missing;
+      case 'steps':return s.stepDays?(total?ds.reduce((n,d)=>n+d.steps,0):s.averageSteps)+t(' pasos',' steps')+coverage(s.stepDays):missing;
+      case 'water':return s.waterDays?(total?ds.reduce((n,d)=>n+d.water,0):s.averageWater)+' ml'+coverage(s.waterDays):missing;
+      case 'weight':return s.weightChange===null?missing:'Δ '+s.weightChange+' kg'+coverage(s.measurements);
+      case 'protein':case 'fat':case 'carbs':{
+        const key=p.op;
+        const known=meals.filter(d=>d[key]!=null).sort((a,b)=>b[key]!-a[key]!);
+        if(!known.length)return missing;
+        return (p.group==='peak'?known[0].date+' · '+known[0][key]:
+          roundMacroGrams(known.reduce((n,d)=>n+d[key]!,0)/(total?1:known.length)))+' g'+coverage(known.length);
+      }
+      default:return [energy,s.weightChange===null?'':'Δ '+s.weightChange+' kg'+coverage(s.measurements),
+        s.workoutCount?s.workoutCount+t(' sesiones',' sessions')+coverage(s.workoutDays):'',
+        s.averageSteps?s.averageSteps+t(' pasos',' steps')+coverage(s.stepDays):'',
+        s.averageWater?s.averageWater+' ml'+coverage(s.waterDays):''].filter(Boolean).join(' · ');
+    }
+  };
+  const a=from!;
+  if(p.group==='weekend'){
+    const avg=(weekend:boolean)=>{
+      const days=rows.filter(d=>[0,6].includes(new Date(d.date+'T12:00Z').getUTCDay())===weekend);
+      const m=periodMetrics(days,days.map(d=>d.date));
+      return m.mealDays?m.averageCalories+' kcal ('+m.mealDays+' '+t('días','days')+')':missing;
+    };
+    return prefix+t('Promedio fin de semana ','Weekend mean ')+avg(true)+t(' · Laborables ',' · Weekdays ')+avg(false)+note;
+  }
+  const split=p.split??(p.group==='changes'&&lengthDays(a,p.hi)>1?
+    coachDates(p.hi,1,Math.floor(lengthDays(a,p.hi)/2)-1)[0]:undefined);
+  const describe=(lo:string,hi:string)=>lo+' – '+hi+' · '+stats(rows.filter(d=>lo<=d.date&&d.date<=hi),lo,hi);
+  return (split?title+' · '+describe(a,coachDates(split,1,1)[0])+' / '+describe(split,p.hi):prefix+stats(rows,a,p.hi))+note;
+}
+
+export async function retrieve(request:Request,user:string,text:string,zone:unknown,date:string,
+  tier:string|undefined,en:boolean,client?:CoachContext,windows:readonly number[]=[7]):Promise<{reply?:string;context?:CoachContext;note?:string}|undefined> {
+  const mode=process.env.CALORI_HISTORY_MODE;
+  const lab=mode==='lab'&&!process.env.VERCEL&&process.env.NODE_ENV==='test'&&!!process.env.NODE_TEST_CONTEXT
+    &&['localhost','127.0.0.1','[::1]'].includes(new URL(request.url).hostname);
+  if(mobileStagingContext()||(!lab&&mode!=='verified'))return;
+  const plan=tier??(lab?'ultra':'free');
+  const refuse={reply:en?'Cannot verify that range. Check dates, access and sync.':'No puedo verificar ese período. Revisá fechas, acceso y sincronización.'};
+  try {
+    const today=localDay(zone);
+    if(today!==date)return refuse;
+    const query=historyPlan(text,today);
+    if(query===null)return refuse;
+    const depth=plan==='pro'?7:lab?60:windows.includes(30)?30:windows.includes(14)?14:7;
+    const p:Plan=query??{op:'recent',lo:coachDates(today,depth)[0],hi:today,term:''};
+    if(!allowed(p,today,plan,lab)||(!lab&&lengthDays(p.lo,today)>depth))return refuse;
+    const {supabaseUrl,publishableKey}=apiSupabase();
+    const {op,lo,hi,term}=p;
+    const endpoint=lab?'https://history.invalid':supabaseUrl;
+    const res=await apiFetch(endpoint+'/rest/v1/rpc/calori_history_v1',{
+      method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
+      headers:{apikey:publishableKey,Authorization:request.headers.get('Authorization')!,'Content-Type':'application/json'},
+      body:JSON.stringify({op,lo,hi,term})});
+    if(res.status!==200)return refuse;
+    const e=evidence(await res.text(),p,user);
+    const note=en?' Local changes may still be syncing.':' Puede haber cambios locales sin sincronizar.';
+    if(query)return {reply:answer(p,e,en)+(client?note:'')};
+    const context=verifiedContext(e);
+    const differs=client&&(JSON.stringify(client.targets)!==JSON.stringify(context.targets)||
+      JSON.stringify(client.today.macros)!==JSON.stringify(context.today.macros)||
+      (['consumed','expenditure','target'] as const).some(k=>client.today[k]!==context.today[k])||
+      context.historyDays.slice(-depth).some((d,i)=>{
+        const local=client.historyDays.at(i-depth);
+        return (['weight','steps','water','calories','workoutCount','mealCount'] as const).some(k=>local?.[k]!==d[k]);
+      }));
+    return {context,note:differs?note:''};
+  } catch {return refuse;}
+}

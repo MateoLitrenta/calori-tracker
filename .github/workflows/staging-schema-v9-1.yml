@@ -1,7 +1,7 @@
 name: Calori staging schema rehearsal
 on:
   pull_request:
-    branches: [main, codex/ia1-reliability]
+    branches: [main, codex/ia1-reliability, codex/ia2b-metrics]
     paths:
       - '.github/workflows/staging-schema-v9-1.yml'
       - 'src/**'
