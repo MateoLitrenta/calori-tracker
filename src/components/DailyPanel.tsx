@@ -69,11 +69,11 @@ function newMealSchedule() {
   return { time: format(now, 'HH:mm'), type: mealTypeAtHour(now.getHours()), manualType: false };
 }
 
-type EstimateFailureKey = 'failed' | 'invalid' | 'session' | 'quota' | 'unavailable' | 'missingActivity' | 'missingMeal' | 'missingDuration';
+type EstimateFailureKey = 'format' | 'insufficientFood' | 'failed' | 'invalid' | 'session' | 'quota' | 'unavailable' | 'missingActivity' | 'missingMeal' | 'missingDuration';
 function estimateRecovery(error: unknown): { key: EstimateFailureKey; status?: number; retryAt?: number } {
   if (!(error instanceof AIRequestError)) return { key: 'failed' };
   const retryAt = error.retryAfterSeconds ? Date.now() + error.retryAfterSeconds * 1000 : undefined;
-  const key = error.status === 401 ? 'session' : error.status === 429 ? 'quota' : error.status === 400 ? 'invalid' : 'unavailable';
+  const key = error.code === 'provider_invalid_response' ? 'format' : error.code === 'insufficient_food' ? 'insufficientFood' : error.status === 401 ? 'session' : error.status === 429 ? 'quota' : error.status === 400 ? 'invalid' : 'unavailable';
   return { key, status: error.status, retryAt };
 }
 
@@ -669,7 +669,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         if (!mealName.trim()) setMealName(result.description);
       }
     } catch (error) {
-      if (session === estimateSessionRef.current) estimationFailed(error, 'mealEstimate', mealPhoto ? 'image' : 'text');
+      if (sameFoodInput()) estimationFailed(error, 'mealEstimate', mealPhoto ? 'image' : 'text');
     } finally { estimateBusyRef.current = false; setEstimating(false); }
   };
 

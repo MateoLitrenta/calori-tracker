@@ -144,3 +144,14 @@ export async function settleCommercialOperation(charge: CommercialCharge, usable
     if (usable) throw unavailable(charge.language);
   }
 }
+
+// The transcript already consumed the audio operation. Never fall back to a
+// second debit when its one-shot continuation is expired or raced another tab.
+export async function claimDictationTurn(userId: string, id: unknown, language: Language, days?: number, goals = false) {
+  if (typeof id !== 'string' || !uuid.test(id)) throw commercialError('commercial_invalid_operation', 400, language);
+  const result = await rpc('claim_dictation_turn', { p_user_id: userId, p_operation_id: id,
+    p_analysis_days: days ?? null, p_requires_goals: goals }, language);
+  if (result.outcome === 'duplicate') throw commercialError('commercial_duplicate', 409, language);
+  if (result.outcome === 'feature_unavailable') throw commercialError('commercial_feature_unavailable', 403, language);
+  if (result.outcome !== 'claimed') throw unavailable(language);
+}

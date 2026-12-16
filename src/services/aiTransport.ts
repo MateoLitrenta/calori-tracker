@@ -27,10 +27,10 @@ const failure = (language: Language, status: number, retryAfterSeconds?: number)
     : status === 429 ? 'quota_exceeded' : 'service_unavailable', retryAfterSeconds);
 };
 
-export interface AIRequestContext { expectedOwner?: string; signal?: AbortSignal }
+export interface AIRequestContext { expectedOwner?: string; signal?: AbortSignal; onDictation?: (id: string) => void }
 
 export async function requestAI(body: Record<string, unknown>, operationId = crypto.randomUUID(),
-  { expectedOwner, signal }: AIRequestContext = {}): Promise<any> {
+  { expectedOwner, signal, onDictation }: AIRequestContext = {}): Promise<any> {
   const language = body.language === 'en' ? 'en' : 'es';
   throwIfAborted(signal);
   let token: string | undefined;
@@ -61,6 +61,9 @@ export async function requestAI(body: Record<string, unknown>, operationId = cry
       const seconds = Number(response.headers.get('Retry-After'));
       const retryAfter = Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
       const code: unknown = payload?.code;
+      if (code === 'provider_invalid_response' && response.status === 502) {
+        throw new AIRequestError(aiMessages[language].format, 502, code);
+      }
       if (isCommercialError(code)) {
         if (ownerId && !usageChanged) notifyCommercialStatusChanged(ownerId);
         throw new AIRequestError(commercialCopy[language].errors[code], response.status, code, retryAfter);
@@ -68,6 +71,9 @@ export async function requestAI(body: Record<string, unknown>, operationId = cry
       throw failure(language, response.status, retryAfter);
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw failure(language, 502);
+    if (usageChanged && body.mode === 'transcribe' && typeof payload.transcript === 'string' && payload.transcript.trim()) {
+      onDictation?.(operationId);
+    }
     return payload;
   } catch (error) {
     if (error instanceof AIRequestError) throw error;

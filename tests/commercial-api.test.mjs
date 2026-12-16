@@ -55,6 +55,7 @@ function setup(t) {
             ...buckets, nextDailyReset: day + 'T00:00:00Z', nextMonthlyReset: day + 'T00:00:00Z',
           } });
         }
+        case 'claim_dictation_turn': return Response.json(mock.claim(params));
         case 'reserve_commercial_ai': mock.reserves.push(params); return Response.json(mock.reserve(params));
         case 'settle_commercial_ai': {
           mock.settlements.push(params);
@@ -234,4 +235,37 @@ test('unusable output releases the charge and lost settlement ACK can be retried
   assert.equal((await mock.request(meal)).status, 200);
   assert.deepEqual(mock.settlements[1], mock.settlements[2]);
   assert.equal(mock.calls.length, 2);
+});
+
+test('the paid voice continuation respects owner, replay and per-attempt telemetry without another debit', async t => {
+  const mock = setup(t);
+  mock.entitlements = pro;
+  const dictationId = randomUUID();
+  let claims = 0;
+  mock.claim = params => {
+    assert.equal(params.p_operation_id, dictationId);
+    return { outcome: ++claims === 1 ? 'claimed' : 'duplicate' };
+  };
+  const body = { ...conversation('Anotame una banana'), dictationId };
+  const clarification = await (await mock.request(body)).json();
+  assert.equal(clarification.pendingDictation, true);
+  assert.equal(claims,0);
+  body.messages.push({role:'bot',text:clarification.reply},{role:'user',text:'12:30'});
+  mock.provider = () => answer({reply:'Revisá tu propuesta.',actions:[{type:'add_meal',estimated:true,
+    payload:{dateStr:day,type:'Almuerzo',name:'Banana',calories:89,time:'12:30'}}]});
+  assert.equal((await mock.request(body)).status,200);
+  assert.equal((await mock.request(body)).status,409);
+  assert.equal(mock.calls.length,1);
+  assert.equal(mock.reserves.length,0);
+  assert.equal(mock.settlements.length,0);
+  assert.equal(mock.logs[1].tokens.total,112);
+});
+
+test('insufficient food is a recoverable non-chargeable result with measured provider cost', async t => {
+  const mock = setup(t);
+  mock.provider = () => answer({error:'Información insuficiente'});
+  assert.deepEqual(await (await mock.request({...meal,attachment:{kind:'image',mimeType:'image/jpeg',data:'YWJj'}})).json(),
+    {status:'insufficient_food'});
+  assert.equal(mock.settlements[0].p_usable_result,false);
+  assert.equal(mock.logs[0].providerAttempts[0].estimatedCostNanoUsd,60000);
 });

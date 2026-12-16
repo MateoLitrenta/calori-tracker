@@ -4,6 +4,7 @@ import { measureGeminiUsage, type GeminiUsageMeasurement } from './aiCost.ts';
 
 export type AIModality = 'text' | 'image' | 'audio';
 export interface AIRequestState {
+  insufficient?: boolean;
   startedAt: number;
   mode?: 'chat' | 'estimate' | 'transcribe';
   model?: GeminiModel;
@@ -14,7 +15,7 @@ export interface AIRequestState {
   totalTokens: number | null;
   thoughtsTokens?: number;
   usageReportedCalls: number;
-  commercial?: 'reserved' | 'consumed' | 'released' | 'uncertain';
+  commercial?: 'continuation' | 'reserved' | 'consumed' | 'released' | 'uncertain';
   providerAttempts?: (GeminiUsageMeasurement & { latencyMs: number; status: number | null; outcome: string })[];
 }
 
@@ -217,7 +218,7 @@ export function logAIRequest(state: AIRequestState, response: Response, code?: s
     result: response.ok ? 'ok' : 'error', category: code || (response.ok ? 'success' : 'invalid_response'),
     providerCalls: state.providerCalls, tokens: { prompt: state.promptTokens, output: state.outputTokens, total: state.totalTokens,
       ...(state.thoughtsTokens === undefined ? {} : { thoughts: state.thoughtsTokens }) },
-    commercialRequests: state.commercial ? 1 : 0, commercialConsumption: state.commercial ?? 'legacy_or_local',
+    commercialRequests: state.commercial && state.commercial !== 'continuation' ? 1 : 0, commercialConsumption: state.commercial ?? 'legacy_or_local',
     providerAttempts: state.providerAttempts ?? [],
     tokenCoverage: state.usageReportedCalls === 0 ? 'unavailable' : state.usageReportedCalls === state.providerCalls ? 'complete' : 'partial' }));
 }

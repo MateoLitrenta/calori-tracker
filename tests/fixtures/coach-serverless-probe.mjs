@@ -182,7 +182,7 @@ try {
   const serialized = JSON.stringify(result);
   for (const [index, parts] of [
     [{ text: serialized }],
-    [{ text: '{"reply":"Respuesta sintética."}' }],
+    [{ text: '{"reply":"Respuesta sintética.","actions":null}' }],
     [{ text: serialized.slice(0, 15) }, { text: serialized.slice(15) }],
   ].entries()) {
     providerOverride = { candidates: [{ finishReason: 'STOP', content: { parts } }],

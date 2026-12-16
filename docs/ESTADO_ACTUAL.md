@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.1 · Confiabilidad en revisión
+
+Sobre main con Android #154, IA.1 incorpora respuestas estructuradas, abstención en fotos, validación de propuestas, consultas deterministas y una continuación comercial del dictado ensayada localmente. La propuesta SQL requiere revisión antes de activar el flujo comercial. Se conservan la cadena hasta #164, iOS y los cupos vigentes. Sin nuevas llamadas reales ni despliegues. [Evidencia y matriz de revalidación](ia1-reliability.md)
+
 ## Etapa 8D.6B · App Links y correo PKCE de Android Beta en revisión
 
 El cierre físico de 8D.6B.3C fue aprobado para Android Beta interno. En el Samsung SM-A055M con Android 15, los enlaces originales de Mailtrap abrieron el APK de `a6c56a17151f72940ee34cf4f7cd96d224980831`. Los canjes PKCE de confirmación y recuperación devolvieron HTTP 200 en Supabase Staging. La contraseña anterior validada recibió HTTP 400 `invalid_credentials` después del cambio y la nueva recibió HTTP 200 para la misma cuenta. Reabrir el enlace consumido mostró el aviso de enlace no disponible, sin habilitar la recuperación ni crear otra sesión. Staging confirmó la persistencia de la sesión y la conservación del perfil y los datos. App Links conserva `verified` y la huella instalada coincide con la del APK firmado.

@@ -1212,7 +1212,8 @@ test('English Coach sends the selected language, keeps the draft and historical 
   harness.updateRecord = async (date, record) => { writes.push({ date, record }); return true; };
   get(element => element.type === 'form').props.onSubmit({ preventDefault() {} });
   await new Promise(setImmediate);
-  assert.equal(requested.at(-1), 'en');
+  assert.equal(requested[7], 'en');
+  assert.equal(requested[9], profile.user_id);
   assert.equal(requested[0].at(-1).text, draft);
   const markup = renderToStaticMarkup(view.render());
   assert.ok(!markup.includes(claim));

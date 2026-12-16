@@ -1,3 +1,4 @@
+import { remainingFromTotals } from './remainingCalories.ts';
 import { format } from 'date-fns';
 import type { ActivityLevel, DailyRecord, DailyRecordsMap, UserProfile } from '../types';
 import { createWeightResolver, resolveWeight } from './profileWeight.ts';
@@ -59,7 +60,7 @@ export const calculateDailyCalorieTarget = (profile: UserProfile, record?: Daily
   adjustedTarget(profile, calculateDailyExpenditure(profile, record, weight));
 
 export const getRemainingCalories = (record: DailyRecord | undefined, dailyTarget: number) =>
-  Math.round(dailyTarget - getCaloriesIngested(record));
+  remainingFromTotals(dailyTarget, getCaloriesIngested(record));
 
 export const getRemainingLabel = (remaining: number) =>
   remaining > 0 ? 'Restantes' : remaining < 0 ? 'Exceso' : 'Meta alcanzada';

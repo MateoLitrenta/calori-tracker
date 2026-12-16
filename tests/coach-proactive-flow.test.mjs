@@ -117,7 +117,7 @@ async function mountFlow(t, initial = trainingProfile(), goals = []) {
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const endpoint = `http://127.0.0.1:${server.address().port}/api/ai/chat`;
-  supabase.auth.getSession = async () => ({ data: { session: { access_token: token(state.store.user.id) } }, error: null });
+  supabase.auth.getSession = async () => ({ data: { session: { user: { id: state.store.user.id }, access_token: token(state.store.user.id) } }, error: null });
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/api/ai/chat') {
       const body = JSON.parse(options.body); state.clientBodies.push(body);

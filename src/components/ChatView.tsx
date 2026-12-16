@@ -215,6 +215,7 @@ function initialSuggestions(insight: ProactiveInsight) {
 }
 
 export interface CoachComposerDraft {
+  dictationId?: string;
   key: string;
   text: string;
   image: Blob | null;
@@ -428,6 +429,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const imageBusy = useRef(false);
   const returnFocusAfterImage = useRef(false);
   const dictation = useRef<CoachDictation | null>(null);
+  const dictationTurn = useRef<{ ownerDay: string; id: string } | null>(null);
   const voiceTake = useRef<VoiceTake | null>(null);
   const removeAudioNotice = useRef<(() => void) | null>(null);
   const audioBusy = useRef(false);
@@ -892,6 +894,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   }, [storageKey]);
 
   const restoreComposer = useCallback((draft: CoachComposerDraft) => {
+    dictationTurn.current = draft.dictationId ? { ownerDay: draft.key, id: draft.dictationId } : null;
     restoredSelection.current = draft;
     setInputValue(draft.text);
     if (draft.image) showDraftPhoto(draft.image);
@@ -911,6 +914,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     return () => {
       if (field.value || draftPhoto.current) {
         composerDraft.save({ key: storageKey, text: field.value, image: draftPhoto.current,
+          ...(dictationTurn.current?.ownerDay === storageKey ? { dictationId: dictationTurn.current.id } : {}),
           start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection, scrollTop: field.scrollTop });
       }
     };
@@ -1130,6 +1134,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!token) return;
     const editor = textInputRef.current;
     const submittedDraft: CoachComposerDraft | null = fromComposer ? {
+      ...(dictationTurn.current?.ownerDay === storageKey ? { dictationId: dictationTurn.current.id } : {}),
       key: storageKey, text, image: attachment ? pendingImage?.blob ?? null : null,
       start: editor?.selectionStart ?? text.length, end: editor?.selectionEnd ?? text.length,
       direction: editor?.selectionDirection ?? 'none', scrollTop: editor?.scrollTop ?? 0,
@@ -1175,10 +1180,14 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       const decision = !attachment && current.goalDecision
         ? decisionChoice ?? { token: current.goalDecision.token }
         : undefined;
+      const dictationId = fromComposer && !attachment && dictationTurn.current?.ownerDay === storageKey
+        ? dictationTurn.current.id : undefined;
+      if (fromComposer) dictationTurn.current = null;
       const response = await generateAIResponse(newHistory, systemPrompt, todayStr, attachment, coachContext, observationId,
-        { conversationId: conversation.getGoalConversationId(), decision }, language);
+        { conversationId: conversation.getGoalConversationId(), decision }, language, dictationId, userId);
       receivedResponse = true;
       if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;
+      if (dictationId && response.pendingDictation) dictationTurn.current = { ownerDay: storageKey, id: dictationId };
       // Prepare model-supplied titles only once. Edits and retries must retain
       // the exact name the person reviewed, including an intentionally short one.
       // A receipt-backed replay keeps the historical title so changing the
@@ -1355,7 +1364,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       if (signal.aborted) return;
       if (!data) throw new Error(copy.error.audioEmpty);
       const transcript = await transcribeAudio({ kind: 'audio', mimeType: result.type, data }, currentLanguage.current,
-        { expectedOwner: userId, signal });
+        { expectedOwner: userId, signal, onDictation: id => {
+          if (!signal.aborted) dictationTurn.current = { ownerDay: storageKey, id };
+        } });
       if (signal.aborted) return;
       setInputValue(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + transcript);
       focusAfterDictation('input', selection);
@@ -1865,7 +1876,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             aria-label={copy.compose.message}
             rows={1}
             value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
+            onChange={(e) => { if (!e.target.value.trim()) dictationTurn.current = null; setInputValue(e.target.value); }}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
                 e.preventDefault();
