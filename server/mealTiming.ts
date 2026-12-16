@@ -82,11 +82,24 @@ function foods(text: string) {
   return (normalize(text).match(foodNames) ?? []).map(word => word.replace(/s$/, ''));
 }
 
+// Reattach quantities only when the returned name independently covers the same foods.
+// Never use the prompt itself to prove that a missing or swapped meal was recognized.
+export function mentionsFood(text:string) {
+  return foods(text).length>0 || /\b(?:arroz|rice|pollo|chicken|sandwich)\b/.test(normalize(text));
+}
+
+export function sameMealFoods(source:string, label:string) {
+  const requested=foods(source),proposed=foods(label);
+  return requested.length>0&&requested.every(w=>proposed.includes(w))&&proposed.every(w=>requested.includes(w));
+}
+
 export function missingMealItems(timing: NonNullable<ReturnType<typeof mealTiming>>, actions: DataAction[]) {
   if (!timing.parts || actions.length !== timing.parts.length) return false;
   return actions.some(({ payload }, index) => {
     const present = foods(String(payload.name) + ' ' + String(payload.details ?? ''));
-    return foods(timing.parts![index]).some(item => !present.includes(item));
+    const requested=foods(timing.parts![index]);
+    return requested.some(item=>!present.includes(item))||present.some(item=>
+      !requested.includes(item)&&timing.parts!.some(part=>foods(part).includes(item)));
   });
 }
 

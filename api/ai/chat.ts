@@ -1,9 +1,10 @@
+import { protectedReply, trainingAdvice, unsafeSuggestion, unsupportedEnergy } from '../../server/replyPolicy.ts';
 import { route, interpret, interpretationInstruction } from '../../server/conversation.ts';
 import { seal, openDraft, revise, estimatedDraft, preview, type Draft } from '../../server/mealRevision.ts';
-import { declaration, conflicts, sessionFoods, unverifiedClaim } from '../../server/coachMemory.ts';
+import { sessionExclusion, memoryBoundary, declaration, conflicts, sessionFoods, unverifiedClaim } from '../../server/coachMemory.ts';
 import { coachFact, calendarQuestion, weeklySessionsQuestion } from '../../server/coachFacts.ts';
-import { timesIn, mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
-import { decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
+import { mentionsFood, sameMealFoods, timesIn, mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
+import { mealOnlySchema, decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
 import { validActions, isValidDateStr } from '../../src/lib/coachActions.ts';
 import { goalRequestActivity } from '../../server/coachGoalLanguage.ts';
 import { WORKOUT_GOAL_ACTIVITIES } from '../../src/utils/workoutCategories.ts';
@@ -467,6 +468,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         return json({ ...result, actions: [], presentation: 'none' });
       }
     }
+    const protection=protectedReply(lastMessage.text,en);
+    if(protection)return json({reply:protection,actions:[],presentation:'none'});
     const goalMessages = body.messages.slice(-MAX_MESSAGES * 2);
     const goalHistory = supersededGoalDecision ? [lastMessage] : goalMessages.every(isValidMessage) ? goalMessages : validMessages;
     const recall = !attachment && goalProposalRecallQuery(lastMessage.text);
@@ -481,11 +484,12 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       !/\b(?:objetivos?|metas?|goals?|guardar|registrar|save|record)\b/i.test(lastMessage.text);
     const scopeRequest = !attachment && !planningOnly ? goalScopeRequest(goalHistory) : undefined;
     const explicitGoal = !attachment ? workoutGoalConversation(scopeRequest?.messages ?? goalHistory, goalsToday, language) : undefined;
-    const goalCreation = !attachment && !planningOnly && (!!explicitGoal || !!scopeRequest || goalCreationInProgress(goalHistory));
+    const coaching = !attachment && trainingAdvice(lastMessage.text);
+    const goalCreation = !attachment && !coaching && !planningOnly && (!!explicitGoal || !!scopeRequest || goalCreationInProgress(goalHistory));
 
     // A residual observation reference must never turn an explicit registration
     // request into advice or discard its existing confirmation flow.
-    const registrationRequest = !goalCreation && (englishRecordRequest(lastMessage.text) || /\b(?:registra(?:me|lo|la|los|las)?|anota(?:me|lo|la|los|las)?|carga(?:me|lo|la|los|las)?|agrega(?:me|lo|la|los|las)?|guarda(?:me|lo|la|los|las)?)\b|\b(?:quiero|necesito|podes|puedes|podrias|ayudame a)\b.*\b(?:registrar|anotar|cargar|agregar|guardar)\b/iu.test(lastMessage.text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+    const registrationRequest = !goalCreation && !/\badd up\b/i.test(lastMessage.text) && (englishRecordRequest(lastMessage.text) || /\b(?:registra(?:me|lo|la|los|las)?|anota(?:me|lo|la|los|las)?|carga(?:me|lo|la|los|las)?|agrega(?:me|lo|la|los|las)?|guarda(?:me|lo|la|los|las)?)\b|\b(?:quiero|necesito|podes|puedes|podrias|ayudame a)\b.*\b(?:registrar|anotar|cargar|agregar|guardar)\b/iu.test(lastMessage.text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
       || /^(?:recien\b|acabo de\b|comi\b|cene\b|almorce\b|desayune\b|merende\b|tome\b|bebi\b|entrene\b|jugue\b|hice\b|termine\b|me pese\b)/iu.test(lastMessage.text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
     const proactiveDiscussion = typeof body.proactiveInsightId === 'string' && !attachment && !registrationRequest;
     const goalCancellation = !attachment && isGoalCancellationRequest(lastMessage.text);
@@ -507,6 +511,10 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const readOnly=(reply:string,draft?:Draft)=>json({reply,actions:[],presentation:'none',
       ...(draft?{mealDraft:seal(draft,scope)}:{}),...(draft&&body.dictationId&&!state.providerCalls?{pendingDictation:true}:{})});
     const clarify=en?'Which meal, quantity and time do you mean?':'¿Qué comida, cantidad y hora querés usar?';
+    if(!attachment&&/\b(?:no (?:lo |la |me )?(?:registres|anotes|cargues)|(?:don't|do not|never) (?:log|record|add))\b/i.test(lastMessage.text))
+      return readOnly(en?'Understood. I did not record it.':'Entendido. No lo registré.');
+    if(!attachment&&/^(?:anot[aá]|registr[aá]|log|record)(?:me)? (?:eso|that)(?: mismo| again)?[.!]?$/i.test(lastMessage.text.trim())&&validMessages.length===1)
+      return readOnly(en?'Which food or activity do you mean?':'¿Qué comida o actividad querés anotar?');
     const prior=openDraft(body.mealDraft,scope);
     if(body.mealDraft!==undefined&&!prior&&!attachment&&intent.kind==='default')return readOnly(clarify);
     if(!attachment&&!goalCreation&&!goalCancellation&&!body.goalDecision&&!withholdsRecordConsent(lastMessage.text)){
@@ -515,6 +523,9 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       if(next!==undefined){
         if(capabilities&&!capabilities.coach)throw commercialError('commercial_feature_unavailable',403,language);
         if(!next)return readOnly(clarify,seed);
+        if(seed?.name.includes(' + ')&&/^(?:al horno|a la plancha|baked|grilled)[.!]?$/i.test(lastMessage.text.trim()))
+          return readOnly(en?'Which ingredient did you prepare that way, or was it the whole dish?':
+            '¿Qué ingrediente preparaste así, o fue todo el plato?',seed);
         if(prior?.revision!==undefined){
           if(!memoryEnabled())return readOnly(clarify);
           const current=await memoryRPC(request,userId,{op:'use',topic:'food'});
@@ -523,7 +534,10 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         if (!next.time) {
           const serving = next.factor === 0.5 ? (en ? ' · half a serving' : ' · media porción')
             : next.factor ? ' × ' + next.factor : '';
-          return readOnly(next.name + serving + ' · ' + (en ? 'What time was it?' : '¿A qué hora fue?'), next);
+          const question=next.factor
+            ? (en?'What time was it?':'¿A qué hora fue?')
+            : (en?'Is this the dish and a similar portion? What time was it?':'¿Confirmás el plato y una porción similar? ¿A qué hora fue?');
+          return readOnly(next.name + serving + ' · ' + question, next);
         }
         let updated=next;
         if(!next.kcal){
@@ -534,7 +548,12 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
             generationConfig:{...config.generationConfig,...(gemini.model==='gemini-3.5-flash-lite'?{responseJsonSchema:outputSchemas.meal}:{})}
           })});
           const fresh=estimatedDraft(next,decodeAnswer(await response.json()));
-          if(!fresh){state.insufficient=true;return readOnly(clarify,next);}
+          if(!fresh){
+            state.insufficient=true;
+            state.rejection='dish_mismatch';
+            return readOnly(en?'I could not verify this dish. What ingredients and serving size did you have?':
+              'No pude verificar el plato. ¿Qué ingredientes y qué tamaño de porción tenía?',next);
+          }
           updated=fresh;
         }
         const actions=preview(updated,body.today,en);
@@ -543,10 +562,14 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       }
     }
     if(memory.reply)return readOnly(memory.reply,memory.reference);
+    if(!attachment&&sessionExclusion(validMessages))
+      return readOnly(en?'I will avoid that food in this chat. Nothing was saved.':'Voy a evitar ese alimento en este chat. No se guardó.');
     const currentPreference=declaration(lastMessage.text);
     if(!attachment&&currentPreference?.category==='food')
       return readOnly(en?'I can use that in this chat. It was not saved.':'Lo tendré en cuenta en este chat. No se guardó.');
-    const session=!memoryEnabled()||memory.sessionOnly||memory.revision===undefined?sessionFoods(validMessages):[];
+    const session=!memoryEnabled()||memory.sessionOnly||memory.revision===undefined
+      ?sessionFoods(validMessages)
+      :sessionFoods(validMessages.filter(m=>!declaration(m.text)));
     const optionalData=session.length
       ? JSON.stringify([...session,...(memory.context?JSON.parse(memory.context):[])].slice(0,8))
       : memory.context;
@@ -622,7 +645,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     } : undefined;
 
     {
-      const safeMessages=adviceOnly?[lastMessage]:validMessages;
+      const reset=validMessages.findLastIndex(m=>m.role==='user'&&memoryBoundary(m.text));
+      const safeMessages=adviceOnly||reset===validMessages.length-1?[lastMessage]:validMessages.slice(reset+1);
 
       const contents = safeMessages.map((message, index) => ({
         role: message.role === 'bot' ? 'model' : 'user',
@@ -639,7 +663,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
 
       const payload: Record<string, unknown> = {
         contents,
-        generationConfig: goalCreation ? gemini.generationConfig : structured(outputSchemas.chat)
+        generationConfig: goalCreation ? gemini.generationConfig : structured(timing?.times?mealOnlySchema:outputSchemas.chat)
       };
 
       const [beforeYesterday, yesterday, today] = coachDates(body.today, 3);
@@ -673,7 +697,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
 
       const immediateTime = attachment || habitQuery ? undefined : immediateRequestTime(validMessages, body.today);
       let result;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      {
         const response = await callGemini(
           gemini.url,
           {
@@ -703,23 +727,56 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
 
         const data = await response.json() as any;
 
+        if(data?.candidates?.[0]?.finishReason==='MAX_TOKENS'&&/"water"\s*:\s*\d+\.\d{7,}$/.test(extractGeminiResponseText(data))){
+          state.rejection='truncated_output';state.insufficient=true;
+          return readOnly(en?'The answer was cut short. Nothing was saved. Split the request or enter it manually.':'La respuesta quedó incompleta. No guardé nada. Podés dividir el pedido o anotarlo manualmente.');
+        }
         result = decodeAnswer(data);
         if (typeof result.reply !== 'string' || !result.reply.trim()) throw formatError();
-        if (result.interpretation!==undefined){
-          const selected=interpret(result.interpretation,lastMessage.text,body.today);
-          if(!selected||attachment||registrationRequest||adviceOnly||result.actions?.length||result.goalProposal||result.goalProposals?.length){
+        const hasGoals=result.goalProposal!=null||result.goalProposals?.length;
+        const modelIntent=coachObject(result.interpretation).primary;
+        const reading=modelIntent==='read'||modelIntent==='compare';
+        const hasActions=Array.isArray(result.actions)&&result.actions.length>0;
+        if(!attachment&&result.interpretation!==undefined&&!explicitGoalOperation){
+          if(!reading&&!hasActions&&!adviceOnly&&!coaching&&!registrationRequest&&!timing&&
+              !['recommend','clarify','preference','other','correct','record'].includes(String(modelIntent))){
+            state.rejection='unverified_reply';state.insufficient=true;
+            return readOnly(en?'Which food, activity or metric should I check?':'¿Qué comida, actividad o dato querés revisar?');
+          }
+          // Metadata can narrow a read. It cannot grant write authority.
+          if(hasGoals||hasActions&&(!registrationRequest&&!timing||reading||
+              (!timing&&modelIntent!=='record'&&modelIntent!=='correct'))){
             state.insufficient=true;
-            return readOnly(en?'Could you clarify the request?':'¿Podés precisar qué querés consultar?');
+            return readOnly(en?'Do you want a summary or a new entry?':'¿Querés consultar tus datos o preparar un registro nuevo?');
+          }
+          if(!hasActions&&!reading&&(!Array.isArray(result.actions)||conflicts(result.reply,optionalData)||promisesGoalConfirmation(result.reply))){
+            state.insufficient=true;
+            return readOnly(copy.invalidPlan);
+          }
+        }
+        if(!attachment&&reading&&registrationRequest){
+          state.insufficient=true;
+          return readOnly(en?'Do you want to check your logs or add an entry?':'¿Querés revisar tus registros o agregar uno nuevo?');
+        }
+        if (!attachment && reading && !registrationRequest && !timing && !adviceOnly && !coaching && !explicitGoalOperation){
+          const selected=interpret(result.interpretation,lastMessage.text,body.today);
+          if(!selected||hasActions||hasGoals){
+            state.insufficient=true;
+            return readOnly(en?'Which metric and date range should I check?':'¿Qué dato y qué período querés revisar?');
           }
           const resolved=await retrieve(request,userId,'',body.timeZone,body.today,
             capabilities&&(!capabilities.coach||!capabilities.analysisDays.includes(7))?'free':entitlements?.plan,en,coachContext,capabilities?.analysisDays,selected);
-          if(!resolved?.reply)state.insufficient=true;
+          if(!resolved?.reply||resolved.unavailable){state.insufficient=true;state.rejection='unverified_reply';}
           return readOnly(resolved?.reply??(en?'Cannot verify this period.':'No puedo verificar este período.'));
         }
         if(attachment?.kind==='image'&&result.actions?.length&&
           result.quantityEvidence!=='visible'&&!((result.quantityEvidence==='supplied'||result.quantityEvidence===undefined)&&suppliedAmount(lastMessage.text))){
           state.insufficient=true;
           return readOnly(portionQuestion);
+        }
+        if(!(proactiveDiscussion&&currentObservation&&hasActions)&&!attachment&&!hasGoals&&unsafeSuggestion(result.reply)){
+          state.rejection='unverified_reply';state.insufficient=true;
+          return readOnly(en?'I could not verify this suggestion. Please review your request.':'No pude verificar esa sugerencia. Revisá el pedido antes de continuar.');
         }
         if(!proactiveDiscussion&&unverifiedClaim(result.reply)&&!result.goalProposal&&!result.goalProposals?.length){
           state.insufficient=true;
@@ -728,15 +785,34 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         // An omitted list can only represent pure advice. Never infer an action.
         if (!Object.hasOwn(result, 'actions') && !attachment && !registrationRequest && !goalCreation && !goalCancellation &&
             Object.keys(result).every(key => key === 'reply' || key === 'presentation')) result.actions = [];
-        if(adviceOnly){
+        if((adviceOnly||coaching)&&!explicitGoalOperation){
+          if(promisesGoalConfirmation(result.reply)||unsupportedEnergy(result.reply,coachContext?.today.calories,coachContext?.targets?.calories)){
+            state.rejection='unverified_reply';
+            state.insufficient=true;
+            return readOnly(copy.invalidPlan);
+          }
           if(!Array.isArray(result.actions)||result.actions.length||result.goalProposal||result.goalProposals?.length){state.insufficient=true;return readOnly(copy.invalidPlan);}
           if(conflicts(result.reply,optionalData)){
             state.insufficient=true;
             return readOnly(en?'This option conflicts with your preferences. What other ingredients do you have?':'La opción contradice tus preferencias. ¿Qué otros ingredientes tenés?');
           }
+          const context=verified?.context;
+          if(adviceOnly&&/hoy|today|almuerzo|lunch|lo que com[ií]|what i ate|volviendo a la comida|back to food/i.test(lastMessage.text)&&context&&verified?.foods?.length&&context.today.calories!=null){
+            const consumed=context.today.calories, goal=context.targets?.calories;
+            const reference=(en?'Logged today':'Hoy registraste')+' · '+verified.foods.join(', ')+' · '+consumed+' kcal'+
+              (goal?(en?' · Daily target ':' · Meta diaria ')+goal+' kcal':'');
+            return readOnly(reference+'\n\n'+result.reply+(verified?.note??''));
+          }
           return readOnly(result.reply);
         }
         if (!Array.isArray(result.actions)) throw formatError();
+        if(hasActions&&result.interpretation!==undefined&&!attachment&&!timing){
+          const food=mentionsFood(lastMessage.text);
+          if(food&&result.actions.some((a:unknown)=>coachObject(a).type!=='add_meal')){
+            state.insufficient=true;
+            return readOnly(en?'Which items should be included in the meal?':'¿Qué ingredientes querés incluir en la comida?');
+          }
+        }
         if (!attachment && result.actions.length && withholdsRecordConsent(lastMessage.text)) {
           return json({ reply: copy.noWrite, actions: [], presentation: 'none' });
         }
@@ -752,21 +828,16 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
         // A habit recommendation is evidence/interpretation, never permission
         // to create records. Explicit registration requests keep their flow.
-        if (goalContextRequested || (habitInsights && habitQuery)) {
+        if (!timing && !registrationRequest && (goalContextRequested || (habitInsights && habitQuery))) {
           if (actionableQuery && result.actions.length > 0 && /\b(?:entry|record|saved|logged)\b|\bregistro\b|\b(?:guard[eé]|registr[eé]|cargu[eé])\b/iu.test(result.reply)) {
             result.reply = copy.invalidPlan;
           }
           result.actions = [];
         }
         if (immediateTime && result.actions.length === 0 && asksForRecordTime(result.reply)) {
-          if (attempt === 0) {
-            payload.systemInstruction = { parts: [{ text: (payload.systemInstruction as { parts: { text: string }[] }).parts[0].text
-              + `\nCorrección obligatoria para esta solicitud pendiente de HOY: la hora ya está resuelta por inmediatez: ${immediateTime}. No preguntes la hora. Completá la acción si tenés el resto de datos, o preguntá únicamente los datos NO temporales que falten. Conservá esa hora original y estimated=true cuando estimes calorías.` }] };
-            continue;
-          }
+          state.rejection='redundant_time';state.insufficient=true;
           return json({ reply: interpolate(copy.timeKnown, { time: immediateTime }), actions: [], presentation: 'none' });
         }
-        break;
       }
       if (attachment?.kind === 'image' && ['📷 Foto de comida', '📷 Meal photo'].includes(lastMessage.text)) {
         return json({ reply: result.reply, actions: [], presentation: 'none' });
@@ -791,7 +862,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           if(p.dateStr!==timing.date)throw formatError();
           if(timing.parts.length!==timing.times.length&&p.time!==timing.times[i])throw formatError();
           p.time=timing.times[i];
-          if(typeof p.pace==='string'&&!p.details&&p.pace.length<=400)p.details=p.pace;
+          if(!p.details&&typeof p.name==='string'&&sameMealFoods(timing.parts[i]??'',p.name)&&/\b(?:dos|tres|cuatro|two|three|four|punado|handful|\d+\s*(?:ml|g|gramos|grams))\b/.test(timing.parts[i]??'')&&timing.parts.length===timing.times.length&&timing.parts[i].length<=400)
+            p.details=timing.parts[i].trim();
           for(const key of ['pace','duration','weight','steps','distance','water'])delete p[key];
         }
         result.reply=en?'Review the meals and times before confirming.':'Revisá las comidas y las horas antes de confirmar.';
@@ -800,10 +872,10 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         if (!action || typeof action !== 'object' || !['add_meal', 'add_workout', 'set_steps', 'add_water', 'set_weight'].includes(action.type)) continue;
         const actionDate = action.payload?.dateStr;
         if (!isValidDateStr(actionDate) || actionDate > body.today) {
-          return json({ reply: copy.future, actions: [], presentation: 'none' });
+          state.rejection='invalid_date';state.insufficient=true;return json({ reply: copy.future, actions: [], presentation: 'none' });
         }
         if (actionDate !== body.today && action.type !== 'add_meal' && action.type !== 'add_workout') {
-          return json({ reply: copy.todayOnly, actions: [], presentation: 'none' });
+          state.rejection='invalid_date';state.insufficient=true;return json({ reply: copy.todayOnly, actions: [], presentation: 'none' });
         }
       }
       // Also protect explicit clocks on captions and dishes outside the local food vocabulary.
@@ -838,6 +910,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
       }
       if (missing.length) {
+        state.rejection='missing_fields';state.insufficient=true;
         return json({ reply: interpolate(copy.question, { fields: missing.join('; ') }), actions: [], presentation: 'none' });
       }
       if (attachment?.kind === 'image') {
@@ -850,6 +923,10 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
       }
       if (result.actions.length) {
+        if(result.actions.some((a:unknown)=>{
+          const action=coachObject(a),p=coachObject(action.payload);
+          return action.type==='add_water'&&!Number.isSafeInteger(p.water);
+        }))throw formatError();
         const actions = validActions(result.actions, body.today);
         if (actions.length !== result.actions.length ||
             new Set(actions.map(action => action.payload.dateStr)).size !== 1 ||
@@ -906,7 +983,7 @@ export default {
       }
       response.headers.set('X-Calori-Usage-Changed', '1');
     }
-    logAIRequest(state, response, state.insufficient ? (state.mode === 'chat' ? 'incomplete_meal' : 'insufficient_food') : code);
+    logAIRequest(state, response, state.insufficient ? (state.mode === 'chat' ? (state.rejection??'incomplete_meal') : 'insufficient_food') : code);
     return response;
   }
 };

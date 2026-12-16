@@ -136,27 +136,11 @@ test('resolved requests, new requests and conversational topics cannot reuse an 
   }
 });
 
-test('video regression retries only a redundant time question and returns the proposal with original time', async t => {
-  const model = mockModel(t, [{ reply: '¿A qué hora te tomaste el café?', actions: [] }, proposal(meal())]);
-  const { status, body } = await model.request([user('recien me tome un cafe')]);
-  assert.equal(status, 200);
-  assert.equal(model.calls.length, 2);
-  assert.equal(body.reply, 'Te propongo este registro.');
-  assert.equal(body.actions[0].payload.time, '10:15');
-  assert.equal(body.presentation, 'none');
-  assert.match(model.calls[0].contents[0].parts[0].text, /Inmediatez explícita: sí/);
-  const correction = model.calls[1].systemInstruction.parts[0].text;
-  assert.match(correction, /la hora ya está resuelta por inmediatez: 10:15/);
-  assert.match(correction, /No preguntes la hora/);
-  assert.match(correction, /datos NO temporales/);
-  assert.match(correction, /Nunca le pidas al usuario que estime calorías\./);
-  assert.match(correction, /tampoco digas “registraré”/);
-});
-
-test('one corrective retry maximum: a second time question is never shown to the user', async t => {
+test('no paid corrective retry: a second time question is never shown to the user', async t => {
   const model = mockModel(t, [{ reply: '¿Me indicás la hora?', actions: [] }]);
   const { body } = await model.request([user('recien me tome un cafe')]);
-  assert.equal(model.calls.length, 2);
+  assert.equal(model.calls.length, 1);
+  assert.match(model.calls[0].contents[0].parts[0].text, /Inmediatez explícita: sí/);
   assert.deepEqual(body.actions, []);
   assert.equal(body.presentation, 'none');
   assert.ok(!body.reply.includes('¿'));

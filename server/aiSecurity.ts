@@ -5,6 +5,7 @@ import { measureGeminiUsage, type GeminiUsageMeasurement } from './aiCost.ts';
 export type AIModality = 'text' | 'image' | 'audio';
 export interface AIRequestState {
   insufficient?: boolean;
+  rejection?: 'invalid_date'|'missing_fields'|'truncated_output'|'redundant_time'|'dish_mismatch'|'unverified_reply';
   startedAt: number;
   mode?: 'chat' | 'estimate' | 'transcribe';
   model?: GeminiModel;

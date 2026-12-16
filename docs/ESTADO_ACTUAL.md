@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.2E.1C · Procesamiento conversacional en revisión
+
+Draft dependiente de #169. [Cambios, regresiones y límites de la reproducción](ia2e1c-processing.md). Se mantiene Flash-Lite. Evidencia y evaluación privadas, sin llamadas adicionales. El cambio de esquema y los contextos divergentes requieren validación real posterior. Mantener desactivadas las propuestas remotas.
+
 ## IA.2E.1 · Comprensión conversacional en laboratorio
 
 Draft dependiente de #168. [Auditoría, diseño, pruebas y costos](ia2e1-conversation.md). Reserva de 25/30 en intención y respuesta verificable con dobles, por debajo de objetivos. Mantener desactivadas las propuestas remotas. Sin nuevas generaciones reales, cambios de modelo ni cambios comerciales.

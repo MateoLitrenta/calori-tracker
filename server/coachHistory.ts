@@ -45,6 +45,9 @@ export function verifiedContext(e:Evidence) {
 }
 
 const label=(s:string)=>s?.replace(/[<>\u0000-\u001f]/g,' ').slice(0,120);
+function groupedMeals(p:Plan){
+  return p.op==='foods'&&(p.group==='weekend'||p.term==='lunch'||p.term==='dinner');
+}
 export function answer(p:Plan,e:Evidence,en:boolean) {
   const t=(es:string,english:string)=>en?english:es;
   const missing=t('Sin evidencia registrada.','No recorded evidence.');
@@ -53,10 +56,54 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
   if(!from&&p.op!=='goals')return missing;
   const prefix=title+' · '+(from??t('inicio','start'))+' – '+p.hi+' · ';
   const rows=e.days;
+  if(p.view==='balance'){
+    const goal=targetsOn(e.targets,p.hi).calories;
+    const energy=rows[0]?.calories;
+    if(goal==null||energy==null)return prefix+missing;
+    return prefix+energy+' / '+goal+' kcal · '+Math.abs(Math.round(goal-energy))+' kcal '+
+      (goal>=energy?t('restantes según lo registrado','remaining based on logs'):t('por encima de la meta','above target'));
+  }
+  if(p.view==='elapsed'){
+    const day=rows.filter(r=>r.workoutCount>0).at(-1);
+    return prefix+(!day?missing:day.date+' · '+(lengthDays(day.date,p.hi)-1)+t(' días desde el último registro de entrenamiento.',' days since the last logged workout.'));
+  }
+  if(p.view==='difference'){
+    if(rows.length!==2||rows.some(d=>!d.steps))return prefix+missing;
+    return prefix+rows.map(d=>d.date+' · '+d.steps+t(' pasos',' steps')).join(' / ')+
+      (rows[0].steps===rows[1].steps?t(' · Empate',' · Tie'):' · ↑ '+(rows[0].steps>rows[1].steps?rows[0]:rows[1]).date);
+  }
+  if(p.view==='strength'){
+    const count=rows.filter(d=>d.workouts.some(w=>/^(fuerza|strength)$/i.test(w.activity))).length;
+    return prefix+(count?count+t(' días con fuerza registrada',' logged strength days'):missing);
+  }
+  if(p.view==='lastVenue'||p.view==='exception'||p.view==='missingMacros'||groupedMeals(p)){
+    const totals=new Map<string,number>();
+    const results:string[]=[];
+    for(const d of rows){
+      if(d.mealCount!==d.meals.length)return missing;
+      for(const m of d.meals){
+        const name=label(m.name).toLowerCase();
+        if(groupedMeals(p)){
+          if(p.term==='lunch'&&!/^(almuerzo|lunch)$/i.test(m.type))continue;
+          if(p.term==='dinner'&&!/^(cena|dinner)$/i.test(m.type))continue;
+          if(p.group==='weekend'&&![0,6].includes(new Date(d.date+'T12:00Z').getUTCDay()))continue;
+          if(name)totals.set(name,(totals.get(name)??0)+1);
+        }else if(p.view==='lastVenue'){
+          if(name.endsWith(' en '+p.term)||name.endsWith(' at '+p.term))results.push(d.date+' · '+name);
+        }else if(/^(almuerzo|lunch)$/i.test(m.type)){
+          if(p.view==='missingMacros'?[m.proteinG,m.carbsG,m.fatG].some(n=>n==null):name!==p.term)
+            results.push(d.date+' · '+name);
+        }
+      }
+    }
+    if(groupedMeals(p))return prefix+(p.term?p.term+' · ':'')+([...totals].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([s,n])=>s+' × '+n).join(', ')||missing);
+    if(p.view==='missingMacros')return prefix+t('Macros incompletos · ','Incomplete macros · ')+(results.slice(-5).join(' / ')||missing);
+    return prefix+(results.slice(p.view==='lastVenue'?-1:-5).join(' / ')||missing);
+  }
   if(p.term&&p.op!=='foods')return prefix+(e.last??missing);
   if(p.op==='foods')return prefix+(e.top.map(v=>label(v.label)+' × '+v.n).join(', ')||missing);
   if(p.op==='goals')return prefix+(e.awards.map(g=>g.day+' '+g.type+' '+g.registered+'/'+g.target).join(', ')||missing);
-  if(p.op==='meals')return prefix+(rows[0]?.meals.slice(0,12).map(m=>label(m.name)||'—').join(', ')||missing)+
+  if(p.op==='meals')return prefix+(rows[0]?.meals.slice(0,12).map(m=>(label(m.name)||'—')+(m.time?' · '+m.time:'')).join(', ')||missing)+
     ((rows[0]?.mealCount??0)>12?t(' (lista parcial)',' (partial list)'):'');
   if(p.point){
     const dist=(d:Row)=>Math.abs(Date.parse(d.date)-Date.parse(p.point!));
@@ -77,7 +124,12 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
         return fixed.length?fixed.filter(d=>d.calories!>targetsOn(e.targets,d.date).calories!).length+
           t(' días sobre meta manual',' days above manual target')+coverage(fixed.length):missing;
       }
-      case 'energy':return p.group==='days'?s.mealDays+t(' días con comidas',' meal days')+coverage(s.mealDays):energy;
+      case 'energy':
+        if(p.group==='peak'){
+          const peak=meals.slice().sort((x,y)=>y.calories!-x.calories!)[0];
+          return peak?peak.date+' · '+peak.calories+' kcal'+coverage(meals.length):missing;
+        }
+        return p.group==='days'?s.mealDays+t(' días con comidas',' meal days')+coverage(s.mealDays):energy;
       case 'sessions':return s.workoutCount?s.workoutCount+t(' sesiones',' sessions')+coverage(s.workoutDays):missing;
       case 'steps':return s.stepDays?(total?ds.reduce((n,d)=>n+d.steps,0):s.averageSteps)+t(' pasos',' steps')+coverage(s.stepDays):missing;
       case 'water':return s.waterDays?(total?ds.reduce((n,d)=>n+d.water,0):s.averageWater)+' ml'+coverage(s.waterDays):missing;
@@ -111,13 +163,13 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
 }
 
 export async function retrieve(request:Request,user:string,text:string,zone:unknown,date:string,
-  tier:string|undefined,en:boolean,client?:CoachContext,windows:readonly number[]=[7],selected?:Plan,advisory=false):Promise<{reply?:string;context?:CoachContext;foods?:string[];note?:string}|undefined> {
+  tier:string|undefined,en:boolean,client?:CoachContext,windows:readonly number[]=[7],selected?:Plan,advisory=false):Promise<{unavailable?:boolean;reply?:string;context?:CoachContext;foods?:string[];note?:string}|undefined> {
   const mode=process.env.CALORI_HISTORY_MODE;
   const lab=mode==='lab'&&!process.env.VERCEL&&process.env.NODE_ENV==='test'&&!!process.env.NODE_TEST_CONTEXT
     &&['localhost','127.0.0.1','[::1]'].includes(new URL(request.url).hostname);
   if(mobileStagingContext()||(!lab&&mode!=='verified'))return;
   const plan=tier??(lab?'ultra':'free');
-  const refuse={reply:en?'Cannot verify that range. Check dates, access and sync.':'No puedo verificar ese período. Revisá fechas, acceso y sincronización.'};
+  const refuse={unavailable:true,reply:en?'Cannot verify that range. Check dates, access and sync.':'No puedo verificar ese período. Revisá fechas, acceso y sincronización.'};
   try {
     const today=localDay(zone);
     if(today!==date)return refuse;
@@ -125,17 +177,18 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
     if(query===null)return refuse;
     const depth=plan==='pro'?7:lab?60:windows.includes(30)?30:windows.includes(14)?14:7;
     const p:Plan=query??{op:'recent',lo:coachDates(today,depth)[0],hi:today,term:''};
-    if(!lab&&p.lo==='1900-01-01'&&['lastWorkout','foods','venue','lastMeal'].includes(p.op))p.lo=coachDates(today,depth)[0];
+    if(!lab&&p.lo==='1900-01-01'&&(p.view==='lastVenue'||p.view==='elapsed'||['lastWorkout','foods','venue','lastMeal'].includes(p.op)))p.lo=coachDates(today,depth)[0];
     if(!allowed(p,today,plan,lab)||(!lab&&lengthDays(p.lo,today)>depth))return refuse;
     const {supabaseUrl,publishableKey}=apiSupabase();
-    const {op,lo,hi,term}=p;
+    const {lo,hi,term}=p;
+    const op=groupedMeals(p)?'meals':p.op;
     const endpoint=lab?'https://history.invalid':supabaseUrl;
     const res=await apiFetch(endpoint+'/rest/v1/rpc/calori_history_v1',{
       method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
       headers:{apikey:publishableKey,Authorization:request.headers.get('Authorization')!,'Content-Type':'application/json'},
       body:JSON.stringify({op,lo,hi,term})});
     if(res.status!==200)return refuse;
-    const e=evidence(await res.text(),p,user);
+    const e=evidence(await res.text(),{...p,op},user);
     const note=en?' Local changes may still be syncing.':' Puede haber cambios locales sin sincronizar.';
     if(query)return {reply:answer(p,e,en)+(client?note:'')};
     const foods=advisory?e.days.find(d=>d.date===today)?.meals.slice(0,8).map(m=>label(m.name)).filter(Boolean):undefined;

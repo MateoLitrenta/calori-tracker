@@ -203,7 +203,7 @@ test('Pro cannot request 14-day analysis, expose previous-window details or supp
   assert.equal(mock.calls.length, 1);
 });
 
-test('one commercial charge covers a technical reattempt and a replay never contacts Gemini', async t => {
+test('one reservation is released for a redundant question and a replay never contacts Gemini', async t => {
   const mock = setup(t);
   mock.entitlements = pro;
   mock.provider = () => answer(mock.calls.length === 1
@@ -212,15 +212,16 @@ test('one commercial charge covers a technical reattempt and a replay never cont
   const operation = randomUUID();
   assert.equal((await mock.request(request, operation)).status, 200);
   assert.equal(mock.reserves.length, 1);
-  assert.equal(mock.calls.length, 2);
-  assert.equal(mock.technicalAttempts, 2);
+  assert.equal(mock.calls.length, 1);
+  assert.equal(mock.technicalAttempts, 1);
   assert.equal(mock.settlements.length, 1);
+  assert.equal(mock.settlements[0].p_usable_result,false);
   assert.equal(mock.logs[0].commercialRequests, 1);
-  assert.equal(mock.logs[0].providerAttempts.length, 2);
+  assert.equal(mock.logs[0].providerAttempts.length, 1);
   mock.reserve = () => ({ outcome: 'duplicate' });
   assert.equal((await mock.request(request, operation)).status, 409);
   assert.equal(mock.reserves[0].p_fingerprint, mock.reserves[1].p_fingerprint);
-  assert.equal(mock.calls.length, 2);
+  assert.equal(mock.calls.length, 1);
 });
 
 test('unusable output releases the charge and lost settlement ACK can be retried by ID', async t => {

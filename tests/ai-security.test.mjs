@@ -393,13 +393,15 @@ test('invalid requests do not reserve quota; unexpected internal failures produc
   assert.ok(!mock.logs.join('').includes('private_internal'));
 });
 
-test('each corrective Gemini attempt reserves quota; exhausted second attempt cannot return actions', async t => {
+test('redundant clock questions never start a second paid attempt', async t => {
   const mock = infrastructure(t); process.env.AI_TEXT_DAILY_LIMIT = '1';
   mock.provider = async () => Response.json({ candidates: [{ content: { parts: [{ text: '{"reply":"¿Me indicás la hora?","actions":[]}' }] } }] });
   const response = await mock.request({ messages: [{ role: 'user', text: 'recién tomé un café', localTime: '10:15' }] });
-  assert.equal(response.status, 429); assert.equal(mock.calls, 1);
-  assert.equal(mock.reservations.length, 2);
-  assert.equal(Object.hasOwn(await response.json(), 'actions'), false);
+  assert.equal(response.status, 200); assert.equal(mock.calls, 1);
+  assert.equal(mock.reservations.length, 1);
+  const result=await response.json();
+  assert.deepEqual(result.actions,[]);
+  assert.match(result.reply,/10:15/);
 });
 
 test('complete token coverage cannot distinguish empty content, malformed model JSON, invalid schema or envelope exceptions', async t => {
@@ -486,7 +488,7 @@ test('action business validation and presentation normalization do not produce p
     const response = await mock.request();
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).actions, []);
-    assert.equal(JSON.parse(mock.logs.at(-1)).category, 'success');
+    assert.equal(JSON.parse(mock.logs.at(-1)).category, cases.indexOf(proposal)<3?'invalid_date':'missing_fields');
   }
   // Unknown/incomplete actions remain subject to the existing client whitelist.
   const invalid = [null, { type: 'delete_profile', payload: {}, estimated: false },

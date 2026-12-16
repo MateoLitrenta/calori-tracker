@@ -34,6 +34,17 @@ export const outputSchemas = {
     properties: { activity: string, calories: number, estimated: boolean, assumptions: { type: 'array', items: string } } },
 };
 
+// Never request irrelevant workout, weight or hydration numbers for a meal batch.
+const {dateStr,name,type,time,details,calories}=action.properties.payload.properties;
+export const mealOnlySchema={
+  ...outputSchemas.chat,
+  properties:{...outputSchemas.chat.properties,actions:{type:'array',items:{
+    ...action,properties:{type:{type:'string',enum:['add_meal']},estimated:boolean,
+      payload:{type:'object',required:['dateStr','name','type','time','calories','details'],
+        properties:{dateStr,name,type,time,details,calories,...macros}}}
+  }}}
+};
+
 export function formatError() {
   return new AIError('provider_invalid_response', 502, 'No se pudo validar la respuesta de IA.');
 }
@@ -44,6 +55,7 @@ export function decodeAnswer(data: unknown) {
   const raw = extractGeminiResponseText(data);
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(raw);
   try {
+    if(/"water"\s*:\s*-?\d+\.\d{7,}/.test(raw))throw formatError();
     const value = JSON.parse(fenced ? fenced[1] : raw);
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw formatError();
     // Never salvage a write, a fragment or a goal from a non-contract envelope.

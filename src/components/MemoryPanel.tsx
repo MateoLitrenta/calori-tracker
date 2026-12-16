@@ -30,8 +30,10 @@ export default function MemoryPanel({owner,language}:Props){
     if(!open)return;
     const refresh=()=>void send({op:'list'});
     refresh();
+    const resume=()=>{if(document.visibilityState==='visible')refresh();};
     window.addEventListener('focus',refresh);
-    return ()=>{seq.current++;window.removeEventListener('focus',refresh);};
+    document.addEventListener('visibilitychange',resume);
+    return ()=>{seq.current++;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',resume);};
   },[open,send]);
   return <details className="personal-targets memory-panel" onToggle={e=>{
     setOpen(e.currentTarget.open);
