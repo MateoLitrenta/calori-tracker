@@ -49,6 +49,8 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
   const base = { ...d, time: clocks[0] ?? d.time };
   if (clocks.length > 1 || /\b(ayer|yesterday|tomorrow|manana)\b/.test(q)) return;
   const request = q
+    .replace(/^(?:con|with) ([a-z ]{2,30}?) (?:en vez de|en lugar de|instead of) ([a-z ]{2,30})$/, 'replace $2 with $1')
+    .replace(/^(?:mejor |preferiria )?(?:deja |dejalo en )/, '')
     .replace(/^(?:en realidad|actually),?\s+/, '')
     .replace(
       /^(?:hoy comi lo mismo|i had the same),? (?:pero |but )?(?:con |with )([a-z ]+?) (?:en lugar de|instead of) ([a-z ]+)$/,
@@ -61,21 +63,33 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
     .replace(/^(?:si|yes)\b,?\s*/, '')
     .replace(/^(?:pero |but )?(?:esta vez |this time )?/, '')
     .trim();
+  if (/^(?:(?:fue|comi|era|i had) )?(?:una|1|one|a) (?:porcion|portion|serving)(?: hoy| today)?$/.test(request))
+    return scale(base,1/(base.factor??1));
+  if (/^(?:media|half a serving)$/.test(request))return scale(base,0.5);
   if (
     (!request && (/^(si|yes)\b/.test(q) || clocks.length)) ||
     /^(?:fue hoy|hoy|today|fue|lo mismo|quiero comer lo mismo que aquella vez|same as last time)$/.test(request)
   )
     return base;
   if (
-    /^(?:hoy )?(?:solamente |solo )?(?:comi |i ate )?(?:la )?(?:mitad|half)(?: de (?:esa |la )?(?:nueva )?porcion| a portion)?$/.test(
+    /^(?:hoy )?(?:solamente |solo )?(?:comi |i ate )?(?:la )?(?:mitad|half|media porcion)(?: de (?:esa |la )?(?:nueva )?porcion| a portion)?$/.test(
       request,
     )
   )
     return scale(base, 0.5);
   if (/^(?:dos porciones|2 porciones|two portions)$/.test(request)) return scale(base, 2 / (base.factor ?? 1));
   if (/^(?:doble|double)$/.test(request)) return scale(base, 2);
-  const venue = d.name.match(/ (?:en|at) [\p{L}\d-]+$/iu)?.[0] ?? '';
+  const venue = d.name.match(/ (?:en|at) [\p{L}\d-]+(?: [\p{L}\d-]+){0,2}$/iu)?.[0] ?? '';
   let name = d.name.slice(0, d.name.length - venue.length);
+  // An absolute mass can replace a single, unscaled quantity only.
+  const correction = request.replace(/^(?:scratch that|correction|sorry|perdon|me equivoque|mejor|corrijo)[,:]?\s*/, '');
+  const absolute = /^(?:(?:make (?:that|it)|change (?:that|it) to|eran|fueron|dejalo en|cambialo a|son) )?(\d+)\s*(?:g|grams?|gramos?)$/.exec(correction);
+  if(absolute){
+    const weights=[...(name+' '+(d.details??'')).matchAll(/\b(\d+)\s*(?:g|grams?|gramos?)\b/gi)];
+    if((base.factor??1)!==1||/\b(?:con|with|y|and)\b|[,+]/i.test(d.details??'')||!weights.length||weights.some(m=>m[1]!==weights[0][1])||/\b(?:con|with|y|and)\b|[,+]/i.test(name))return null;
+    return revise(base,weights[0][1]+' g to '+absolute[1]+' g');
+  }
+  if(/^(?:actually|scratch that|correction|make it|cambialo|me equivoque)\b/.test(request))return null;
   const amount =
     /^(?:(?:cambi\w*|change) )?(\d+)\s*(?:gramos|grams|g)? (?:por|a|to|instead of) (\d+)\s*(?:gramos|grams|g)$/.exec(
       request,
@@ -85,14 +99,14 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
       request,
     );
   const side = /^(?:con|with) ([a-z ]{2,32})$/.exec(request);
-  const add = /^(?:agrega(?:le|r)?|suma(?:le)?|add) ([a-z0-9 ]{2,45})$/.exec(request);
+  const add = /^(?:agrega(?:le|r)?|suma(?:le)?|add) ([a-z0-9 -]{2,45})$/.exec(request);
   const remove = /^(?:sin|quita|saca|remove|without) (?:el |la |the )?([a-z ]{2,32})$/.exec(request);
   if (amount) {
     const grams = Number(amount[1]),
       next = Number(amount[2]);
     const source = name + ' ' + (d.details ?? '');
     const weights = [...source.matchAll(/\b(\d+)\s*(?:gramos?|grams?|g)\b/gi)];
-    if (!grams || !next || next > 10000 || !weights.length || weights.some((m) => +m[1] !== grams)) return null;
+    if ((base.factor??1)!==1 || !grams || !next || next > 10000 || !weights.length || weights.some((m) => +m[1] !== grams)) return null;
     const changed = name.replace(/\b\d+\s*(?:gramos?|grams?|g)\b/gi, next + ' g');
     if (!/\b(con|with|y|and)\b|[,+]/.test(name) && changed !== name)
       return { ...scale(base, next / grams), name: changed + venue, details: next + ' g', factor: d.factor };
@@ -107,14 +121,18 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
     }
     name = changed;
   } else if (swap) {
-    const start = fold(name).indexOf(swap[1]);
-    if (start < 0 || !(' ' + fold(name) + ' ').includes(' ' + swap[1] + ' ')) return null;
+    const start = (' ' + fold(name) + ' ').indexOf(' '+swap[1]+' ');
+    if (start < 0 || (' '+fold(name)+' ').includes(' '+swap[2]+' ')) return null;
     name = name.slice(0, start) + swap[2] + name.slice(start + swap[1].length);
   } else if (side) {
     if (name.includes(' + ')) return null;
     if (!/ (?:con|with) /i.test(name)) name += ' ' + request;
     name = name.replace(/ (?:con|with) .+$/i, ' ' + request);
-  } else if (add) name += ' + ' + add[1];
+  } else if (add) {
+    const ingredient=add[1].replace(/^(?:\d+|a|an|one|two|un|una|dos) /,'');
+    if((' '+fold(name)+' ').includes(' '+ingredient+' '))return null;
+    name += ' + ' + add[1];
+  }
   else if (remove) {
     const tail = /(?: con | with | \+ )([^+]+)$/i.exec(name);
     if (tail?.[0].startsWith(' + ') && fold(tail[1]) !== remove[1]) return null;
@@ -137,6 +155,7 @@ export function revise(d: Draft, text: string): Draft | null | undefined {
 const equivalents: Record<string, string> = {
   gramos: 'g',
   grams: 'g',
+  lentils:'lentejas', cooked:'cocidas', boiled:'duro', squash:'calabaza', spinach:'espinaca', chard:'acelga',
   salad: 'ensalada',
   eggs: 'huevo',
   egg: 'huevo',
@@ -159,8 +178,9 @@ export function compatibleDish(name: string, description: string) {
   const words = (s: string) =>
     fold(s)
       .replace(/(\d)(g|ml)\b/g, '$1 $2')
+      .replace(/hard[ -]boiled/g,'boiled')
       .replace(/mashed potatoes/g, 'pure')
-      .replace(/ (en|at) [a-z0-9-]+$/, '')
+      .replace(/ (?:en|at) [a-z0-9-]+(?: [a-z0-9-]+){0,2}$/, '')
       .split(/[^a-z0-9]+/)
       .filter((w) => w && !/^(?:with|con|and|y|a|al|la|de|el|the|en|at)$/.test(w))
       .map((w) => equivalents[w] ?? w);

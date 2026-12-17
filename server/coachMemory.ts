@@ -39,6 +39,16 @@ export function mealAtVenue(text:string,name:string){
     /\b(en|at) \S+$/i.test(name)||!/\b(almorc[eé]|com[ií]|cen[eé]|desayun[eé]|ate|had|ordered)\b/iu.test(fold(text)))return name;
   return name+' '+place[1]+' '+place[2];
 }
+// Closed bilingual aliases only. User-provided strings never become patterns or slot identifiers.
+const foodAliases:Record<string,string[]>={
+ pescado:['fish'],pollo:['chicken'],carne:['beef'],brocoli:['broccoli'],verduras:['vegetables'],
+ arroz:['rice'],cafe:['coffee'],avena:['oats'],yogur:['yogurt'],fruta:['fruit'],ensalada:['salad'],
+ milanesa:[],banana:['bananas'],aceitunas:['aceituna','olive','olives'],cebolla:['cebollas','onion','onions'],
+ tomate:['tomates','tomato','tomatoes'],huevo:['huevos','egg','eggs'],lentejas:['lentils','lenteja','lentil'],
+ leche:['milk'],queso:['cheese'],pan:['bread'],manzana:['manzanas','apple','apples'],pera:['peras','pear','pears'],
+ lacteos:['dairy','dairy products'],hongos:['mushroom','mushrooms','champinones'],ajo:['garlic'],tofu:[]
+};
+const aliasSlot=new Map(Object.entries(foodAliases).flatMap(([slot,other])=>[slot,...other].map(v=>[v,slot] as const)));
 export function declaration(text:string){
   const raw=text.trim().replace(/[.!]+$/,'').replace(/\s+/g,' ').replace(/’/g,"'")
     .replace(/,?\s+(?:acordate|recordalo|remember that|remember it)$/i,'')
@@ -51,8 +61,8 @@ export function declaration(text:string){
   if(/^(llamame|decime|call me) [a-z]{2,24}$/.test(q))return item('style','name');
   if(/^(prefiero (?:que me respondas de forma |respuestas )?(?:breve|breves|cortas|detalladas)|respondeme (?:breve|corto)|i prefer (?:short|brief|detailed) (?:answers|replies)|keep (?:it|answers) short)$/.test(q))return item('style','length');
   const food=/^(?:(?:no )?me gusta(?:n)?|no como|evito|me encanta|prefiero|i (?:like|love|prefer|dislike|do not like|don't like|avoid|don't eat|do not eat)) (?:el |la |los |las |the )?([a-z ]{2,40})$/.exec(q);
-  if(food&&/^(?:pescado|pollo|carne|milanesa|brocoli|verduras|arroz|cafe|avena|yogur|fruta|ensalada|banana|fish|chicken|salad|beef|rice|fruit|coffee|yogurt|oats|broccoli|vegetables)$/.test(food[1]))
-    return item('food','food_'+(({'fish':'pescado','chicken':'pollo','beef':'carne','rice':'arroz','coffee':'cafe','vegetables':'verduras','salad':'ensalada','oats':'avena','yogurt':'yogur','fruit':'fruta','broccoli':'brocoli'} as Record<string,string>)[food[1]]??food[1]));
+  const slot=food&&aliasSlot.get(food[1]);
+  if(slot)return item('food','food_'+slot);
   if(/^(mi (?:marca|producto|porcion|acompanamiento) habitual (?:es|son)|my usual (?:brand|product|portion|side) is) [a-z0-9 ]{2,35}$/.test(q)&&manual.test(normalized))
     return item('food','usual_'+q.split(' ')[q.startsWith('my')?2:1]);
   if(/^(?:(?:generalmente|normalmente|usualmente) )?tengo \d{1,3} minutos para entrenar$|^i (?:usually )?have \d{1,3} minutes to (train|work out)$/.test(q))return item('sport','duration');
@@ -102,16 +112,17 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
   const q=fold(last.text);
   const bot=prev?.role==='bot'?prev.text:'';
   const previous=turns.at(-3);
-  const confirmation=/^(confirmo|confirm|i confirm)$/.test(q)&&previous?.role==='user'&&!!bot;
+  const confirmation=/^(?:confirmo|confirm|i confirm|yes,? (?:delete|remove|forget) it|si,? (?:borralo|eliminalo|olvidalo))$/.test(q)&&previous?.role==='user'&&!!bot;
   const input=confirmation?previous!.text:last.text;
   const intent=fold(input);
+  if(privateTurn(intent)&&advice(intent))return {sessionOnly:true};
   if(privateTurn(intent))
     return {reply:say('No lo agregué a la memoria. El mensaje sigue en este chat.','Not added to memory. The message remains in this chat.')};
   const clear=/^(?:quiero )?borrar todos tus recuerdos$|^(?:delete|forget|erase) (?:all|everything)(?: (?:(?:my|your) )?memories)?$/.test(intent);
   const disable=/^(?:quiero )?desactivar (?:tu |la )?memoria$|^(?:turn off|disable) (?:your )?memory$/.test(intent);
-  const forget=/^(?:olvidate (?:del|de)|olvida|borra|elimina|forget|delete|erase) (?:(?:el|la|los|las|the|about|mi preferencia por|my preference for) )?(.+)$/.exec(intent);
-  const list=/que (sabes|recordas|recuerdas) (?:de|sobre)|what do you (remember|know) about/.test(intent);
-  const topic=advice(intent)?'food':topicOf(intent);
+  const forget=(!intent.startsWith('remove ')||/preference|memory|remember/.test(intent))&&/^(?:remove|olvidate (?:del|de)|olvida|borra|elimina|forget|delete|erase) (?:(?:el|la|los|las|the|about|mi preferencia por|my preference for) )?(.+)$/.exec(intent);
+  const list=/\b(?:list|show|what)\b.*\b(?:memories|preferences)\b.*(?:record|saved|remember|stored)|que (sabes|recordas|recuerdas) (?:de|sobre)|what do you (remember|know) about/.test(intent);
+  const topic=list&&/preference|preferencia/.test(intent)?'food':advice(intent)?'food':topicOf(intent);
   const earlier=turns.at(confirmation?-5:-3);
   const anchor=earlier?.role==='user'?declaration(earlier.text):undefined;
   const reverse=/^(me equivoque,? ahora si me gusta|actually i like it now)$/.test(intent);
@@ -167,9 +178,10 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
   }
   if(reverse&&!change||/no quiero que me recomiendes eso|don't recommend that/.test(intent))return {reply:say('¿Qué alimento querés que tenga en cuenta?', 'Which food do you mean?')};
   if(forget){
-    const subject=forget[1].replace(/^(?:el|la|the) /,'');
+    const subject=forget[1].replace(/^(?:el|la|the|that|this|my|esa|mi) /,'').replace(/ (?:preference|memory)$/,'');
     const food=declaration('Me gusta '+subject);
     const ids=rows.filter(i=>food?i.slot===food.slot:fold(i.value).split(' ').includes(subject)).map(i=>i.id);
+    if(!ids.length&&food)return {reply:say('No encontré esa preferencia guardada.','I found no saved preference for that food.')};
     if(ids.length>1)return {reply:guide};
     return ids.length?ask(say('¿Olvidar','Forget')+' '+forget[1]+' ('+ids.length+')?',{op:'remove',ids}):{reply:guide};
   }
@@ -228,7 +240,7 @@ export async function runMemory(request:Request,user:string,turns:Turn[],en:bool
 }
 
 // Conversation-only preferences are never replayed as mutations.
-export const memoryBoundary=(s:string)=>/^(?:olvida(?:te)?|forget|borra|delete|erase|elimina)\b/.test(fold(s));
+export const memoryBoundary=(s:string)=>/^(?:olvida(?:te)?|forget|borra|delete|erase|elimina|remove)\b/.test(fold(s));
 export function sessionExclusion(turns:Turn[]){
   const question=turns.at(-2),request=turns.at(-3),answer=turns.at(-1);
   if(question?.role!=='bot'||request?.role!=='user'||answer?.role!=='user'||
@@ -243,6 +255,12 @@ export function sessionFoods(turns:Turn[]) {
  for(const [n,t] of turns.entries()){
    if(t.role!=='user')continue;
    if(memoryBoundary(t.text))facts.clear();
+   if(n===turns.length-1){
+     for(const [,food] of fold(t.text).matchAll(/\b(?:sin (?:usar )?|no quiero |evitar |without |no |avoid )([a-z]+)\b/g)){
+       const key=aliasSlot.get(food);
+       if(key)facts.set('food_'+key,'Evito '+food);
+     }
+   }
    const d=declaration(t.text)??sessionExclusion(turns.slice(Math.max(0,n-2),n+1));
    if(previous&&/^(me equivoque,? ahora si me gusta|actually i like it now)$/.test(fold(t.text)))facts.delete(previous);
    previous=d?.category==='food'?d.slot:undefined;
@@ -251,6 +269,8 @@ export function sessionFoods(turns:Turn[]) {
  return [...facts.values()].slice(-4);
 }
 const exclusions:Record<string,string>={
+ ...Object.fromEntries(Object.entries(foodAliases).map(([key,names])=>[key,[key,...names].join('|')])),
+ lacteos:'lacteos?|dairy|milk|leche|queso|cheese|yogur|yogurt|butter|manteca',
  pescado:'pescados?|fish|salmon|merluza|hake|tuna|atun|trout|trucha|sardines?|sardinas?',
  pollo:'pollo|chicken',carne:'carne|beef|steak',brocoli:'brocoli|broccoli',verduras:'verduras?|vegetables?',
  arroz:'arroz|rice',cafe:'cafe|coffee',avena:'avena|oats?',yogur:'yogur|yogurt',fruta:'fruta|fruit',ensalada:'ensalada|salad'
