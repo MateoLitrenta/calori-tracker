@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.2E.1D · Confiabilidad local en revisión
+
+Candidato sobre #170. [Procesamiento, validaciones y pendientes](ia2e1d-reliability.md). Se mantiene Gemini 3.5 Flash-Lite. La muestra anterior ya es conocida. Las pruebas con dobles no certifican el modelo ni la calidad independiente. Sin habilitación remota ni cambio comercial.
+
 ## IA.2E.1C · Procesamiento conversacional en revisión
 
 Draft dependiente de #169. [Cambios, regresiones y límites de la reproducción](ia2e1c-processing.md). Se mantiene Flash-Lite. Evidencia y evaluación privadas, sin llamadas adicionales. El cambio de esquema y los contextos divergentes requieren validación real posterior. Mantener desactivadas las propuestas remotas.

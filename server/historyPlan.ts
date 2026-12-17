@@ -71,8 +71,12 @@ function period(q:string,today:string) {
 // undefined keeps the established coach flow. null means clarify without generation.
 export function historyPlan(text:string,today:string):Plan|null|undefined {
   const q=text.normalize('NFD').replace(/[\u0300-\u036f¿?!.,]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+  if(/\b(?:hace cuantos? dias|cuantos? dias (?:desde|pasaron)|how many days since|how long ago)\b/.test(q)&&/\b(?:gym|gimnasio|sesion|workout|training|entrenamiento)\b/.test(q)&&!/\b(?:no|except|sin|never|\d+)\b/.test(q)){
+    const gym=/\b(?:gym|gimnasio)\b/.test(q);
+    return {op:gym?'lastWorkout':'sessions',lo:beginning,hi:today,term:gym?(q.includes('gym')?'gym':'gimnasio'):'',view:'elapsed'};
+  }
   if(q==='ultima sesion registrada')return {op:'sessions',lo:beginning,hi:today,term:'',view:'elapsed'};
-  if((/\b(?:quedan|faltan|restan|left|remaining|restantes)\b/.test(q)&&/calor|kcal/.test(q)&&
+  if((/\b(?:quedan|faltan|restan|left|remaining|restantes|saldo|disponibles)\b/.test(q)&&/calor|kcal/.test(q)&&
       !/(ayer|yesterday|semana|week|mes|month|tomorrow|manana|\d|lunes|martes|miercoles|jueves|viernes|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday|last|anterior|pasado)/.test(q)&&
       !months.some(m=>q.split(' ').includes(m)))||
     /diferencia.*(?:meta|objetivo).*anotado/.test(q)&&/hoy/.test(q))

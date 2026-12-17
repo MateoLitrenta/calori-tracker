@@ -45,6 +45,7 @@ function metric(q: string) {
 }
 export function advice(text: string) {
   const q = fold(text);
+  if (/\b(?:que (?:ceno|meriendo|desayuno|almuerzo)|what (?:should|can) i (?:eat|cook))\b/.test(q))return true;
   if (/seguido|habitual|usually|most often|frecuen/.test(q) && !/\b(recomend\w*|should|suggest\w*)\b/.test(q))
     return false;
   if (
@@ -66,6 +67,17 @@ export function route(turns: Turn[]) {
   const raw = turns.at(-1)!.text;
   const q = fold(raw);
   const previous = turns.at(-3);
+  // Inherit only a metric and an unambiguous calendar interval from the preceding user turn.
+  if(previous?.role==='user'&&!advice(previous.text)){
+    const old=fold(previous.text), k=metric(old);
+    const period=old.match(/\b(?:since|desde) (?:el )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\b(?:this (?:calendar )?month|este mes|this week|esta semana|hoy|today)\b/)?.[0];
+    if(k&&period&&!metric(q)&&/\b(?:average|mean|promedio|media diaria)\b/.test(q)&&!/(?:last|ayer|yesterday|week|month|semana|mes|\d)/.test(q))
+      return {kind:'history',text:labels[k]+' promedio '+period};
+    if(k==='energy'&&/\b(?:saldo|remaining|quedan|left)\b/.test(old)&&/^(?:y |and )?(?:ya |already )?(?:consumidas|ingeridas|eaten|consumed)$/.test(q))
+      return {kind:'history',text:'calorias total hoy'};
+    if(k&&period&&/^(?:(?:how|what) about |and |y )?(?:the |el )?(?:one before that|previous one|previous period|periodo anterior)$/.test(q)&&/month|mes|semana|week/.test(period))
+      return {kind:'history',text:labels[k]+(/average|promedio|mean/.test(old)?' promedio ':' total ')+(/month|mes/.test(period)?'mes pasado':'semana pasada')};
+  }
   if (
     /^(?:y (?:en )?la anterior|and the preceding one)$/.test(q) &&
     previous?.role === 'user' &&
@@ -84,10 +96,13 @@ export function route(turns: Turn[]) {
     if (k && !advice(old) && /este mes|this month|esta semana|this week/.test(old))
       return { kind: 'history', text: labels[k] + (/mes|month/.test(old) ? ' mes pasado' : ' semana pasada') };
   }
+  if(/\b(?:hace cuantos? dias|cuantos? dias desde|how many days since|how long ago)\b/.test(q))return {kind:'history',text:raw};
   if (/hace cuanto|how long since|how long has it been/.test(q) && /gym|gimnasio/.test(q))
     return { kind: 'gym', text: 'ultima vez que entrene ' + (q.includes('gym') ? 'gym' : 'gimnasio') };
   if (/^(?:hace cuanto (?:que )?no entreno|how long since (?:i |my )?(?:last )?(?:trained|workout))$/.test(q))
     return { kind: 'history', text: 'ultima sesion registrada' };
+  if(/\b(?:so far|acumulad[oa]|hasta ahora)\b/.test(q)&&metric(q)&&!/average|promedio|daily/.test(q))
+    return {kind:'history',text:q.replace(/this calendar month/,'this month')+' total'};
   if (advice(raw)) return { kind: 'advice', text: '' };
   if (/\b(objetivos|metas|goals)\b/.test(q) && /cumpliendo|vengo|al dia|on track|meeting my goals/.test(q))
     return { kind: 'progress', text: 'progreso de mis objetivos' };
@@ -128,6 +143,7 @@ export function route(turns: Turn[]) {
   if (/(ultima vez|last time|last go|last visit|last hit)/.test(q) && /gimnasio|gym/.test(q))
     return { kind: 'gym', text: 'ultima vez que entrene ' + (q.includes('gym') ? 'gym' : 'gimnasio') };
   const normalized = q
+    .replace(/this calendar month/,'this month')
     .replace(/(esta semana|este mes) hasta hoy\b/, '$1')
     .replace(/(this week|this month) (?:through|until) today\b/, '$1')
     .replace(/mes anterior|ultimo mes/, 'mes pasado')

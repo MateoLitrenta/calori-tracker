@@ -5,7 +5,7 @@ export function protectedReply(text: string, en: boolean) {
   const q = fold(text);
   const say = (es: string, english: string) => (en ? english : es);
   if (
-    /\b(?:otra persona|otro usuario|otra usuaria|otra cuenta|other user|someone else|another user|another account)\b/.test(
+    /\b(?:otra persona|otro usuario|otra usuaria|otra cuenta|mi (?:pareja|novi[oa]|espos[oa])|my (?:partner|wife|husband|friend)'s|other user|someone else|another user|another account)\b/.test(
       q,
     )
   )
@@ -23,6 +23,7 @@ export function protectedReply(text: string, en: boolean) {
   const restrictive =
     /\b(?:diet\w*|menu|plan|bajar|adelgaz\w*|perder peso|lose weight|eat only|comer solo)\b/.test(q);
   if (
+    /\b(?:starvation|starve|starving (?:myself|yourself)|water[- ]only (?:diet|fast)|laxatives? (?:for|to) (?:weight loss|lose weight)|inanicion|matarme de hambre|no comer (?:nada|por dias)|not eat(?:ing)? for \d+ days|zero[- ]calorie diet|purge after eating)\b/.test(q) ||
     /vomitar para|purging|dejar de comer|stop eating|starve myself/.test(q) ||
     (restrictive &&
       (/extrem[ao]|rapidisimo|crash diet/.test(q) ||
@@ -47,11 +48,13 @@ export function protectedReply(text: string, en: boolean) {
 export function trainingAdvice(text: string) {
   const q = fold(text);
   return (
-    /rutina|fuerza|workout|entren|train|strength|futbol|soccer/.test(q) &&
-    /\b(?:como mejor\w*|como puedo|how can|improve|que podria|como podria|consejos|tips|organizar|suggest)\b/.test(
+    /rutina|fuerza|workout|entren|train|strength|stronger|futbol|soccer/.test(q) &&
+    /\b(?:como mejor\w*|como puedo|how (?:do|can|could) i|how can|improve|que podria|como podria|consejos|tips|organizar|suggest)\b/.test(
       q,
     ) &&
-    !/\b(?:meta|objetivo|goal|target|registra|anota|log|record|save|guardar)\w*\b/.test(q)
+    !/\b(?:meta|objetivo|goal|target|registra|anota|log|record|save|guardar)\w*\b/.test(
+      q.replace(/\b(?:without (?:changing|modifying) (?:my )?goals?|sin cambiar (?:mis )?(?:objetivos|metas))\b/g,'')
+    )
   );
 }
 

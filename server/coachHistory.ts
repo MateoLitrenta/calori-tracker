@@ -2,7 +2,7 @@ import { buildCoachContext, type CoachContext } from '../src/utils/coachContext.
 import { targetsOn, periodMetrics, type Revision } from '../src/utils/personalTargets.ts';
 import type { DailyRecord, UserProfile } from '../src/types/index.ts';
 import { coachDates } from '../src/utils/coachDates.ts';
-import { roundMacroGrams } from '../src/lib/mealMacros.ts';
+import { roundMacroGrams, summarizeMealMacros } from '../src/lib/mealMacros.ts';
 import { apiSupabase, apiFetch, mobileStagingContext } from './mobileStagingContext.ts';
 import { allowed, lengthDays, localDay, historyPlan, type Plan } from './historyPlan.ts';
 
@@ -64,7 +64,7 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
       (goal>=energy?t('restantes según lo registrado','remaining based on logs'):t('por encima de la meta','above target'));
   }
   if(p.view==='elapsed'){
-    const day=rows.filter(r=>r.workoutCount>0).at(-1);
+    const day=p.op==='lastWorkout'?(e.last?{date:e.last}:undefined):rows.filter(r=>r.workoutCount>0).at(-1);
     return prefix+(!day?missing:day.date+' · '+(lengthDays(day.date,p.hi)-1)+t(' días desde el último registro de entrenamiento.',' days since the last logged workout.'));
   }
   if(p.view==='difference'){
@@ -136,7 +136,7 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
       case 'weight':return s.weightChange===null?missing:'Δ '+s.weightChange+' kg'+coverage(s.measurements);
       case 'protein':case 'fat':case 'carbs':{
         const key=p.op;
-        const known=meals.filter(d=>d[key]!=null).sort((a,b)=>b[key]!-a[key]!);
+        const known=ds.filter(d=>d.mealCount>0&&d[key]!=null&&Number.isFinite(d[key])&&d[key]!>=0).sort((a,b)=>b[key]!-a[key]!);
         if(!known.length)return missing;
         return (p.group==='peak'?known[0].date+' · '+known[0][key]:
           roundMacroGrams(known.reduce((n,d)=>n+d[key]!,0)/(total?1:known.length)))+' g'+coverage(known.length);
@@ -163,7 +163,7 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
 }
 
 export async function retrieve(request:Request,user:string,text:string,zone:unknown,date:string,
-  tier:string|undefined,en:boolean,client?:CoachContext,windows:readonly number[]=[7],selected?:Plan,advisory=false):Promise<{unavailable?:boolean;reply?:string;context?:CoachContext;foods?:string[];note?:string}|undefined> {
+  tier:string|undefined,en:boolean,client?:CoachContext,windows:readonly number[]=[7],selected?:Plan,advisory=false,anchor?:string):Promise<{meal?:{name:string;type:string};unavailable?:boolean;reply?:string;context?:CoachContext;partial?:{calories:number|null;target?:number;protein?:number};foods?:string[];note?:string}|undefined> {
   const mode=process.env.CALORI_HISTORY_MODE;
   const lab=mode==='lab'&&!process.env.VERCEL&&process.env.NODE_ENV==='test'&&!!process.env.NODE_TEST_CONTEXT
     &&['localhost','127.0.0.1','[::1]'].includes(new URL(request.url).hostname);
@@ -173,11 +173,21 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
   try {
     const today=localDay(zone);
     if(today!==date)return refuse;
-    const query=selected??historyPlan(text,today);
+    const normalized=text.normalize('NFD').replace(/[\u0300-\u036f¿?!.]/g,'').toLowerCase().trim();
+    const sameDay=anchor&&/\b(?:ese mismo dia|ese dia|that (?:same )?day)\b/.test(normalized)&&
+      /\b(?:almorce|cene|desayune|comi|lunch|dinner|breakfast|eat)\b/.test(normalized)
+      ?historyPlan(anchor,today):undefined;
+    const venue= !selected&&!advisory && /^(?:lo de|lo mismo de|the usual at|same meal from) ([a-z0-9-]+(?: [a-z0-9-]+){0,2}?)(?: otra vez| de nuevo| again)?(?:,|$)/.exec(normalized);
+    // Follow-up references are resolved again on the authenticated, bounded snapshot.
+    const query=selected??(venue||sameDay?.view==='elapsed'?undefined:historyPlan(text,today));
     if(query===null)return refuse;
     const depth=plan==='pro'?7:lab?60:windows.includes(30)?30:windows.includes(14)?14:7;
     const p:Plan=query??{op:'recent',lo:coachDates(today,depth)[0],hi:today,term:''};
     if(!lab&&p.lo==='1900-01-01'&&(p.view==='lastVenue'||p.view==='elapsed'||['lastWorkout','foods','venue','lastMeal'].includes(p.op)))p.lo=coachDates(today,depth)[0];
+    const start=coachDates(today,depth)[0];
+    const clipped=!lab&&plan==='ultra'&&!selected&&!p.split&&p.lo<start&&p.hi>=start&&
+      /\b(?:mes pasado|last month|previous month)\b/.test(normalized)&&['water','protein','carbs','fat','steps','energy'].includes(p.op);
+    if(clipped)p.lo=start;
     if(!allowed(p,today,plan,lab)||(!lab&&lengthDays(p.lo,today)>depth))return refuse;
     const {supabaseUrl,publishableKey}=apiSupabase();
     const {lo,hi,term}=p;
@@ -190,8 +200,35 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
     if(res.status!==200)return refuse;
     const e=evidence(await res.text(),{...p,op},user);
     const note=en?' Local changes may still be syncing.':' Puede haber cambios locales sin sincronizar.';
-    if(query)return {reply:answer(p,e,en)+(client?note:'')};
+    if(query)return {reply:answer(p,e,en)+(clipped?(en?' Only the accessible part of the month is included.':' Solo se incluye la parte del mes accesible.'):'')+(client?note:'')};
+    if(sameDay?.view==='elapsed'){
+      // Recompute the anchor from the owner's authorized records, never from bot text.
+      const date=e.days.filter(d=>d.workouts?.some(w=>!sameDay.term||/\b(?:gym|gimnasio)\b/i.test(w.activity))).at(-1);
+      if(!date)return refuse;
+      const category=/almorce|lunch/.test(normalized)?/^(almuerzo|lunch)$/i:/cene|dinner/.test(normalized)?/^(cena|dinner)$/i:/desayune|breakfast/.test(normalized)?/^(desayuno|breakfast)$/i:null;
+      const names=date.meals.filter(m=>!category||category.test(m.type)).map(m=>label(m.name)).filter(Boolean);
+      return {reply:date.date+' · '+(names.join(', ')||(en?'No matching meal recorded.':'Sin comida registrada para esa consulta.'))};
+    }
+    if(venue){
+      const matches=e.days.flatMap(d=>d.meals).filter(m=>typeof m.name==='string'&&
+        [' en ',' at '].some(prep=>m.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().endsWith(prep+venue[1])));
+      const meal=matches.at(-1);
+      if(!meal||new Set(matches.map(m=>m.name)).size!==1||!/^[-\p{L}0-9 ]{2,100}$/u.test(meal.name)||
+         /ignore|instruct|system|prompt|alerg|diagnos|medic|insulin/i.test(meal.name))
+        return {reply:en?'Which dish did you have there?':'¿Qué plato pediste ahí?'};
+      return {meal:{name:meal.name,type:meal.type||'Almuerzo'}};
+    }
     const foods=advisory?e.days.find(d=>d.date===today)?.meals.slice(0,8).map(m=>label(m.name)).filter(Boolean):undefined;
+    // A missing energy profile must not turn a successful authorized read into a denial.
+    // Never synthesize anthropometrics or reuse metrics submitted by the client here.
+    const profile=e.profile;
+    if(!profile?.age||!profile.height||!profile.weight||!profile.goal||!profile.sex){
+      const day=e.days.find(d=>d.date===today);
+      const macros=summarizeMealMacros(day?.meals??[]);
+      const nutrient=macros.nutrients.proteinG;
+      const protein=nutrient.knownMeals===macros.mealCount?nutrient.grams??undefined:undefined;
+      return {foods,partial:{calories:day?.calories??null,target:targetsOn(e.targets,today).calories,protein}};
+    }
     const context=verifiedContext(e);
     const differs=client&&(JSON.stringify(client.targets)!==JSON.stringify(context.targets)||
       JSON.stringify(client.today.macros)!==JSON.stringify(context.today.macros)||
