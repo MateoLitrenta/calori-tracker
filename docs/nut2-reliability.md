@@ -51,4 +51,10 @@ Los 346 casos se extrajeron de los datos sintéticos de NUT.1 y se contrastaron 
 - En A, 10.000 pasos y 850 kcal de entrenamiento dan 3.019 kcal si se desconoce la coincidencia. Con evidencia de 6.500 pasos dentro de las sesiones dan 2.759 kcal. En D la energía pasa de 1.929 a 1.911 sólo si se confirman 450 pasos compartidos.
 - Los escenarios constituyen regresiones de código y de semántica de registros. No validan necesidad energética individual.
 
+## Evidencia de revisión
+
+Windows con Node 24.4.1. Las 22 pruebas NUT.2 pasaron, incluyendo 36 consultas sintéticas al handler del Coach en español e inglés con contexto local y verificado. En el grupo de energía e interfaz 202 casos terminaron correctamente y dos grupos de PostgreSQL se cancelaron por tiempo bajo carga. Al ejecutar los dos archivos por separado y en serie, pasaron sus diez pruebas de alta y objetivos sin ampliar los límites.
+
+Se renderizaron los componentes originales y modificados con los mismos estilos, reloj, navegador Chrome, perfil sintético, servicios aislados y anchos de 390, 768 y 1.440 px. En Inicio, Datos, Perfil, Coach y resumen de alta sin riesgo coincidieron exactamente los PNG en los 15 pares. En los tres restantes se verificó el reemplazo de la cifra de 864 kcal por el estado de revisión existente. Se comparan componentes montados con datos de prueba, no sesiones alojadas ni todos los estados de navegación. El calendario se cubre también con pruebas de datos y de presentación. No se cambió CSS.
+
 Ejecutar `node --test --test-concurrency=1 tests/nut2*.test.mjs` y las regresiones del repositorio con Node 24. Las pruebas SQL nuevas incluyen bases PGlite efímeras. Las de PostgreSQL nativo del repositorio requieren un directorio de trabajo descartable y las dependencias de integración. Los resultados y comparaciones de navegador quedan en la evidencia privada del trabajo. No se utilizaron claves de servicios ni solicitudes reales a Gemini.

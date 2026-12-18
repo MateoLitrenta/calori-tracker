@@ -284,7 +284,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   // Presentation only: calculations and their numeric breakdown stay unchanged.
   const noDailyEnergy = !isGroup && !hasEnergyData(currentRecord);
   const provisionalBalance = isGroup ? !summary.days : !noDailyEnergy && balance === null;
-  const incomplete = !isGroup && provisionalBalance && currentRecord.meals.length > 0;
+  const incomplete = provisionalBalance && (isGroup
+    ? selectedGroup.dates.some(date => date <= today && records?.[date]?.meals.length)
+    : currentRecord.meals.length > 0);
 
   const totalEntries = currentRecord.meals.length + currentRecord.workouts.length;
   const comparisonExpenditure = isGroup ? summary.days ? summary.expenditure :
@@ -915,7 +917,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
             </div>)}
           </dl>}
           {!isGroup && dateStr === today && <p className="energy-qualifier">
-            {language === 'en' ? 'Daily target' : 'Objetivo diario'} · {dailyTarget === null ? energyCopy.noData : `${displayNumber(dailyTarget)} kcal`}
+            {language === 'en' ? 'Daily target' : 'Objetivo diario'} · {dailyTarget === null ? energyCopy.noData : <>{displayNumber(dailyTarget)} kcal</>}
             {remaining !== null && <> · {remaining < 0 ? (language === 'en' ? 'Over' : 'Exceso') :
               (language === 'en' ? 'Remaining' : 'Restantes')} {displayNumber(Math.abs(remaining))} kcal</>}
           </p>}
