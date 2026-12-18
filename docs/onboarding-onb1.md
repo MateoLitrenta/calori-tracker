@@ -64,7 +64,9 @@ node scripts/onb-browser.mjs
 Start-Process "$env:ONB_EVIDENCE\index.html"
 ```
 
-Se usa un contexto de navegador efímero por recorrido y se bloquean solicitudes externas. Las capturas de preparación usan una pausa del reloj del navegador para fotografiar la transición, sin demoras de producto. Revisar en el PR los resultados del SHA y los jobs de Android, iOS, distribución y esquema local.
+Se usa un contexto de navegador efímero por recorrido y se bloquean solicitudes externas. La prueba de teclado establece la altura visual que comunica MobileEntry en 430 px y mide la posición del botón. Las capturas de preparación usan una pausa del reloj del navegador para fotografiar la transición, sin demoras de producto. Revisar en el PR los resultados del SHA y los jobs de Android, iOS, distribución y esquema local.
+
+En Windows el enlace de dependencias para el ensayo Android descartable usa una unión de directorio. Evita necesitar el privilegio para enlaces simbólicos. Los controles del manifiesto y del entorno siguen siendo los mismos. Ejecutar PostgreSQL por separado si la carga local de compilaciones y navegador agota el límite de tiempo.
 
 ## Antes de autorizar una versión
 

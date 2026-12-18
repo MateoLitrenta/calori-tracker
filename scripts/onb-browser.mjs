@@ -61,7 +61,13 @@ async function journey(device,width,height,plan,flags='',record=true){
     await click('login');await by('home').waitFor();assert.match(await by('home').innerText(),/Alex/);
     await p.reload();await screen('welcome');
     await next('goal');await click('goal-lose');await snap('03-objetivo');
-    await next('personal');await by('name').fill('Valen');await click('sex-Femenino');await snap('04-personal');
+    await next('personal');await by('name').fill('Valen');
+    // Model the native VisualViewport signal, independently of the CSS layout viewport.
+    await p.evaluate(()=>document.documentElement.style.setProperty('--native-viewport-height','430px'));
+    const cta=await by('next').boundingBox();
+    assert.ok(cta.y>=0&&cta.y+cta.height<=430,'CTA stays above keyboard');
+    await p.evaluate(()=>document.documentElement.style.removeProperty('--native-viewport-height'));
+    await click('sex-Femenino');await snap('04-personal');
     await next('birth');
     for(const [id,v] of [['year','1995'],['month','2'],['day','31']])await by(id).selectOption(v);
     assert.ok(await by('next').isDisabled());

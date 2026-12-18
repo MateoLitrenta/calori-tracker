@@ -2,7 +2,9 @@
   --page:#f1f1ee; --paper:#fff; --ink:#181916; --dim:#60615e; --soft:#f4f5f2;
   --rule:#dedfdc; --hot:#bc4905; --accent:#ff7822; --tint:#fff1e7;
   --gap:clamp(19px,6vw,35px);
-  display:grid; place-items:center; width:100%; height:100vh; height:100dvh;
+  /* MobileEntry measures the visual viewport while the software keyboard is open. */
+  display:grid; place-items:center; width:100%; height:100vh; height:var(--native-viewport-height,100dvh);
+  grid-template-rows:minmax(0,1fr); grid-template-columns:minmax(0,1fr);
   background:var(--page); color:var(--ink); color-scheme:light;
   font: 16px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
   -webkit-font-smoothing:antialiased;
@@ -19,7 +21,7 @@
 .ob-root button:disabled {cursor:default}
 .ob-root svg {flex:none}
 .ob-shell {
-  width:100%; height:100%; min-height:0; min-width:0; background:var(--paper); overflow:hidden;
+  width:100%; height:100%; max-height:100%; min-height:0; min-width:0; background:var(--paper); overflow:hidden;
   display:flex; flex-direction:column; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .ob-shell>header,.ob-shell>footer {flex:none;display:flex;align-items:center;padding:12px var(--gap);gap:12px}
