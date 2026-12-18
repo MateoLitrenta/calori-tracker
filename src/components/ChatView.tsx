@@ -38,6 +38,7 @@ import { buildProactiveInsight, proactiveWorkoutNames, type ProactiveInsight } f
 import { localizeCoachSuggestion, localizeProactiveInsight } from '../utils/coachObservationPresentation';
 import { withholdsRecordConsent } from '../utils/coachRecordIntent';
 import { useAppStore } from '../hooks/useAppStore';
+import { orderCoachStarters } from '../utils/coachStarters.ts';
 import { formatDateStr, generateUUID } from '../utils/helpers';
 import type { UserProfile, MealType } from '../types';
 import { reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
@@ -254,7 +255,7 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   composerDraft?: CoachDraftAccess;
   language?: Language;
 }) {
-  const { user, activeProfile, avatarRevision, updateRecord, coachConversations } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateRecord, coachConversations, registration } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const historyTrigger = useRef<HTMLButtonElement>(null);
@@ -295,12 +296,14 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   if (!user) return null;
   const dateStr = selectedDate ?? today;
   return <UserChat key={`${user.id}:${today}:${dateStr}`} userId={user.id} activeProfile={activeProfile} avatarRevision={avatarRevision}
+    coachInterests={registration?.owner === user.id ? registration.preferences?.coach : undefined}
     updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
     onSelectDate={date => { restoreHistoryFocusFor.current = user.id; setSelectedDate(date); }}
     scrollContainer={scrollContainer} readingPositions={readingPositions} composerDraft={composerDraft} goals={goals} language={language} />;
 }
 
-function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals, language }: {
+function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals, coachInterests, language }: {
+  coachInterests?: readonly string[];
   userId: string; activeProfile: UserProfile | null;
   historyTrigger: RefObject<HTMLButtonElement | null>;
   avatarRevision: number;
@@ -1491,7 +1494,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   );
   const welcome = !isPastConversation && !coachRestricted && !hasMessages && !!currentContext && !!proactiveInsight;
   const desktopWelcome = !isPastConversation && !coachRestricted && !hasMessages && !isTyping && !hasPending;
-  const starters = welcome && canonicalInsight ? initialSuggestions(canonicalInsight) : [];
+  const starters = welcome && canonicalInsight
+    ? orderCoachStarters(initialSuggestions(canonicalInsight), canonicalInsight.kind, coachInterests) : [];
 
   return (
     <div className="assistant-view" data-welcome={welcome} data-desktop-welcome={desktopWelcome}>

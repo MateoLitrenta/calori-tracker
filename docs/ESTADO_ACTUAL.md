@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## ONB.1 · Registro personalizado y planes en revisión
+
+Rama independiente sobre #172. [Auditoría, arquitectura, laboratorio Windows y validaciones](onboarding-onb1.md). Bienvenida, recorrido bilingüe, resumen calculado por IA.2B, borrador local de 48 h, alta por correo, propuesta SQL transaccional y presentación de planes con salida directa a Gratis. La Beta Android sigue cerrada. Las compras se simulan únicamente en el laboratorio. Pendientes la revisión visual, las decisiones de edad y seguridad nutricional, una autorización para el ensayo alojado y las comprobaciones físicas. Sin despliegue ni migración remota.
+
 ## IA.2E.3 · Interpretación y confiabilidad en laboratorio
 
 Sobre #171. [Auditoría de rutas, decisiones y verificación](ia2e3-semantic.md). Se mantienen Flash-Lite, derechos y confirmaciones. Evidencia privada de IA.2E.2 como regresión, sin generaciones nuevas. Pendientes la evaluación independiente y una autorización posterior para la revalidación real. IA.3A no iniciada.

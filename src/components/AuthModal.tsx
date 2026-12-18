@@ -16,9 +16,10 @@ interface AuthModalProps {
   initialMode?: 'login' | 'register';
   onModeChange?: (mode: 'login' | 'register') => void;
   presentation?: 'modal' | 'page';
+  registration?: { prepare: () => Promise<string>; rejected: () => Promise<void> };
 }
 
-export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal' }: AuthModalProps) {
+export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal', registration: handoff }: AuthModalProps) {
   const mobile = getMobileEnvironment();
   const androidBeta = mobile?.channel === 'beta' && Capacitor.getPlatform() === 'android';
   const { language } = useLanguage();
@@ -38,7 +39,11 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
   const page = presentation === 'page';
   const confirmingBetaEmail = androidBeta && !isLogin && !recovering;
   const emailOnly = recovering || confirmingBetaEmail;
-  const registration = androidBeta ? copy.betaConfirmation : copy.register;
+  const registration = androidBeta ? copy.betaConfirmation : handoff ? {
+    title: copy.register.action, action: copy.register.action,
+    description: language === 'en' ? 'Save your plan with a free account. No card required.'
+      : 'Guardá tu plan con una cuenta gratuita. No necesitás tarjeta.',
+  } : copy.register;
   const current = recovering ? copy.recovery : isLogin ? copy.login : registration;
   const emailInvalid = error === 'emailRequired' || error === 'emailInvalid';
   const passwordInvalid = error === 'passwordRequired' || error === 'passwordTooShort' || error === 'weakPassword';
@@ -71,9 +76,10 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
   const changeMode = useCallback((mode: 'login' | 'register') => {
     if (busy.current) return;
     setError(undefined); setConfirmationSent(false);
-    if (onModeChange) onModeChange(mode);
+    // Android Beta still has a confirmation-only tab for invited accounts.
+    if (onModeChange && !androidBeta) onModeChange(mode);
     else setIsLogin(mode === 'login');
-  }, [onModeChange]);
+  }, [onModeChange, androidBeta]);
 
   const changeRecovery = useCallback((show: boolean) => {
     if (busy.current) return;
@@ -87,7 +93,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
     if (!mobile) return;
     const onBack = (event: Event) => {
       if (event.defaultPrevented) return;
-      if (busy.current || recovering || confirmationSent || !page) {
+      if (busy.current || recovering || confirmationSent || !page || handoff) {
         event.preventDefault();
         if (busy.current) return;
         if (recovering) changeRecovery(false);
@@ -98,7 +104,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
     // A pending auth operation takes precedence over the parent page's back route.
     window.addEventListener(NATIVE_BACK_EVENT, onBack, true);
     return () => window.removeEventListener(NATIVE_BACK_EVENT, onBack, true);
-  }, [mobile, recovering, confirmationSent, page, onClose, changeMode, changeRecovery]);
+  }, [mobile, recovering, confirmationSent, page, onClose, changeMode, changeRecovery, handoff]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -137,13 +143,21 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
         setConfirmationSent(true);
         setPassword('');
       } else {
+        // Seal the local draft before Auth can fire SIGNED_IN, including on
+        // another tab. Never send profile fields or consent in Auth metadata.
+        const nonce = await handoff?.prepare();
+        if (handoff && !nonce) throw Error('Missing registration ticket');
         const { data, error } = await supabase.auth.signUp({ email, password,
-          ...(mobile ? { options: { emailRedirectTo: mobile.authCallback } } : {}),
+          ...(mobile || nonce ? { options: {
+            ...(mobile ? { emailRedirectTo: mobile.authCallback } : {}),
+            ...(nonce ? { data: { onb1: nonce } } : {}),
+          } } : {}),
         });
-        if (error) throw error;
-        // The authenticated loader creates the profile, including after email confirmation.
-        // Personal data is collected in onboarding.
-        if (data.session) { toast.success(copy.status.signedUp); onClose(); }
+        if (error) {
+          await handoff?.rejected();
+          throw error;
+        }
+        if (data.session) { toast.success(copy.status.signedUp); if (!handoff) onClose(); }
         else { setConfirmationSent(true); setPassword(''); }
       }
     } catch (error) {
@@ -153,7 +167,14 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
 
   return <div className={page ? 'auth-entry auth-page' : 'auth-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm'}>
     {page && <header className="auth-page-header">
-      {!mobile || !isLogin || recovering ? <a href={mobile ? '/login' : '/'} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); if (mobile && recovering) changeRecovery(false); else onClose(); } }} className="auth-back"><ArrowLeft size={18} aria-hidden="true" /> {mobile ? copy.recovery.back : copy.back}</a> : <span />}
+      {!mobile || !isLogin || recovering ? <a href={mobile ? '/login' : '/'} onClick={event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (busy.current) return;
+        if (mobile && recovering) changeRecovery(false);
+        else if (handoff && confirmationSent) changeMode('login');
+        else onClose();
+      }} className="auth-back"><ArrowLeft size={18} aria-hidden="true" /> {handoff ? (language === 'en' ? 'Back' : 'Volver') : mobile ? copy.recovery.back : copy.back}</a> : <span />}
       <ThemeToggle language={language} />
     </header>}
     <main className={page ? 'auth-page-content' : 'contents'}>
@@ -175,7 +196,10 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
           {confirmationSent ? <div className="auth-confirmation" role="status">
             <EnvelopeSimple size={32} aria-hidden="true" />
             <h2 ref={confirmationHeading} tabIndex={-1}>{copy.registrationConfirmation.title}</h2>
-            <p className="auth-secondary">{recovering ? copy.recovery.confirmation : confirmingBetaEmail ? copy.betaConfirmation.confirmation : copy.registrationConfirmation.description}</p>
+            <p className="auth-secondary">{recovering ? copy.recovery.confirmation : confirmingBetaEmail ? copy.betaConfirmation.confirmation
+              : !handoff ? copy.registrationConfirmation.description
+              : language === 'en' ? 'If registration is available, open the link in your email and sign in on this device to finish saving your profile.'
+              : 'Si el registro está disponible, abrí el enlace de tu correo e iniciá sesión en este dispositivo para terminar de guardar tu perfil.'}</p>
             <button type="button" className="auth-primary w-full py-3 px-4" onClick={() => recovering ? changeRecovery(false) : changeMode('login')}>
               {recovering ? copy.recovery.back : copy.registrationConfirmation.action}
             </button>

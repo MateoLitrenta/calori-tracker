@@ -15,6 +15,7 @@ import UserAvatar from './UserAvatar';
 import ViewSkeleton from './ViewSkeleton';
 import ProfileAchievements from './ProfileAchievements';
 import PersonalTargets from './PersonalTargets';
+import RegistrationSummary from './RegistrationPreferences';
 import MemoryPanel from './MemoryPanel';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import SignOutButton from './SignOutButton';
@@ -44,7 +45,7 @@ type PhotoAction = 'choose' | 'save' | 'remove';
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
-  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets, registration } = useAppStore();
   const { theme, setTheme } = useTheme();
   const beta = getMobileEnvironment()?.channel === 'beta';
   const commercial = useCommercialExperience();
@@ -583,6 +584,8 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
           )}
         </div>
       </section>
+
+      {registration?.preferences && <RegistrationSummary preferences={registration.preferences} language={language} />}
 
       <section className="profile-panel profile-main-goal" aria-labelledby="profile-main-goal-heading" data-editing={editingGoal}>
         <h2 id="profile-main-goal-heading" className="profile-section-title"><Target size={22} aria-hidden="true" /> {copy.energy.goal}</h2>

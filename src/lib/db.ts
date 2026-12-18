@@ -60,12 +60,19 @@ export const fetchUserData = async (userId: string, userEmail?: string): Promise
 
     const snapshot = await fetchRecordSnapshot(userId, true);
     const recordsMap = snapshot.records;
+    // Legacy profiles may carry a false migration default despite prior use.
+    // Keep the old short form for untouched placeholders only.
+    const established = Object.keys(recordsMap).length > 0 || Boolean(profile.avatar_path) ||
+      (profile.age != null && profile.age !== 25) || (profile.height_cm != null && profile.height_cm !== 170) ||
+      (profile.weight_kg != null && profile.weight_kg !== 70) || profile.gender === 'Femenino' ||
+      (profile.goal != null && profile.goal !== 'Mantenimiento') ||
+      Boolean(userEmail && profile.name && profile.name !== userEmail.split('@')[0]);
 
     return {
       id: profile.id,
       user_id: userId,
       avatar_path: profile.avatar_path ?? null,
-      onboarding_completed: profile.onboarding_completed !== false,
+      onboarding_completed: profile.onboarding_completed !== false || established,
       name: profile.name,
       age: profile.age,
       sex: profile.gender as any,

@@ -76,6 +76,8 @@ const boundaries = {
   'components/AuthModal.tsx': blank,
   'components/LandingPage.tsx': blank,
   'components/Onboarding.tsx': blank,
+  'components/RegistrationEntry.tsx': blank,
+  'components/RegistrationGate.tsx': blank,
   'components/ViewSkeleton.tsx': blank,
   'components/UserAvatar.tsx': blank,
   'components/Heatmap.tsx': 'export default props => { globalThis.__syncHarness.historyRecords = props.records; globalThis.__syncHarness.historyProps = props; return null; };',
