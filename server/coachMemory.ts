@@ -121,15 +121,19 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
   const clear=/^(?:quiero )?borrar todos tus recuerdos$|^(?:delete|forget|erase) (?:all|everything)(?: (?:(?:my|your) )?memories)?$/.test(intent);
   const disable=/^(?:quiero )?desactivar (?:tu |la )?memoria$|^(?:turn off|disable) (?:your )?memory$/.test(intent);
   const forget=(!intent.startsWith('remove ')||/preference|memory|remember/.test(intent))&&/^(?:remove|olvidate (?:del|de)|olvida|borra|elimina|forget|delete|erase) (?:(?:el|la|los|las|the|about|mi preferencia por|my preference for) )?(.+)$/.exec(intent);
-  const list=/\b(?:list|show|what)\b.*\b(?:memories|preferences)\b.*(?:record|saved|remember|stored)|que (sabes|recordas|recuerdas) (?:de|sobre)|what do you (remember|know) about/.test(intent);
-  const topic=list&&/preference|preferencia/.test(intent)?'food':advice(intent)?'food':topicOf(intent);
+  const preferences=/\b(?:preferences|preferencias|gustos)\b/.test(intent)&&
+    /\b(?:any|which|what|que|cuales|mostra\w*|list\w*)\b/.test(intent)&&
+    /\b(?:saved|remember\w*|stored|record\w*|guardad\w*|tenes|recuerdas)\b/.test(intent);
+  const list=preferences||/\b(?:list|show|what)\b.*\b(?:memories|preferences)\b.*(?:record|saved|remember|stored)|que (sabes|recordas|recuerdas) (?:de|sobre)|what do you (remember|know) about/.test(intent);
+  const topic=preferences||list&&/preference|preferencia/.test(intent)?'food':advice(intent)?'food':topicOf(intent);
   const earlier=turns.at(confirmation?-5:-3);
   const anchor=earlier?.role==='user'?declaration(earlier.text):undefined;
   const reverse=/^(me equivoque,? ahora si me gusta|actually i like it now)$/.test(intent);
   const change=reverse&&anchor?.category==='food'?declaration('Me gusta '+anchor.slot.slice(5)):declaration(input);
   const guide=say('Revisá o corregí el recuerdo en Perfil → Memoria de CALORI.','Review or correct the memory in Profile → CALORI memory.');
   const indirect=/^(eso ya no es asi|deja de recordar eso|forget that|that is no longer true)$/.test(intent);
-  const recall=/(?:te acordas|recordas|recuerdas|que pedi|what did i order|remember what i)/.test(q)&&/\b(en|at) [a-z0-9-]+/.test(q);
+  const historicalOrder=/\b(?:ultima vez|last time)\b/.test(q)&&/que (?:pedi|comi|ordene)|what did i (?:order|eat|have)/.test(q);
+  const recall=!historicalOrder&&/(?:te acordas|recordas|recuerdas|que pedi|what did i order|remember what i)/.test(q)&&/\b(en|at) [a-z0-9-]+/.test(q);
   const same=recall||/lo (?:mismo de siempre|de siempre|mismo que aquella vez)|the usual|same as (?:usual|last time)/.test(q);
   const follow=/^(?:si|yes)(?:,? (?:pero |but )?(?:esta vez |this time )?(?:con|with) ([a-z ]{2,30}))?$/.exec(q);
   const venue=/(?:\ben |\bat )([a-z0-9-]{2,30})\b/.exec(same&&/\b(en|at) /.test(q)?q:fold(previous?.text??''));
@@ -186,7 +190,7 @@ export async function memoryTurn(turns:Turn[],en:boolean,today:string,store:Stor
     return ids.length?ask(say('¿Olvidar','Forget')+' '+forget[1]+' ('+ids.length+')?',{op:'remove',ids}):{reply:guide};
   }
   if(list){
-    const names=rows.filter(i=>topic==='style'||(topic==='food'?['food','meal']:['sport','workout']).includes(i.category));
+    const names=rows.filter(i=>preferences?i.category==='food':topic==='style'||(topic==='food'?['food','meal']:['sport','workout']).includes(i.category));
     return {reply:names.slice(0,8).map(i=>i.value+(i.stale?' (?)':'')).join(' · ')||say('Sin recuerdos.','No memories.')};
   }
   if(!s.enabled||!s.premium)return same||priorQuestion||manual.test(intent)?{reply:unavailable}:{};
@@ -284,7 +288,11 @@ export function conflicts(reply:string,context?:string){
    if(item?.category!=='food'||!negative(value))return false;
    const key=item.slot.slice(5);
    const re=new RegExp('\\b(?:'+(exclusions[key]??key)+')\\b','g');
-   return [...q.matchAll(re)].some(m=>!/(?:sin|without|no|evitar|evitas|evitando|avoid|avoiding|no comes|no como|don't eat|do not eat|don't like|dislike) (?:el |la |the )?$/.test(q.slice(0,m.index)));
+   // Only mask a named plant alternative for ordinary food preferences.
+   const candidate=(key==='lacteos'||key==='leche')&&!/alerg|allerg|intoleran|medic/.test(fold(context)+' '+q)
+     ?q.replace(/\b(?:leche (?:vegetal|de (?:avena|soja|soya|almendras?|arroz|coco))|(?:oat|soy|soya|almond|rice|coconut|plant[- ]based) milk)\b/g,
+         m=>' '.repeat(m.length)):q;
+   return [...candidate.matchAll(re)].some(m=>!/(?:sin|without|no|evitar|evitas|evitando|avoid|avoiding|no comes|no como|don't eat|do not eat|don't like|dislike) (?:el |la |the )?$/.test(q.slice(0,m.index)));
  });
 }
 export const unverifiedClaim=(reply:string)=>/\b(?:borre|elimine|tome nota|i (?:deleted|removed)|memory deleted|guard[eé]|recordar[eé]|lo tendre presente|lo voy a recordar|quedo guardado|lo he guardado|memoria actualizada|i(?:'ve| have)? (?:saved|stored|remembered)|i(?:'ll| will) (?:remember|keep in mind)|saved to memory|memory updated|noted for (?:the )?future)\b/.test(fold(reply));

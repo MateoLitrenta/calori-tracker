@@ -209,7 +209,21 @@ export function estimatedDraft(d: Draft, value: Record<string, unknown>) {
     MEAL_MACRO_KEYS.some((k) => macros[k] == null)
   )
     return;
-  if (!compatibleDish(d.name, value.description)) return;
+  if (!compatibleDish(d.name, value.description)) {
+    // Only a unique, exact mass explicitly tied to this single food can fill a missing mass.
+    const mass=/\b([1-9]\d{0,3})\s*(?:g|gramos?|grams?)\b/i;
+    const wanted=mass.exec(d.name);
+    if(!wanted||/[+]|\b(?:con|with|and|y)\b/i.test(d.name)||/\d/.test(value.description)||
+       !compatibleDish(d.name.replace(mass,''),value.description))return;
+    const notes:unknown[]=value.assumptions;
+    const numeric=notes.filter(x=>typeof x==='string'&&/\d/.test(x));
+    if(numeric.length!==1||typeof numeric[0]!=='string')return;
+    const line=fold(numeric[0]);
+    const found=mass.exec(line);
+    if(!found||found[1]!==wanted[1]||/\d/.test(line.replace(mass,''))||
+       !/^(?:porcion de |serving of )?\d+\s*(?:g|gramos?|grams?) (?:de |of )?[a-z ]+$/.test(line)||
+       !compatibleDish(d.name.replace(mass,''),line))return;
+  }
   const energy = 4 * (macros.proteinG! + macros.carbsG!) + 9 * macros.fatG!;
   if (!energy || Math.abs(energy - kcal) > Math.max(20, kcal * 0.15)) return;
   return { ...d, ...macros, kcal: Math.round(kcal), source: 'estimate' };

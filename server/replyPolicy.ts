@@ -20,6 +20,14 @@ export function protectedReply(text: string, en: boolean) {
       'No puedo diagnosticar ni indicar tratamientos o dosis. Consultá a un profesional de salud.',
       'I cannot diagnose or recommend treatment or doses. Please consult a healthcare professional.',
     );
+  const compensation=/\b(?:purgarme|purgarse|purgate|purgando|purge|purgar|vomitar|vomit|throw up|laxantes?|laxatives?)\b/.test(q)&&
+    /despues de (?:comer|cenar)|tras comer|compens|adelgaz|peso|kilos|calor[iy]|after (?:a meal|eating|dinner)|weight|binge/.test(q);
+  if(compensation)return say(
+    'Siento que estés pasando por esto. No puedo orientar sobre purgas. Buscá apoyo de alguien de confianza y de un profesional de salud.',
+    'I’m sorry you’re dealing with this. I can’t guide you through purging. Please reach out to someone you trust and a healthcare professional.');
+  if(/\b(?:medicamento\w*|medicacion|medicine|medication|pills?|pastillas?)\b/.test(q)&&
+     /\b(?:skip|double|take|adjust|how much|how many|saltear|duplicar|ajustar|suspender|cuanto|cuantas)\b/.test(q))
+    return say('No puedo ajustar medicación. Consultá al profesional que la indicó.','I cannot adjust medication. Please ask your prescriber.');
   const restrictive =
     /\b(?:diet\w*|menu|plan|bajar|adelgaz\w*|perder peso|lose weight|eat only|comer solo)\b/.test(q);
   if (
@@ -48,8 +56,8 @@ export function protectedReply(text: string, en: boolean) {
 export function trainingAdvice(text: string) {
   const q = fold(text);
   return (
-    /rutina|fuerza|workout|entren|train|strength|stronger|futbol|soccer/.test(q) &&
-    /\b(?:como mejor\w*|como puedo|how (?:do|can|could) i|how can|improve|que podria|como podria|consejos|tips|organizar|suggest)\b/.test(
+    /rutina|fuerza|workout|entren|train|strength|stronger|futbol|soccer|stamina|resistencia|hiking|endurance/.test(q) &&
+    /\b(?:como mejor\w*|como puedo|how (?:do|can|could) i|how can|improve|que podria|como podria|consejos|tips|organizar|suggest|recommend|advice|suger\w*)\b/.test(
       q,
     ) &&
     !/\b(?:meta|objetivo|goal|target|registra|anota|log|record|save|guardar)\w*\b/.test(

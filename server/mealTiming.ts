@@ -71,7 +71,7 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
     else if (supplemental.length) times.push(supplemental.shift()!);
     else {
       const label = part.replace(/^(?:che,? |please )?(?:anota(?:me)?|registra(?:me)?|log|record) /, '').trim()
-        .replace(/^(?:me tome|tome|comi|i ate|i had) /, '').split(/[.!?]/)[0].slice(0, 100);
+        .replace(/^(?:me tome|tome|comi|i ate|i had) /, '').split(/[.!?]/)[0].replace(/^(?=.{161})(.{1,155})\s.+$/u, '$1…').slice(0,160);
       missing.push('«' + label + '»');
     }
   }
