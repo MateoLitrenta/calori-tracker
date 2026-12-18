@@ -16,6 +16,7 @@ import { createNativeSupabaseFetch } from './lib/caloriApi.ts';
 import { createRecoveryPasswordWriter } from './lib/mobileRecoveryPassword.ts';
 import { attachMobileLifecycle } from './lib/mobileLifecycle.ts';
 import { dispatchNativeBack } from './lib/nativeNavigation.ts';
+import { attachNativeLegal } from './lib/nativeLegal.ts';
 import './MobileLayout.css';
 
 const mobile = getMobileEnvironment();
@@ -50,6 +51,10 @@ export function MobileRoot() {
       root.style.removeProperty('--native-viewport-height');
     };
   }, []);
+
+  useEffect(() => {
+    if (state.screen === 'app') return attachNativeLegal(document);
+  }, [state.screen]);
 
   const navigate = (path: '/login' | '/app') => {
     history.replaceState(null, '', path);

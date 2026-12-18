@@ -1,5 +1,13 @@
 # Estado actual de Calori
 
+## ONB.1A · Adaptación responsive en el Draft #173
+
+La primera versión móvil de ONB.1 fue aprobada visualmente por el propietario. La [revisión de escritorio y tablet](onboarding-onb1.md) añade contexto ilustrado, adaptación de los controles y tres columnas de planes. El laboratorio de Windows permite probar anchos de 320 a 2560 px y ocupar toda la ventana conservando el paso actual. Pendiente la revisión visual de esta adaptación. Sin cambios de lógica de cuenta, nutrición, Coach, precios, cuotas ni esquema. Sin despliegues.
+
+## ONB.1 · Registro personalizado y planes en revisión
+
+Rama independiente sobre #172. [Auditoría, arquitectura, laboratorio Windows y validaciones](onboarding-onb1.md). Bienvenida, recorrido bilingüe, resumen calculado por IA.2B, borrador local de 48 h, alta por correo, propuesta SQL transaccional y presentación de planes con salida directa a Gratis. La Beta Android sigue cerrada. Las compras se simulan únicamente en el laboratorio. Pendientes la revisión visual, las decisiones de edad y seguridad nutricional, una autorización para el ensayo alojado y las comprobaciones físicas. Sin despliegue ni migración remota.
+
 ## IA.2E.3 · Interpretación y confiabilidad en laboratorio
 
 Sobre #171. [Auditoría de rutas, decisiones y verificación](ia2e3-semantic.md). Se mantienen Flash-Lite, derechos y confirmaciones. Evidencia privada de IA.2E.2 como regresión, sin generaciones nuevas. Pendientes la evaluación independiente y una autorización posterior para la revalidación real. IA.3A no iniciada.

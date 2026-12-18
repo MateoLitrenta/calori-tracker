@@ -10,6 +10,34 @@ import { createRecoveryPasswordWriter } from '../src/lib/mobileRecoveryPassword.
 import { attachMobileLifecycle } from '../src/lib/mobileLifecycle.ts';
 import { dispatchNativeBack, NATIVE_BACK_EVENT } from '../src/lib/nativeNavigation.ts';
 import { resolveEntryRoute } from '../src/utils/entryRoute.ts';
+import { attachNativeLegal } from '../src/lib/nativeLegal.ts';
+
+test('ONB.1 terms and privacy use only the four packaged documents and can close without leaving the native app', async () => {
+  const dom = new JSDOM('<a target="_blank">Calori</a>', { url: 'https://localhost/register' });
+  const { document, HTMLDialogElement, Event, MouseEvent } = dom.window;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  const detach = attachNativeLegal(document);
+  const anchor = document.querySelector('a');
+  for (const name of ['terms', 'terms-en', 'privacy', 'privacy-en']) {
+    const path = '/legal/' + name + '.html';
+    assert.match(await readFile(new URL('../public' + path, import.meta.url), 'utf8'), /<h1>/);
+    anchor.href = path;
+    anchor.click();
+    const frame = document.querySelector('dialog[open] iframe');
+    assert.equal(frame.getAttribute('src'), path);
+    assert.equal(frame.getAttribute('sandbox'), '');
+    assert.equal(frame.referrerPolicy, 'no-referrer');
+    document.querySelector('dialog button').click();
+    assert.equal(document.querySelector('dialog'), null);
+  }
+  anchor.href = 'https://foreign.invalid/legal/privacy.html';
+  anchor.addEventListener('click', event => event.preventDefault());
+  anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.equal(document.querySelector('dialog'), null);
+  detach();
+  dom.window.close();
+});
 
 const session = (id, sessionId = 'synthetic-session', revision = 1) => ({
   user: { id },

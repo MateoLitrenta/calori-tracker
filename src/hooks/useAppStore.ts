@@ -1,5 +1,6 @@
 import { createContext, createElement, useContext, useState, useEffect, useRef, type ReactNode } from 'react';
 import type { UserProfile, DailyRecord } from '../types';
+import type { RegistrationPreferences } from '../lib/onboardingHandoff.ts';
 import * as db from '../lib/db';
 import { supabase } from '../lib/supabase';
 import { normalizeActivityLevel } from '../utils/helpers';
@@ -24,6 +25,7 @@ const useAppStoreState = () => {
     date: new Date(day + 'T12:00:00'), meals: [], workouts: [], steps: 0, water: 0, version: null }), async () => false));
   const [coachConversations] = useState(() => new CoachConversationStore(() => null,
     () => toast.error('No se pudo guardar la conversación en este dispositivo.')));
+  const [registration, setRegistration] = useState<{ owner: string; preferences?: RegistrationPreferences; welcome: boolean } | null>(null);
   useEffect(() => { profileRef.current = activeProfile; }, [activeProfile]);
 
   // Auth & Initial Data Load
@@ -35,6 +37,7 @@ const useAppStoreState = () => {
       if (!isMounted) return;
       if (identity.current.userId !== (nextUser?.id ?? null)) {
         identity.current = { userId: nextUser?.id ?? null, epoch: identity.current.epoch + 1 };
+        setRegistration(null);
         pendingIntents.current.clear();
         habitDrafts.resetOwner();
         coachConversations.resetOwner(nextUser?.id ?? null);
@@ -148,6 +151,25 @@ const useAppStoreState = () => {
 
   const sameSession = (owner: string, epoch: number) =>
     identity.current.userId === owner && identity.current.epoch === epoch;
+
+  // Read the committed measurements and targets, never project the draft into
+  // the live profile. Account switches invalidate both reads and UI callbacks.
+  const prepareRegisteredProfile = async () => {
+    if (!userId || activeProfile?.user_id !== userId) throw Error('Missing owner');
+    const epoch = identity.current.epoch;
+    if (!sameSession(userId, epoch)) throw Error('Session changed');
+    if (activeProfile.onboarding_completed) return activeProfile.name;
+    const profile = await db.fetchUserData(userId, userEmail);
+    if (profile?.user_id !== userId || !profile.onboarding_completed || !sameSession(userId, epoch)) {
+      throw Error('Missing confirmed profile');
+    }
+    setActiveProfile(profile);
+    return profile.name;
+  };
+
+  const finishRegistration = (owner: string, preferences?: RegistrationPreferences, welcome = false) => {
+    if (userId === owner && identity.current.userId === owner) setRegistration({ owner, preferences, welcome });
+  };
 
   const publishSnapshot = (owner: string, epoch: number, snapshot: db.RecordSnapshot) => {
     if (!sameSession(owner, epoch) || profileRef.current?.user_id !== owner) return false;
@@ -286,6 +308,9 @@ const useAppStoreState = () => {
     saveTargets,
     updateAvatarPath,
     completeOnboarding,
+    registration: registration?.owner === userId ? registration : null,
+    prepareRegisteredProfile,
+    finishRegistration,
     updateRecord,
     habitDrafts,
     coachConversations,
