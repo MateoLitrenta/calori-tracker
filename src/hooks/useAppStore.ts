@@ -3,7 +3,7 @@ import type { UserProfile, DailyRecord } from '../types';
 import type { RegistrationPreferences } from '../lib/onboardingHandoff.ts';
 import * as db from '../lib/db';
 import { supabase } from '../lib/supabase';
-import { normalizeActivityLevel } from '../utils/helpers';
+import { canSaveTargets, normalizeActivityLevel } from '../utils/helpers';
 import toast from 'react-hot-toast';
 import type { User } from '@supabase/supabase-js';
 import type { RecordWriteFailure, RecordWriteOptions } from '../lib/recordFeedback';
@@ -17,6 +17,8 @@ const useAppStoreState = () => {
   const [avatarRevision, setAvatarRevision] = useState(0);
   const userId = user?.id;
   const userEmail = user?.email;
+  const targetRequest = useRef(0);
+  const [profileRead, setProfileRead] = useState(0);
   const pendingRecordWrites = useRef(new Set<string>());
   const pendingIntents = useRef(new Map<string, db.RecordIntent>());
   const identity = useRef({ userId: null as string | null, epoch: 0 });
@@ -80,7 +82,9 @@ const useAppStoreState = () => {
       const data = await db.fetchUserData(userId, userEmail);
       if (!isMounted || identity.current.userId !== userId || identity.current.epoch !== epoch) return;
       if (data && data.user_id === userId) {
+        ++targetRequest.current;
         setActiveProfile(data);
+        setProfileRead(n => n + 1);
       }
       setLoading(false);
     };
@@ -102,37 +106,94 @@ const useAppStoreState = () => {
   }, [user]);
 
   const targetOwner = activeProfile?.user_id;
+  const sameSession = (owner: string, epoch: number) =>
+    identity.current.userId === owner && identity.current.epoch === epoch;
+
   useEffect(() => {
     if (!targetOwner || targetOwner !== userId || !db.personalTargets) return;
+    const epoch = identity.current.epoch;
     let alive = true;
     const refresh = async () => {
+      const request = ++targetRequest.current;
+      const current = () => alive && request === targetRequest.current && sameSession(targetOwner, epoch);
       try {
         const rows = await db.personalTargets(targetOwner);
-        if (alive) setActiveProfile(prev => prev?.user_id === targetOwner &&
-          (rows[0]?.version ?? 0) >= (prev.targetHistory?.[0]?.version ?? 0)
-          ? { ...prev, targetHistory: rows } : prev);
-      } catch { /* Older schemas retain automatic calculation. */ }
+        if (!current()) return;
+        setActiveProfile(prev => {
+          if (!current() || prev?.user_id !== targetOwner) return prev;
+          if (rows.length < (prev.targetHistory?.[0]?.version ?? 0)) return { ...prev, targetStatus: 'error' };
+          const metrics = rows[0]?.currentProfile;
+          const profile = metrics ? { age: metrics.age, sex: metrics.sex, height: metrics.height,
+            weight: metrics.weight, goal: metrics.goal } : {};
+          return { ...prev, ...profile, targetStatus: 'ready', targetHistory: rows };
+        });
+      } catch {
+        // Keep revisions for historic context, but never treat a failed read
+        // (including a missing RPC) as a successfully confirmed empty list.
+        if (current()) setActiveProfile(prev => current() && prev?.user_id === targetOwner
+          ? { ...prev, targetStatus: 'error' } : prev);
+      }
     };
     void refresh();
     window.addEventListener('focus', refresh);
-    return () => { alive = false; window.removeEventListener('focus', refresh); };
-  }, [targetOwner, userId, activeProfile?.goal]);
+    window.addEventListener('online', refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [targetOwner, userId, profileRead]);
 
   const saveTargets = async (expected: number, values: import('../utils/personalTargets.ts').Targets, day: string) => {
-    if (!userId || targetOwner !== userId || !activeProfile?.targetHistory) throw new Error('No active owner');
-    const rows = await db.personalTargets(userId, { expected, values, day });
-    setActiveProfile(prev => prev?.user_id === userId &&
-      (prev.targetHistory?.[0]?.version ?? 0) <= rows[0].version ? { ...prev, targetHistory: rows } : prev);
+    if (!userId || targetOwner !== userId || !activeProfile?.targetHistory ||
+        activeProfile.targetStatus !== 'ready' || !canSaveTargets(activeProfile, values, day)) throw new Error('Targets unavailable');
+    const epoch = identity.current.epoch;
+    if (!sameSession(userId, epoch)) throw Error('Session changed');
+    try {
+      const rows = await db.personalTargets(userId, { expected, values, day });
+      if (!sameSession(userId, epoch)) throw Error('Session changed');
+      ++targetRequest.current;
+      setActiveProfile(prev => sameSession(userId, epoch) && prev?.user_id === userId &&
+        (prev.targetHistory?.[0]?.version ?? 0) <= rows[0].version
+        ? { ...prev, targetHistory: rows, targetStatus: 'ready' } : prev);
+    } catch (error) {
+      if (sameSession(userId, epoch)) {
+        ++targetRequest.current;
+        setActiveProfile(prev => sameSession(userId, epoch) && prev?.user_id === userId
+          ? { ...prev, targetStatus: 'error' } : prev);
+      }
+      throw error;
+    }
   };
 
   const updateProfile = async (updated: UserProfile) => {
     if (!user || !activeProfile || activeProfile.user_id !== user.id ||
         updated.id !== activeProfile.id || updated.user_id !== user.id) throw new Error('No hay un perfil activo');
-    await db.syncProfile(updated);
-    setActiveProfile(prev => prev && prev.id === updated.id
-      ? { ...prev, ...updated, targetHistory: prev.targetHistory, activity: normalizeActivityLevel(updated.activity), records: prev.records,
-        recordGeneration: prev.recordGeneration, recordProtocol: prev.recordProtocol, mealMacrosWritable: prev.mealMacrosWritable }
-      : prev);
+    const owner = user.id, epoch = identity.current.epoch;
+    if (!sameSession(owner, epoch)) throw Error('Session changed');
+    const contextChanged = updated.age !== activeProfile.age || updated.sex !== activeProfile.sex ||
+      updated.weight !== activeProfile.weight || updated.height !== activeProfile.height || updated.goal !== activeProfile.goal;
+    let rows: UserProfile['targetHistory'];
+    try {
+      rows = await db.syncProfile(updated, activeProfile);
+    } catch (error) {
+      if (contextChanged && sameSession(owner, epoch)) {
+        ++targetRequest.current;
+        setActiveProfile(prev => sameSession(owner, epoch) && prev?.user_id === owner
+          ? { ...prev, targetStatus: 'error' } : prev);
+      }
+      throw error;
+    }
+    if (!sameSession(owner, epoch)) throw Error('Session changed');
+    if (rows) ++targetRequest.current;
+    setActiveProfile(prev => {
+      if (!sameSession(owner, epoch) || !prev || prev.id !== updated.id) return prev;
+      if (rows && rows.length < (prev.targetHistory?.[0]?.version ?? 0)) return prev;
+      const { name, age, sex, height, weight, goal } = updated;
+      return { ...prev, name, activity: normalizeActivityLevel(updated.activity),
+        ...(contextChanged ? { age, sex, height, weight, goal } : {}),
+        ...(rows ? { targetHistory: rows, targetStatus: 'ready' as const } : {}) };
+    });
   };
 
   const updateAvatarPath = async (path: string | null) => {
@@ -149,9 +210,6 @@ const useAppStoreState = () => {
       : prev);
   };
 
-  const sameSession = (owner: string, epoch: number) =>
-    identity.current.userId === owner && identity.current.epoch === epoch;
-
   // Read the committed measurements and targets, never project the draft into
   // the live profile. Account switches invalidate both reads and UI callbacks.
   const prepareRegisteredProfile = async () => {
@@ -163,7 +221,9 @@ const useAppStoreState = () => {
     if (profile?.user_id !== userId || !profile.onboarding_completed || !sameSession(userId, epoch)) {
       throw Error('Missing confirmed profile');
     }
+    ++targetRequest.current;
     setActiveProfile(profile);
+    setProfileRead(n => n + 1);
     return profile.name;
   };
 
@@ -174,7 +234,8 @@ const useAppStoreState = () => {
   const publishSnapshot = (owner: string, epoch: number, snapshot: db.RecordSnapshot) => {
     if (!sameSession(owner, epoch) || profileRef.current?.user_id !== owner) return false;
     const fields = { records: snapshot.records, recordGeneration: snapshot.generation ?? undefined,
-      recordProtocol: snapshot.protocol, mealMacrosWritable: snapshot.mealMacrosWritable };
+      recordProtocol: snapshot.protocol, mealMacrosWritable: snapshot.mealMacrosWritable,
+      estimatedMacrosWritable: snapshot.estimatedMacrosWritable };
     profileRef.current = { ...profileRef.current, ...fields };
     setActiveProfile(prev => sameSession(owner, epoch) && prev?.user_id === owner ? { ...prev, ...fields } : prev);
     return true;
@@ -239,7 +300,8 @@ const useAppStoreState = () => {
         reportRecordFailure(key, { kind: 'inactive', message: 'El guardado seguro no estaba habilitado. Revisá los datos actualizados antes de reintentar; tu formulario se conserva.' }, options);
         return false;
       }
-      const candidate = db.createRecordIntent(record, profile.mealMacrosWritable === true, profile.records[dateStr]?.meals);
+      const candidate = db.createRecordIntent(record, profile.mealMacrosWritable === true, profile.records[dateStr]?.meals,
+        profile.estimatedMacrosWritable === true);
       const pending = pendingIntents.current.get(key);
       if (pending && (pending.kind !== 'save' || pending.fingerprint !== candidate.fingerprint)) {
         if (await persistIntent(owner, epoch, key, pending, { ...options, onConfirmed: undefined }))

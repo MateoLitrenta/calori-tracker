@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { formatNumber, interpolate, type Language } from '../i18n/language.ts';
 import { mealMacrosCopy } from '../i18n/mealMacros.ts';
-import { MEAL_MACRO_KEYS, roundMacroGrams, type MealMacroKey } from '../lib/mealMacros.ts';
+import { macroReading, MEAL_MACRO_KEYS, roundMacroGrams, type MealMacroKey } from '../lib/mealMacros.ts';
 import { chartPresentation } from '../utils/chartPresentation.ts';
 import type { ChartBucket, ChartPeriod } from '../utils/chartStats.ts';
 import './MealMacroTrend.css';
@@ -48,7 +48,7 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
   const unit = average ? trend.averageUnit : copy.unit;
   const formatGrams = (value: number) => formatNumber(language, value, { maximumFractionDigits: 1 });
   const valueFor = (bucket: ChartBucket, key: MealMacroKey) => {
-    const { grams } = bucket.macros.nutrients[key];
+    const { grams } = macroReading(bucket.macros, key);
     return grams === null || !average ? grams : roundMacroGrams(grams / bucket.macros.knownDays[key]);
   };
   const hasValues = (bucket: ChartBucket) => MEAL_MACRO_KEYS.some(key => bucket.macros.nutrients[key].knownMeals > 0);
@@ -61,7 +61,7 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
     : bucketTitle(bucket, period);
   const valueLabel = (bucket: ChartBucket, key: MealMacroKey) => {
     const value = valueFor(bucket, key);
-    return value === null ? copy.unknown : `${formatGrams(value)} ${unit}`;
+    return value === null ? copy.unknown : `${macroReading(bucket.macros, key).estimated ? '≈ ' : ''}${formatGrams(value)} ${unit}`;
   };
 
   return <section className="charts-panel macro-trend" data-period={period} aria-labelledby={heading}>
@@ -78,7 +78,13 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
             {buckets.map(bucket => {
               const future = bucket.start > today;
               const name = future ? `${label(bucket)}. ${trend.future}`
-                : `${label(bucket)}. ${MEAL_MACRO_KEYS.map(key => `${copy.labels[key]}: ${valueLabel(bucket, key)}`).join(', ')}`;
+                : `${label(bucket)}. ${MEAL_MACRO_KEYS.map(key => {
+                  const reading = macroReading(bucket.macros, key);
+                  const coverage = reading.state === 'partial' ? ' · ' + interpolate(trend.dailyCoverage, {
+                    meals: formatNumber(language, reading.knownMeals), totalMeals: formatNumber(language, reading.mealCount),
+                  }) : '';
+                  return `${copy.labels[key]}: ${valueLabel(bucket, key)}${coverage}`;
+                }).join(', ')}`;
               return <div role="listitem" key={bucket.start}>
                 <button type="button" aria-pressed={current.start === bucket.start} aria-controls={detail}
                   aria-label={name} title={name} onClick={() => select(bucket.start)}>
@@ -86,7 +92,7 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
                     {!future && MEAL_MACRO_KEYS.map(key => {
                       const value = valueFor(bucket, key);
                       return <span key={key} className="macro-trend-bar" data-nutrient={key}
-                        data-partial={value !== null && bucket.macros.nutrients[key].knownMeals < bucket.macros.mealCount}
+                        data-partial={macroReading(bucket.macros, key).state === 'partial'}
                         data-value={value === null ? 'missing' : value === 0 ? 'zero' : 'known'}
                         style={value === null ? undefined : { height: `${value / max * 100}%` }} />;
                     })}

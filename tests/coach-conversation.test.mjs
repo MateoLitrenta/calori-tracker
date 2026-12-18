@@ -340,7 +340,7 @@ test(
       if (id.startsWith('D')) {
         assert.match(
           result.reply,
-          new RegExp({ D19: '317', D99: '1122', D141: '477', D155: 'Sin datos' }[id]),
+          new RegExp({ D19: '317', D99: 'Sin datos', D141: '477', D155: 'Sin datos' }[id]),
           note,
         );
         assert.equal(calls, start[2]);

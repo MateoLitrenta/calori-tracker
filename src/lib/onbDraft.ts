@@ -1,4 +1,4 @@
-import { calculateDailyCalorieTarget, calculateDailyExpenditure } from '../utils/helpers.ts';
+import { dailyEnergy } from '../utils/helpers.ts';
 import { civilDate } from '../utils/profileWeight.ts';
 import type { UserProfile } from '../types/index.ts';
 
@@ -85,7 +85,10 @@ export function summarize(a:Answers){
   const profile:UserProfile={id:'preview',name:a.name,age:ageOn(a.birth)!,sex:a.sex,height:a.height,
     weight:a.weight,goal:a.goal==='lose'?'Déficit':a.goal==='gain'?'Superávit':'Mantenimiento',
     activity:a.activity==='low'?'Sedentario':a.activity==='light'?'Moderado':'Activo',records:{}};
-  return {profile,expenditure:calculateDailyExpenditure(profile),target:calculateDailyCalorieTarget(profile)};
+  const { expenditure, target } = dailyEnergy(weightGoal(a) && a.target !== undefined
+    ? { ...profile, targetHistory: [{ version: 0, day: civilDate(new Date()), values: { weight: a.target } }] }
+    : profile);
+  return {profile,expenditure,target};
 }
 
 

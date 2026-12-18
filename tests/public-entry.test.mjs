@@ -1210,7 +1210,7 @@ test('profile v2 keeps edit fields, validation, cancel and save within the perso
   edit();
   const fields = () => nodes(node(view.render(), element => element.type === 'form'), element => ['input', 'select'].includes(element.type));
   assert.deepEqual(fields().map(field => field.props.type || field.type), ['text', 'select', 'number', 'text', 'text']);
-  assert.deepEqual([fields()[2].props.min, fields()[2].props.max], ['1', '120']);
+  assert.deepEqual([fields()[2].props.min, fields()[2].props.max], ['18', '120']);
   assert.deepEqual(fields().slice(3).map(field => [field.props.name, field.props.inputMode]), [['weight', 'decimal'], ['height', 'decimal']]);
   fields()[0].props.onChange({ target: { value: 'Draft name' } });
   node(node(view.render(), element => element.type === 'form'), element => element.type === 'button' && element.props.children === 'Cancelar').props.onClick();
@@ -1224,6 +1224,15 @@ test('profile v2 keeps edit fields, validation, cancel and save within the perso
   edit();
   assert.equal(fields()[0].props.value, profile.name);
   fields()[0].props.onChange({ target: { value: 'Ana actualizada' } });
+  fields()[2].props.onChange({ target: { value: '17' } });
+  let focused;
+  await node(view.render(), element => element.type === 'form').props.onSubmit({
+    preventDefault() {},
+    currentTarget: { querySelector: selector => ({ focus() { focused = selector; } }) },
+  });
+  assert.equal(saved.length, 0);
+  assert.equal(focused, 'input[name="age"]');
+  assert.equal(fields()[2].props['aria-invalid'], true);
   fields()[2].props.onChange({ target: { value: '33' } });
   await submit(view.render());
   assert.equal(saved.length, 1);

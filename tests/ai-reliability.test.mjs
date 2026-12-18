@@ -106,7 +106,11 @@ test('local day, target, unknown nutrients, owner context and registered-day den
   const query = async (text,coachContext=ctx,language='es') => (await mock.request(ask(text,{coachContext,language}))).data.reply;
   for (const [target,consumed] of [[1962,1645],[1122,0],[2272,1795]]) {
     const current = {...ctx.today, target,consumed,calories:consumed||null};
-    assert.match(await query('¿Cuántas calorías me quedan?',{...ctx,today:current}),new RegExp((target-consumed)+' kcal'));
+    const answer = await query('¿Cuántas calorías me quedan?',{...ctx,today:current});
+    if (current.calories == null) {
+      assert.match(answer,/Sin datos/);
+      assert.doesNotMatch(answer,/1122/);
+    } else assert.match(answer,new RegExp((target-consumed)+' kcal'));
   }
   assert.match(await query('How many calories do I have left today?',ctx,'en'),new RegExp(getRemainingCalories(record,ctx.today.target)+' kcal'));
   for (const [question,expected] of [

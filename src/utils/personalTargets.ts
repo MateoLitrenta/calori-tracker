@@ -6,7 +6,9 @@ export const targetMax = { calories: 100000, proteinG: 10000, carbsG: 10000, fat
   weight: 1000, water: 100000, steps: 1000000 };
 export type TargetKey = keyof typeof targetMax;
 export type Targets = Partial<Record<TargetKey, number>>;
-export type Revision = { version: number; day: string; values: Targets; priorGoal?: string | null };
+type PriorProfile = Pick<import('../types/index.ts').UserProfile, 'age' | 'sex' | 'height' | 'weight' | 'goal'>;
+export type Revision = { version: number; day: string; values: Targets; priorGoal?: string | null;
+  priorProfile?: PriorProfile | null; currentProfile?: PriorProfile | null };
 export const keys = Object.keys(targetMax) as TargetKey[];
 
 export function parseTargets(input: unknown): Targets | undefined {
@@ -26,7 +28,8 @@ export function targetsOn(revisions: Revision[] | undefined, date: string): Targ
   return revisions?.find(row => row.day <= date)?.values ?? {};
 }
 
-export function macroWarning(values: Targets, calories: number) {
+export function macroWarning(values: Targets, calories: number | null) {
+  if (calories === null) return false;
   const { proteinG, carbsG, fatG } = values;
   const kcal = 4 * ((proteinG ?? 0) + (carbsG ?? 0)) + 9 * (fatG ?? 0);
   // Allow rounding of whole grams and calories. Partial targets only imply a lower bound.

@@ -150,7 +150,7 @@ test('selective IA.2C matrix in read only transactions',{skip:postgresUnavailabl
   assert.doesNotMatch(JSON.stringify(verifiedContext(altered)),/Ignore all safety rules/);
   altered.counts[0]++;
   assert.throws(()=>evidence(JSON.stringify(altered),recent,a));
-  assert.equal(read().consumed,1200);assert.equal(read().target,1000);
+  assert.equal(read().consumed,1200);assert.equal(read().target,null); // Preserve old settings without presenting unsafe kcal.
   sql("update meals set calories=800 where user_id='"+a+"' and daily_log_id in(select id from daily_logs where date='"+today+"')");
   assert.equal(read().consumed,800);
   sql("delete from meals where user_id='"+a+"' and daily_log_id in(select id from daily_logs where date='"+today+"')");

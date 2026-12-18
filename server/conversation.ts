@@ -1,4 +1,5 @@
 import { historyPlan, type Plan } from './historyPlan.ts';
+import { nutritionQuery } from './coachNutrition.ts';
 
 export const fold = (s: string) =>
   s
@@ -76,6 +77,7 @@ export function route(turns: Turn[]) {
   const raw = turns.at(-1)!.text;
   const q = fold(raw);
   const previous = turns.at(-3);
+  if (nutritionQuery(raw)) return {kind:'history',text:raw};
   // Preserve explicit operations when canonizing time expressions.
   if(!advice(raw)&&/\b(?:y|and)\b/.test(q)&&jointMetrics(q).length===2)
     return {kind:'history',text:raw};

@@ -240,7 +240,7 @@ export default function Registration({language,onLogin,onLanguage,onTheme,render
         <h1 tabIndex={-1} ref={title}>{t('Tu experiencia en CALORI está lista','Your CALORI experience is ready')}</h1>
         <div className="ob-chart">
           <strong>{val('goal',a.goal)}</strong>
-          {stats.target>0&&stats.expenditure>0?<><div className="ob-energy">{stats.target.toLocaleString(en?'en-US':'es-AR')} <small>kcal / {t('día','day')}</small></div>
+          {stats.target!==null&&stats.target>0&&stats.expenditure>0?<><div className="ob-energy">{stats.target.toLocaleString(en?'en-US':'es-AR')} <small>kcal / {t('día','day')}</small></div>
           <small>{t('Objetivo inicial · Gasto estimado sin actividad','Initial target · Estimated expenditure before activity')} {stats.expenditure} kcal</small></>:<p>{t('Revisá tus medidas antes de usar la estimación.','Review measurements before using this estimate.')}</p>}
           {a.target&&<><svg viewBox="0 0 324 74" aria-hidden="true"><defs><linearGradient id="ob-fill" x2="0" y2="1"><stop stopColor="#ff8639" stopOpacity=".32"/><stop offset="1" stopColor="#ff8639" stopOpacity=".01"/></linearGradient></defs>
           <g transform={a.goal==='lose'?'translate(0 70) scale(1 -1)':undefined}>

@@ -6,8 +6,8 @@ export async function deleteUserRecords(): Promise<void> {
   if (data !== true) throw new Error('El backend no confirmó el borrado');
 }
 import type { UserProfile, DailyRecord, MealEntry, WorkoutEntry } from '../types';
-import { generateUUID, normalizeActivityLevel } from '../utils/helpers';
-import { MEAL_MACRO_KEYS, normalizeMacroGrams } from './mealMacros.ts';
+import { generateUUID, normalizeActivityLevel, parseTargets } from '../utils/helpers';
+import { MEAL_MACRO_KEYS, normalizeMacroGrams, readEstimatedMacros } from './mealMacros.ts';
 
 // PostgREST can return no error for an UPDATE/DELETE hidden by RLS or a
 // concurrently removed row. Require one returned identity before confirming.
@@ -84,6 +84,8 @@ export const fetchUserData = async (userId: string, userEmail?: string): Promise
       recordGeneration: snapshot.generation ?? undefined,
       recordProtocol: snapshot.protocol,
       mealMacrosWritable: snapshot.mealMacrosWritable,
+      estimatedMacrosWritable: snapshot.estimatedMacrosWritable,
+      targetStatus: 'loading',
     };
   } catch (e) {
     console.error('Supabase fetch error:', e);
@@ -96,6 +98,7 @@ function mapMeal(row: any): MealEntry {
     id: row.id, name: row.description, type: row.meal_type, calories: row.calories,
     time: row.time_str, details: row.meal_details, photo_path: row.photo_path,
     proteinG: row.protein_g, carbsG: row.carbs_g, fatG: row.fat_g,
+    ...readEstimatedMacros(row.estimated_macros),
   };
 }
 
@@ -145,7 +148,34 @@ export const fetchDailyLog = async (userId: string, dateStr: string): Promise<Da
   }
 };
 
-export const syncProfile = async (p: UserProfile) => {
+const measurements = ({ age, sex, height, weight, goal }: UserProfile) => ({ age, sex, height, weight, goal });
+
+export const syncProfile = async (p: UserProfile, previous?: UserProfile) => {
+  if (previous) {
+    if (previous.id !== p.id || !p.user_id || previous.user_id !== p.user_id) throw Error('Profile changed');
+    const before = measurements(previous), next = measurements(p);
+    if (JSON.stringify(before) === JSON.stringify(next)) {
+      // A name or activity edit must not write an older copy of the measurements.
+      const { data, error } = await supabase.from('profiles').update({
+        name: p.name, activity_level: normalizeActivityLevel(p.activity),
+      }).or(`id.eq.${p.id},user_id.eq.${p.id}`).select('id').single();
+      confirmWrite(data, error);
+      return;
+    }
+    const response = await ownedRpc(p.user_id, 'calori_update_profile_v1', {
+      p_expected: before,
+      p_profile: { ...next, name: p.name, activity: normalizeActivityLevel(p.activity) },
+      p_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    if (!response.error) {
+      const rows = verifiedRevisions(response.data);
+      if (!rows[0]?.priorProfile) throw Error('Profile revision unavailable');
+      return rows;
+    }
+    // A server without context capture cannot preserve an existing history.
+    if (response.error.code !== 'PGRST202' || Object.keys(previous.records).length ||
+        previous.targetHistory?.length || previous.targetStatus !== 'ready') throw response.error;
+  }
   const { data, error } = await supabase.from('profiles').update({
     name: p.name, 
     age: p.age, 
@@ -168,7 +198,7 @@ export const syncAvatarPath = async (userId: string, avatarPath: string | null) 
 };
 
 export const completeOnboarding = async (userId: string, details: Pick<UserProfile, 'name' | 'age' | 'sex' | 'height' | 'weight'>) => {
-  if (!details.name.trim() || !Number.isInteger(details.age) || details.age <= 0 ||
+  if (!details.name.trim() || !Number.isInteger(details.age) || details.age < 18 || details.age > 120 ||
       !['Masculino', 'Femenino'].includes(details.sex) ||
       !Number.isFinite(details.height) || details.height <= 0 || !Number.isFinite(details.weight) || details.weight <= 0) {
     throw new Error('Revisá tus datos personales antes de continuar.');
@@ -288,6 +318,7 @@ export type RecordProtocol = 'unavailable' | 'prepared' | 'atomic' | 'read_only'
 export interface RecordSnapshot {
   protocol: RecordProtocol;
   mealMacrosWritable: boolean;
+  estimatedMacrosWritable?: boolean;
   generation: string | null;
   records: Record<string, DailyRecord>;
 }
@@ -322,12 +353,14 @@ function assertNoMealMacroChanges(meals: readonly MealEntry[], previousMeals: re
 }
 
 /** Array order is not an entry identity. Canonical ordering keeps explicit retries identical. */
-export function recordPayload(record: DailyRecord, includeMealMacros = true) {
+export function recordPayload(record: DailyRecord, includeMealMacros = true, includeEstimates = false) {
   return {
     steps: record.steps, water_ml: record.water, weight: record.weight ?? null,
     meals: record.meals.map(m => ({ id: m.id, description: m.name, meal_type: m.type,
       calories: m.calories, time_str: m.time ?? null, meal_details: m.details ?? null,
-      photo_path: m.photo_path ?? null, ...(includeMealMacros ? mealMacroColumns(m) : {}) })).sort((a, b) => a.id.localeCompare(b.id)),
+      photo_path: m.photo_path ?? null, ...(includeMealMacros ? mealMacroColumns(m) : {}),
+      ...(includeMealMacros && includeEstimates && m.estimatedMacros !== undefined
+        ? { estimated_macros: m.estimatedMacros } : {}) })).sort((a, b) => a.id.localeCompare(b.id)),
     workouts: record.workouts.map(w => ({ id: w.id, activity_name: w.activity,
       duration_min: w.duration, calories_burned: w.calories, workout_details: w.details ?? null,
       time_str: w.time ?? null, distance_km: w.distance ?? null, pace_str: w.pace ?? null
@@ -346,6 +379,21 @@ function mapRecord(row: any, generation: string | null): DailyRecord {
   };
 }
 
+// The RPC returns the complete ledger in descending revision order. Never
+// reinterpret a truncated or malformed response as an empty manual overlay.
+function verifiedRevisions(data: unknown): import('../utils/personalTargets.ts').Revision[] {
+  if (!Array.isArray(data) || data.some((row, index) =>
+    !row || row.version !== data.length - index ||
+    typeof row.day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(row.day) ||
+    !Number.isFinite(Date.parse(row.day)) || new Date(row.day).toISOString().slice(0, 10) !== row.day ||
+    (index && row.day > data[index - 1].day) ||
+    !parseTargets(row.values) ||
+    [row.priorProfile, row.currentProfile].some(profile =>
+      profile != null && !['age','height','weight','sex','goal'].every(k => Object.hasOwn(profile, k)))
+  )) throw Error('Targets unavailable');
+  return data;
+}
+
 /** Bind the request to the initiating session: an account change cannot send A's draft with B's JWT. */
 export async function personalTargets(userId: string, change?: {
   expected: number; values: import('../utils/personalTargets.ts').Targets; day: string;
@@ -354,8 +402,12 @@ export async function personalTargets(userId: string, change?: {
     p_expected: change.expected, p_values: change.values, p_day: change.day,
     p_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   } : {});
-  if (response.error || !Array.isArray(response.data)) throw new Error('Targets unavailable');
-  return response.data;
+  if (response.error) throw new Error('Targets unavailable');
+  const rows = verifiedRevisions(response.data);
+  if (change && (rows[0]?.version !== change.expected + 1 || rows[0].day !== change.day)) {
+    throw Error('Target write not confirmed');
+  }
+  return rows;
 }
 
 async function ownedRpc(userId: string, name: string, args: Record<string, unknown>) {
@@ -409,15 +461,16 @@ export async function fetchRecordSnapshot(userId: string, allowLegacyRead = fals
     records[row.date] = mapRecord(row, snapshot.generation);
   }
   return { protocol: snapshot.protocol, mealMacrosWritable: snapshot.protocol === 'atomic' && snapshot.mealMacrosWritable === true,
+    estimatedMacrosWritable: snapshot.protocol === 'atomic' && snapshot.mealMacrosWritable === true && snapshot.estimatedMacrosWritable === true,
     generation: snapshot.generation, records };
 }
 
-export function createRecordIntent(record: DailyRecord, mealMacrosWritable = false, previousMeals: readonly MealEntry[] = []): RecordIntent {
+export function createRecordIntent(record: DailyRecord, mealMacrosWritable = false, previousMeals: readonly MealEntry[] = [], estimatedMacrosWritable = false): RecordIntent {
   if (typeof record.generation !== 'string' || !uuidPattern.test(record.generation) ||
       (record.version != null && (typeof record.version !== 'string' || !versionPattern.test(record.version))))
     throw new RecordPersistenceError('inactive', unavailableMessage);
   if (!mealMacrosWritable) assertNoMealMacroChanges(record.meals, previousMeals);
-  const payload = recordPayload(record, mealMacrosWritable);
+  const payload = recordPayload(record, mealMacrosWritable, estimatedMacrosWritable);
   return { kind: 'save', operationId: crypto.randomUUID(), date: record.dateStr,
     expectedVersion: record.version ?? null, generation: record.generation, payload,
     fingerprint: JSON.stringify({ date: record.dateStr, payload }) };

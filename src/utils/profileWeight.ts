@@ -6,7 +6,24 @@ export function civilDate(date: Date) {
 import type { DailyRecordsMap, UserProfile } from '../types/index.ts';
 
 type WeightMeasurement = { dateStr: string; weight: number };
-type WeightProfile = Pick<UserProfile, 'weight' | 'records'>;
+type WeightProfile = Pick<UserProfile, 'weight' | 'records' | 'targetHistory'>;
+
+// Revisions are newest first. Rewind only changes AFTER the civil day,
+// including multiple edits on the same day. Legacy rows can rewind mode
+// only. Never interpolate ages or turn profile edits into weigh-ins.
+export function profileOn(profile: UserProfile, date: string): UserProfile {
+  let result = profile;
+  for (const row of profile.targetHistory ?? []) {
+    if (row.day <= date) break;
+    if (row.priorProfile) {
+      const { age, sex, height, weight, goal } = row.priorProfile;
+      result = { ...result, age, sex, height, weight, goal };
+    } else if (row.priorGoal === 'Mantenimiento' || row.priorGoal === 'Superávit' || row.priorGoal === 'Déficit') {
+      result = { ...result, goal: row.priorGoal };
+    }
+  }
+  return result;
+}
 
 const localToday = () => civilDate(new Date());
 
@@ -31,7 +48,13 @@ export function latestWeightMeasurement(records: DailyRecordsMap, date = localTo
 
 export function createWeightResolver(profile: WeightProfile, records = profile.records) {
   const measurementAt = createMeasurementLookup(records);
-  return (date: string) => measurementAt(date)?.weight ?? profile.weight;
+  const revisions = profile.targetHistory?.filter(row => row.priorProfile).reverse();
+  return (date: string) => {
+    const measurement = measurementAt(date);
+    if (measurement) return measurement.weight;
+    const revision = revisions?.find(row => row.day > date);
+    return revision?.priorProfile ? revision.priorProfile.weight : profile.weight;
+  };
 }
 
 export function resolveWeight(profile: WeightProfile, date = localToday()) {

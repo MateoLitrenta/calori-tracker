@@ -27,7 +27,7 @@ test('missing meals never become zero consumption or maintenance, and zero steps
   for (const data of [{}, { [today]: record({ workouts: [workout('Fútbol')] }) }]) {
     const input = context(data);
     const card = buildCoachCard('today_summary', input);
-    assert.equal(input.today.consumed, 0);
+    assert.equal(input.today.consumed, null);
     assert.equal(card.consumed, null);
     assert.equal(card.balance, null);
     assert.equal(card.steps, null);

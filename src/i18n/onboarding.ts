@@ -51,7 +51,7 @@ export const onboarding = {
     readyEyebrow: 'A tu ritmo, cada día',
     fields: { name: 'Nombre', age: 'Edad', sex: 'Sexo', height: 'Altura', weight: 'Peso' },
     fieldErrors: {
-      name: 'Ingresá tu nombre.', age: 'Ingresá una edad entera mayor que 0.', sex: 'Seleccioná una opción.',
+      name: 'Ingresá tu nombre.', age: 'Ingresá una edad entera de 18 a 120 años.', sex: 'Seleccioná una opción.',
       height: 'Ingresá una altura mayor que 0, en cm.', weight: 'Ingresá un peso mayor que 0, en kg.',
     },
     years: 'años',
@@ -101,7 +101,7 @@ export const onboarding = {
     readyEyebrow: 'Take it one day at a time',
     fields: { name: 'Name', age: 'Age', sex: 'Sex', height: 'Height', weight: 'Weight' },
     fieldErrors: {
-      name: 'Enter your name.', age: 'Enter an age greater than 0 in whole years.', sex: 'Choose an option.',
+      name: 'Enter your name.', age: 'Enter an age from 18 to 120 in whole years.', sex: 'Choose an option.',
       height: 'Enter a height greater than 0 in cm.', weight: 'Enter a weight greater than 0 in kg.',
     },
     years: 'years',

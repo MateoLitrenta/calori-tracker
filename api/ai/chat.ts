@@ -248,7 +248,6 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       if (apiKey) return apiKey;
       throw new AIError('ai_configuration', 503, 'El asistente no está disponible temporalmente. Intentá nuevamente.', 60);
     };
-    if (!commercialSchemaReady()) requireProviderKey();
 
     let body: RequestBody;
     try {
@@ -288,6 +287,9 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const structured = (schema: object) => gemini.model === 'gemini-3.5-flash-lite'
       ? { ...gemini.generationConfig, responseJsonSchema: schema } : gemini.generationConfig;
     let entitlements: Awaited<ReturnType<typeof readCommercialEntitlements>>;
+    // Deterministic chat reads require no provider credential. Generation
+    // still checks the key before reserving or calling a provider.
+    if (state.mode !== 'chat' && !commercialSchemaReady()) requireProviderKey();
     if (state.mode !== 'chat') entitlements = await readCommercialEntitlements(userId, language);
     let analysisDays: number | undefined, requiresGoals = false;
     const operation = state.mode === 'chat' ? 'coach' : state.mode === 'transcribe' ? 'transcribe'
@@ -833,8 +835,14 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           !goalCancellation&&!registrationRequest&&!proactiveDiscussion&&!body.goalDecision&&
           !/\b(?:goals?|metas?|objetivos?|targets?|save|guardar|registrar|set|crear|create)\b/i.test(lastMessage.text)&&
           !/\b(?:logged|recorded|saved|created|registered|scheduled|guardado|registrado|creado|agendado)\b/i.test(result.reply);
+        if (unsupportedEnergy(result.reply, coachContext?.today.calories ?? verified?.partial?.calories,
+          coachContext?.today.target, coachContext?.today.expenditure, coachContext?.today.macros)) {
+          state.rejection='unverified_reply';
+          state.insufficient=true;
+          return readOnly(en?'I could not verify these figures against your logs.':'No pude verificar esas cifras con tus registros.');
+        }
         if((adviceOnly||coaching||informational)&&!explicitGoalOperation){
-          if(promisesGoalConfirmation(result.reply)||unsupportedEnergy(result.reply,coachContext?.today.calories??verified?.partial?.calories,coachContext?.targets?.calories??verified?.partial?.target)){
+          if(promisesGoalConfirmation(result.reply)){
             state.rejection='unverified_reply';
             state.insufficient=true;
             return readOnly(copy.invalidPlan);

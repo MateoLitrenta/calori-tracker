@@ -1,4 +1,6 @@
 import { parseTargets } from './personalTargets.ts';
+import { isSupportedTarget } from './helpers.ts';
+import type { UserProfile } from '../types/index.ts';
 import { coachDates } from './coachDates.ts';
 import type { WorkoutGoalActivity } from './workoutCategories.ts';
 import { MAX_MEAL_MACRO_GRAMS, MEAL_MACRO_KEYS, roundMacroGrams, summarizeMealMacros, type MealMacroSummary } from '../lib/mealMacros.ts';
@@ -19,7 +21,9 @@ function compactMacroSummary(value: unknown, mealCount: number): MealMacroSummar
     const knownMeals = count(nutrient.knownMeals);
     const grams = number(nutrient.grams);
     if (knownMeals > 0 && knownMeals <= mealCount && grams !== null && grams <= MAX_MEAL_MACRO_GRAMS * knownMeals) {
-      summary.nutrients[key] = { grams: roundMacroGrams(grams), knownMeals };
+      const estimatedMeals = count(nutrient.estimatedMeals);
+      summary.nutrients[key] = { grams: roundMacroGrams(grams), knownMeals,
+        ...(estimatedMeals && estimatedMeals <= knownMeals ? { estimatedMeals } : {}) };
     }
   }
   return MEAL_MACRO_KEYS.some(key => summary.nutrients[key].knownMeals > 0) ? summary : undefined;
@@ -38,6 +42,7 @@ function compactDay(value: unknown, date: string) {
       ...(typeof meal.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(meal.time) ? { time: meal.time } : {}) }; }),
     workouts: workouts.slice(0, 3).map(value => { const workout = object(value); return {
       name: text(workout.name), duration: number(workout.duration), calories: number(workout.calories) }; }),
+    ...(workouts.length && day.workoutEnergy != null ? {workoutEnergy: number(day.workoutEnergy)} : {}),
     omittedMeals,
     omittedWorkouts: Math.max(number(day.omittedWorkouts) ?? 0, workouts.length - 3, 0) };
 }
@@ -52,6 +57,7 @@ export function summarizeCoachPeriodMacros(days: readonly ReturnType<typeof comp
       const total = summary.nutrients[key];
       total.grams = roundMacroGrams((total.grams ?? 0) + recorded.grams);
       total.knownMeals += recorded.knownMeals;
+      if (recorded.estimatedMeals) total.estimatedMeals = (total.estimatedMeals ?? 0) + recorded.estimatedMeals;
     }
   }
   return MEAL_MACRO_KEYS.some(key => summary.nutrients[key].knownMeals > 0) ? summary : null;
@@ -84,10 +90,17 @@ export function sanitizeCoachContext(value: unknown, today: string) {
       activities, omittedActivities: count(day.omittedActivities) };
   });
   const targets = parseTargets(source.targets);
+  // A stale client can submit an old automatic value. Apply the same safety policy
+  // at the transport boundary, without recomputing a replacement from missing data.
+  const proposed = number(current.target);
+  const approved = proposed !== null && (targets?.calories == null || targets.calories === proposed)
+    && isSupportedTarget(profile as unknown as UserProfile, number(profile.weight) ?? NaN, proposed, targets?.weight);
+  if (targets && !approved) delete targets.calories;
+  const day = compactDay(current, today);
   return { ...(targets && Object.keys(targets).length ? {targets} : {}),
     profile: { name: text(profile.name, 60), sex: text(profile.sex, 20), age: number(profile.age),
     weight: number(profile.weight), height: number(profile.height),
     goal: ['Déficit', 'Mantenimiento', 'Superávit'].includes(profile.goal as string) ? profile.goal as string : null },
-    today: { ...compactDay(current, today), consumed: number(current.consumed), expenditure: number(current.expenditure), target: number(current.target) },
+    today: { ...day, consumed: day.calories, target: approved ? proposed : null },
     recentDays, historyDays };
 }

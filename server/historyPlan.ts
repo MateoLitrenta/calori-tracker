@@ -1,10 +1,11 @@
 import { coachDates } from '../src/utils/coachDates.ts';
 import { metricDates } from '../src/utils/personalTargets.ts';
+import { nutritionQuery, type NutritionMetric } from './coachNutrition.ts';
 
 export type Operation = 'recent'|'weight'|'sessions'|'lastWorkout'|'lastMeal'|'venue'|'foods'|'meals'|
   'goals'|'targets'|'energy'|'steps'|'water'|'protein'|'carbs'|'fat'|'summary';
 export type Plan = {op:Operation;lo:string;hi:string;term:string;point?:string;split?:string;priorEnd?:string;hypothetical?:number;view?:'missingMetric'|'latestActivity'|'distance'|'elapsed'|'difference'|'missingMacros'|'exception'|'lastVenue'|'strength'|'balance';
-  group?:'weekend'|'peak'|'total'|'days'|'changes'|'average'};
+  nutrition?: NutritionMetric; group?:'weekend'|'peak'|'total'|'days'|'changes'|'average'};
 const dayMs = 86400000;
 export const lengthDays = (lo:string,hi:string) => 1+(Date.parse(hi)-Date.parse(lo))/dayMs;
 const shift = (date:string,n:number) => coachDates(date,1,-n)[0];
@@ -72,6 +73,11 @@ function period(q:string,today:string) {
 
 // undefined keeps the established coach flow. null means clarify without generation.
 export function historyPlan(text:string,today:string):Plan|null|undefined {
+  const read = nutritionQuery(text);
+  if (read) {
+    const hi = read.yesterday ? shift(today,-1) : today;
+    return { op:'recent', lo:read.metric === 'week' ? metricDates(hi,'week')[0] : hi, hi, term:'', nutrition:read.metric };
+  }
   const q=text.normalize('NFD').replace(/[\u0300-\u036f¿?!.,]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
   if(/\b(?:hace cuantos? dias|cuantos? dias (?:desde|pasaron)|how many days since|how long ago)\b/.test(q)&&/\b(?:gym|gimnasio|sesion|workout|training|entrenamiento)\b/.test(q)&&!/\b(?:no|except|sin|never|\d+)\b/.test(q)){
     const gym=/\b(?:gym|gimnasio)\b/.test(q);
@@ -82,14 +88,14 @@ export function historyPlan(text:string,today:string):Plan|null|undefined {
       !/(ayer|yesterday|semana|week|mes|month|tomorrow|manana|\d|lunes|martes|miercoles|jueves|viernes|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday|last|anterior|pasado)/.test(q)&&
       !months.some(m=>q.split(' ').includes(m)))||
     /diferencia.*(?:meta|objetivo).*anotado/.test(q)&&/hoy/.test(q))
-    return {op:'targets',lo:today,hi:today,term:'',view:'balance'};
+    return {op:'recent',lo:today,hi:today,term:'',view:'balance'};
   // One bounded hypothetical amount. Never use a client-supplied target.
   if(/\b(?:alcanz\w*|alcan\w*|margen|entraria|cabe|quedaria\w*|would|room for|fit|afford)\b/.test(q)&&/\b(?:kcal|calorias|calories)\b/.test(q)){
     const amount=/\b([1-9]\d{0,3})\s*(?:kcal|calorias|calories)\b/.exec(q);
     const dates=period(q,today);
     if(amount&&text.match(/\d+/g)?.length===1&&(!dates||dates[0]===today&&dates[1]===today)&&
        !/\b(?:ayer|yesterday|last|tomorrow|manana|pasado|previous|burn|quemar|exercise|entren\w*)\b/.test(q))
-      return {op:'targets',lo:today,hi:today,term:'',view:'balance',hypothetical:Number(amount[1])};
+      return {op:'recent',lo:today,hi:today,term:'',view:'balance',hypothetical:Number(amount[1])};
   }
   const range=period(q.replace(/seven days/,'7 days'),today);
   const order=/(?:que (?:pedi|comi|ordene)|what did i (?:order|eat|have)) (?:la ultima vez |last time )?(?:en|at|from) ([a-z0-9-]+(?: [a-z0-9-]+){0,3})$/.exec(q);

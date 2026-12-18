@@ -15,24 +15,27 @@ const imports={react:import.meta.resolve('react'),'../utils/helpers':new URL('..
  ].join('\n')),
  'react-hot-toast':url('export default {error:(m,o)=>{globalThis.__atomicStore.errors.push(m);globalThis.__atomicStore.notifications.push({message:m,id:o?.id});},success(){}};')};
 const source=await readFile(new URL('../../src/hooks/useAppStore.ts',import.meta.url),'utf8');
-const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2023}}).outputText
- .replace(/from ["']([^"']+)["']/g,(_,s)=>'from '+JSON.stringify(imports[s]||import.meta.resolve(s)));
-const{AppStoreProvider,useAppStore}=await import(url(code));
+const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2023}}).outputText;
+const withTargets=url(`export * from ${JSON.stringify(imports['../lib/db'])};
+  export const personalTargets=(...args)=>globalThis.__atomicStore.db.personalTargets(...args);`);
 export {act};
 export const generation='22222222-2222-4222-8222-222222222222';
 export const nextGeneration='33333333-3333-4333-8333-333333333333';
 export const record={generation,version:null,dateStr:'2026-11-11',date:new Date('2026-11-11T12:00:00'),meals:[],workouts:[],water:0,steps:0};
 export const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
 export const failure=kind=>new RecordPersistenceError(kind,kind);
-export async function mount(t,session=async()=>({data:{session:{user:{id:'A'}}}}),{mealMacrosWritable=false}={}){
+export async function mount(t,session=async()=>({data:{session:{user:{id:'A'}}}}),{mealMacrosWritable=false,personalTargets}={}){
+ const modules=personalTargets?{...imports,'../lib/db':withTargets}:imports;
+ const {AppStoreProvider,useAppStore}=await import(url(code.replace(/from ["']([^"']+)["']/g,
+  (_,s)=>'from '+JSON.stringify(modules[s]||import.meta.resolve(s)))));
  const dom=new JSDOM('<div id="root"></div>',{pretendToBeVisual:true});const saved={};
  for(const n of ['window','document','IS_REACT_ACT_ENVIRONMENT'])saved[n]=globalThis[n];
  globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  const state={errors:[],notifications:[],session,calls:[],receipts:new Map(),mutationCount:0,server:{protocol:'atomic',mealMacrosWritable,generation,records:{}}};
  let sequence=0;
  state.db={
-  fetchUserData:async id=>({id,user_id:id,name:id,activity:'Activo',recordProtocol:'atomic',mealMacrosWritable:state.server.mealMacrosWritable,recordGeneration:state.server.generation,records:structuredClone(state.server.records)}),
-  syncProfile:async()=>{},syncAvatarPath:async()=>{},completeOnboarding:async()=>{},
+  fetchUserData:async id=>({id,user_id:id,name:id,activity:'Activo',...(personalTargets?{targetStatus:'loading'}:{}),recordProtocol:'atomic',mealMacrosWritable:state.server.mealMacrosWritable,recordGeneration:state.server.generation,records:structuredClone(state.server.records)}),
+  personalTargets,syncProfile:async()=>{},syncAvatarPath:async()=>{},completeOnboarding:async()=>{},
   fetchRecordSnapshot:async()=>structuredClone(state.server),
   createRecordIntent:(record,...args)=>({...createRecordIntent(record,...args),record:structuredClone(record)}),
   createResetIntent,

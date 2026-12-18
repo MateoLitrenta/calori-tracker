@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## NUT.2 · Confiabilidad del motor nutricional
+
+Sobre el Draft #173 en `668c0fc`. ONB.1 y su adaptación responsive cuentan con aprobación visual del propietario. [Correcciones y pruebas de NUT.2](nut2-reliability.md) unifican el cálculo diario, protegen la lectura de metas, distinguen datos incompletos y corrigen consultas deterministas del Coach. Las propuestas de perfil histórico, procedencia de macros y lectura por titular se ensayan únicamente en bases descartables. Antes de promoverlas falta revisión y autorización independiente. [Decisiones de fórmulas](nut2-decisions.md) pendientes, sin cambiar coeficientes, activar otros modelos ni desplegar.
+
 ## ONB.1A · Adaptación responsive en el Draft #173
 
 La primera versión móvil de ONB.1 fue aprobada visualmente por el propietario. La [revisión de escritorio y tablet](onboarding-onb1.md) añade contexto ilustrado, adaptación de los controles y tres columnas de planes. El laboratorio de Windows permite probar anchos de 320 a 2560 px y ocupar toda la ventana conservando el paso actual. Pendiente la revisión visual de esta adaptación. Sin cambios de lógica de cuenta, nutrición, Coach, precios, cuotas ni esquema. Sin despliegues.
