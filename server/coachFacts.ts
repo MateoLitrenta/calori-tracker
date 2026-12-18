@@ -1,5 +1,5 @@
 import { buildCoachCard } from '../src/utils/coachCardMetrics.ts';
-import { remainingFromTotals } from '../src/utils/remainingCalories.ts';
+import { nutritionFact, nutritionQuery } from './coachNutrition.ts';
 import type { sanitizeCoachContext } from '../src/utils/coachContextContract.ts';
 import type { evaluateCoachGoal } from '../src/utils/coachGoals.ts';
 
@@ -11,7 +11,7 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
 // Deliberately closed grammar. Never answer a different date, a request to write,
 // or a compound coaching question with a number for today.
 import { metricDates, periodMetrics } from '../src/utils/personalTargets.ts';
-import { roundMacroGrams } from '../src/lib/mealMacros.ts';
+import { macroReading, roundMacroGrams } from '../src/lib/mealMacros.ts';
 
 export function weeklySessionsQuestion(text: string) {
   return /^(?:cuantos? (?:entrenamientos|sesiones) me (?:faltan|quedan) esta semana|cuantas sesiones me (?:faltan|quedan) esta semana|how many (?:workouts|sessions) (?:do i (?:have left|still need)|are left) this week)$/.test(normalize(text));
@@ -47,16 +47,6 @@ function targetAnswer(query: string, c: Context, en: boolean, missing: string) {
     return value ? (en ? 'Difference ' : 'Diferencia ') + roundMacroGrams(Math.abs(value - t.weight)) +
       ' kg · ' + value + ' / ' + t.weight + ' kg' + (day.weight ? '' : en ? ' (profile reference)' : ' (referencia del perfil)') : missing;
   }
-  if (/^(?:estoy cumpliendo (?:mi|el) (?:objetivo|meta) de (?:grasas?|proteinas?|carbohidratos)|(?:am i (?:meeting|hitting)|have i (?:hit|met)) my (?:fat|protein|carb|carbohydrate) (?:target|goal)|cuant[oa]s? (?:gramos de )?(?:proteinas?|grasas?|carbohidratos) me (?:faltan?|quedan?)|how (?:much|many grams of|many) (?:more )?(?:protein|fat|carbs|carbohydrates) do i (?:need|have left|still need))$/.test(query)) {
-    const key = query.includes('protein') ? 'proteinG' : query.includes('carb') ? 'carbsG' : 'fatG';
-    const item = day.macros?.nutrients[key];
-    const known = item?.grams == null ? missing : item.grams + (en ? ' g recorded' : ' g registrados') +
-      ' (' + item.knownMeals + '/' + day.macros!.mealCount + (en ? ' meals).' : ' comidas).');
-    if (t[key] == null) return known + (en ? ' No nutrient target configured. Open Profile → Personal targets.' : ' ' + unset);
-    if (!item || item.grams === null || item.knownMeals !== day.macros?.mealCount)
-      return known + (en ? ' Incomplete data.' : ' Datos incompletos.');
-    return remaining(t[key],item.grams,' g');
-  }
 }
 
 export function coachFact(text: string, language: 'es' | 'en', context: Context | undefined,
@@ -69,7 +59,7 @@ export function coachFact(text: string, language: 'es' | 'en', context: Context 
     const personal: string[] = [];
     if (!weeklyOnly && context?.targets) {
       const {targets, today} = context;
-      const add = (label: string, logged: number | null, target: number | undefined, unit: string) => {
+      const add = (label: string, logged: number | string | null, target: number | undefined, unit: string) => {
         if (target) personal.push(label + ' · ' + (logged ?? '—') + ' / ' + target + unit);
       };
       add(en ? 'Calories' : 'Calorías',today.calories,targets.calories,' kcal');
@@ -77,9 +67,11 @@ export function coachFact(text: string, language: 'es' | 'en', context: Context 
       add(en ? 'Water' : 'Agua',today.water || null,targets.water,' ml');
       add(en ? 'Weight' : 'Peso',today.weight,targets.weight,' kg');
       for (const key of ['proteinG','carbsG','fatG'] as const) {
-        const item = today.macros?.nutrients[key];
+        const item = macroReading(today.macros, key);
         const labels = en ? {proteinG:'Protein',carbsG:'Carbs',fatG:'Fat'} : {proteinG:'Proteínas',carbsG:'Carbohidratos',fatG:'Grasas'};
-        add(labels[key],item?.knownMeals === today.macros?.mealCount ? item?.grams ?? null : null,targets[key],' g');
+        const partial = item.state === 'partial'
+          ? ' (' + item.knownMeals + '/' + item.mealCount + (en ? ' meals, partial)' : ' comidas, parcial)') : '';
+        add(labels[key],item.grams === null ? null : (item.estimated ? '≈ ' : '') + item.grams + partial,targets[key],' g');
       }
     }
     const prefix = personal.length ? personal.join('\n') + '\n' : '';
@@ -102,6 +94,8 @@ export function coachFact(text: string, language: 'es' | 'en', context: Context 
       (g.remainingToRegister === null ? missing : (en ? 'Left to log ' : 'Faltan por registrar ') + g.remainingToRegister) +
       ' (' + g.period.startDate + ' – ' + g.period.endDate + ')').join('\n');
   }
+  const nutrition = nutritionQuery(text);
+  if (nutrition) return nutritionFact(nutrition.metric, context, en, nutrition.yesterday);
   if (!context) return;
   const calendar = calendarQuestion(text);
   if (calendar) {
@@ -133,21 +127,6 @@ export function coachFact(text: string, language: 'es' | 'en', context: Context 
     const answer = targetAnswer(query,context,en,missing);
     if (answer) return answer;
   }
-  const today = context.today;
-  if (!yesterday && /^(cuantas (calorias|kcal) me (quedan|faltan)|calorias restantes|how many calories (do i have left|are left)|remaining calories)$/.test(query)) {
-    if (today.target === null || today.consumed === null) return missing;
-    const left = remainingFromTotals(today.target, today.consumed);
-    const label = left < 0 ? (en ? 'Over target' : 'Exceso') : (en ? 'Remaining' : 'Restantes');
-    return label + ' · ' + Math.abs(left) + ' kcal.' + (today.calories === null ? (en ? ' No meals logged.' : ' Sin comidas registradas.') : '');
-  }
-  if (!yesterday && /^(cual es mi (meta|objetivo) (calorico|de calorias)|objetivo calorico|what is my calorie (goal|target)|calorie goal)$/.test(query)) {
-    return today.target === null ? missing : Math.round(today.target) + ' kcal.';
-  }
-  if (/^(cuantas (calorias|kcal) (consumi|comi|llevo)|calorias consumidas|how many calories (did i (eat|consume)|have i (eaten|consumed)))$/.test(query)) {
-    const card = buildCoachCard('today_summary', context);
-    const kcal = yesterday ? day.calories : card?.type === 'today_summary' ? card.consumed : null;
-    return kcal === null ? missing : Math.round(kcal) + ' kcal.';
-  }
   if (/^(cuanto pese|cuanto peso|mi peso registrado|peso registrado|what (is|was) my (recorded )?weight|how much do i weigh)$/.test(query))
     return day.weight === null ? missing : day.weight + ' kg.';
   if (/^(cuantos pasos (hice|di|llevo)|mis pasos|how many steps (did i take|have i taken))$/.test(query))
@@ -157,13 +136,4 @@ export function coachFact(text: string, language: 'es' | 'en', context: Context 
   if (/^(que (actividad fisica|ejercicio|entrenamiento) hice|mis entrenamientos|what (workouts|exercise) did i do)$/.test(query))
     return day.workouts.length ? day.workouts.map(w => w.name + (w.duration === null ? '' : ' · ' + w.duration + ' min')).join(', ')
       + (day.omittedWorkouts ? ' (+' + day.omittedWorkouts + ')' : '') : missing;
-  if (/^(?:cuant[oa]s? (?:gramos de )?|how (?:much |many grams of ))(?:proteinas?|protein|carbohidratos|carbs|carbohydrates|grasas?|fat) (?:consumi|llevo|me faltan?|me quedan?|did i (?:consume|eat)|do i have left|do i still need|have i consumed|have i eaten)$/.test(query)) {
-    const key = /protein/.test(query) ? 'proteinG' : /carb/.test(query) ? 'carbsG' : 'fatG';
-    const item = day.macros?.nutrients[key];
-    const target = /me (falt|qued)|left|still need/.test(query)
-      ? (en ? ' No nutrient target configured.' : ' No hay una meta configurada para este nutriente.') : '';
-    if (!item || item.grams === null) return missing + target;
-    return item.grams + (en ? ' g recorded' : ' g registrados') + ' (' + item.knownMeals + '/' + day.macros!.mealCount +
-      (en ? ' meals).' : ' comidas).') + target;
-  }
 }

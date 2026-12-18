@@ -7,7 +7,7 @@ import { receiptEntry, recordDate, recordTime } from '../lib/coachRecordPresenta
 import { coach } from '../i18n/coach.ts';
 import { formatNumber, interpolate, type Language } from '../i18n/language.ts';
 import { mealTypeLabel, workoutActivityLabel } from '../i18n/records.ts';
-import { readMealMacros } from '../lib/mealMacros';
+import { coachMealMacros, type MealMacroKey } from '../lib/mealMacros';
 import MealMacroReadout from './MealMacroReadout';
 
 const quantity = (language: Language, value: number) => formatNumber(language, value, { maximumFractionDigits: 20 });
@@ -22,7 +22,8 @@ export function ProposalPhoto({ photo, language = 'es' }: { photo: Blob; languag
   return <img ref={image} width={80} height={80} className="chat-proposal-photo" alt={coach[language].proposal.photo} />;
 }
 
-export function ProposedEntrySummary({ action, reviewed, language = 'es', showMacros = true }: {
+export function ProposedEntrySummary({ action, reviewed, language = 'es', showMacros = true, macroEdits }: {
+  macroEdits?: Partial<Record<MealMacroKey, string>>;
   action: DataAction; reviewed: boolean; language?: Language; showMacros?: boolean;
 }) {
   const copy = coach[language].proposal;
@@ -37,7 +38,7 @@ export function ProposedEntrySummary({ action, reviewed, language = 'es', showMa
       {!meal && <div><dt>{copy.durationShort}</dt><dd>{quantity(language, p.duration as number)} <span>min</span></dd></div>}
       <div><dt>{copy.energy}</dt><dd>{quantity(language, p.calories as number)} <span>kcal</span></dd></div>
     </dl>
-    {meal && showMacros ? <MealMacroReadout language={language} meals={[readMealMacros(p)]} /> : null}
+    {meal && showMacros ? <MealMacroReadout language={language} meals={[coachMealMacros(p, action.estimated, macroEdits)]} /> : null}
     {action.estimated && <p className="chat-proposal-estimate">{copy.estimated}</p>}
     {reviewed && <p className="chat-record-revised">{copy.edited}</p>}
     {typeof p.details === 'string' && p.details.trim() && <p className="chat-proposal-notes">{p.details}</p>}

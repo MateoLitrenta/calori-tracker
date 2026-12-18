@@ -51,7 +51,7 @@ export const profileMessages = {
       saved: 'Datos personales guardados.',
       saveFailed: 'No se pudieron guardar los datos. Tu borrador se conserva. Volvé a intentar con Guardar cambios.',
       invalid: {
-        name: 'Ingresá tu nombre.', age: 'Ingresá una edad entera de 1 a 120 años.',
+        name: 'Ingresá tu nombre.', age: 'Ingresá una edad entera de 18 a 120 años.',
         weight: 'Ingresá un peso de 20 a 300 kg.', height: 'Ingresá una altura de 50 a 250 cm.',
       },
       weight: {
@@ -130,7 +130,7 @@ export const profileMessages = {
       saved: 'Personal details saved.',
       saveFailed: 'We couldn’t save your details. Your draft is still here. Select Save changes to try again.',
       invalid: {
-        name: 'Enter your name.', age: 'Enter your age as a whole number from 1 to 120 years.',
+        name: 'Enter your name.', age: 'Enter your age as a whole number from 18 to 120 years.',
         weight: 'Enter a weight from 20 to 300 kg.', height: 'Enter a height from 50 to 250 cm.',
       },
       weight: {

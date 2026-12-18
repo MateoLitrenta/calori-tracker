@@ -765,9 +765,9 @@ export default function Heatmap({
                 <dl className="ah-day-channels">
                   <div>
                     <dt>{homeCopy.energy.intake}</dt>
-                    <dd>{selectedInfo.withMeals
-                      ? <>{number(getCaloriesIngested(dayRecord))} <small>kcal</small></>
-                      : <span className="ah-missing">{homeCopy.energy.withoutMeals}</span>}</dd>
+                    <dd>{selectedInfo.withMeals && getCaloriesIngested(dayRecord) !== null
+                      ? <>{number(getCaloriesIngested(dayRecord)!)} <small>kcal</small></>
+                      : <span className="ah-missing">{selectedInfo.withMeals ? homeCopy.energy.noData : homeCopy.energy.withoutMeals}</span>}</dd>
                   </div>
                   <div>
                     <dt>{homeCopy.energy.expenditure}</dt>

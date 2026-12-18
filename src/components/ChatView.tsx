@@ -7,7 +7,7 @@ import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } fr
 import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
 import { mealMacrosCopy } from '../i18n/mealMacros';
 import { mealMacroDraftsFromValues, parseMealMacroDraft, type MealMacroDrafts } from '../lib/mealMacroDrafts';
-import { readMealMacros } from '../lib/mealMacros';
+import { coachMealMacros, readMealMacros } from '../lib/mealMacros';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
 import { coach } from '../i18n/coach.ts';
 import { commercialContextCopy } from '../i18n/commercialContext.ts';
@@ -747,7 +747,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     };
   };
 
-  const applyActions = async (token: symbol, actions: DataAction[], actionDate: string, draft?: ActionCommitDraft, included?: boolean[]) => {
+  const applyActions = async (token: symbol, actions: DataAction[], actionDate: string, draft?: ActionCommitDraft,
+    included?: boolean[], macroEdits?: Partial<Record<number, MealMacroDrafts>>) => {
     const currentToday = formatDateStr(new Date());
     const profile = conversation.getProfile();
     if (!conversation.isCurrent(token) || !profile || isPastConversation || dateStr !== currentToday ||
@@ -782,7 +783,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
         case 'add_meal': {
           const meal = { id: intent.entryIds[index], name: p.name as string,
             type: p.type as MealType, calories: p.calories as number,
-            time: p.time as string, details: p.details as string | undefined, ...readMealMacros(p) };
+            time: p.time as string, details: p.details as string | undefined,
+            ...coachMealMacros(p, a.estimated, macroEdits?.[index]) };
           record.meals = record.meals.some(entry => entry.id === meal.id) ? record.meals.map(entry => entry.id === meal.id ? meal : entry) : [...record.meals, meal]; break;
         }
         case 'add_workout': {
@@ -826,7 +828,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!token) return;
     let confirmed = false;
     try {
-      await applyActions(token, proposal.actions, proposal.dateStr, proposal.commit, included);
+      await applyActions(token, proposal.actions, proposal.dateStr, proposal.commit, included, proposal.macroDrafts);
       confirmed = true;
     } catch (error) {
       if (conversation.isCurrent(token)) {
@@ -1662,7 +1664,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
                   </div>
                 ) : (
                   <ProposedEntrySummary language={language} action={action} reviewed={!!pending.editedEntries?.includes(index)}
-                    showMacros={mealMacrosWritable || mealActionHasMacros(action)} />
+                    macroEdits={pending.macroDrafts?.[index]} showMacros={mealMacrosWritable || mealActionHasMacros(action)} />
                 )}
                 {action.type === 'add_meal' && !mealMacrosWritable
                   ? <MealMacroWriteNotice language={language} pending={mealActionHasMacros(action)} /> : null}

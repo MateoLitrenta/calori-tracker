@@ -1,5 +1,5 @@
 import type { DailyRecordsMap, UserProfile } from '../types/index.ts';
-import { aggregateEnergy, createWeightResolver, formatDateStr, getWorkoutCalories, hasEnergyData } from './helpers.ts';
+import { effectiveWorkouts, aggregateEnergy, createWeightResolver, formatDateStr, getWorkoutCalories, hasEnergyData } from './helpers.ts';
 import { calculateDailyExpenditure, getCaloriesIngested } from './helpers.ts';
 import { periodMetrics, targetsOn } from './personalTargets.ts';
 import { calculateMealStats } from './mealStats.ts';
@@ -68,7 +68,7 @@ function summarize(records: DailyRecordsMap, dates: string[], profile: UserProfi
   const meals = aggregateEnergy(records, mealDates, profile, today, weightAt);
   const allExpenditure = energyDates.reduce((total,date) =>
     total + calculateDailyExpenditure(profile, records[date], weightAt(date)), 0);
-  const workoutCount = energyDates.reduce((sum, date) => sum + records[date].workouts.length, 0);
+  const workoutCount = energyDates.reduce((sum, date) => sum + effectiveWorkouts(records[date]).length, 0);
   return {
     consumed: meals.days ? Math.round(meals.consumed / meals.days) : null,
     expenditure: meals.days ? Math.round(meals.expenditure / meals.days) : null,
@@ -130,10 +130,10 @@ export function buildChartStats(profile: UserProfile, period: ChartPeriod, today
     const row = profile.records[date];
     return {date, weight:row?.weight ?? null, water:row?.water ?? 0, steps:row?.steps ?? 0,
       calories:row?.meals.length ? getCaloriesIngested(row) : null,
-      mealCount:row?.meals.length ?? 0, workoutCount:row?.workouts.length ?? 0};
+      mealCount:row?.meals.length ?? 0, workoutCount:effectiveWorkouts(row).length};
   }),elapsed);
   return { start: dateStr(start), end: dateStr(end), buckets, summary, comparison, observations,
-    targets:targetsOn(profile.targetHistory,today),
+    targets:profile.targetStatus && profile.targetStatus !== 'ready' ? {} : targetsOn(profile.targetHistory,today),
     previousStart: dateStr(previousRange.start), previousEnd: dateStr(previousRange.end), previousSummary: previous,
     currentStreak: calculateMealStats(periodRecords, today).currentStreak };
 }

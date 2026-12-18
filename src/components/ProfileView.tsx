@@ -244,7 +244,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
     const nextWeight = measurements.weight === undefined ? weight : parseDecimalInput(measurements.weight);
     const nextHeight = measurements.height === undefined ? height : parseDecimalInput(measurements.height);
     const error: FieldError | null = !name ? 'name'
-      : !Number.isInteger(age) || age < 1 || age > 120 ? 'age'
+      : !Number.isInteger(age) || age < 18 || age > 120 ? 'age'
         : !Number.isFinite(nextWeight) || nextWeight < 20 || nextWeight > 300 ? 'weight'
           : !Number.isFinite(nextHeight) || nextHeight < 50 || nextHeight > 250 ? 'height' : null;
     setInvalidField(error);
@@ -540,7 +540,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
                 </select>
               </label>
               <label className="profile-field">{copy.personal.age}
-                <input name="age" required type="number" min="1" max="120" value={age} onChange={e => change('age', Number(e.target.value))}
+                <input name="age" required type="number" min="18" max="120" value={age} onChange={e => change('age', Number(e.target.value))}
                   aria-invalid={invalidField === 'age' || undefined} aria-describedby={invalidField === 'age' ? 'profile-field-error' : undefined} />
               </label>
               <div className="profile-weight-field">

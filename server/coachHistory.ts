@@ -1,4 +1,5 @@
-import { buildCoachContext, type CoachContext } from '../src/utils/coachContext.ts';
+import { buildCoachContext, sanitizeCoachContext, type CoachContext } from '../src/utils/coachContext.ts';
+import { nutritionFact } from './coachNutrition.ts';
 import { targetsOn, periodMetrics, type Revision } from '../src/utils/personalTargets.ts';
 import type { DailyRecord, UserProfile } from '../src/types/index.ts';
 import { coachDates } from '../src/utils/coachDates.ts';
@@ -7,7 +8,8 @@ import { apiSupabase, apiFetch, mobileStagingContext } from './mobileStagingCont
 import { allowed, lengthDays, localDay, historyPlan, type Plan } from './historyPlan.ts';
 
 type Row = Pick<DailyRecord,'meals'|'workouts'> & {date:string;steps:number;water:number;knownWater?:boolean;knownSteps?:boolean;weight:number|null;
-  calories:number|null;mealCount:number;workoutCount:number;protein?:number;carbs?:number;fat?:number};
+  calories:number|null;mealCount:number;workoutCount:number;protein?:number;carbs?:number;fat?:number;
+  macroSummary?:{grams?:number;knownMeals:number;estimatedMeals:number}};
 type Evidence = {owner:string;lo:string;hi:string;op:string;counts:number[];days:Row[];first:string|null;
   last:string|null;top:{label:string;n:number}[];targets:Revision[];profile:UserProfile;baseline:Row|null;
   awards:{type:string;day:string;target:number;registered:number}[]};
@@ -22,6 +24,9 @@ export function evidence(raw:string,p:Plan,user:string) {
     e.days.some((r,i)=>r.date<p.lo||r.date>p.hi||(i>0&&r.date<=e.days[i-1].date))||
     (e.last&&(e.last<p.lo||e.last>p.hi))) throw Error('incomplete');
   e.days=e.days.map(d=>Object.assign({steps:0,water:0,weight:null,calories:null,mealCount:0,workoutCount:0,meals:[],workouts:[]},d,{knownWater:Number.isFinite(d.water),knownSteps:Number.isFinite(d.steps)}));
+  if (p.op === 'recent' && (e.days.some(d => d.meals.length !== d.mealCount || d.workouts.length !== d.workoutCount) ||
+      e.days.reduce((n,d) => n+d.mealCount, 0) !== e.counts[1] ||
+      e.days.reduce((n,d) => n+d.workoutCount, 0) !== e.counts[2])) throw Error('incomplete');
   return e;
 }
 export function verifiedContext(e:Evidence) {
@@ -56,6 +61,19 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
   if(!from&&p.op!=='goals')return missing;
   const prefix=title+' · '+(from??t('inicio','start'))+' – '+p.hi+' · ';
   const rows=e.days;
+  if(p.nutrition){
+    const d=rows.find(day=>day.date===p.hi);
+    const profile=e.profile;
+    if(!profile?.age||!profile.weight||!profile.height||!profile.sex||!profile.goal){
+      // With no profile, a verified meal can still support intake and nutrient
+      // questions. No replacement for a missing energy or target calculation.
+      if(!d?.meals?.length||d.mealCount!==d.meals.length||!['intake','proteinG','fatG','carbsG'].includes(p.nutrition))return prefix+missing;
+      const today={hasData:true,calories:d.meals.every(m=>Number.isFinite(m.calories))?d.calories:null,
+        meals:d.meals,macros:summarizeMealMacros(d.meals)};
+      return prefix+nutritionFact(p.nutrition,sanitizeCoachContext({today},p.hi),en);
+    }
+    return prefix+nutritionFact(p.nutrition,verifiedContext(e),en);
+  }
   if(p.view==='missingMetric'&&(p.op==='protein'||p.op==='fat'||p.op==='carbs')){
     const key=p.op;
     const unknown=coachDates(p.hi,lengthDays(p.lo,p.hi)).filter(date=>
@@ -70,8 +88,8 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
       (latest.workouts.length>1?t(' · Sin orden horario confirmado.',' · Order within the day unknown.'):'');
   }
   if(p.view==='balance'){
-    const goal=targetsOn(e.targets,p.hi).calories;
-    const energy=rows[0]?.calories;
+    if (!e.profile) return prefix+missing;
+    const {target:goal,calories:energy}=verifiedContext(e).today;
     if(goal==null||energy==null)return prefix+missing;
     if(p.hypothetical){
       const balance=Math.round(goal-energy),after=balance-p.hypothetical;
@@ -131,9 +149,9 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
     return prefix+p.point+' · '+(!d?missing:(d.date===p.point?'':t('Medición cercana ','Nearest measurement '))+d.date+' · '+d.weight+' kg');
   }
   const note=t(' Solo días registrados. La cobertura puede ser parcial.',' Logged days only. Coverage may be partial.');
-  const stats=(ds:Row[],a:string,b:string)=>{
+  const stats=(ds:Row[],a:string,b:string,span=lengthDays(a,b))=>{
     const s=periodMetrics(ds,ds.map(d=>d.date));
-    const coverage=(n:number)=>' ('+n+'/'+lengthDays(a,b)+' '+t('días','days')+')';
+    const coverage=(n:number)=>' ('+n+'/'+span+' '+t('días','days')+')';
     const meals=ds.filter(d=>d.calories!==null);
     const total=p.group==='total';
     const energy=s.mealDays?(total?meals.reduce((n,d)=>n+d.calories!,0):s.averageCalories)+
@@ -163,10 +181,27 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
       case 'weight':return s.weightChange===null?missing:'Δ '+s.weightChange+' kg'+coverage(s.measurements);
       case 'protein':case 'fat':case 'carbs':{
         const key=p.op;
-        const known=ds.filter(d=>d.mealCount>0&&d[key]!=null&&Number.isFinite(d[key])&&d[key]!>=0).sort((a,b)=>b[key]!-a[key]!);
+        const days=ds.filter(d=>d.mealCount>0);
+        const count=days.reduce((n,d)=>n+d.mealCount,0);
+        const known=days.flatMap(d=>{
+          // The previous RPC only supplies a value for complete meal days.
+          const entry=d.macroSummary ?? {grams:d[key],knownMeals:d.mealCount,estimatedMeals:0};
+          const {grams,knownMeals,estimatedMeals}=entry;
+          if(grams==null||!Number.isFinite(grams)||grams<0||!Number.isSafeInteger(knownMeals)||
+             knownMeals<=0||knownMeals>d.mealCount||!Number.isSafeInteger(estimatedMeals)||
+             estimatedMeals<0||estimatedMeals>knownMeals)return [];
+          return [{date:d.date,grams,knownMeals,estimatedMeals}];
+        });
         if(!known.length)return missing;
-        return (p.group==='peak'?known[0].date+' · '+known[0][key]:
-          roundMacroGrams(known.reduce((n,d)=>n+d[key]!,0)/(total?1:known.length)))+' g'+coverage(known.length);
+        const included=known.reduce((n,d)=>n+d.knownMeals,0);
+        const partial=included<count;
+        if(p.group==='peak'&&partial)return missing+t(' Hay comidas incompletas.',' Some meals are incomplete.');
+        const approx=known.some(d=>d.estimatedMeals>0)?t('Aprox. ','Approx. '):'';
+        const peak=known.reduce((a,b)=>a.grams>=b.grams?a:b);
+        const value=p.group==='peak'?peak.date+' · '+peak.grams:
+          roundMacroGrams(known.reduce((n,d)=>n+d.grams,0)/(total?1:known.length));
+        return approx+value+' g'+coverage(known.length)+(partial?' · '+included+'/'+count+
+          t(' comidas, datos parciales',' meals, partial data'):'');
       }
       default:return [energy,s.weightChange===null?'':'Δ '+s.weightChange+' kg'+coverage(s.measurements),
         s.workoutCount?s.workoutCount+t(' sesiones',' sessions')+coverage(s.workoutDays):'',
@@ -177,7 +212,10 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
   const a=from!;
   if(p.group==='weekend'){
     const avg=(weekend:boolean)=>{
-      const days=rows.filter(d=>[0,6].includes(new Date(d.date+'T12:00Z').getUTCDay())===weekend);
+      const included=(date:string)=>[0,6].includes(new Date(date+'T12:00Z').getUTCDay())===weekend;
+      const days=rows.filter(d=>included(d.date));
+      if(p.op==='protein'||p.op==='carbs'||p.op==='fat')
+        return stats(days,a,p.hi,coachDates(p.hi,lengthDays(a,p.hi)).filter(included).length);
       const m=periodMetrics(days,days.map(d=>d.date));
       return m.mealDays?m.averageCalories+' kcal ('+m.mealDays+' '+t('días','days')+')':missing;
     };
@@ -263,7 +301,7 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
       const macros=summarizeMealMacros(day?.meals??[]);
       const nutrient=macros.nutrients.proteinG;
       const protein=nutrient.knownMeals===macros.mealCount?nutrient.grams??undefined:undefined;
-      return {foods,partial:{calories:day?.calories??null,target:targetsOn(e.targets,today).calories,protein}};
+      return {foods,partial:{calories:day?.meals?.every(m=>Number.isFinite(m.calories))?day.calories:null,protein}};
     }
     const context=verifiedContext(e);
     const differs=client&&(JSON.stringify(client.targets)!==JSON.stringify(context.targets)||

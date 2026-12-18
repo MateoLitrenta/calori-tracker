@@ -12,7 +12,7 @@ const profile = { id: 'synthetic-profile', user_id: 'synthetic-account-a', name:
   weight: 70, height: 170, goal: 'Mantenimiento', activity: 'Moderado', records: {} };
 const record = (date, overrides = {}) => ({ dateStr: date, date: new Date(`${date}T12:00:00`), meals: [], workouts: [], steps: 0, water: 0, ...overrides });
 const meal = (calories = 500) => ({ id: 'synthetic-meal', name: 'Comida sintética', type: 'Almuerzo', calories, time: '13:00' });
-const workout = activity => ({ id: 'synthetic-session', activity, duration: 45, calories: 250 });
+const workout = activity => ({ id: 'synthetic-session-' + activity, activity, duration: 45, calories: 250 });
 const context = (records = {}, overrides = {}) => buildCoachContext({ ...profile, ...overrides, records }, today);
 const goal = (overrides = {}) => ({ id: '00000000-0000-0000-0000-000000000001', type: 'workout_sessions', target: 3,
   startDate: dates[0], endDate: today, stepThreshold: null, status: 'active', version: 1,

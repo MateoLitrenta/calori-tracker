@@ -83,8 +83,9 @@ test('step changes and workout add/edit/delete immediately change the target', (
   assert.equal(calculateDailyCalorieTarget(profile, r), 1898);
 });
 
-test('remaining: zero intake, exact target and excess; balance uses expenditure', () => {
-  assert.equal(getRemainingCalories(undefined, calculateDailyCalorieTarget(profile)), 1618);
+test('remaining: missing intake, exact target and excess; balance uses expenditure', () => {
+  assert.equal(getRemainingCalories(undefined, calculateDailyCalorieTarget(profile)), null);
+  assert.equal(getRemainingCalories({ ...active, meals: [{ calories: 0 }] }, 1618), 1618);
   assert.equal(getRemainingLabel(1618), 'Restantes');
   assert.equal(getRemainingCalories(record('2026-09-01', 1618), 1618), 0);
   assert.equal(getRemainingLabel(0), 'Meta alcanzada');

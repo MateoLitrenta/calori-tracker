@@ -1,4 +1,5 @@
 import { fold } from './conversation.ts';
+import { macroReading, type MealMacroSummary } from '../src/lib/mealMacros.ts';
 
 // Handle denials before memory, history, pending drafts or a provider call.
 export function protectedReply(text: string, en: boolean) {
@@ -76,10 +77,21 @@ export function unsafeSuggestion(text: string) {
 }
 
 // An estimate for a new recipe is different from a claim about the user's logs.
-export function unsupportedEnergy(reply: string, consumed?: number | null, target?: number) {
+export function unsupportedEnergy(reply: string, consumed?: number | null, target?: number | null,
+  expenditure?: number | null, macros?: MealMacroSummary) {
   const text = fold(reply);
+  // Personal nutrient claims require a complete log. An ingredient's mass
+  // or a recipe estimate is a different kind of number.
+  const personal = /\b(?:tu (?:meta|objetivo)|your (?:daily )?(?:target|goal)|te quedan|you have left|consumiste|llevas|comiste|you ate|you logged|you consumed|you've had)[^!?\n\d]{0,36}(\d+(?:,\d+)?)\s*(?:g|grams?|gramos?)\s+(?:(?:of|de) )?(protein\w*|carb\w*|grasa\w*|fat)\b/g;
+  for (const m of text.matchAll(personal)) {
+    const key = m[2].startsWith('protein') ? 'proteinG' : m[2].startsWith('carb') ? 'carbsG' : 'fatG';
+    const reading = macroReading(macros, key);
+    if (/meta|objetivo|target|goal|quedan|left/.test(m[0]) || reading.state !== 'complete' ||
+        reading.grams !== Number(m[1].replace(',','.'))) return true;
+  }
   const claims = [
-    [/\b(?:tu (?:meta|objetivo)|your (?:target|goal))[^.!?\n\d]{0,35}(\d+)\s*(?:kcal|calor)/g, target],
+    [/\b(?:tu (?:meta|objetivo)|your (?:daily )?(?:calorie )?(?:target|goal)|deberias (?:comer|consumir)|you should (?:consume|eat))[^.!?\n\d]{0,35}(\d+)\s*(?:kcal|calor)/g, target],
+    [/\b(?:gastaste|quemaste|tu gasto|your expenditure|you burned)[^.!?\n\d]{0,25}(\d+)\s*(?:kcal|calor)/g, expenditure],
     [
       /\b(?:consumiste|llevas|you ate|you logged|you consumed)[^.!?\n\d]{0,25}(\d+)\s*(?:kcal|calor)/g,
       consumed,
