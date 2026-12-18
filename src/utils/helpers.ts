@@ -170,7 +170,9 @@ export const aggregateEnergy = (records: DailyRecordsMap, dates: string[], profi
     days++;
   }
   const balance = days ? Math.round(consumed - expenditure) : null;
-  return { consumed, days, expenditure, target: days ? target : null, balance,
+  // Empty period sums stay zero. A comparable day without a confirmed target
+  // invalidates the period target alone, never the recorded intake or balance.
+  return { consumed, days, expenditure, target, balance,
     averageBalance: balance === null ? null : Math.round(balance / days) };
 };
 

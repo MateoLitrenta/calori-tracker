@@ -68,6 +68,11 @@ test('NUT.2 · custom target, read failure and legacy unsafe target remain diffe
   assert.equal(canSaveTargets(unsafe,{calories:1,water:2000},date),true);
   assert.equal(canSaveTargets(unsafe,{},date),true);
   assert.equal(unsafe.targetHistory[0].values.calories,1);
+  const meal = { ...row, meals: [{ calories: 500 }] };
+  const unavailable = aggregateEnergy({[date]:meal},[date],{...valid,targetStatus:'error'},date);
+  assert.equal(unavailable.target, null);
+  assert.equal(unavailable.balance,-764);
+  assert.equal(aggregateEnergy({},[date],valid,date).target,0);
 });
 
 test('NUT.2 · unknown food energy never creates balance, remaining kcal or a fake average', () => {
