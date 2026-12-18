@@ -14,7 +14,7 @@ const vocabulary = {
     'tal vengo venia progreso evolucionando marcha going trends overview progressing venimos estuve voy panorama resumen balance general performance doing progress overview lately recently evolucion avance marcha',
   energy: 'comiendo comi comemos alimentacion dieta calorias kcal ingesta eating ate diet calories energy',
   sessions:
-    'entrenando entrenamientos entrenamiento entreno entrene sesiones ejercitando gimnasio gym entrenas actividad training exercising sessions workouts workout train trained exercise',
+    'entrenando entrenamientos entrenamiento entreno entrene sesiones ejercitando gimnasio gym entrenas actividad training exercising sessions workouts workout train trained exercise exercised ejercicios ejercicio',
   steps: 'pasos steps',
   weight: 'peso weight weigh',
   water: 'agua water',
@@ -43,6 +43,15 @@ function metric(q: string) {
     .filter((w): w is string => !!w);
   return keys.find((w) => w !== 'summary') ?? keys[0];
 }
+// Two metrics, one period and one aggregation. Never expand model-provided operations.
+export function jointMetrics(text:string){
+  const q=fold(text);
+  if(!/\b(?:total\w*|sum\w*|promedio|average|mean)\b/.test(q)||!/\b(?:and|y)\b/.test(q)||
+     /\b(?:vs|versus|compar\w*|pero|but|sin|without|except\w*|not|no|menos|mas|per|quedan|remaining)\b/.test(q))return [];
+  const keys=[...new Set(q.split(/[^a-z]+/).map(w=>lexicon.get(w)).filter((v):v is string=>!!v))];
+  return keys.length===2&&keys.every(k=>['protein','carbs','fat','energy','water','steps'].includes(k))
+    ?keys.map(k=>({label:labels[k],key:k})): [];
+}
 export function advice(text: string) {
   const q = fold(text);
   if (/\b(?:que (?:ceno|meriendo|desayuno|almuerzo)|what (?:should|can) i (?:eat|cook))\b/.test(q))return true;
@@ -67,12 +76,34 @@ export function route(turns: Turn[]) {
   const raw = turns.at(-1)!.text;
   const q = fold(raw);
   const previous = turns.at(-3);
+  // Preserve explicit operations when canonizing time expressions.
+  if(!advice(raw)&&/\b(?:y|and)\b/.test(q)&&jointMetrics(q).length===2)
+    return {kind:'history',text:raw};
+  if(!advice(raw)&&metric(q)&&/\b(?:running total|acumulad[oa]|sumame)\b/.test(q)&&
+      !/\b(?:compar\w*|versus|vs|average|promedio|highest|most)\b/.test(q))
+    return {kind:'history',text:q.replace(/this calendar month/,'this month')+' total'};
+  if(previous?.role==='user'&&/^(?:(?:y|and|how about|what about) )?(?:la semana pasada|last week|el mes pasado|last month)$/.test(q)){
+    const prior=turns.slice(0,-2).filter(t=>t.role==='user').slice(-2).reverse();
+    const first=fold(prior[0]!.text);
+    const base=metric(first)?first:/promedio|average|mean|dividi/.test(first)&&prior[1]?fold(prior[1].text):'';
+    const op=metric(base);
+    if(op&&!advice(base)&&!/registra|anota|record|log this/.test(base))
+      return {kind:'history',text:labels[op]+(/promedio|average|mean|dividi/.test(first)?' promedio ':' total ')+q};
+  }
+  if(/\b(?:distancia|distance|meters|metros|kilometers|kilometros)\b/.test(q))return {kind:'history',text:raw};
+
   // Inherit only a metric and an unambiguous calendar interval from the preceding user turn.
   if(previous?.role==='user'&&!advice(previous.text)){
     const old=fold(previous.text), k=metric(old);
     const period=old.match(/\b(?:since|desde) (?:el )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|\b(?:this (?:calendar )?month|este mes|this week|esta semana|hoy|today)\b/)?.[0];
-    if(k&&period&&!metric(q)&&/\b(?:average|mean|promedio|media diaria)\b/.test(q)&&!/(?:last|ayer|yesterday|week|month|semana|mes|\d)/.test(q))
-      return {kind:'history',text:labels[k]+' promedio '+period};
+    const span=period??old.match(/\b(?:current (?:week|month)|(?:semana|mes) (?:actual|en curso)|(?:from|de) (?:el )?\w+ (?:para aca|hasta hoy|hasta ahora|onward|until today)|last week|semana pasada|last month|mes pasado)\b/)?.[0];
+    if(k&&span&&!/\b(?:ayer|yesterday|last|previous|today|hoy|semana|week|month|mes|tomorrow|manana|\d+)\b/.test(q)){
+      if((!metric(q)||metric(q)===k)&&/\b(?:average|mean|promedio|media diaria|dividi\w*|divide\w*)\b/.test(q)&&
+         !/\b(?:twice|dos|tres|two|three|mitad|half)\b/.test(q))return {kind:'history',text:labels[k]+' promedio '+span};
+      if(['protein','fat','carbs'].includes(k)&&(!metric(q)||metric(q)===k)&&
+          /(?:which|what|que|cual).*?(?:day|dia)/.test(q)&&/missing|without|no |sin |falta/.test(q))
+        return {kind:'history',text:labels[k]+' sin dato '+span};
+    }
     if(k==='energy'&&/\b(?:saldo|remaining|quedan|left)\b/.test(old)&&/^(?:y |and )?(?:ya |already )?(?:consumidas|ingeridas|eaten|consumed)$/.test(q))
       return {kind:'history',text:'calorias total hoy'};
     if(k&&period&&/^(?:(?:how|what) about |and |y )?(?:the |el )?(?:one before that|previous one|previous period|periodo anterior)$/.test(q)&&/month|mes|semana|week/.test(period))
@@ -226,7 +257,7 @@ export const interpretationSchema = {
 export const interpretationInstruction =
   'Si la intención es ambigua o una lectura indirecta, incluí interpretation. Identificá intención, secundarias, referencia, período y corrección. entities solo citas literales de alimentos, lugares, actividades o preferencias. Para read/compare no calcules cifras, usá actions=[] y una respuesta breve de espera. Para dudas clarify=true. Nunca afirmes que recordaste o guardaste datos. Un consejo de comida debe dar ingredientes y preparación concreta respetando preferencias.';
 // Only a bounded historical read may be selected. All writes, dates and permissions remain server decisions.
-export function interpret(input: unknown, text: string, today: string): Plan | null {
+export function interpret(input: unknown, text: string, today: string, anchor?:string): Plan | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const x = input as Record<string, unknown>;
   if (
@@ -251,7 +282,7 @@ export function interpret(input: unknown, text: string, today: string): Plan | n
     x.clarify !== false ||
     x.secondary.length ||
     x.correction !== 'none' ||
-    x.reference !== 'none' ||
+    (x.reference !== 'none' && x.reference !== 'previous') ||
     !['read', 'compare'].includes(String(x.primary))
   )
     return null;
@@ -266,12 +297,31 @@ export function interpret(input: unknown, text: string, today: string): Plan | n
   };
   const op = String(x.metric),
     period = periods[String(x.period)];
-  if (!period || op === 'none' || x.entities.length || x.quantity !== null || x.unit !== 'none') return null;
+  const canonicalUnit = op==='water'?'ml':['protein','carbs','fat'].includes(op)?'g':op==='weight'?'kg':undefined;
+  if (op === 'none' || x.entities.length || x.quantity !== null ||
+      (x.unit !== 'none' && x.unit!==canonicalUnit)) return null;
+  const explicit=metric(fold(text));
+  if(explicit&&explicit!==op)return null;
+  if(x.reference==='previous'){
+    if(!anchor||advice(anchor)||x.primary!=='read'||metric(fold(anchor))!==op||
+       !/\b(?:average|mean|promedio|sum|total)\b/.test(fold(text))||
+       /\d|\b(?:hoy|ayer|today|yesterday|week|semana|mes|month|last|ago|desde|since|year|ano|lunes|monday)\b/.test(fold(text)))return null;
+    const p=historyPlan(anchor,today);
+    if(!p||p.op!==op||p.view||p.split||p.term)return null;
+    return {...p,group:/average|mean|promedio/.test(fold(text))?'average':'total'};
+  }
+  if(!period)return null;
   if (x.primary === 'compare' && !['week', 'month', 'sevenDays'].includes(String(x.period))) return null;
   const query =
     (x.primary === 'compare' ? 'comparar ' : '') +
     (labels[op] ?? (op === 'foods' ? 'frecuencia' : 'que comi')) +
     ' ' +
     period;
-  return historyPlan(query, today) ?? null;
+  const resolved=historyPlan(query,today);
+  if(!resolved)return null;
+  // Never let a model's rolling window replace a calendar interval.
+  const literal=historyPlan(labels[op]+' '+fold(text),today);
+  if(literal===null)return null;
+  if(literal&&literal.op===resolved.op&&!literal.split&&x.primary==='read')return literal;
+  return resolved;
 }

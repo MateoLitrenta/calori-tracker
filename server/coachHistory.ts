@@ -6,7 +6,7 @@ import { roundMacroGrams, summarizeMealMacros } from '../src/lib/mealMacros.ts';
 import { apiSupabase, apiFetch, mobileStagingContext } from './mobileStagingContext.ts';
 import { allowed, lengthDays, localDay, historyPlan, type Plan } from './historyPlan.ts';
 
-type Row = Pick<DailyRecord,'meals'|'workouts'> & {date:string;steps:number;water:number;weight:number|null;
+type Row = Pick<DailyRecord,'meals'|'workouts'> & {date:string;steps:number;water:number;knownWater?:boolean;knownSteps?:boolean;weight:number|null;
   calories:number|null;mealCount:number;workoutCount:number;protein?:number;carbs?:number;fat?:number};
 type Evidence = {owner:string;lo:string;hi:string;op:string;counts:number[];days:Row[];first:string|null;
   last:string|null;top:{label:string;n:number}[];targets:Revision[];profile:UserProfile;baseline:Row|null;
@@ -21,7 +21,7 @@ export function evidence(raw:string,p:Plan,user:string) {
     (!['lastMeal','lastWorkout','venue','foods'].includes(p.op)&&e.days.length!==e.counts[0])||
     e.days.some((r,i)=>r.date<p.lo||r.date>p.hi||(i>0&&r.date<=e.days[i-1].date))||
     (e.last&&(e.last<p.lo||e.last>p.hi))) throw Error('incomplete');
-  e.days=e.days.map(d=>Object.assign({steps:0,water:0,weight:null,calories:null,mealCount:0,workoutCount:0,meals:[],workouts:[]},d));
+  e.days=e.days.map(d=>Object.assign({steps:0,water:0,weight:null,calories:null,mealCount:0,workoutCount:0,meals:[],workouts:[]},d,{knownWater:Number.isFinite(d.water),knownSteps:Number.isFinite(d.steps)}));
   return e;
 }
 export function verifiedContext(e:Evidence) {
@@ -56,10 +56,29 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
   if(!from&&p.op!=='goals')return missing;
   const prefix=title+' · '+(from??t('inicio','start'))+' – '+p.hi+' · ';
   const rows=e.days;
+  if(p.view==='missingMetric'&&(p.op==='protein'||p.op==='fat'||p.op==='carbs')){
+    const key=p.op;
+    const unknown=coachDates(p.hi,lengthDays(p.lo,p.hi)).filter(date=>
+      !rows.some(d=>d.date===date&&d.mealCount>0&&Number.isFinite(d[key])));
+    return prefix+(unknown.length?t('Días sin cifra verificable','Days without a verified value')+' · '+unknown.join(', '):t('Hay datos para todos los días.','All days have data.'));
+  }
+  if(p.view==='distance')return prefix+t('No tengo distancia verificable para ese período.','No verified distance is available for this period.');
+  if(p.view==='latestActivity'){
+    const latest=rows.filter(d=>d.workouts?.length).at(-1);
+    if(!latest)return prefix+missing;
+    return prefix+latest.date+' · '+latest.workouts.map(w=>label(w.activity)).join(', ')+
+      (latest.workouts.length>1?t(' · Sin orden horario confirmado.',' · Order within the day unknown.'):'');
+  }
   if(p.view==='balance'){
     const goal=targetsOn(e.targets,p.hi).calories;
     const energy=rows[0]?.calories;
     if(goal==null||energy==null)return prefix+missing;
+    if(p.hypothetical){
+      const balance=Math.round(goal-energy),after=balance-p.hypothetical;
+      return prefix+balance+t(' kcal de saldo. Con ',' kcal left. With ')+p.hypothetical+
+        t(' kcal adicionales, el saldo sería ',' more kcal, the balance would be ')+after+
+        t(' kcal. No se registró nada.',' kcal. Nothing logged.');
+    }
     return prefix+energy+' / '+goal+' kcal · '+Math.abs(Math.round(goal-energy))+' kcal '+
       (goal>=energy?t('restantes según lo registrado','remaining based on logs'):t('por encima de la meta','above target'));
   }
@@ -89,7 +108,8 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
           if(p.group==='weekend'&&![0,6].includes(new Date(d.date+'T12:00Z').getUTCDay()))continue;
           if(name)totals.set(name,(totals.get(name)??0)+1);
         }else if(p.view==='lastVenue'){
-          if(name.endsWith(' en '+p.term)||name.endsWith(' at '+p.term))results.push(d.date+' · '+name);
+          const simple=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+          if(simple.endsWith(' en '+p.term)||simple.endsWith(' at '+p.term))results.push(d.date+' · '+label(m.name));
         }else if(/^(almuerzo|lunch)$/i.test(m.type)){
           if(p.view==='missingMacros'?[m.proteinG,m.carbsG,m.fatG].some(n=>n==null):name!==p.term)
             results.push(d.date+' · '+name);
@@ -131,8 +151,15 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
         }
         return p.group==='days'?s.mealDays+t(' días con comidas',' meal days')+coverage(s.mealDays):energy;
       case 'sessions':return s.workoutCount?s.workoutCount+t(' sesiones',' sessions')+coverage(s.workoutDays):missing;
-      case 'steps':return s.stepDays?(total?ds.reduce((n,d)=>n+d.steps,0):s.averageSteps)+t(' pasos',' steps')+coverage(s.stepDays):missing;
-      case 'water':return s.waterDays?(total?ds.reduce((n,d)=>n+d.water,0):s.averageWater)+' ml'+coverage(s.waterDays):missing;
+      case 'steps':case 'water':{
+        const key=p.op;
+        // daily_logs defaults to zero even if the user never entered this metric.
+        const known=ds.filter(d=>(key==='water'?d.knownWater:d.knownSteps)!==false&&Number.isFinite(d[key])&&d[key]>0);
+        if(!known.length)return missing+(ds.some(d=>(key==='water'?d.knownWater:d.knownSteps)&&d[key]===0)
+          ?t(' El cero predeterminado no confirma una medición.',' A default zero does not confirm a measurement.'):'');
+        const sum=known.reduce((n,d)=>n+d[key],0);
+        return (total?sum:Math.round(sum/known.length))+(key==='water'?' ml':t(' pasos',' steps'))+coverage(known.length);
+      }
       case 'weight':return s.weightChange===null?missing:'Δ '+s.weightChange+' kg'+coverage(s.measurements);
       case 'protein':case 'fat':case 'carbs':{
         const key=p.op;
@@ -159,7 +186,7 @@ export function answer(p:Plan,e:Evidence,en:boolean) {
   const split=p.split??(p.group==='changes'&&lengthDays(a,p.hi)>1?
     coachDates(p.hi,1,Math.floor(lengthDays(a,p.hi)/2)-1)[0]:undefined);
   const describe=(lo:string,hi:string)=>lo+' – '+hi+' · '+stats(rows.filter(d=>lo<=d.date&&d.date<=hi),lo,hi);
-  return (split?title+' · '+describe(a,coachDates(split,1,1)[0])+' / '+describe(split,p.hi):prefix+stats(rows,a,p.hi))+note+(p.split?t(' Comparación descriptiva. Los períodos pueden ser parciales y las calorías no miden calidad.','Descriptive comparison only. Periods may be partial and calories do not measure quality.'):'');
+  return (split?title+' · '+describe(a,p.priorEnd??coachDates(split,1,1)[0])+' / '+describe(split,p.hi):prefix+stats(rows,a,p.hi))+note+(p.split?t(' Comparación descriptiva. Los períodos pueden ser parciales y las calorías no miden calidad.','Descriptive comparison only. Periods may be partial and calories do not measure quality.'):'');
 }
 
 export async function retrieve(request:Request,user:string,text:string,zone:unknown,date:string,
@@ -180,10 +207,19 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
     const venue= !selected&&!advisory && /^(?:lo de|lo mismo de|the usual at|same meal from) ([a-z0-9-]+(?: [a-z0-9-]+){0,2}?)(?: otra vez| de nuevo| again)?(?:,|$)/.exec(normalized);
     // Follow-up references are resolved again on the authenticated, bounded snapshot.
     const query=selected??(venue||sameDay?.view==='elapsed'?undefined:historyPlan(text,today));
-    if(query===null)return refuse;
+    if((query===null||query?.priorEnd)&&plan==='pro'&&/\b(?:weeks ago|hace (?:\d+|dos|tres) semanas)\b/.test(normalized))
+      return {unavailable:true,reply:en?'Pro covers the last 7 days. Which day in that window should I check?':'Pro permite consultar los últimos 7 días. ¿Qué día de esa ventana querés revisar?'};
+    const latest=anchor&&/\b(?:most recent|latest|last one|ultima|ultimo|mas reciente)\b/.test(normalized)&&
+      /\b(?:one|sesion|actividad|swim|weights|entrenamiento)\b/.test(normalized)?historyPlan(anchor,today):undefined;
+    if(query===null&&latest?.op!=='sessions')return refuse;
     const depth=plan==='pro'?7:lab?60:windows.includes(30)?30:windows.includes(14)?14:7;
     const p:Plan=query??{op:'recent',lo:coachDates(today,depth)[0],hi:today,term:''};
     if(!lab&&p.lo==='1900-01-01'&&(p.view==='lastVenue'||p.view==='elapsed'||['lastWorkout','foods','venue','lastMeal'].includes(p.op)))p.lo=coachDates(today,depth)[0];
+    if(!selected&&latest){
+      const prior=latest;
+      if(prior?.op==='sessions'&&!prior.split&&!prior.view)
+        Object.assign(p,{op:'recent',lo:prior.lo,hi:prior.hi,view:'latestActivity',term:''});
+    }
     const start=coachDates(today,depth)[0];
     const clipped=!lab&&plan==='ultra'&&!selected&&!p.split&&p.lo<start&&p.hi>=start&&
       /\b(?:mes pasado|last month|previous month)\b/.test(normalized)&&['water','protein','carbs','fat','steps','energy'].includes(p.op);
@@ -200,7 +236,7 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
     if(res.status!==200)return refuse;
     const e=evidence(await res.text(),{...p,op},user);
     const note=en?' Local changes may still be syncing.':' Puede haber cambios locales sin sincronizar.';
-    if(query)return {reply:answer(p,e,en)+(clipped?(en?' Only the accessible part of the month is included.':' Solo se incluye la parte del mes accesible.'):'')+(client?note:'')};
+    if(query||p.view==='latestActivity')return {reply:answer(p,e,en)+(clipped?(en?' Only the accessible part of the month is included.':' Solo se incluye la parte del mes accesible.'):'')+(client?note:'')};
     if(sameDay?.view==='elapsed'){
       // Recompute the anchor from the owner's authorized records, never from bot text.
       const date=e.days.filter(d=>d.workouts?.some(w=>!sameDay.term||/\b(?:gym|gimnasio)\b/i.test(w.activity))).at(-1);
@@ -218,7 +254,7 @@ export async function retrieve(request:Request,user:string,text:string,zone:unkn
         return {reply:en?'Which dish did you have there?':'¿Qué plato pediste ahí?'};
       return {meal:{name:meal.name,type:meal.type||'Almuerzo'}};
     }
-    const foods=advisory?e.days.find(d=>d.date===today)?.meals.slice(0,8).map(m=>label(m.name)).filter(Boolean):undefined;
+    const foods=advisory?e.days.find(d=>d.date===today)?.meals.slice().sort((a,b)=>(a.time??'').localeCompare(b.time??'')).slice(0,8).map(m=>label(m.name)).filter(Boolean):undefined;
     // A missing energy profile must not turn a successful authorized read into a denial.
     // Never synthesize anthropometrics or reuse metrics submitted by the client here.
     const profile=e.profile;

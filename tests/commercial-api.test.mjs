@@ -270,3 +270,18 @@ test('insufficient food is a recoverable non-chargeable result with measured pro
   assert.equal(mock.settlements[0].p_usable_result,false);
   assert.equal(mock.logs[0].providerAttempts[0].estimatedCostNanoUsd,60000);
 });
+
+test('a rejected recommendation releases exactly once and keeps provider usage',async t=>{
+  const m=setup(t);m.entitlements=pro;
+  m.provider=()=>answer({reply:'I saved your plan.',actions:[],interpretation:{primary:'recommend'}});
+  const body=conversation('Can you suggest a strength routine?','en');
+  const operation=randomUUID();
+  const output=await (await m.request(body,operation)).json();
+  assert.doesNotMatch(output.reply,/I saved/);
+  assert.equal(m.settlements.length,1);
+  assert.equal(m.settlements[0].p_usable_result,false);
+  assert.equal(m.logs[0].providerAttempts.length,1);
+  m.reserve=()=>({outcome:'duplicate'});
+  assert.equal((await m.request(body,operation)).status,409);
+  assert.equal(m.calls.length,1);
+});

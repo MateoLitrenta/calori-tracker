@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## IA.2E.3 · Interpretación y confiabilidad en laboratorio
+
+Sobre #171. [Auditoría de rutas, decisiones y verificación](ia2e3-semantic.md). Se mantienen Flash-Lite, derechos y confirmaciones. Evidencia privada de IA.2E.2 como regresión, sin generaciones nuevas. Pendientes la evaluación independiente y una autorización posterior para la revalidación real. IA.3A no iniciada.
+
 ## IA.2E.1D · Confiabilidad local en revisión
 
 Candidato sobre #170. [Procesamiento, validaciones y pendientes](ia2e1d-reliability.md). Se mantiene Gemini 3.5 Flash-Lite. La muestra anterior ya es conocida. Las pruebas con dobles no certifican el modelo ni la calidad independiente. Sin habilitación remota ni cambio comercial.

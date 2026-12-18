@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "codex/ia2e3-reliability": false,
       "codex/ia2e1d-reliability": false,
       "codex/ia2e1c-processing": false,
       "codex/ia2e1-conversation": false,
