@@ -6,11 +6,35 @@ La rama `codex/onb1-registration` parte de #172, `8215578bb1ce5d3f7391e80ca67338
 
 Se revisaron el prototipo local CALORI-Onboarding-v2 y la grabación completa como referencias. Se conserva la composición de cámara, preguntas breves, avance y acción inferior. El logo, la comida y la iconografía son recursos de CALORI y sus dependencias. La demostración de escaneo es ilustrativa. No usa la cámara ni un modelo. No se incorporan marcas, reseñas, promesas de resultados, solicitudes de seguimiento ni ofertas de prueba de terceros.
 
+## ONB.1A · Revisión responsive de escritorio y tablet
+
+La referencia móvil aprobada es `2b5173578d91859d4c1f355a5e64affca297fa3b`. Este cambio se desarrolla en la misma rama de #173. Sólo varía la presentación. Se mantienen las preguntas, la navegación, los cálculos, el borrador, la autorización de cuenta, la política comercial y el SQL de ONB.1.
+
+- La bienvenida conserva la demostración de escaneo y las dos vías de entrada. El recorrido conserva la misma instancia de formulario, el orden del foco y los controles al cambiar de orientación. Las ilustraciones vectoriales de CALORI son decorativas y no usan respuestas ni datos personales.
+- El diseño compacto se conserva por debajo de 600 px. Desde 600 px se distribuyen contexto y formulario en dos columnas. En tablet vertical de 600 a 949 px con al menos 700 px de alto, el contexto ocupa una franja horizontal y el formulario gana ancho. La disposición aprovecha el alto visual, deja accesibles las acciones y permite desplazar las listas largas. Se agrupan respuestas cortas y los datos editables del resumen.
+- Las páginas de acceso y confirmación usan CSS acotado a la presentación de página. El primer Inicio de muestra se adapta en el laboratorio. El Inicio real mantiene el diseño existente de la aplicación.
+- Desde 720 px de ancho disponible en el contenedor de planes, Gratis, Pro y Ultra tienen una columna y una acción propia. Las opciones de pago abren la vista previa del período elegido. Gratis y la X conservan su destino directo. El selector móvil se mantiene para anchos menores.
+- En el laboratorio, el selector ajusta el ancho CSS real del marco. Si el ancho elegido supera la ventana disponible, el laboratorio reduce la escala exterior e indica el porcentaje. Para evaluar la legibilidad al tamaño real, usar el ancho automático o la ventana completa. El modo de ventana completa oculta la barra y mantiene la misma sesión. Volver con Esc o Atrás.
+
+### Comprobación de tamaños
+
+Con el laboratorio abierto, configurar `ONB_PLAYWRIGHT` según la guía de reproducción y ejecutar en PowerShell desde la raíz del worktree.
+
+```powershell
+$env:ONB_EVIDENCE = "$HOME\Documents\ChatGPT\CALORI\ONB1A-evidence\despues"
+$env:ONB_MATRIX = "1"
+node scripts/onb-browser.mjs
+```
+
+El ensayo cambia el tamaño del mismo formulario en 20 combinaciones, incluidos los once anchos solicitados, límites entre diseños, paisaje y escritorio de poca altura. Comprueba desplazamiento horizontal, recortes, posición de acciones, foco y selección por teclado en Chrome. Los recorridos completos incluyen español claro e inglés oscuro. Se ensaya la ampliación visual 2× y el espacio CSS equivalente al zoom de escritorio de 125 %, 150 % y 200 %. No se modifica la configuración de zoom del navegador del usuario.
+
+Las comparaciones usan el mismo contenido sintético y las mismas dimensiones de 390 × 844, 768 × 1024 y 1440 × 900 en ambos SHA. La captura con movimiento reducido inmoviliza la transición interna de las barras de progreso de Chromium para poder comparar píxeles. Las imágenes se conservan fuera del repositorio. Las pruebas desktop de Chrome complementan las comprobaciones con teclado y lectores de pantalla en los equipos físicos.
+
 ## Revisión desde Windows
 
 Con Node 24 y npm 11, en el worktree de esta rama, ejecutar `npm.cmd ci` sólo si faltan las dependencias. Después ejecutar `npm.cmd run onb:lab`. Abrir [el laboratorio en la máquina local](http://127.0.0.1:5188/onb-lab.html). Para terminar, usar Ctrl+C en la consola. Usar siempre datos ficticios.
 
-- El selector superior cambia el ancho entre 320, 390, 820 px y el espacio disponible. También permite cambiar idioma, tema, abrir los planes directamente y borrar el borrador. [Vista sin marco](http://127.0.0.1:5188/onb-lab.html?preview=1) y [planes en inglés oscuro](http://127.0.0.1:5188/onb-lab.html?preview=1&plans=1&lang=en&theme=dark).
+- Elegí ancho automático o 320, 375, 390, 430, 768, 820, 1024, 1280, 1366, 1440, 1920 o 2560 px. También podés cambiar idioma y tema, abrir los planes directamente y borrar el borrador. [Ventana completa](http://127.0.0.1:5188/onb-lab.html#window) y [planes en inglés oscuro](http://127.0.0.1:5188/onb-lab.html?preview=1&plans=1&lang=en&theme=dark).
 - Probá el acceso de Alex desde la bienvenida. Reiniciá y elegí bajar o ganar peso. Probá volver, recargar, cambiar de unidades, modificar el objetivo desde el resumen y marcar que no entrenás. Comprobá que desaparezcan pasos y datos incompatibles.
 - Elegí si querés recordatorios, leé los documentos locales, aceptá y seguí con correo. Simulá la pérdida de conexión, reintentá y confirmá la cuenta. Compará los planes. Probá la X, Gratis, los dos éxitos simulados y la cancelación o fallo. Verificá el plan y el registro de ejemplo al llegar a Inicio.
 - El servidor Vite separado deshabilita la carga de archivos de entorno y restringe las conexiones al mismo origen. El cuestionario, las reglas, el motor energético, el catálogo y la presentación de planes son compartidos. El correo, la sesión, la compra y el Inicio del laboratorio son ficticios. Tras confirmar, la cuenta de ejemplo dura hasta recargar. El lab no contiene un backend ni se incluye en el build público.

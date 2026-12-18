@@ -78,6 +78,53 @@ for (const [exit, page] of [['close', null], ['free', null], ['free', 'compare']
   });
 }
 
+test('wide registration catalog presents every current quote and a direct free exit', t => {
+  const { click, find, events } = show(t);
+  const cards = [...document.querySelectorAll('.onb-plans-card')];
+  assert.deepEqual(cards.map(card => card.dataset.plan), ['free','pro','ultra']);
+  for (const [i, card] of cards.entries()) {
+    const { plan, limits } = commercialReferencePlans[i];
+    assert.ok(card.contains(find('choose-' + plan)));
+    assert.match(card.textContent, new RegExp(limits.monthly + ' consultas de IA al mes'));
+  }
+  const cardText = index => cards[index].textContent.replaceAll(/\s/g, ' ');
+  assert.match(cardText(0), /USD 0.*Sin tarjeta ni vencimiento/);
+  assert.match(cardText(1), /40\s*%.*USD 35,93.*USD 2,99 al mes/);
+  assert.match(cardText(2), /40\s*%.*USD 71,93.*USD 5,99 al mes/);
+  click('monthly');
+  assert.match(cardText(1), /USD 4,99/);
+  assert.match(cardText(2), /USD 9,99/);
+  assert.doesNotMatch(cardText(1) + cardText(2), /Aprox|Ahorrá/);
+  click('choose-free');
+  assert.deepEqual(events, [['free']]);
+});
+
+for (const id of ['pro', 'ultra']) {
+  test('wide ' + id + ' card opens a read-only preview and preserves period on return', t => {
+    const { click, find, events } = show(t, { language: 'en' });
+    click('monthly');
+    click('choose-' + id);
+    assert.equal(document.activeElement.tagName, 'H1');
+    assert.match(document.activeElement.textContent, id === 'pro' ? /Pro/ : /Ultra/);
+    assert.match(document.querySelector('.onb-plans-quote').textContent, /month/);
+    assert.equal(find('simulate'), null);
+    assert.equal(document.querySelectorAll('input,form,iframe').length, 0);
+    click('back');
+    assert.equal(find('monthly').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(events, []);
+    click('close');
+    assert.deepEqual(events, [['free']]);
+  });
+
+  test('wide ' + id + ' lab preview requires a separate simulated confirmation', t => {
+    const { click, events } = show(t, { language: 'en', lab: true });
+    click('choose-' + id);
+    assert.deepEqual(events, []);
+    click('simulate');
+    assert.deepEqual(events, [[id]]);
+  });
+}
+
 for (const plan of ['pro', 'ultra']) {
   for (const result of ['simulate', 'failure', 'cancel']) {
     test('lab only · ' + plan + ' · ' + result, t => {

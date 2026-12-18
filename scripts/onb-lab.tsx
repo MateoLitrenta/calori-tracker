@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, Check, EnvelopeSimple, Fire, ForkKnife, Moon, Sun, User, WifiSlash } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowCounterClockwise, ArrowsOutSimple, Cards, Check, EnvelopeSimple, Fire, ForkKnife, Moon, Sun, User, WifiSlash } from '@phosphor-icons/react';
 import Registration from '../src/components/Registration.tsx';
+import RegistrationContext from '../src/components/RegistrationContext.tsx';
 import OnboardingPlans from '../src/components/OnboardingPlans.tsx';
 import { clearDraft, readDraft, summarize, validated, writeDraft, choices, type Answers, type Draft } from '../src/lib/onbDraft.ts';
 import { commercialReferencePlans } from '../src/lib/commercialReferenceCatalog.ts';
@@ -24,10 +25,102 @@ const demo: Answers = {
 };
 const freeAccount: Account = { plan: 'free', answers: demo };
 
+type Control = 'reset' | 'plans' | 'language' | 'theme';
+const widths = [320,375,390,430,768,820,1024,1280,1366,1440,1920,2560];
+
+function Workspace({en, dark, frame, send}: {
+  en: boolean; dark: boolean; frame: RefObject<HTMLIFrameElement | null>; send: (command: Control) => void;
+}) {
+  const { t } = registrationCopy(en);
+  const stage = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  const [immersive, setImmersive] = useState(location.hash === '#window');
+
+  useLayoutEffect(() => {
+    const container = stage.current!;
+    const measure = () => setRoom({ width: container.clientWidth, height: container.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  const leave = useCallback(() => {
+    if (location.hash !== '#window') return;
+    if (history.state?.labWindow) history.back();
+    else {
+      history.replaceState(null, '', location.pathname + location.search);
+      setImmersive(false);
+    }
+  }, [setImmersive]);
+
+  useEffect(() => {
+    const player = frame.current!;
+    const sync = () => setImmersive(location.hash === '#window');
+    const escape = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && !event.isComposing && event.key === 'Escape') leave();
+    };
+    // Keyboard events inside the same-origin preview do not bubble to its parent.
+    const listen = () => player.contentWindow?.addEventListener('keydown', escape);
+    listen();
+    player.addEventListener('load', listen);
+    window.addEventListener('keydown', escape);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      player.removeEventListener('load', listen);
+      player.contentWindow?.removeEventListener('keydown', escape);
+      window.removeEventListener('keydown', escape);
+      window.removeEventListener('hashchange', sync);
+    };
+  }, [frame, leave]);
+
+  // Scale the outside of the preview only. Keep the requested CSS viewport for
+  // media queries and preserve the same browsing context when changing sizes.
+  const auto = immersive || !width || !room.width;
+  const w = auto ? room.width : width;
+  const scale = auto ? 1 : Math.min(1, room.width / w);
+  const h = Math.floor(room.height / scale);
+  const hint = t('Volvé con Esc o Atrás', 'Return with Esc or Back');
+  const full = t('Ventana completa','Full window');
+  return <div className="lab-workspace">
+    <header className="lab-controls" hidden={immersive}>
+      <div className="lab-title"><strong>CALORI <span>ONB.1A</span></strong>
+        <small>{t('Simulación local · Usá datos ficticios', 'Local simulation · Use fictional data')}</small>
+      </div>
+      <div className="lab-size">
+        <select value={width} onChange={e => setWidth(Number(e.target.value))} aria-label={t('Ancho de pantalla','Screen width')}>
+          <option value={0}>{t('Automático','Auto width')}</option>
+          {widths.map(n => <option key={n} value={n}>{n} px</option>)}
+        </select>
+        <output aria-live="polite" aria-label={t('Vista previa y escala','Preview and scale')}>
+          {w} × {h} · {Math.round(scale * 100)}%
+        </output>
+      </div>
+      <div className="lab-tools">
+        <button onClick={() => send('language')} aria-label={t('Cambiar a inglés','Switch to Spanish')}>{en ? 'ES' : 'EN'}</button>
+        <button aria-label={t('Cambiar tema','Toggle theme')} onClick={() => send('theme')}>{dark ? <Sun/> : <Moon/>}</button>
+        <button onClick={() => send('plans')} aria-label={t('Planes','Plans')}><Cards/><span>{t('Planes','Plans')}</span></button>
+        <button onClick={() => send('reset')} aria-label={t('Reiniciar','Reset')}><ArrowCounterClockwise/><span>{t('Reiniciar','Reset')}</span></button>
+      </div>
+      <button className="lab-expand" data-testid="lab-window" title={hint} aria-label={full+' · '+hint} onClick={() => {
+        history.pushState({labWindow:true}, '', '#window');
+        setImmersive(true);
+        frame.current?.focus();
+      }}><ArrowsOutSimple/><span>{full}</span></button>
+    </header>
+    {immersive && <button className="lab-restore" onClick={leave}>{hint}</button>}
+    <div className="lab-stage" ref={stage}>
+      <iframe ref={frame} title="CALORI ONB.1A" style={auto ? undefined : {
+        width:w, height:h, left:Math.floor((room.width - w * scale) / 2), transform:'scale('+scale+')'
+      }} src={'/onb-lab.html?preview=1' + (initialEnglish ? '&lang=en' : '') + (initialDark ? '&theme=dark' : '')}/>
+    </div>
+  </div>;
+}
+
 export function Lab() {
   const [en, setEn] = useState(initialEnglish);
   const [dark, setDark] = useState(initialDark);
-  const [width, setWidth] = useState(390);
   const [revision, setRevision] = useState(0);
   const [page, setPage] = useState<Page>(params.get('plans') === '1' ? 'plans' : 'loading');
   const [pending, setPending] = useState<Draft>();
@@ -76,7 +169,7 @@ export function Lab() {
     return () => window.removeEventListener('message', receive);
   }, []);
 
-  function send(command: 'reset' | 'plans' | 'language' | 'theme') {
+  function send(command: Control) {
     if (command === 'language') setEn(!en);
     if (command === 'theme') setDark(!dark);
     if (preview && window.parent === window) return;
@@ -102,21 +195,7 @@ export function Lab() {
     finally { busy.current = false; }
   }
 
-  if (!preview) return <div className="lab-workspace">
-    <div className="lab-controls">
-      <strong>CALORI <span>ONB.1</span></strong>
-      <small>{t('Simulación local · Usá datos ficticios', 'Local simulation · Use fictional data')}</small>
-      <select value={width} onChange={e => setWidth(Number(e.target.value))} aria-label={t('Ancho de pantalla','Screen width')}>
-        {[320,390,820,0].map(n => <option key={n} value={n}>{n ? n + ' px' : t('Ancho completo','Full width')}</option>)}
-      </select>
-      <button onClick={() => send('language')}>{en ? 'ES' : 'EN'}</button>
-      <button aria-label={t('Cambiar tema','Toggle theme')} onClick={() => send('theme')}>{dark ? <Sun/> : <Moon/>}</button>
-      <button onClick={() => send('plans')}>{t('Planes','Plans')}</button>
-      <button onClick={() => send('reset')}>{t('Reiniciar','Reset')}</button>
-    </div>
-    <iframe ref={frame} title="CALORI ONB.1" style={{ width: width || '100%' }}
-      src={'/onb-lab.html?preview=1' + (initialEnglish ? '&lang=en' : '') + (initialDark ? '&theme=dark' : '')}/>
-  </div>;
+  if (!preview) return <Workspace en={en} dark={dark} send={send} frame={frame}/>;
 
   if (issue) return <div className="ob-root"><main className="ob-shell"><header>CALORI</header>
     <section><p role="alert">{t('No pudimos validar el borrador local. Revisá el almacenamiento del navegador o empezá de nuevo.', 'Could not verify the local draft. Check browser storage or start over.')}</p></section>
@@ -128,7 +207,8 @@ export function Lab() {
     const confirm = page === 'confirm';
     const email = existing ? 'alex@example.invalid' : 'demo@example.invalid';
     const Icon = offline ? WifiSlash : existing ? User : EnvelopeSimple;
-    return <div className="ob-root"><main className="ob-shell lab-account">
+    return <div className="ob-root"><main className={'ob-shell lab-account '+(existing?'lab-existing':confirm?'lab-confirm':'lab-email-signup')}>
+      <RegistrationContext step={existing?'login':confirm?'confirm':'email'} en={en}/>
       <header>{!confirm && <button className="lab-back" aria-label={t('Volver','Back')} onClick={back}><ArrowLeft/></button>}{badge}</header>
       <section>
         <div className="lab-icon"><Icon size={40} weight="duotone"/></div>
@@ -163,6 +243,7 @@ export function Lab() {
   const { target, expenditure } = summarize(answers);
   const { limits } = commercialReferencePlans.find(p => p.plan === plan)!;
   return <div className="ob-root"><main className="ob-shell lab-home" data-testid="home" data-plan={plan}>
+    <RegistrationContext step="home" en={en}/>
     <header>{badge}<strong>{commercialCopy[language].plans[plan]}</strong></header>
     <section>
       <small className="ob-kicker">{t('Inicio · Simulación local','Home · Local simulation')}</small>

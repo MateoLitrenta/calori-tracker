@@ -11,7 +11,9 @@ import { choices, clearDraft, newDraft, pathFor, readDraft, ready, summarize, up
   type Answers, type Draft, type Question } from '../lib/onbDraft.ts';
 import { registrationCopy } from '../i18n/registration.ts';
 import { Calendar, Measure } from './RegistrationMeasures.tsx';
+import RegistrationContext from './RegistrationContext';
 import './Registration.css';
+import './RegistrationWide.css';
 
 const icons={
   goal:[ArrowDownRight,Equals,Barbell,Lightning],sex:[GenderFemale,GenderMale],
@@ -194,6 +196,7 @@ export default function Registration({language,onLogin,onLanguage,onTheme,render
   const login=<button type="button" className="ob-login" onClick={onLogin}>{t('¿Ya tenés cuenta? ','Already have an account? ')}<u>{t('Iniciá sesión','Sign in')}</u></button>;
   return <div className="ob-root" data-screen={step}>
     <main className={'ob-shell'+(welcome?' ob-welcome':'')}>
+      {!welcome&&<RegistrationContext step={step} en={en}/>}
       <header>
         {welcome?<Brand/>:<><button className="ob-round" type="button" data-testid="back" disabled={busy||step==='prepare'} aria-label={t('Volver','Back')} onClick={back}><ArrowLeft size={21} weight="bold"/></button>
           <progress aria-label={t('Progreso','Progress')} max={steps.length-2} value={idx}/></>}

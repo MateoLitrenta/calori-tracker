@@ -1,0 +1,155 @@
+/* The first-run routes use the same page shell for login, signup and email recovery.
+   Leave phone layouts and in-app modal dialogs to the existing entry styles. */
+@media (min-width: 600px) {
+  .auth-entry.auth-page {
+    --aw-page: #f1f1ee;
+    --aw-paper: #fff;
+    --aw-ink: #181916;
+    --aw-dim: #60615e;
+    --aw-bg: #fff1e7;
+    --aw-accent: #bc4905;
+    --aw-gap: clamp(16px, 3.6vw, 48px);
+    --aw-panel: clamp(34%, calc(55% - 120px), 47%);
+    --aw-form-padding: clamp(24px, 6.6vw, 74px);
+    display: flex;
+    flex-direction: column;
+    padding: clamp(10px, 2dvh, 24px) max(var(--aw-gap), (100% - 1100px) / 2);
+    background: var(--aw-page);
+  }
+  html.dark .auth-entry.auth-page {
+    --aw-page: #10110f;
+    --aw-paper: #1b1c1a;
+    --aw-ink: #fafaf8;
+    --aw-dim: #bbbbb7;
+    --aw-bg: #38271e;
+    --aw-accent: #ff9c60;
+  }
+  .auth-entry.auth-page > .auth-page-header {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: min(100%, 1100px);
+    margin-inline: auto;
+  }
+  .auth-entry.auth-page .auth-back { font-weight: 550; color: var(--aw-dim); }
+  .auth-entry.auth-page .auth-page-content {
+    flex: 1;
+    min-width: 0;
+    padding-block: clamp(12px, 3dvh, 34px) clamp(18px, 6dvh, 74px);
+  }
+  .auth-entry.auth-page .auth-modal {
+    --auth-text: var(--aw-ink);
+    --auth-muted: var(--aw-dim);
+    --auth-surface: var(--aw-paper);
+    --auth-input: var(--aw-paper);
+    --auth-accent-text: var(--aw-accent);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-width: 1100px;
+    min-height: min(76dvh, 740px);
+    margin-block: auto;
+    padding: clamp(28px, 5dvh, 62px) var(--aw-form-padding);
+    padding-left: calc(var(--aw-panel) + var(--aw-form-padding));
+    border: 0;
+    border-radius: 32px;
+    box-shadow: 0 18px 54px #2124150b;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .auth-entry.auth-page .auth-page-brand {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--aw-panel);
+    padding: 0;
+    container-type: size;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    justify-content: center;
+    background: radial-gradient(ellipse at 15% 100%, #ff94395c, transparent 68%), var(--aw-bg);
+    font-size: clamp(1.6rem, 3vw, 2.25rem);
+    color: var(--aw-ink);
+  }
+  /* Cut the existing CALORI plate from its neutral surround. The logo remains
+     text + image in document order for assistive technology. */
+  .auth-entry.auth-page .auth-page-brand::before {
+    content: "";
+    width: min(79cqw, 63cqh);
+    aspect-ratio: 1;
+    flex: none;
+    margin-block: 4cqh;
+    background: center / 110% no-repeat url("/landing/meal-demo.webp");
+    border-radius: 50%;
+    box-shadow:
+      0 22px 22px -13px #5e290a52,
+      0 0 0 2cqw #ff8431,
+      0 0 0 5cqw var(--aw-bg),
+      0 0 0 calc(5cqw + 1px) #ff84318a;
+    transform: rotate(-10deg);
+  }
+  .auth-entry.auth-page .auth-page-brand img,
+  .auth-entry.auth-page .auth-page-brand span {
+    position: absolute;
+    top: clamp(24px, 7cqh, 52px);
+    left: clamp(16px, 8cqw, 42px);
+    height: 40px;
+  }
+  .auth-entry.auth-page .auth-page-brand span {
+    display: flex;
+    align-items: center;
+    margin-left: 50px;
+  }
+  .auth-entry.auth-page .auth-page-intro { padding: 0 0 20px; }
+  .auth-entry.auth-page .auth-page-intro h1 {
+    font-size: clamp(2.25rem, 4.1vw, 3.125rem);
+    letter-spacing: -.025em;
+    text-wrap: balance;
+  }
+  .auth-entry.auth-page .auth-page-intro p {
+    margin-top: 12px;
+    font-size: 1rem;
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  .auth-entry.auth-page .auth-modal-header { padding-inline: 0; flex-wrap: wrap; row-gap: 0; }
+  .auth-entry.auth-page .auth-tab { min-height: 48px; font-size: .96rem; font-weight: 600; }
+  .auth-entry.auth-page .auth-form-scroll {
+    flex: none;
+    padding: 24px 0 0;
+    overflow: visible;
+  }
+  .auth-entry.auth-page .auth-modal > .auth-page-intro + form { padding-top: 6px; }
+  .auth-entry.auth-page .auth-primary {
+    min-height: 54px;
+    font-size: 1.05rem;
+    font-weight: 650;
+  }
+  .auth-entry.auth-page .auth-primary:not(:disabled) {
+    color: var(--aw-paper);
+    background: var(--aw-ink);
+  }
+  .auth-entry.auth-page .auth-primary:not(:disabled):hover { filter: contrast(.8); }
+  .auth-entry.auth-page .auth-modal input {
+    min-height: 54px;
+    border-radius: 16px;
+  }
+  .auth-entry.auth-page .auth-modal input::placeholder { opacity: 1; }
+  .auth-entry.auth-page .auth-confirmation { gap: 12px; font-size: 1rem; }
+  .auth-entry.auth-page .auth-confirmation > svg { color: var(--aw-accent); }
+  .auth-entry.auth-page .auth-confirmation h2 { font-size: 1.5rem; line-height: 1.2; }
+  .auth-entry.auth-page .auth-confirmation .auth-primary { margin-top: 12px; }
+}
+@media (min-width: 600px) and (max-height: 730px) {
+  .auth-entry.auth-page .auth-page-content { padding-block: 12px 16px; }
+  .auth-entry.auth-page .auth-modal { padding-block: 24px; }
+  .auth-entry.auth-page .auth-page-intro { padding-bottom: 10px; }
+  .auth-entry.auth-page .auth-page-intro h1 { font-size: 2.25rem; }
+  .auth-entry.auth-page .auth-page-intro p { margin-top: 6px; }
+  .auth-entry.auth-page .auth-form-scroll { padding-top: 14px; }
+  .auth-entry.auth-page form { gap: 12px; }
+  .auth-entry.auth-page .auth-modal input,
+  .auth-entry.auth-page .auth-primary { min-height: 48px; }
+}

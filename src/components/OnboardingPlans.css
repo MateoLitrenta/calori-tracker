@@ -185,6 +185,173 @@
   .onb-plans footer button { font-size: .875rem; padding: .35rem; }
   .onb-plans-panel { border-radius: 0; height: 100%; max-width: none; }
 }
+.onb-plans-cards, .onb-plans-preview .onb-plans-benefits { display: none; }
+.onb-plans-preview, .onb-plans-preview-detail { display: contents; }
+
+/* Match the actual width of the paywall, including in a constrained native view. */
+@container onb-plans (min-width: 720px) {
+  .onb-plans-panel {
+    --op-gutter: clamp(18px, 3cqw, 52px);
+    width: min(96%, 1240px);
+    max-width: none;
+    height: min(95dvh, 930px, 100%);
+    border-radius: 32px;
+    box-shadow: 0 20px 52px #1819170a;
+  }
+  .onb-plans header { padding-block: max(.95rem, env(safe-area-inset-top)) .2rem; }
+  .onb-plans h1 { font-size: clamp(2.2rem, 3.4cqw, 3.25rem); text-align: center; }
+  .onb-plans .onb-plans-lead { text-align: center; font-size: clamp(1rem, 1.3cqw, 1.125rem); }
+  .onb-plans-body {
+    padding-block: .5rem max(1rem, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+  }
+  .onb-plans-body > * { flex: none; }
+  .onb-plans-body h1 { margin-block-start: auto; }
+  .onb-plans-legal { margin-block-end: auto; }
+  .onb-plans-period {
+    width: min(21rem, 100%);
+    margin: .65rem auto clamp(1rem, 3.5dvh, 2.5rem);
+    border: 1px solid var(--op-rule);
+  }
+  .onb-plans-options, .onb-plans-panel[data-view="choose"] footer { display: none; }
+  .onb-plans-cards {
+    display: grid;
+    gap: clamp(.68rem, 1.4cqw, 1.55rem);
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+  .onb-plans-card {
+    border: 1px solid var(--op-rule);
+    border-radius: clamp(20px, 2cqw, 30px);
+    padding: clamp(14px, 2.15cqw, 34px);
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+  .onb-plans-card[data-plan="ultra"] {
+    border-color: color-mix(in srgb, #ff7822 75%, var(--op-rule));
+    background: radial-gradient(ellipse at 100% 0%, #ff82291c, transparent 53%),
+      linear-gradient(150deg, var(--op-tint), var(--op-bg) 90%);
+  }
+  .onb-plans-card h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin: 0;
+    font-size: clamp(1.2rem, 1.8cqw, 1.65rem);
+    font-weight: 720;
+    letter-spacing: -.035em;
+  }
+  .onb-plans-card h2 svg { color: var(--op-active); }
+  .onb-plans-card[data-plan="free"] h2 svg { color: var(--op-text); }
+  .onb-plans-card h2 span {
+    border-radius: 99px;
+    background: var(--op-tint);
+    color: var(--op-active);
+    margin-inline-start: auto;
+    padding: .3em .72em;
+    font-size: clamp(.73rem, .98cqw, .85rem);
+    font-weight: 680;
+    letter-spacing: normal;
+  }
+  .onb-plans-card[data-plan="ultra"] h2 span { background: var(--op-bg); }
+  .onb-plans-total { margin-block: clamp(1rem, 2.8dvh, 1.8rem) .25rem; }
+  .onb-plans-total strong {
+    font-size: clamp(1.48rem, 2.85cqw, 2.65rem);
+    font-weight: 735;
+    letter-spacing: -.05em;
+    line-height: 1.08;
+  }
+  .onb-plans-total small, .onb-plans-card p { color: var(--op-text); font-size: clamp(.82rem, 1.15cqw, 1rem); }
+  .onb-plans .onb-plans-benefits {
+    list-style: none;
+    display: grid;
+    padding: 0;
+    margin: 0;
+    gap: clamp(.65rem, 1.5dvh, 1.1rem);
+    font-size: clamp(.88rem, 1.22cqw, 1.055rem);
+    line-height: 1.42;
+  }
+  .onb-plans-card .onb-plans-benefits {
+    margin-block: clamp(1rem, 2.5dvh, 1.7rem) clamp(1.35rem, 3.25dvh, 2.35rem);
+    padding-block-start: clamp(1rem, 2.5dvh, 1.7rem);
+    border-block-start: 1px solid var(--op-rule);
+  }
+  .onb-plans-benefits li { display: flex; align-items: flex-start; gap: .5em; }
+  .onb-plans-benefits svg { flex: none; margin-top: .18em; color: var(--op-active); }
+  .onb-plans-card button {
+    background: var(--op-ink);
+    color: var(--op-bg);
+    padding: .85em .6em;
+    margin-block-start: auto;
+    border-radius: 99px;
+    border: 1.5px solid transparent;
+    font-size: clamp(.94rem, 1.3cqw, 1.07rem);
+  }
+  .onb-plans-card[data-plan="free"] button { background: var(--op-bg); color: var(--op-ink); border-color: var(--op-ink); }
+  .onb-plans-card[data-plan="ultra"] button { background: #ff812f; color: #201309; }
+  .onb-plans .onb-plans-compare {
+    margin: clamp(.7rem, 2.5dvh, 1.75rem) auto 0;
+    width: fit-content;
+    font-size: 1rem;
+  }
+  .onb-plans-legal a { font-size: .92rem; }
+
+  .onb-plans-panel[data-view="compare"] { max-width: 1000px; }
+  .onb-plans table { font-size: clamp(.92rem, 1.15cqw, 1rem); }
+  .onb-plans th, .onb-plans td { padding: clamp(.45rem, 1.15dvh, .85rem) .8rem; }
+  .onb-plans thead th { position: sticky; top: -.5rem; background: var(--op-bg); }
+  .onb-plans thead tr th:last-child { background: var(--op-tint); }
+
+  .onb-plans-panel[data-view="preview"] { max-width: 950px; height: min(94dvh, 685px, 100%); }
+  .onb-plans-preview {
+    display: grid;
+    grid-template-columns: minmax(0,.95fr) minmax(0,1.05fr);
+    align-items: stretch;
+    gap: clamp(1.5rem, 3.5cqw, 3rem);
+    margin-block: clamp(.8rem, 2.5dvh, 1.5rem);
+  }
+  .onb-plans-preview-detail { display: block; }
+  .onb-plans-preview-detail .onb-plans-lead { display: none; }
+  .onb-plans-tests { justify-content: start; }
+  .onb-plans-quote {
+    align-content: center;
+    padding: clamp(1.4rem, 2.6cqw, 2.4rem);
+    margin: 0;
+    background: radial-gradient(ellipse at top right, #ff812f26, transparent 65%), var(--op-tint);
+  }
+  .onb-plans-quote strong { font-size: clamp(1.95rem, 3cqw, 2.8rem); }
+  .onb-plans footer {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding-inline: clamp(2rem, 10%, 6rem);
+    gap: .7rem 1rem;
+  }
+  .onb-plans footer p { grid-column: 1 / -1; }
+  @media (hover: hover) {
+    .onb-plans-card button:hover { filter: brightness(.94); }
+    .onb-plans .onb-plans-compare:hover { color: var(--op-active); }
+  }
+  @media (max-height: 800px) {
+    .onb-plans header { padding-block: max(.6rem, env(safe-area-inset-top)) 0; }
+    .onb-plans-body { padding-block: .25rem max(.5rem, env(safe-area-inset-bottom)); }
+    .onb-plans h1 { font-size: 2.2rem; }
+    .onb-plans-period { margin-block: .4rem 1rem; }
+    .onb-plans-card { padding-block: 1.2rem; }
+    .onb-plans-card .onb-plans-benefits { margin-block: 1rem 1.2rem; padding-block-start: 1rem; }
+    .onb-plans .onb-plans-benefits { gap: .55rem; }
+    .onb-plans-total { margin-block-start: 1rem; }
+    .onb-plans .onb-plans-compare { margin-block-start: .5rem; }
+  }
+  @media (max-height: 650px) {
+    .onb-plans-panel { width: 100%; height: 100%; border-radius: 0; }
+    .onb-plans-card { padding-block: .85rem; }
+    .onb-plans-card .onb-plans-benefits { margin-block: .8rem; padding-block-start: .8rem; }
+    .onb-plans-total { margin-block-start: .65rem; }
+    .onb-plans .onb-plans-benefits { gap: .4rem; font-size: .88rem; }
+    .onb-plans-period { margin-block: .2rem .75rem; }
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .onb-plans .onb-plans-body, .onb-plans button { animation: none; transition: none; transform: none; }
 }

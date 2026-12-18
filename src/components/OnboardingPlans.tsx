@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CaretRight, Lightning, Sparkle, X } from '@phosphor-icons/react';
+import { ArrowLeft, Check, CaretRight, Leaf, Lightning, Sparkle, X } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { commercialCopy } from '../i18n/commercial.ts';
 import { commercialPlansCopy } from '../i18n/commercialPlans.ts';
@@ -39,6 +39,58 @@ function quote(plan: PlanId, period: BillingPeriod, language: Language) {
   const equivalent = annual && plan !== 'free' ? amount(monthlyEquivalentCents) : null;
   const discount = annual && savings > 0 ? formatNumber(language, savings, { style: 'percent', maximumFractionDigits: 0 }) : '';
   return { total, unit, equivalent, discount };
+}
+
+function Benefits({ item, language }: { item: CommercialPlanSummary; language: Language }) {
+  const en = language === 'en';
+  const copy = commercialPlansCopy[language];
+  const { limits, capabilities } = item;
+  const usage = en ? `${limits.monthly} AI requests a month` : `${limits.monthly} consultas de IA al mes`;
+  const points = item.plan === 'free'
+    ? [usage, copy.manualHighlight, en ? 'Full history and charts' : 'Historial completo y gráficos',
+      en ? 'Habit tracking' : 'Seguimiento de hábitos']
+    : [usage, item.plan === 'ultra'
+      ? (en ? 'Personal Coach with optional memory' : 'Coach personalizado con memoria opcional')
+      : (en ? 'Coach chat' : 'Coach por chat'),
+    en ? 'Photos and dictation' : 'Fotos y dictado',
+    copy.analysisHighlight.replace('{count}', String(Math.max(...capabilities.analysisDays)))];
+  return <ul className="onb-plans-benefits">
+    {points.map(point => <li key={point}><Check aria-hidden="true" weight="bold" />{point}</li>)}
+  </ul>;
+}
+
+// Each wide card opens the same preview as the compact selector. Only the
+// existing lab preview can return a paid plan to its caller.
+function PlanCards({ language, period, open }: {
+  language: Language; period: BillingPeriod; open: (plan: PlanId) => void;
+}) {
+  const labels = commercialCopy[language].plans;
+  const copy = commercialPlansCopy[language];
+  const en = language === 'en';
+  return <div className="onb-plans-cards" role="group" aria-label={copy.title}>
+    {catalog.map(item => {
+      const id = item.plan;
+      const free = id === 'free';
+      const { total, unit, equivalent, discount } = quote(id, period, language);
+      const Icon = free ? Leaf : id === 'pro' ? Lightning : Sparkle;
+      const billing = equivalent
+        ? (en ? `About ${equivalent} a month` : `Aprox. ${equivalent} al mes`)
+        : (en ? 'Monthly billing' : 'Facturación mensual');
+      return <article key={id} className="onb-plans-card" data-plan={id}>
+        <h2><Icon weight="fill" aria-hidden="true" />{labels[id]}
+          {discount && <span>{en ? 'Save ' : 'Ahorrá '}{discount}</span>}
+        </h2>
+        <div className="onb-plans-total">
+          <strong>{total}</strong>{!free && <small> / {unit}</small>}
+        </div>
+        <p>{free ? (en ? 'No card or expiry' : 'Sin tarjeta ni vencimiento') : billing}</p>
+        <Benefits item={item} language={language} />
+        <button type="button" data-testid={'choose-' + id} onClick={() => open(id)}>
+          {free ? (en ? 'Continue for free' : 'Continuar gratis') : (en ? 'View ' : 'Ver ') + labels[id]}
+        </button>
+      </article>;
+    })}
+  </div>;
 }
 
 function Comparison({ language }: Pick<Props, 'language'>) {
@@ -92,7 +144,7 @@ export default function OnboardingPlans({ language, lab = false, onFinish }: Pro
   return <main className="onb-plans" lang={language} onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); free(); }
   }}>
-    <div className="onb-plans-panel">
+    <div className="onb-plans-panel" data-view={view}>
       <header>
         {view === 'choose'
           ? <span className="onb-plans-brand"><img src="/brand/calori-logo-symbol.png" width="32" height="32" alt="" />CALORI</span>
@@ -110,6 +162,11 @@ export default function OnboardingPlans({ language, lab = false, onFinish }: Pro
               {labels.periods.year} <span>−{quote(plan, 'year', language).discount}</span>
             </button>
           </div>
+          <PlanCards language={language} period={period} open={id => {
+            if (id === 'free') return free();
+            setPlan(id);
+            setView('preview');
+          }} />
           <div className="onb-plans-options" role="group" aria-label={copy.title}>
             {catalog.map(item => {
               const id = item.plan;
@@ -141,19 +198,24 @@ export default function OnboardingPlans({ language, lab = false, onFinish }: Pro
         {view === 'compare' && <Comparison language={language} />}
         {view === 'preview' && <>
           <p className="onb-plans-lead">{lab ? (en ? 'Local simulation' : 'Simulación local') : (en ? 'Plan preview' : 'Vista previa del plan')}</p>
-          <div className="onb-plans-quote">
-            <strong>{total}</strong> / {unit}
-            {equivalent && <p>{copy.paidUpfront}. {en ? 'About ' : 'Aprox. '}{equivalent}{en ? ' a month' : ' al mes'}.</p>}
-            {discount && <p>{en ? 'Save about ' : 'Ahorrás aprox. '}{discount}{en ? ' compared with monthly billing.' : ' frente al pago mensual.'}</p>}
+          <div className="onb-plans-preview">
+            <div className="onb-plans-quote">
+              <strong>{total}</strong> / {unit}
+              {equivalent && <p>{copy.paidUpfront}. {en ? 'About ' : 'Aprox. '}{equivalent}{en ? ' a month' : ' al mes'}.</p>}
+              {discount && <p>{en ? 'Save about ' : 'Ahorrás aprox. '}{discount}{en ? ' compared with monthly billing.' : ' frente al pago mensual.'}</p>}
+            </div>
+            <div className="onb-plans-preview-detail">
+              <Benefits item={selected} language={language} />
+              <p className="onb-plans-lead">{highlights(selected, en)}</p>
+              <p className="onb-plans-note" role="status">{lab
+                ? en ? 'This simulation will not charge you or start a subscription.' : 'La simulación no genera cargos ni activa una suscripción.'
+                : copy.paymentsUnavailable}</p>
+              {lab && <div className="onb-plans-tests">
+                <button type="button" data-testid="cancel" onClick={() => onFinish('free', 'cancel')}>{en ? 'Cancel simulation' : 'Cancelar simulación'}</button>
+                <button type="button" data-testid="failure" onClick={() => onFinish('free', 'failure')}>{en ? 'Simulate failure' : 'Simular error'}</button>
+              </div>}
+            </div>
           </div>
-          <p className="onb-plans-lead">{highlights(selected, en)}</p>
-          <p className="onb-plans-note" role="status">{lab
-            ? en ? 'This simulation will not charge you or start a subscription.' : 'La simulación no genera cargos ni activa una suscripción.'
-            : copy.paymentsUnavailable}</p>
-          {lab && <div className="onb-plans-tests">
-            <button type="button" data-testid="cancel" onClick={() => onFinish('free', 'cancel')}>{en ? 'Cancel simulation' : 'Cancelar simulación'}</button>
-            <button type="button" data-testid="failure" onClick={() => onFinish('free', 'failure')}>{en ? 'Simulate failure' : 'Simular error'}</button>
-          </div>}
         </>}
         <div className="onb-plans-legal">
           <a target="_blank" rel="noopener noreferrer" href={'/legal/terms' + legalSuffix}>{en ? 'Terms' : 'Términos'}</a>
