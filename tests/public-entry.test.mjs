@@ -2236,3 +2236,23 @@ test('Android and iOS Beta resend through PKCE while other environments keep the
     assert.deepEqual(nodes(view.render(), element => element.type === 'input').map(field => field.props.name), ['email', 'password']);
   }
 });
+
+test('INT.1 keeps registration invitation-only on both native Betas and preserves web and Lab onboarding', async t => {
+  const harness = localizedEntryHarness(t, 'es');
+  restoreEntryProperty(t, harness, 'mobile');
+  restoreEntryProperty(t, harness, 'platform');
+  const { default: Entry } = await import(await moduleURL('../src/components/RegistrationEntry.tsx', {
+    ...imports,
+    '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
+    './Registration': stub('export default () => null;'),
+    './AuthModal': await moduleURL('../src/components/AuthModal.tsx'),
+  }));
+  for (const [platform, channel, closed] of [
+    ['ios', 'beta', true], ['android', 'beta', true], ['web', null, false],
+    ['ios', 'lab', false], ['android', 'lab', false],
+  ]) {
+    harness.platform = platform;
+    harness.mobile = channel ? { channel } : null;
+    assert.equal(mount(Entry, { onLogin() {} }).render().props.closedBeta, closed, platform);
+  }
+});

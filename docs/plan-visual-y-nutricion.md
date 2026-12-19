@@ -44,10 +44,9 @@ Hallazgos del ensayo 8D.6A en un Samsung SM-A055M con Android 15. [PR Draft #142
 
 - [ ] Revisar la privacidad y la retención de los códigos de autenticación antes del lanzamiento público. Verificar si la query PKCE queda en los registros de solicitudes de Vercel, qué roles acceden, cuánto tiempo se conservan los datos y si existen exportaciones. Documentar las mitigaciones y aprobar el riesgo residual para el lanzamiento. [Alcance de la aceptación en Beta interna](mobile-beta-android-auth-8d6b.md#aceptación-acotada-del-riesgo-en-8d6b2)
 - [ ] Validar el transporte transaccional antes del lanzamiento público. Confirmar remitente, entrega, límites y seguimiento de enlaces desactivado. Mailtrap Email Sandbox sólo sirve para capturar mensajes de ensayo. [Configuración del correo de Beta interna](mobile-beta-android-auth-8d6b.md#correo-de-ensayo-en-8d6b2a)
-- [ ] Resolver el canje PKCE al confirmar el correo en Android Beta. El enlace real abrió Calori Beta y confirmó el correo en Staging, que emitió el código sin registrar una sesión. Verificar en el Samsung el canje, el perfil correcto y la persistencia antes de cerrar la entrega. [Resultado físico](mobile-beta-android-auth-8d6b.md#primer-ensayo-físico-de-correo-en-8d6b3)
+- [x] Canje PKCE en Android Beta verificado en Samsung en 8D.6B.3C. [Evidencia](mobile-beta-android-auth-8d6b.md)
 
 
 ## Arreglos previos al lanzamiento en web
 
 - [ ] Corregir la advertencia de React por claves duplicadas en Perfil. Se observó al abrir Perfil con una cuenta sintética autenticada en el ensayo web 7C.3D.2, antes de confirmar una mejora. El panel de cuenta de `ProfileView` monta como hermanos a `AccountDeletionControl` y `SignOutButton`, ambos con `key={user.id}`. Para reproducir, abrí Perfil en el Vite de desarrollo del laboratorio y revisá la consola, o usá el recorrido de navegador del ensayo. En el arreglo, mantené claves diferentes entre hermanos y el remonte al cambiar de titular. Verificá cierre de sesión, cancelación de borradores y estado del control de eliminación. [Componente](../src/components/ProfileView.tsx#L685-L696) · [Ensayo de navegador](evidence/commercial-7c3d2/README.md) · [Claves en React](https://react.dev/learn/rendering-lists#keeping-list-items-in-order-with-key)
-

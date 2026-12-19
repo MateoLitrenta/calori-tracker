@@ -15,7 +15,8 @@ export default function RegistrationEntry({ onLogin, resume }: Props) {
   const { language, setPreference } = useLanguage();
   const { setTheme } = useTheme();
   const en = language === 'en';
-  const closedBeta = getMobileEnvironment()?.channel === 'beta' && Capacitor.getPlatform() === 'android';
+  const platform = Capacitor.getPlatform();
+  const closedBeta = getMobileEnvironment()?.channel === 'beta' && (platform === 'android' || platform === 'ios');
   return <Registration language={language} onLogin={onLogin} resumeNonce={resume?.nonce}
     closedBeta={!resume && closedBeta}
     onLanguage={() => setPreference(en ? 'es' : 'en')}

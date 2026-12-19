@@ -1,6 +1,8 @@
 # Estado actual de Calori
 
+## INT.1 · Candidato único de laboratorio
 
+Retomar en `codex/calori-v1-integration-mac` y verificar el HEAD y los checks del Draft antes de continuar. [Mapa, instalación descartable, validación y procedimiento futuro](int1.md). Reúne Android, producto hasta NUT.2, comercial hasta 2E.7 e iOS 8D.7B. Los apartados siguientes son históricos. IA.2E.4 sigue detenida con 37 casos pendientes. Sin habilitación para publicar, instalar SQL remoto, cobrar ni iniciar otra etapa.
 
 ## NUT.2 · Confiabilidad del motor nutricional
 
@@ -46,8 +48,6 @@ Rama independiente sobre #165. Se unifican los balances sobre días con comidas,
 
 Sobre main con Android #154, IA.1 incorpora respuestas estructuradas, abstención en fotos, validación de propuestas, consultas deterministas y una continuación comercial del dictado ensayada localmente. La propuesta SQL requiere revisión antes de activar el flujo comercial. Se conservan la cadena hasta #164, iOS y los cupos vigentes. Sin nuevas llamadas reales ni despliegues. [Evidencia y matriz de revalidación](ia1-reliability.md)
 
-## Etapa 8D.6B · App Links y correo PKCE de Android Beta en revisión
-
 ## Etapa 8D.7B · iOS Beta comprobada en simulador el 15 de diciembre de 2026
 
 La continuación local parte de main `b6d11ab825608547fce7660b6c4cde1a02e3014d` con Android #154 integrado. Conserva el código de [8D.7A, PR #153](https://github.com/MateoLitrenta/calori-tracker/pull/153) en `1785c1459aa201cae0d45e87ccf47a664e03ad66`. Desde la base del #153, main agregó el cierre documental de Android. Evitar integrar dos veces el empaquetado. [Contrato y guía de firma](mobile-beta-ios-packaging-8d7a.md).
@@ -58,7 +58,6 @@ La continuación local parte de main `b6d11ab825608547fce7660b6c4cde1a02e3014d` 
 - Apple Developer ofrece continuar la inscripción mediante compra. Xcode sin cuenta configurada, identidad válida ni perfil disponible. Confirmar membresía, equipo, prefijo real del App ID y dispositivo accesible antes de autorizar aprovisionamiento y firma. AASA ausente (404). Revisar privacidad del retorno PKCE y solicitar autorización independiente antes de publicarlo. Quedan la matriz física de sesión, enlaces, permisos, captura, dictado y navegación, y posteriormente TestFlight.
 
 ## Etapa 8D.6B · App Links y correo PKCE de Android Beta integrados
-
 
 El cierre físico de 8D.6B.3C fue aprobado para Android Beta interno. En el Samsung SM-A055M con Android 15, los enlaces originales de Mailtrap abrieron el APK de `a6c56a17151f72940ee34cf4f7cd96d224980831`. Los canjes PKCE de confirmación y recuperación devolvieron HTTP 200 en Supabase Staging. La contraseña anterior validada recibió HTTP 400 `invalid_credentials` después del cambio y la nueva recibió HTTP 200 para la misma cuenta. Reabrir el enlace consumido mostró el aviso de enlace no disponible, sin habilitar la recuperación ni crear otra sesión. Staging confirmó la persistencia de la sesión y la conservación del perfil y los datos. App Links conserva `verified` y la huella instalada coincide con la del APK firmado.
 
@@ -127,7 +126,6 @@ El ejecutor de Windows y macOS conserva el progreso privado de una cuenta sinté
 ## Etapa 7C.3A · Informe de conciliación Paddle Sandbox
 
 El conciliador coteja el historial de una cuenta sintética en el laboratorio local con lecturas acotadas de Paddle Sandbox. Informa diferencias de eventos, pagos, cobertura, catálogo, ajustes y la asociación local con RevenueCat. La propuesta 011 agrega sólo una consulta de lectura. El informe no aplica reparaciones. La política de cambios de plan ya fue aprobada y queda para una entrega posterior, con los cambios diferidos sujetos al ensayo de fechas e importes en Paddle. [Guía de ejecución y continuidad](paddle-reconciliation-report-7c3a.md)
-
 
 ## Etapa 8D.5A · Firma interna Android
 
