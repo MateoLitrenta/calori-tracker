@@ -5,6 +5,11 @@ import { getMobileEnvironment, isNativePlatform } from './mobileEnvironment.ts';
 import { createNativeSupabaseFetch } from './caloriApi.ts';
 import { createAndroidAuthStorage } from './androidAuthStorage.ts';
 
+const privatePreview = import.meta.env?.MODE === 'int2';
+if (privatePreview && (typeof __INT2_WEB_ORIGIN__ === 'undefined' ||
+    location.origin !== __INT2_WEB_ORIGIN__ || String(supabaseUrl) !== 'https://lydxhwudfbfpcgftvrkp.supabase.co')) {
+  throw new Error('Invalid preview binding');
+}
 const mobile = getMobileEnvironment();
 const native = isNativePlatform();
 const web = import.meta.env?.VITE_CALORI_MOBILE === 'true' ? undefined : { supabaseUrl, supabasePublishableKey };
@@ -22,5 +27,11 @@ export const supabase = createClient(
   mobile ? {
     auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, autoRefreshToken: true, ...androidStorage },
     ...(native ? { global: { fetch: createNativeSupabaseFetch(mobile) } } : {}),
+  } : privatePreview ? {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    global: { fetch: async (input, init) => {
+      const { previewFetch } = await import('../../scripts/int2/browser.mjs');
+      return previewFetch(input, init);
+    } },
   } : undefined,
 );
