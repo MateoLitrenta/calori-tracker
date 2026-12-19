@@ -1,5 +1,7 @@
-import type { DailyRecord, UserProfile } from '../types';
-import { calculateDailyCalorieTarget, calculateDailyExpenditure, createWeightResolver, getCaloriesIngested, hasEnergyData } from './helpers.ts';
+import type { DailyRecord, UserProfile } from '../types/index.ts';
+import { createWeightResolver, dailyEnergy, effectiveWorkouts, hasEnergyData } from './helpers.ts';
+import { targetsOn } from './personalTargets.ts';
+import { profileOn } from './profileWeight.ts';
 import { coachDates } from './coachDates.ts';
 import { sanitizeCoachContext } from './coachContextContract.ts';
 import { buildProactiveInsight } from './coachProactive.ts';
@@ -11,14 +13,17 @@ export const recentLocalDates = coachDates;
 export type CoachContext = ReturnType<typeof sanitizeCoachContext>;
 
 function summarizeDay(profile: UserProfile, record: DailyRecord | undefined, date: string, weight: number) {
+  const energy = dailyEnergy(profile, record, date, weight);
+  const sessions = effectiveWorkouts(record);
   return {
     date,
-    hasData: Boolean(record && (record.meals.length || record.workouts.length || record.steps || record.water || record.weight)),
-    calories: record?.meals.length ? getCaloriesIngested(record) : null,
-    expenditure: hasEnergyData(record) ? calculateDailyExpenditure(profile, record, weight) : null,
+    hasData: Boolean(record && (record.meals.length || sessions.length || record.steps || record.water || record.weight)),
+    calories: energy.consumed,
+    expenditure: hasEnergyData(record) && energy.activityValid ? energy.expenditure : null,
+    workoutEnergy: sessions.length && energy.activityValid ? energy.workouts : null,
     macros: summarizeMealMacros(record?.meals ?? []),
     meals: record?.meals.map(meal => ({ type: meal.type, description: meal.name, calories: meal.calories, time: meal.time })) ?? [],
-    workouts: record?.workouts.map(workout => ({ name: workout.activity, duration: workout.duration, calories: workout.calories })) ?? [],
+    workouts: sessions.map(workout => ({ name: workout.activity, duration: workout.duration, calories: workout.calories })),
     steps: record?.steps ?? 0, water: record?.water ?? 0, weight: record?.weight ?? null,
   };
 }
@@ -27,17 +32,22 @@ export function buildCoachContext(profile: UserProfile, today: string): CoachCon
   const record = profile.records[today];
   const weightAt = createWeightResolver(profile);
   const weight = weightAt(today);
+  const energy = dailyEnergy(profile, record, today, weight);
+  const at = profileOn(profile, today);
   const context = sanitizeCoachContext({
-    profile: { name: profile.name, sex: profile.sex, age: profile.age, weight, height: profile.height, goal: profile.goal },
-    today: { ...summarizeDay(profile, record, today, weight), consumed: getCaloriesIngested(record), expenditure: calculateDailyExpenditure(profile, record, weight), target: calculateDailyCalorieTarget(profile, record, weight) },
+    targets: profile.targetStatus && profile.targetStatus !== 'ready' ? undefined : targetsOn(profile.targetHistory, today),
+    profile: { name: profile.name, sex: at.sex, age: at.age, weight, height: at.height, goal: at.goal },
+    today: { ...summarizeDay(profile, record, today, weight), expenditure: energy.activityValid ? energy.expenditure : null, target: energy.target },
     recentDays: recentLocalDates(today).map(date => summarizeDay(profile, profile.records[date], date, weightAt(date))),
     historyDays: coachDates(today, 60).map(date => {
       const record = profile.records[date];
       const weight = weightAt(date);
-      const activities = [...new Set(record?.workouts.map(workout => workout.activity.trim()).filter(Boolean) ?? [])];
-      return { date, calories: record?.meals.length ? getCaloriesIngested(record) : null,
-        expenditure: hasEnergyData(record) ? calculateDailyExpenditure(profile, record, weight) : null,
-        mealCount: record?.meals.length ?? 0, workoutCount: record?.workouts.length ?? 0,
+      const day = dailyEnergy(profile, record, date, weight);
+      const sessions = effectiveWorkouts(record);
+      const activities = [...new Set(sessions.map(workout => workout.activity.trim()).filter(Boolean))];
+      return { date, calories: day.consumed,
+        expenditure: hasEnergyData(record) && day.activityValid ? day.expenditure : null,
+        mealCount: record?.meals.length ?? 0, workoutCount: sessions.length,
         steps: record?.steps ?? 0, water: record?.water ?? 0, weight: record?.weight ?? null,
         activities: activities.slice(0, 2), omittedActivities: Math.max(0, activities.length - 2) };
     }),

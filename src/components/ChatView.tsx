@@ -7,7 +7,7 @@ import { ProposedEntrySummary, ProposalPhoto, ReceiptRecord, ReceiptSummary } fr
 import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
 import { mealMacrosCopy } from '../i18n/mealMacros';
 import { mealMacroDraftsFromValues, parseMealMacroDraft, type MealMacroDrafts } from '../lib/mealMacroDrafts';
-import { readMealMacros } from '../lib/mealMacros';
+import { coachMealMacros, readMealMacros } from '../lib/mealMacros';
 import { proposalFieldHint, recordDate, recordTime } from '../lib/coachRecordPresentation';
 import { coach } from '../i18n/coach.ts';
 import { commercialContextCopy } from '../i18n/commercialContext.ts';
@@ -38,7 +38,8 @@ import { buildProactiveInsight, proactiveWorkoutNames, type ProactiveInsight } f
 import { localizeCoachSuggestion, localizeProactiveInsight } from '../utils/coachObservationPresentation';
 import { withholdsRecordConsent } from '../utils/coachRecordIntent';
 import { useAppStore } from '../hooks/useAppStore';
-import { buildDailyEnergyContext, formatDateStr, generateUUID } from '../utils/helpers';
+import { orderCoachStarters } from '../utils/coachStarters.ts';
+import { formatDateStr, generateUUID } from '../utils/helpers';
 import type { UserProfile, MealType } from '../types';
 import { reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
 import type { RecordWriter } from '../lib/recordFeedback';
@@ -215,6 +216,7 @@ function initialSuggestions(insight: ProactiveInsight) {
 }
 
 export interface CoachComposerDraft {
+  dictationId?: string;
   key: string;
   text: string;
   image: Blob | null;
@@ -253,7 +255,7 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   composerDraft?: CoachDraftAccess;
   language?: Language;
 }) {
-  const { user, activeProfile, avatarRevision, updateRecord, coachConversations } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateRecord, coachConversations, registration } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const historyTrigger = useRef<HTMLButtonElement>(null);
@@ -294,12 +296,14 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   if (!user) return null;
   const dateStr = selectedDate ?? today;
   return <UserChat key={`${user.id}:${today}:${dateStr}`} userId={user.id} activeProfile={activeProfile} avatarRevision={avatarRevision}
+    coachInterests={registration?.owner === user.id ? registration.preferences?.coach : undefined}
     updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
     onSelectDate={date => { restoreHistoryFocusFor.current = user.id; setSelectedDate(date); }}
     scrollContainer={scrollContainer} readingPositions={readingPositions} composerDraft={composerDraft} goals={goals} language={language} />;
 }
 
-function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals, language }: {
+function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals, coachInterests, language }: {
+  coachInterests?: readonly string[];
   userId: string; activeProfile: UserProfile | null;
   historyTrigger: RefObject<HTMLButtonElement | null>;
   avatarRevision: number;
@@ -428,6 +432,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const imageBusy = useRef(false);
   const returnFocusAfterImage = useRef(false);
   const dictation = useRef<CoachDictation | null>(null);
+  const [revisableMessage, setRevisableMessage] = useState<string>();
+  const mealDraftRef = useRef<{ ownerDay:string; token:string; message:string } | null>(null);
+  const dictationTurn = useRef<{ ownerDay: string; id: string } | null>(null);
   const voiceTake = useRef<VoiceTake | null>(null);
   const removeAudioNotice = useRef<(() => void) | null>(null);
   const audioBusy = useRef(false);
@@ -740,7 +747,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     };
   };
 
-  const applyActions = async (token: symbol, actions: DataAction[], actionDate: string, draft?: ActionCommitDraft, included?: boolean[]) => {
+  const applyActions = async (token: symbol, actions: DataAction[], actionDate: string, draft?: ActionCommitDraft,
+    included?: boolean[], macroEdits?: Partial<Record<number, MealMacroDrafts>>) => {
     const currentToday = formatDateStr(new Date());
     const profile = conversation.getProfile();
     if (!conversation.isCurrent(token) || !profile || isPastConversation || dateStr !== currentToday ||
@@ -775,7 +783,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
         case 'add_meal': {
           const meal = { id: intent.entryIds[index], name: p.name as string,
             type: p.type as MealType, calories: p.calories as number,
-            time: p.time as string, details: p.details as string | undefined, ...readMealMacros(p) };
+            time: p.time as string, details: p.details as string | undefined,
+            ...coachMealMacros(p, a.estimated, macroEdits?.[index]) };
           record.meals = record.meals.some(entry => entry.id === meal.id) ? record.meals.map(entry => entry.id === meal.id ? meal : entry) : [...record.meals, meal]; break;
         }
         case 'add_workout': {
@@ -819,7 +828,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!token) return;
     let confirmed = false;
     try {
-      await applyActions(token, proposal.actions, proposal.dateStr, proposal.commit, included);
+      await applyActions(token, proposal.actions, proposal.dateStr, proposal.commit, included, proposal.macroDrafts);
       confirmed = true;
     } catch (error) {
       if (conversation.isCurrent(token)) {
@@ -892,6 +901,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   }, [storageKey]);
 
   const restoreComposer = useCallback((draft: CoachComposerDraft) => {
+    dictationTurn.current = draft.dictationId ? { ownerDay: draft.key, id: draft.dictationId } : null;
     restoredSelection.current = draft;
     setInputValue(draft.text);
     if (draft.image) showDraftPhoto(draft.image);
@@ -911,6 +921,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     return () => {
       if (field.value || draftPhoto.current) {
         composerDraft.save({ key: storageKey, text: field.value, image: draftPhoto.current,
+          ...(dictationTurn.current?.ownerDay === storageKey ? { dictationId: dictationTurn.current.id } : {}),
           start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection, scrollTop: field.scrollTop });
       }
     };
@@ -1130,6 +1141,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!token) return;
     const editor = textInputRef.current;
     const submittedDraft: CoachComposerDraft | null = fromComposer ? {
+      ...(dictationTurn.current?.ownerDay === storageKey ? { dictationId: dictationTurn.current.id } : {}),
       key: storageKey, text, image: attachment ? pendingImage?.blob ?? null : null,
       start: editor?.selectionStart ?? text.length, end: editor?.selectionEnd ?? text.length,
       direction: editor?.selectionDirection ?? 'none', scrollTop: editor?.scrollTop ?? 0,
@@ -1159,26 +1171,23 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     try {
       // Build Dynamic Context
       const todayStr = formatDateStr(now);
-      const yesterdayStr = formatDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-      const dayBeforeStr = formatDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2));
-      const todayRecord = activeProfile?.records?.[todayStr];
       if (!activeProfile || activeProfile.user_id !== userId) throw new Error(copy.error.loadProfile);
       const coachContext = buildCoachContext(activeProfile, todayStr);
-      const systemPrompt = `Contexto diario calculado por Calori.
-${buildDailyEnergyContext(activeProfile, todayRecord, todayStr)}
-HOY: ${todayStr}.
-AYER: ${yesterdayStr}.
-ANTEAYER: ${dayBeforeStr}.
-HORA LOCAL ACTUAL: ${localTime}.
-DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
 
       const decision = !attachment && current.goalDecision
         ? decisionChoice ?? { token: current.goalDecision.token }
         : undefined;
-      const response = await generateAIResponse(newHistory, systemPrompt, todayStr, attachment, coachContext, observationId,
-        { conversationId: conversation.getGoalConversationId(), decision }, language);
+      const dictationId = fromComposer && !attachment && dictationTurn.current?.ownerDay === storageKey
+        ? dictationTurn.current.id : undefined;
+      if (fromComposer) dictationTurn.current = null;
+      const draft = mealDraftRef.current;
+      mealDraftRef.current = null;
+      const mealDraft = !attachment && draft?.ownerDay === storageKey && draft.message === current.messages.at(-1)?.id ? draft.token : undefined;
+      const response = await generateAIResponse(newHistory, '', todayStr, attachment, coachContext, observationId,
+        { conversationId: conversation.getGoalConversationId(), decision }, language, dictationId, userId, mealDraft);
       receivedResponse = true;
       if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;
+      if (dictationId && response.pendingDictation) dictationTurn.current = { ownerDay: storageKey, id: dictationId };
       // Prepare model-supplied titles only once. Edits and retries must retain
       // the exact name the person reviewed, including an intentionally short one.
       // A receipt-backed replay keeps the historical title so changing the
@@ -1229,12 +1238,21 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
         coachCard: !requestedActions && !goalProposals.length && !nextDecision && attachment?.kind !== 'image'
           ? buildCoachCard(response.presentation, coachContext) : undefined
       };
+      setRevisableMessage(response.mealDraft ? botMsg.id : undefined);
+      if (response.mealDraft) mealDraftRef.current = { ownerDay: storageKey, token:response.mealDraft, message:botMsg.id };
       if (botMsg.goalProgress && mounted.current) void goals.reload();
       if (mounted.current) rememberReplyAnchor(botMsg.id);
       if (decisionChoice && goalProposals.length && mounted.current) revealGoalOffer.current = true;
       conversation.update(prev => ({ messages: [...prev.messages, botMsg], goalDecision: nextDecision,
         ...(goalProposals.length ? { pendingGoals: goalProposals, goalOfferIsCurrent: true } : {}) }));
-      if (direct.length) await applyActions(token, direct, todayStr);
+      if (direct.length && mounted.current && conversation.isCurrent(token)) {
+        const changes = direct.map(({ type, payload }) => type === 'add_water'
+          ? (language === 'en' ? 'Water +' : 'Agua +') + payload.water + ' ml'
+          : type === 'set_steps' ? (language === 'en' ? 'Total steps · ' : 'Pasos totales · ') + payload.steps
+          : (language === 'en' ? 'Weight · ' : 'Peso · ') + payload.weight + ' kg');
+        if (window.confirm([language === 'en' ? 'Save for today?' : '¿Guardar para hoy?', ...changes].join('\n')))
+          await applyActions(token, direct, todayStr);
+      }
       if (conversation.isCurrent(token) && proposals.length) {
         const proposalDate = proposals[0].payload.dateStr as string;
         if (proposals.every(action => action.payload.dateStr === proposalDate)) {
@@ -1355,7 +1373,9 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
       if (signal.aborted) return;
       if (!data) throw new Error(copy.error.audioEmpty);
       const transcript = await transcribeAudio({ kind: 'audio', mimeType: result.type, data }, currentLanguage.current,
-        { expectedOwner: userId, signal });
+        { expectedOwner: userId, signal, onDictation: id => {
+          if (!signal.aborted) dictationTurn.current = { ownerDay: storageKey, id };
+        } });
       if (signal.aborted) return;
       setInputValue(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + transcript);
       focusAfterDictation('input', selection);
@@ -1476,7 +1496,8 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
   );
   const welcome = !isPastConversation && !coachRestricted && !hasMessages && !!currentContext && !!proactiveInsight;
   const desktopWelcome = !isPastConversation && !coachRestricted && !hasMessages && !isTyping && !hasPending;
-  const starters = welcome && canonicalInsight ? initialSuggestions(canonicalInsight) : [];
+  const starters = welcome && canonicalInsight
+    ? orderCoachStarters(initialSuggestions(canonicalInsight), canonicalInsight.kind, coachInterests) : [];
 
   return (
     <div className="assistant-view" data-welcome={welcome} data-desktop-welcome={desktopWelcome}>
@@ -1643,7 +1664,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
                   </div>
                 ) : (
                   <ProposedEntrySummary language={language} action={action} reviewed={!!pending.editedEntries?.includes(index)}
-                    showMacros={mealMacrosWritable || mealActionHasMacros(action)} />
+                    macroEdits={pending.macroDrafts?.[index]} showMacros={mealMacrosWritable || mealActionHasMacros(action)} />
                 )}
                 {action.type === 'add_meal' && !mealMacrosWritable
                   ? <MealMacroWriteNotice language={language} pending={mealActionHasMacros(action)} /> : null}
@@ -1679,8 +1700,19 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
               <button type="button" disabled={isTyping || isPastConversation} onClick={() => {
                 const invalid = messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]');
                 if (isEditingProposal && invalid) { invalid.focus(); return; }
+                mealDraftRef.current = null;
+                setRevisableMessage(undefined);
                 setIsEditingProposal(!isEditingProposal);
               }} className="chat-secondary">{isEditingProposal && !isPastConversation ? copy.proposal.review : copy.proposal.edit}</button>
+              {!isEditingProposal && !isPastConversation && !pending.failureMessageId &&
+                revisableMessage && revisableMessage === messages.at(-1)?.id && pending.actions.length === 1 &&
+                pending.actions[0].type === 'add_meal' && (
+                  <button type="button" disabled={isTyping} className="chat-secondary" onClick={() => {
+                    if (conversation.isBusy() || mealDraftRef.current?.ownerDay !== storageKey) return;
+                    conversation.update({ pending: null, isEditingProposal: false });
+                    requestAnimationFrame(() => textInputRef.current?.focus({ preventScroll: true }));
+                  }}>{language === 'en' ? 'Revise in chat' : 'Corregir por chat'}</button>
+                )}
               <button type="button" disabled={isTyping} onClick={() => {
                 if (conversation.isBusy()) return;
                 conversation.update({ pending: null, isEditingProposal: false }); appendReply(copy.proposal.cancelled);
@@ -1865,7 +1897,7 @@ DESFASE LOCAL RESPECTO DE UTC (minutos): ${-now.getTimezoneOffset()}.`;
             aria-label={copy.compose.message}
             rows={1}
             value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
+            onChange={(e) => { if (!e.target.value.trim()) dictationTurn.current = null; setInputValue(e.target.value); }}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
                 e.preventDefault();

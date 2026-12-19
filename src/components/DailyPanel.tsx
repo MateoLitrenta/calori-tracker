@@ -3,11 +3,12 @@ import { ForkKnife, Barbell, Drop, Trash, Check, PencilSimple, Scales, Sneaker, 
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { energyBalanceLabel } from '../i18n/energy.ts';
+import { dailyEnergy } from '../utils/helpers';
 import { formatHomeDate, formatHomeTime, home } from '../i18n/home.ts';
 import { formatDecimalInput, formatNumber, interpolate, languageTags, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
 import { useLanguage } from '../i18n/languageContext';
 import type { DailyRecord, MealEntry, MealType, WorkoutEntry, DailyRecordsMap, UserProfile } from '../types';
-import { hasEnergyData, getBalanceTone, formatDateStr, getCaloriesIngested, generateUUID, aggregateEnergy, getWorkoutCalories, getStepCalories, calculateBMR, calculateDailyExpenditure, createWeightResolver } from '../utils/helpers';
+import { hasEnergyData, getBalanceTone, formatDateStr, generateUUID, aggregateEnergy, calculateDailyExpenditure, createWeightResolver } from '../utils/helpers';
 import { estimateMeal, estimateWorkout } from '../services/aiService';
 import { AIRequestError } from '../services/aiTransport';
 import { commercialFeatureIssue, commercialIssueFrom, useCommercialExperience, type CommercialIssue } from '../lib/commercialExperience.ts';
@@ -26,7 +27,7 @@ import EntryEstimateResult, { type EstimateContext } from './EntryEstimateResult
 import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
 import { mealMacrosCopy } from '../i18n/mealMacros';
 import { mealMacroDraftsFromValues, mealMacrosFromDrafts, reviewMealMacroDrafts, type MealMacroDrafts } from '../lib/mealMacroDrafts';
-import { readMealMacros, type MealMacroKey, type MealMacros } from '../lib/mealMacros';
+import { readMealMacros, withMacroSources, type MealMacroKey, type MealMacros } from '../lib/mealMacros';
 import { mealTypeLabel, mealTypes, recordFailureLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
 import type { RecordWriteFailure } from '../lib/recordFeedback';
 import { HabitDraftController } from '../lib/habitDraft';
@@ -69,11 +70,11 @@ function newMealSchedule() {
   return { time: format(now, 'HH:mm'), type: mealTypeAtHour(now.getHours()), manualType: false };
 }
 
-type EstimateFailureKey = 'failed' | 'invalid' | 'session' | 'quota' | 'unavailable' | 'missingActivity' | 'missingMeal' | 'missingDuration';
+type EstimateFailureKey = 'format' | 'insufficientQuantity' | 'insufficientFood' | 'failed' | 'invalid' | 'session' | 'quota' | 'unavailable' | 'missingActivity' | 'missingMeal' | 'missingDuration';
 function estimateRecovery(error: unknown): { key: EstimateFailureKey; status?: number; retryAt?: number } {
   if (!(error instanceof AIRequestError)) return { key: 'failed' };
   const retryAt = error.retryAfterSeconds ? Date.now() + error.retryAfterSeconds * 1000 : undefined;
-  const key = error.status === 401 ? 'session' : error.status === 429 ? 'quota' : error.status === 400 ? 'invalid' : 'unavailable';
+  const key = error.code === 'provider_invalid_response' ? 'format' : error.code === 'insufficient_quantity' ? 'insufficientQuantity' : error.code === 'insufficient_food' ? 'insufficientFood' : error.status === 401 ? 'session' : error.status === 429 ? 'quota' : error.status === 400 ? 'invalid' : 'unavailable';
   return { key, status: error.status, retryAt };
 }
 
@@ -226,7 +227,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const copy = home[language];
   const { energy: energyCopy, habits: habitCopy, records: recordCopy } = copy;
   const displayNumber = (value: number) => formatNumber(language, value);
-  const displayCalories = (value: number) => formatNumber(language, value, { maximumFractionDigits: 20 });
+  const displayCalories = (value: number) => !Number.isFinite(value) ? '—' : formatNumber(language, value, { maximumFractionDigits: 20 });
   const signed = (value: number) => `${value > 0 ? '+' : ''}${displayNumber(value)}`;
   const { record, dateStr, onUpdateRecord, profile, selectedGroup, records, habitDrafts, onRecordsHeadingReady, onEntryActiveChange } = props;
   const [activeTab, setActiveTab] = useState<'comida' | 'entrenamiento' | null>(null);
@@ -270,27 +271,32 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const deleting = deletion?.deleting ?? false;
 
   const today = formatDateStr(new Date());
-  const isHistorical = dateStr < today;
-  const emptyHistory = !isGroup && isHistorical && !hasEnergyData(currentRecord);
   const weightAt = useMemo(() => createWeightResolver(profile, records), [profile, records]);
   const dayWeight = weightAt(dateStr);
-  const expenditure = calculateDailyExpenditure(profile, currentRecord, dayWeight);
+  const energy = dailyEnergy(profile, currentRecord, dateStr, dayWeight);
+  const { expenditure, target: dailyTarget, remaining } = energy;
   const summary = aggregateEnergy(records || {}, isGroup ? selectedGroup.dates : [dateStr], profile, today, weightAt);
-  const ingested = isGroup ? summary.consumed : getCaloriesIngested(currentRecord);
-  const balance = emptyHistory ? null : isGroup ? summary.balance : Math.round(ingested - expenditure);
+  const ingested = isGroup ? summary.consumed : energy.consumed ?? 0;
+  const balance = isGroup ? summary.balance : energy.balance;
   const classifiedBalance = isGroup ? summary.averageBalance : balance;
   const balanceLabel = energyBalanceLabel(language, classifiedBalance);
   const balanceTone = getBalanceTone(classifiedBalance);
   // Presentation only: calculations and their numeric breakdown stay unchanged.
   const noDailyEnergy = !isGroup && !hasEnergyData(currentRecord);
-  const provisionalBalance = !isGroup && !noDailyEnergy && currentRecord.meals.length === 0;
+  const provisionalBalance = isGroup ? !summary.days : !noDailyEnergy && balance === null;
+  const incomplete = provisionalBalance && (isGroup
+    ? selectedGroup.dates.some(date => date <= today && records?.[date]?.meals.length)
+    : currentRecord.meals.length > 0);
 
   const totalEntries = currentRecord.meals.length + currentRecord.workouts.length;
-  const comparisonExpenditure = isGroup ? summary.expenditure : expenditure;
+  const comparisonExpenditure = isGroup ? summary.days ? summary.expenditure :
+    [...new Set(selectedGroup.dates)].reduce((sum,date) => date <= today && hasEnergyData(records?.[date])
+      ? sum + calculateDailyExpenditure(profile, records?.[date], weightAt(date)) : sum,0) : expenditure;
   const scaleMax = Math.max(ingested, comparisonExpenditure, 1);
   const energyRows = [
     { key: 'intake', label: energyCopy.intake, value: ingested, known: !noDailyEnergy && !provisionalBalance },
-    { key: 'expenditure', label: energyCopy.expenditure, value: comparisonExpenditure, known: !noDailyEnergy },
+    { key: 'expenditure', label: energyCopy.expenditure, value: comparisonExpenditure,
+      known: !noDailyEnergy && (!isGroup || !!summary.days || comparisonExpenditure > 0) },
   ];
 
   const panelTitle = copy.summaries[selectedGroup?.type ?? 'day'];
@@ -669,7 +675,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         if (!mealName.trim()) setMealName(result.description);
       }
     } catch (error) {
-      if (session === estimateSessionRef.current) estimationFailed(error, 'mealEstimate', mealPhoto ? 'image' : 'text');
+      if (sameFoodInput()) estimationFailed(error, 'mealEstimate', mealPhoto ? 'image' : 'text');
     } finally { estimateBusyRef.current = false; setEstimating(false); }
   };
 
@@ -736,7 +742,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       }
       const details = barcodeReview
         ? barcodeRecordNotes(language, barcodeReview, mealDetails, barcodeCorrections.current, mealCals, macros) : mealDetails;
-      const meal: MealEntry = { ...oldMeal, ...macros,
+      const meal: MealEntry = { ...oldMeal,
+        ...withMacroSources(oldMeal, macros, mealMacroEditor.estimated, mealMacroEditor.edited),
         id: draft.id, name: mealName, type: mealType, calories: Number(mealCals),
         time: mealTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')), details,
         photo_path: uploadedPath || (mealPhotoRemoved ? null : oldMeal?.photo_path ?? null) };
@@ -894,11 +901,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
           <div className="fitness-readout">
             <h4>{isGroup ? energyCopy.total : provisionalBalance ? energyCopy.provisional : energyCopy.balance}</h4>
             <div className="energy-number">
-              {noDailyEnergy ? energyCopy.noEnergy : provisionalBalance ? energyCopy.withoutMeals : balance === null ? energyCopy.noData : <><span className="fit-balance-text" data-balance-tone={balanceTone}>{signed(balance)}</span><small> kcal</small></>}
+              {noDailyEnergy ? energyCopy.noEnergy : provisionalBalance ? (incomplete ? energyCopy.noData : energyCopy.withoutMeals) : balance === null ? energyCopy.noData : <><span className="fit-balance-text" data-balance-tone={balanceTone}>{signed(balance)}</span><small> kcal</small></>}
             </div>
             {noDailyEnergy && <p className="energy-qualifier">{energyCopy.emptyHint}</p>}
             {!noDailyEnergy && !provisionalBalance && <p className="energy-qualifier">{isGroup
-              ? energyCopy.periodBasis
+              ? (language === 'en' ? 'Only days with meals are compared.' : 'Solo se comparan días con comidas.')
               : `${translatePlural(language, currentRecord.meals.length, energyCopy.mealCount)} · ${energyCopy.dayBasis}`}</p>}
             {isGroup && classifiedBalance !== null && <p>{interpolate(energyCopy.average, { value: signed(classifiedBalance) })}</p>}
           </div>
@@ -909,6 +916,11 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {!provisionalBalance && <dd className="fitness-track" aria-hidden="true"><span style={{ width: `${100 * Math.max(0, value) / scaleMax}%` }} /></dd>}
             </div>)}
           </dl>}
+          {!isGroup && dateStr === today && <p className="energy-qualifier">
+            {language === 'en' ? 'Daily target' : 'Objetivo diario'} · {dailyTarget === null ? energyCopy.noData : <>{displayNumber(dailyTarget)} kcal</>}
+            {remaining !== null && <> · {remaining < 0 ? (language === 'en' ? 'Over' : 'Exceso') :
+              (language === 'en' ? 'Remaining' : 'Restantes')} {displayNumber(Math.abs(remaining))} kcal</>}
+          </p>}
           {!isGroup && <details className="energy-breakdown fitness-breakdown">
             <summary aria-label={energyCopy.breakdown}>
               {!noDailyEnergy && !provisionalBalance && <span className="fitness-scale-note" aria-hidden="true">{energyCopy.scale}</span>}
@@ -919,14 +931,12 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {noDailyEnergy && <p>{energyCopy.basalOnly}</p>}
               {!noDailyEnergy && !provisionalBalance && <p>{energyCopy.sameScale}</p>}
               <dl className="fitness-breakdown-values">
-                <div><dt>{energyCopy.intake}</dt><dd>{noDailyEnergy || provisionalBalance ? energyCopy.noIntake : `${displayNumber(ingested)} kcal`}</dd></div>
+                <div><dt>{energyCopy.intake}</dt><dd>{incomplete ? energyCopy.noData : noDailyEnergy || provisionalBalance ? energyCopy.noIntake : `${displayNumber(ingested)} kcal`}</dd></div>
                 <div><dt>{energyCopy.expenditure}</dt><dd>{displayNumber(expenditure)} kcal</dd></div>
               </dl>
-              <div>{energyCopy.bmr}: {displayNumber(calculateBMR(profile, dayWeight))} kcal</div>
-              <div>{energyCopy.steps}: {displayNumber(getStepCalories(currentRecord))} kcal</div>
-              <div>{energyCopy.exercise}: {displayNumber(getWorkoutCalories(currentRecord))} kcal</div>
-              {provisionalBalance && balance !== null && <p>{energyCopy.provisionalPrefix} <strong>{displayNumber(balance)} kcal</strong>. {energyCopy.provisionalSuffix}</p>}
-              {noDailyEnergy && balance !== null && <div>{interpolate(energyCopy.estimate, { value: signed(balance) })}</div>}
+              <div>{energyCopy.bmr}: {displayNumber(energy.rest)} kcal</div>
+              <div>{energyCopy.steps}: {displayNumber(energy.steps)} kcal</div>
+              <div>{energyCopy.exercise}: {displayNumber(energy.workouts)} kcal</div>
               {!noDailyEnergy && !provisionalBalance && <p className="fitness-balance-category">{balanceLabel}</p>}
             </div>
           </details>}

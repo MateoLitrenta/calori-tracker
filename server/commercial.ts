@@ -33,6 +33,16 @@ async function rpc(name: string, parameters: Record<string, unknown>, language: 
   } catch { throw unavailable(language); }
 }
 
+// Called only after session verification. Keep the identifier out of status,
+// entitlement decisions, quota requests and provider-specific checkout input.
+export async function resolveCommercialIdentity(ownerId: string) {
+  if (!commercialSchemaReady()) throw unavailable('es');
+  const { appUserId } = await rpc('resolve_commercial_identity', { p_user_id: ownerId }, 'es');
+  if (typeof appUserId !== 'string' || !uuid.test(appUserId) || appUserId.toLowerCase() === ownerId.toLowerCase() ||
+    appUserId === '00000000-0000-0000-0000-000000000000') throw unavailable('es');
+  return { appUserId };
+}
+
 const limitKeys = ['daily','monthly','photoDaily','audioDaily','activeGoals'] as const;
 const capabilityKeys = ['coach','mealEstimate','workoutEstimate','dictation','goals'] as const;
 function validPlanShape(entry: Record<string, unknown>) {
@@ -143,4 +153,15 @@ export async function settleCommercialOperation(charge: CommercialCharge, usable
     state.commercial = 'uncertain';
     if (usable) throw unavailable(charge.language);
   }
+}
+
+// The transcript already consumed the audio operation. Never fall back to a
+// second debit when its one-shot continuation is expired or raced another tab.
+export async function claimDictationTurn(userId: string, id: unknown, language: Language, days?: number, goals = false) {
+  if (typeof id !== 'string' || !uuid.test(id)) throw commercialError('commercial_invalid_operation', 400, language);
+  const result = await rpc('claim_dictation_turn', { p_user_id: userId, p_operation_id: id,
+    p_analysis_days: days ?? null, p_requires_goals: goals }, language);
+  if (result.outcome === 'duplicate') throw commercialError('commercial_duplicate', 409, language);
+  if (result.outcome === 'feature_unavailable') throw commercialError('commercial_feature_unavailable', 403, language);
+  if (result.outcome !== 'claimed') throw unavailable(language);
 }

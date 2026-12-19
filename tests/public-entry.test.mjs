@@ -113,6 +113,16 @@ imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlas
 const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 const { default: SegmentedControl } = await import(imports['./SegmentedControl']);
 imports['./CoachGoalCard'] = await moduleURL('../src/components/CoachGoalCard.tsx');
+imports['./MemoryPanel'] = stub('export default () => null;');
+imports['./RegistrationPreferences'] = await moduleURL('../src/components/RegistrationPreferences.tsx', {
+  ...imports, '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
+});
+imports['./PersonalTargets'] = await moduleURL('../src/components/PersonalTargets.tsx', {
+  ...imports,
+  '../utils/personalTargets.ts': new URL('../src/utils/personalTargets.ts', import.meta.url).href,
+  '../utils/helpers.ts': imports['../utils/helpers'],
+  '../lib/mealMacros.ts': new URL('../src/lib/mealMacros.ts', import.meta.url).href,
+});
 const { default: GoalCreateForm } = await loadModule('../src/components/CoachGoalCreateForm.tsx');
 const { default: ProfileAchievements } = await loadModule('../src/components/ProfileAchievements.tsx');
 
@@ -649,6 +659,48 @@ test('mobile signup and recovery use their registered callbacks without changing
   assert.deepEqual(calls.shift(), ['recovery', 'ana@example.com', { redirectTo: mobile.recoveryCallback }]);
 });
 
+test('ONB.1 binds only an opaque ticket to signup, retains PKCE and seals before Auth can open a session', async t => {
+  const nonce = crypto.randomUUID();
+  const callback = 'calorilab://auth/callback';
+  globalThis.__entryHarness.mobile = { channel: 'lab', authCallback: callback };
+  t.after(() => { delete globalThis.__entryHarness.mobile; });
+  const calls = [];
+  const registration = {
+    prepare: async () => { calls.push('seal'); return nonce; },
+    rejected: async () => { calls.push('restore'); },
+  };
+  const view = mount(AuthModal, { registration, initialMode: 'register', presentation: 'page',
+    onClose() { calls.push('closed'); } });
+  fillCredentials(view);
+  const expected = { email: 'ana@example.com', password: 'secret123',
+    options: { emailRedirectTo: callback, data: { onb1: nonce } } };
+  globalThis.__entryHarness.auth.signUp = async params => { calls.push(params); return { error: { code: 'weak_password' } }; };
+  await submit(view.render());
+  assert.deepEqual(calls.splice(0), ['seal', expected, 'restore']);
+  globalThis.__entryHarness.auth.signUp = async params => { calls.push(params); return { data: { session: {} } }; };
+  await submit(view.render());
+  assert.deepEqual(calls, ['seal', expected]);
+});
+
+test('ONB.1 cannot create a user if sealing failed and Android Beta remains confirmation-only', async t => {
+  const calls = [];
+  globalThis.__entryHarness.auth.signUp = async () => { calls.push('signup'); };
+  globalThis.__entryHarness.auth.resend = async params => { calls.push(params); return { error: null }; };
+  t.after(() => { delete globalThis.__entryHarness.mobile; delete globalThis.__entryHarness.platform; });
+  const props = { initialMode: 'register', presentation: 'page', onClose() {},
+    registration: { prepare: async () => { calls.push('seal'); throw Error('storage unavailable'); } } };
+  const blocked = mount(AuthModal, props);
+  await submit(fillCredentials(blocked));
+  assert.deepEqual(calls.splice(0), ['seal']);
+  const callback = 'https://beta.invalid/mobile/auth/callback';
+  globalThis.__entryHarness.mobile = { channel: 'beta', authCallback: callback };
+  globalThis.__entryHarness.platform = 'android';
+  const beta = mount(AuthModal, props);
+  node(beta.render(), element => element.props.id === 'auth-email').props.onChange({ target: { value: 'ana@example.com' } });
+  await submit(beta.render());
+  assert.deepEqual(calls, [{ type: 'signup', email: 'ana@example.com', options: { emailRedirectTo: callback } }]);
+});
+
 test('reset link requires a confirmed recovery event and tracks the account through sign-out', async () => {
   const changes = [];
   const receive = recoveryListener(state => changes.push(state));
@@ -924,6 +976,60 @@ function signOutFrom(component, props = {}) {
   return node(mount(component, props).render(), element => element.type === SignOutButton);
 }
 
+test('ONB.1 real gate and plans require a confirmed owner, preserve free access on offline dismissal, and retry on reopen', async t => {
+  const owner = 'synthetic-account';
+  const nonce = crypto.randomUUID();
+  const preferences = { diet: 'vegan', sports: ['swimming'] };
+  const calls = [];
+  const finished = [];
+  const client = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: owner } } } }) },
+    rpc: async (name, params) => {
+      calls.push([name, params]);
+      if (params.p_action === 'read') return { data: { owner, nonce, status: 'paywall', preferences } };
+      return { error: { code: 'offline' } };
+    },
+  };
+  globalThis.__entryHarness.client = client;
+  globalThis.__entryHarness.profileStore = {
+    prepareRegisteredProfile: async () => 'Ana',
+    finishRegistration: (...args) => finished.push(args),
+    signOut: async () => {},
+  };
+  const dependencies = { ...imports, react: import.meta.resolve('react'),
+    '../lib/supabase': stub('export const supabase = globalThis.__entryHarness.client;'),
+    './RegistrationEntry': stub('export default () => null;'),
+    '../lib/onboardingHandoff.ts': new URL('../src/lib/onboardingHandoff.ts', import.meta.url).href,
+    '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
+    '../lib/commercialOffers.ts': new URL('../src/lib/commercialOffers.ts', import.meta.url).href,
+    '../lib/commercialReferenceCatalog.ts': new URL('../src/lib/commercialReferenceCatalog.ts', import.meta.url).href,
+  };
+  dependencies['./OnboardingPlans'] = await moduleURL('../src/components/OnboardingPlans.tsx', dependencies);
+  const { default: Gate } = await import(await moduleURL('../src/components/RegistrationGate.tsx', dependencies));
+  restoreEntryProperty(t, globalThis, 'localStorage');
+  const storage = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key),
+  } });
+  t.after(() => { delete globalThis.__entryHarness.client; });
+  const ui = await renderSignOut(t, React.createElement(Gate, { owner }));
+  assert.ok(document.querySelector('[data-testid="free"]'));
+  assert.equal(document.querySelector('[data-testid="simulate"]'), null);
+  assert.deepEqual(finished, []);
+  await ui.click(document.querySelector('[data-testid="close"]'));
+  assert.deepEqual(finished, [[owner, preferences, true]]);
+  assert.deepEqual(calls, [
+    ['calori_onboarding_v1', { p_action: 'read' }], ['calori_onboarding_v1', { p_action: 'dismiss', p_nonce: nonce }],
+  ]);
+  await ui.render(React.createElement(Gate, { owner, key: 'retry' }));
+  assert.equal(document.querySelector('[data-testid="free"]'), null);
+  assert.deepEqual(finished[1], [owner, preferences]);
+  assert.equal(calls.at(-1)[1].p_action, 'dismiss');
+  await ui.render(React.createElement(Gate, { owner: 'different-owner', key: 'mismatch' }));
+  assert.ok(document.querySelector('[role="alert"]'));
+  assert.equal(finished.length, 2);
+});
+
 for (const [source, component] of [['profile', ProfileView], ['sidebar', Sidebar], ['onboarding', Onboarding]]) {
   test(source + ' sign-out opens a named dialog; Cancel and Escape restore the trigger without a request', async t => {
     let calls = 0;
@@ -1104,7 +1210,7 @@ test('profile v2 keeps edit fields, validation, cancel and save within the perso
   edit();
   const fields = () => nodes(node(view.render(), element => element.type === 'form'), element => ['input', 'select'].includes(element.type));
   assert.deepEqual(fields().map(field => field.props.type || field.type), ['text', 'select', 'number', 'text', 'text']);
-  assert.deepEqual([fields()[2].props.min, fields()[2].props.max], ['1', '120']);
+  assert.deepEqual([fields()[2].props.min, fields()[2].props.max], ['18', '120']);
   assert.deepEqual(fields().slice(3).map(field => [field.props.name, field.props.inputMode]), [['weight', 'decimal'], ['height', 'decimal']]);
   fields()[0].props.onChange({ target: { value: 'Draft name' } });
   node(node(view.render(), element => element.type === 'form'), element => element.type === 'button' && element.props.children === 'Cancelar').props.onClick();
@@ -1118,6 +1224,15 @@ test('profile v2 keeps edit fields, validation, cancel and save within the perso
   edit();
   assert.equal(fields()[0].props.value, profile.name);
   fields()[0].props.onChange({ target: { value: 'Ana actualizada' } });
+  fields()[2].props.onChange({ target: { value: '17' } });
+  let focused;
+  await node(view.render(), element => element.type === 'form').props.onSubmit({
+    preventDefault() {},
+    currentTarget: { querySelector: selector => ({ focus() { focused = selector; } }) },
+  });
+  assert.equal(saved.length, 0);
+  assert.equal(focused, 'input[name="age"]');
+  assert.equal(fields()[2].props['aria-invalid'], true);
   fields()[2].props.onChange({ target: { value: '33' } });
   await submit(view.render());
   assert.equal(saved.length, 1);
@@ -1689,6 +1804,38 @@ test('App preserves independent tab scroll before view paint, excludes Coach and
   }
 });
 
+test('ONB.1 first-open mobile and web registration share a single entry; login and established accounts bypass it', t => {
+  const previous = globalThis.window;
+  t.after(() => { globalThis.window = previous; delete globalThis.__entryHarness.mobile; });
+  const store = { user: null, activeProfile: null, loading: false };
+  globalThis.__entryHarness.profileStore = store;
+  for (const [pathname, channel] of [['/register', null], ['/', 'lab'], ['/', 'beta']]) {
+    globalThis.window = { location: { pathname }, history: {
+      pushState(_state, _title, next) { globalThis.window.location.pathname = next; },
+    }, scrollTo() {} };
+    globalThis.__entryHarness.mobile = channel ? { channel } : null;
+    const view = mount(App, {});
+    node(view.render(), element => Boolean(element.props.onLogin)).props.onLogin();
+    assert.equal(globalThis.window.location.pathname, '/login');
+    const login = node(view.render(), element => element.props.initialMode === 'login');
+    login.props.onModeChange('register');
+    assert.equal(globalThis.window.location.pathname, '/register');
+    assert.ok(node(view.render(), element => Boolean(element.props.onLogin)));
+  }
+  const view = mount(App, {});
+  store.user = { id: profile.user_id };
+  store.activeProfile = { ...profile, onboarding_completed: true };
+  assert.ok(node(view.render(), element => !!element.props.activeProfile));
+  store.user = { ...store.user, user_metadata: { onb1: crypto.randomUUID() } };
+  assert.ok(node(view.render(), element => element.props.owner === profile.user_id && !element.props.recoveryOnly));
+  assert.equal(nodes(view.render(), element => !!element.props.activeProfile).length, 0);
+  store.registration = { owner: profile.user_id, welcome: true };
+  assert.ok(node(view.render(), element => !!element.props.activeProfile));
+  assert.match(markup(node(view.render(), element => element.props.role === 'status')), /Empecemos registrando tu primera comida/);
+  store.registration = { owner: 'different-owner' };
+  assert.equal(nodes(view.render(), element => !!element.props.activeProfile).length, 0);
+});
+
 test('App starts each new session on Home and preserves tabs for the same user', () => {
   const previousWindow = globalThis.window;
   globalThis.window = {
@@ -2052,37 +2199,60 @@ for (const [language, expected] of Object.entries(profileNavigationMessages)) {
   });
 }
 
-test('Android Beta provisions confirmation through the native PKCE client while other channels keep their access form', async t => {
+test('Android and iOS Beta resend through PKCE while other environments keep their access form', async t => {
   const harness = localizedEntryHarness(t, 'es');
   restoreEntryProperty(t, harness, 'mobile');
   restoreEntryProperty(t, harness, 'platform');
   restoreEntryProperty(t, harness.auth, 'resend');
   restoreEntryProperty(t, harness.auth, 'signUp');
-  harness.auth.signUp = () => assert.fail('Android Beta must never attempt public signup');
-  harness.platform = 'android';
+  harness.auth.signUp = () => assert.fail('Native Beta must never attempt public signup');
   const authCallback = 'https://api-beta.caloritracker.app/mobile/auth/callback';
   harness.mobile = { channel: 'beta', authCallback };
   const calls = [];
-  for (const error of [null, { status: 404 }, { status: 429 }, { code: 'email_address_not_authorized' }]) {
-    harness.auth.resend = async options => { calls.push(options); return { error }; };
-    const view = mount(AuthModal, { onClose() { assert.fail('Resend must not close access'); }, initialMode: 'register' });
-    const viewForm = view.render();
-    const inputs = nodes(viewForm, element => element.type === 'input');
-    assert.deepEqual(inputs.map(field => field.props.name), ['email']);
-    assert.equal(node(viewForm, element => element.props.type === 'submit').props.children, 'Reenviar confirmación');
-    inputs[0].props.onChange({ target: { value: 'synthetic@example.test' } });
-    await submit(view.render());
-    const status = node(view.render(), element => element.props.role === 'status');
-    assert.match(node(status, element => element.type === 'p').props.children, /^Si tu cuenta Beta está pendiente.*5 minutos desde la solicitud/);
+  for (const platform of ['android', 'ios']) {
+    harness.platform = platform;
+    for (const error of [null, { status: 404 }, { status: 429 }, { code: 'email_address_not_authorized' }]) {
+      harness.auth.resend = async options => { calls.push(options); return { error }; };
+      const view = mount(AuthModal, { onClose() { assert.fail('Resend must not close access'); }, initialMode: 'register' });
+      const viewForm = view.render();
+      const inputs = nodes(viewForm, element => element.type === 'input');
+      assert.deepEqual(inputs.map(field => field.props.name), ['email']);
+      assert.equal(node(viewForm, element => element.props.type === 'submit').props.children, 'Reenviar confirmación');
+      inputs[0].props.onChange({ target: { value: 'synthetic@example.test' } });
+      await submit(view.render());
+      const status = node(view.render(), element => element.props.role === 'status');
+      assert.match(node(status, element => element.type === 'p').props.children, /^Si tu cuenta Beta está pendiente.*5 minutos desde la solicitud/);
+    }
   }
-  assert.deepEqual(calls, Array.from({ length: 4 }, () => ({
+  assert.deepEqual(calls, Array.from({ length: 8 }, () => ({
     type: 'signup', email: 'synthetic@example.test', options: { emailRedirectTo: authCallback },
   })));
 
-  for (const [platform, mobile] of [['ios', harness.mobile], ['android', { channel: 'lab' }], ['web', null]]) {
+  for (const [platform, mobile] of [['ios', { channel: 'lab' }], ['android', { channel: 'lab' }],
+    ['ios', { channel: 'production' }], ['web', null]]) {
     harness.platform = platform;
     harness.mobile = mobile;
     const view = mount(AuthModal, { onClose() {}, initialMode: 'register' });
     assert.deepEqual(nodes(view.render(), element => element.type === 'input').map(field => field.props.name), ['email', 'password']);
+  }
+});
+
+test('INT.1 keeps registration invitation-only on both native Betas and preserves web and Lab onboarding', async t => {
+  const harness = localizedEntryHarness(t, 'es');
+  restoreEntryProperty(t, harness, 'mobile');
+  restoreEntryProperty(t, harness, 'platform');
+  const { default: Entry } = await import(await moduleURL('../src/components/RegistrationEntry.tsx', {
+    ...imports,
+    '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
+    './Registration': stub('export default () => null;'),
+    './AuthModal': await moduleURL('../src/components/AuthModal.tsx'),
+  }));
+  for (const [platform, channel, closed] of [
+    ['ios', 'beta', true], ['android', 'beta', true], ['web', null, false],
+    ['ios', 'lab', false], ['android', 'lab', false],
+  ]) {
+    harness.platform = platform;
+    harness.mobile = channel ? { channel } : null;
+    assert.equal(mount(Entry, { onLogin() {} }).render().props.closedBeta, closed, platform);
   }
 });

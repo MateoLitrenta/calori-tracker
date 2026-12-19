@@ -349,6 +349,14 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
         </div>
       </section>
 
+      {(data.observations.averageWater !== null || data.observations.weightChange !== null) &&
+        <div className="charts-panel">
+          {data.observations.averageWater !== null && <p>{language === 'en' ? 'Average water' : 'Agua promedio'} · {number(data.observations.averageWater)} ml
+            {' · '}{data.observations.waterDays}/{data.observations.days} {language === 'en' ? 'days logged' : 'días con registro'}</p>}
+          {data.observations.weightChange !== null && <p>{language === 'en' ? 'Weight change' : 'Cambio de peso'} · {number(data.observations.weightChange)} kg
+            {' · '}{data.observations.measurements} {language === 'en' ? 'measurements' : 'mediciones'}
+            {data.targets.weight && <> · {language === 'en' ? 'Current target' : 'Meta actual'} {number(data.targets.weight)} kg</>}</p>}
+        </div>}
       <MealMacroTrend key={period} language={language} buckets={buckets} period={period} today={today} />
 
       {comparison && (

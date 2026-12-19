@@ -83,8 +83,9 @@ test('step changes and workout add/edit/delete immediately change the target', (
   assert.equal(calculateDailyCalorieTarget(profile, r), 1898);
 });
 
-test('remaining: zero intake, exact target and excess; balance uses expenditure', () => {
-  assert.equal(getRemainingCalories(undefined, calculateDailyCalorieTarget(profile)), 1618);
+test('remaining: missing intake, exact target and excess; balance uses expenditure', () => {
+  assert.equal(getRemainingCalories(undefined, calculateDailyCalorieTarget(profile)), null);
+  assert.equal(getRemainingCalories({ ...active, meals: [{ calories: 0 }] }, 1618), 1618);
   assert.equal(getRemainingLabel(1618), 'Restantes');
   assert.equal(getRemainingCalories(record('2026-09-01', 1618), 1618), 0);
   assert.equal(getRemainingLabel(0), 'Meta alcanzada');
@@ -139,12 +140,12 @@ for (const length of [7, 30, 365]) test(`${length}-day aggregation sums actual u
     [dates[2]]: record(dates[2]), [dates[3]]: { ...record(dates[3]), steps: 7000 },
     '2027-01-01': record('2027-01-01', 2000) };
   const result = aggregateEnergy(records, [...dates, dates[0], '2027-01-01'], { ...profile, goal: 'Déficit' }, '2026-12-31');
-  assert.equal(result.days, 3);
+  assert.equal(result.days, 2);
   assert.equal(result.consumed, 3200);
-  assert.equal(result.expenditure, 5584); // 1618 + 2068 + 1898
-  assert.equal(result.target, 4384); // each included day minus 400
-  assert.equal(result.balance, -2384);
-  assert.equal(result.averageBalance, -795);
+  assert.equal(result.expenditure, 3686); // paired days only
+  assert.equal(result.target, 2886);
+  assert.equal(result.balance, -486);
+  assert.equal(result.averageBalance, -243);
   assert.equal(aggregateEnergy({}, dates, profile).balance, null);
 });
 

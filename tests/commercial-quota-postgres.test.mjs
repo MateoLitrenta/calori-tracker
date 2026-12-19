@@ -10,7 +10,7 @@ const month = '2026-12-';
 const instant = `${month}16T10:30:00Z`;
 const own = () => randomUUID();
 const actor = {
-  free: own(), pro: own(), ultra: own(), rollover: own(), legacy: own(), change: own(),
+  voice: own(), free: own(), pro: own(), ultra: own(), rollover: own(), legacy: own(), change: own(),
 };
 const login = user => `set role authenticated; set "request.jwt.claim.sub" = '${user}';`;
 const service = 'set role service_role;';
@@ -52,6 +52,7 @@ test('commercial proposals on the main schema with native PostgreSQL',
     assert.equal(technicalBaseline, 'true');
     sql(read('supabase/proposals/commercial-v7-a/001_catalog.sql'));
     sql(read('supabase/proposals/commercial-v7-a/002_ai_quota.sql'));
+    sql(read('supabase/proposals/ai-reliability/dictation.sql'));
     sql(`create or replace function commercial_private.quota_now() returns timestamptz language sql volatile
       security invoker set search_path = '' as $$ select current_setting('commercial_test.now')::timestamptz $$;`);
     const run = (query, date = instant) => sql(service + time(date) + query);
@@ -77,6 +78,22 @@ test('commercial proposals on the main schema with native PostgreSQL',
       assert.throws(() => sql(service + 'select count(*) from commercial_private.ai_operations;'), /permission denied/);
       assert.throws(() => sql(service + 'update commercial_private.settings set enabled=true;'), /permission denied/);
       sql(`update commercial_private.settings set enabled=true; ${paid(actor.pro, 'pro')} ${paid(actor.ultra, 'ultra')} ${paid(actor.change, 'ultra')}`);
+    });
+
+    await t.test('one owner-bound interpretation per consumed dictation even with concurrent submissions', async () => {
+      sql(paid(actor.voice, 'pro'));
+      const id = own();
+      const claim = user => outcome(`public.claim_dictation_turn('${user}', '${id}', null, false)`);
+      assert.equal(reserveAs(actor.voice, id, { operation: 'transcribe', modality: 'audio' }), 'reserved');
+      assert.equal(run(claim(actor.voice)), 'duplicate');
+      assert.equal(settleAs(actor.voice, id, true), 'consumed');
+      assert.equal(run(claim(actor.pro)), 'duplicate');
+      assert.throws(() => sql(login(actor.voice) + claim(actor.voice)), /permission denied/);
+      const race = [1, 2].map(() => session(service + time() + claim(actor.voice)));
+      race.forEach(worker => worker.child.stdin.end());
+      assert.deepEqual((await Promise.all(race.map(worker => worker.done))).map(x => x.out).sort(), ['claimed', 'duplicate']);
+      assert.equal(currentUsage(actor.voice).daily.used, 1);
+      assert.equal(currentUsage(actor.voice).audioDaily.used, 1);
     });
 
     await t.test('daily and modality reservations compose atomically and unused results refund idempotently', () => {

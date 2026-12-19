@@ -7,6 +7,7 @@ import './components/LandingPage.css'
 import './DesktopExperience.css'
 import './FitnessSystem.css'
 import './components/NavigationGlass.css'
+import './components/AuthWide.css'
 
 const publicHero = document.querySelector<HTMLImageElement>('#landing-startup .lp-hero-screen img')
 let started = false

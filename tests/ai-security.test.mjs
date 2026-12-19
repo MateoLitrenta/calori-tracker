@@ -137,7 +137,9 @@ test('Gemini 3.5 requests use compatible parameters and reserve each validated m
     assert.equal(mock.reservations.length, beforeReservations + 1);
     const sent = mock.providerRequests.at(-1);
     assert.equal(new URL(sent.url).pathname, '/v1beta/models/gemini-3.5-flash-lite:generateContent');
-    assert.deepEqual(sent.body.generationConfig, {
+    const { responseJsonSchema, ...generationConfig } = sent.body.generationConfig;
+    assert.ok(responseJsonSchema.properties || responseJsonSchema.anyOf);
+    assert.deepEqual(generationConfig, {
       responseMimeType: 'application/json', maxOutputTokens,
       thinkingConfig: { thinkingLevel: 'minimal', includeThoughts: false },
     });
@@ -391,13 +393,15 @@ test('invalid requests do not reserve quota; unexpected internal failures produc
   assert.ok(!mock.logs.join('').includes('private_internal'));
 });
 
-test('each corrective Gemini attempt reserves quota; exhausted second attempt cannot return actions', async t => {
+test('redundant clock questions never start a second paid attempt', async t => {
   const mock = infrastructure(t); process.env.AI_TEXT_DAILY_LIMIT = '1';
   mock.provider = async () => Response.json({ candidates: [{ content: { parts: [{ text: '{"reply":"¿Me indicás la hora?","actions":[]}' }] } }] });
   const response = await mock.request({ messages: [{ role: 'user', text: 'recién tomé un café', localTime: '10:15' }] });
-  assert.equal(response.status, 429); assert.equal(mock.calls, 1);
-  assert.equal(mock.reservations.length, 2);
-  assert.equal(Object.hasOwn(await response.json(), 'actions'), false);
+  assert.equal(response.status, 200); assert.equal(mock.calls, 1);
+  assert.equal(mock.reservations.length, 1);
+  const result=await response.json();
+  assert.deepEqual(result.actions,[]);
+  assert.match(result.reply,/10:15/);
 });
 
 test('complete token coverage cannot distinguish empty content, malformed model JSON, invalid schema or envelope exceptions', async t => {
@@ -413,13 +417,11 @@ test('complete token coverage cannot distinguish empty content, malformed model 
     ['invalid parts container', { candidates: [{ content: { parts: {} } }] }],
     ['truncated model JSON', { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"reply":"' + sensitive }] } }] }],
     ['plain text', content(sensitive)],
-    ['fenced JSON', content('```json\n' + JSON.stringify({ reply: sensitive, actions: [] }) + '\n```')],
     ['JSON null', content('null')],
     ['missing reply', content('{"actions":[]}')],
     ['non-string reply', content('{"reply":3,"actions":[]}')],
     ['empty reply', content('{"reply":"  ","actions":[]}')],
     // These are valid JSON. They fail the Coach contract, not JSON parsing.
-    ['missing actions', content(JSON.stringify({ reply: sensitive }))],
     ['null actions', content(JSON.stringify({ reply: sensitive, actions: null }))],
     ['non-array actions', content(JSON.stringify({ reply: sensitive, actions: {} }))],
   ];
@@ -451,8 +453,8 @@ test('valid structured multipart responses survive a single rejected response wi
   const text = JSON.stringify(result);
   const responses = [
     { candidates: [{ content: { parts: [{ text: ' \n' + text + '\n ' }] } }] },
-    // The envelope is valid JSON and carries token metadata, but actions is absent.
-    { candidates: [{ content: { parts: [{ text: '{"reply":"Respuesta sintética."}' }] } }] },
+    // The envelope is valid JSON and carries token metadata, but actions is explicitly null.
+    { candidates: [{ content: { parts: [{ text: '{"reply":"Respuesta sintética.","actions":null}' }] } }] },
     { candidates: [{ content: { parts: [{ text: text.slice(0, 18) }, { text: text.slice(18) }] } }] },
     { candidates: [{ content: { parts: [{ text }, { thoughtSignature: 'synthetic_signature_only' }] } }] },
   ];
@@ -486,7 +488,7 @@ test('action business validation and presentation normalization do not produce p
     const response = await mock.request();
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).actions, []);
-    assert.equal(JSON.parse(mock.logs.at(-1)).category, 'success');
+    assert.equal(JSON.parse(mock.logs.at(-1)).category, cases.indexOf(proposal)<3?'invalid_date':'missing_fields');
   }
   // Unknown/incomplete actions remain subject to the existing client whitelist.
   const invalid = [null, { type: 'delete_profile', payload: {}, estimated: false },

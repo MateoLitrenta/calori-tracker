@@ -348,9 +348,11 @@ test('HTTP confirmation ignores a forged client date and snapshots only independ
     ($1,$2,'Gimnasio',null),($1,null,'running',$2),($1,$2,'pesas',null),
     ($1,$2,'gimnasio o running',null),($3,$2,'running',null),($1,$2::date-1,'running',$2)`, [own, today, other]);
   state.result = { reply: 'Progreso', actions: [] };
-  await state.chat(users(['¿Cómo voy con mis objetivos?']), context({}));
-  assert.deepEqual(Object.fromEntries(coaching(state.prompts.at(-1)).acceptedGoals.map(goal => [goal.activity, goal.registered])),
-    { gym: 2, running: 1 });
+  const calls = state.modelCalls;
+  const progress = await (await state.chat(users(['¿Cómo voy con mis objetivos?']), context({}))).json();
+  assert.match(progress.reply, /gym .*2\/12/);
+  assert.match(progress.reply, /running .*1\/8/);
+  assert.equal(state.modelCalls, calls);
 });
 test('confirmed modifications and cancellation reject stale versions and cross-user IDs', async t => {
   const state=infrastructure(t), proposed=proposal(); await state.goals({proposal:proposed});

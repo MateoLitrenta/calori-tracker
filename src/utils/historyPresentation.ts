@@ -4,6 +4,7 @@ import { homeHistory } from '../i18n/homeHistory.ts';
 import type { Language } from '../i18n/language.ts';
 import {
   aggregateEnergy,
+  effectiveWorkouts,
   createWeightResolver,
   getBalanceCategory,
   getNetBalance,
@@ -70,7 +71,7 @@ export function getHistoryDay(
         : state === 'partial'
           ? copy.partialNoMeals
           : copy.noRecords,
-    sports: getHistorySports(future ? [] : record?.workouts),
+    sports: getHistorySports(future ? [] : effectiveWorkouts(record)),
   };
 }
 
@@ -95,7 +96,7 @@ export function getHistoryPeriod(
     (date) => hasEnergyData(records[date]) && !records[date]?.meals.length,
   ).length;
   const summary = aggregateEnergy(records, unique, profile, today, weightAt);
-  const provisional = energyWithoutMeals > 0;
+  const provisional = energyWithoutMeals > 0 || summary.days < foodDays;
   const canColorBalance = foodDays > 0 && !provisional && summary.averageBalance !== null;
   return {
     summary,

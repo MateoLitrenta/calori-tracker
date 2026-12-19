@@ -76,6 +76,8 @@ const boundaries = {
   'components/AuthModal.tsx': blank,
   'components/LandingPage.tsx': blank,
   'components/Onboarding.tsx': blank,
+  'components/RegistrationEntry.tsx': blank,
+  'components/RegistrationGate.tsx': blank,
   'components/ViewSkeleton.tsx': blank,
   'components/UserAvatar.tsx': blank,
   'components/Heatmap.tsx': 'export default props => { globalThis.__syncHarness.historyRecords = props.records; globalThis.__syncHarness.historyProps = props; return null; };',
@@ -1124,10 +1126,20 @@ test('steps and water drafts survive Home unmount and finish queued increments a
   assert.equal(state.mealWrites, 0); assert.equal(state.workoutWrites, 0); assert.equal(state.aiCalls, 0);
 });
 
+test('declining a direct Coach change never calls the record writer', async t => {
+  const state = await mountApp(t,[{type:'set_steps',estimated:false,payload:{dateStr:today,steps:1234}}]);
+  const confirm = t.mock.method(window,'confirm',()=>false);
+  await sendActions(state,false);
+  assert.equal(confirm.mock.callCount(),1);
+  assert.equal(state.logWrites,0);
+});
+
 for (const [type, field, value] of [['add_water', 'water', 500], ['set_steps', 'steps', 7000], ['set_weight', 'weight', 71]]) {
   test(`Coach ${type} preserves its current registration flow and publishes the saved ${field} without reloading`, async t => {
     const state = await mountApp(t, [{ type, estimated: false, payload: { dateStr: today, [field]: value } }]);
+    const confirmation = t.mock.method(window,'confirm',() => true);
     await sendActions(state, false);
+    assert.equal(confirmation.mock.callCount(), 1);
     assert.equal(state.logWrites, 1);
     assert.ok(!state.document.querySelector('.chat-messages').textContent.includes('Registrado hoy'));
     await act(async () => { state.release(); await turn(); });

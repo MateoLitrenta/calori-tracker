@@ -14,7 +14,7 @@ test('estimate mode handles meal text, image, combined input, and workout withou
     sent = JSON.parse(options.body);
     const meal = sent.systemInstruction.parts[0].text.includes('comida');
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(meal
-      ? { calories: 720, description: 'Milanesa con puré', assumptions: ['Porción mediana'], estimated: true, ...macros }
+      ? { quantityEvidence:'visible', calories: 720, description: 'Milanesa con puré', assumptions: ['Porción mediana'], estimated: true, ...macros }
       : { calories: 540, activity: 'Fútbol', assumptions: ['Intensidad no indicada'], estimated: true }) }] } }] });
   };
   const request = body => handler.fetch(new Request('http://localhost/api/ai/chat', { method: 'POST', body: JSON.stringify({ mode: 'estimate', ...body }) }));

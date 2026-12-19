@@ -576,7 +576,7 @@ test('session, quota and provider errors retain drafts, preserve public error co
   const errors = [
     new AIRequestError('Tu sesión expiró. Volvé a iniciar sesión.', 401, 'unauthorized'),
     new AIRequestError('Alcanzaste el límite de consultas por hoy para esta modalidad.', 429, 'quota_exceeded', 60),
-    new AIRequestError('No pudimos conectar con el asistente. Intentá nuevamente.', 502, 'provider_invalid_response'),
+    new AIRequestError('No pude validar la respuesta. No se guardaron registros. Intentá nuevamente.', 502, 'provider_invalid_response'),
     new Error('private-provider-token-or-content'),
   ];
   for (const error of errors) {

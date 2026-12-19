@@ -18,7 +18,7 @@ import {
   Pulse,
 } from '@phosphor-icons/react';
 import type { DailyRecordsMap, UserProfile } from '../types';
-import { calculateDailyExpenditure, createWeightResolver, formatDateStr, getCaloriesIngested, getHeatmapColor } from '../utils/helpers';
+import { hasEnergyData, calculateDailyExpenditure, createWeightResolver, formatDateStr, getCaloriesIngested, getHeatmapColor } from '../utils/helpers';
 import { buildHistoryPeriods } from '../utils/historyPeriods';
 import {
   getHistoryDay,
@@ -246,6 +246,7 @@ export default function Heatmap({
     : interpolate(copy.averageBasis.partial, { days: countLabel(periodInfo.energyWithoutMeals, 'withoutMeals') });
   const selectedWeight = weightAt(selected);
   const selectedInfo = getHistoryDay(dayRecord, selected, profile, today, selectedWeight, language);
+  const selectedIntake = getCaloriesIngested(dayRecord);
   const registeredDays = periodInfo.activityDays;
   const events = [
     ...(dayRecord?.meals ?? []).map((meal) => ({
@@ -758,16 +759,16 @@ export default function Heatmap({
                   label={`${selectedInfo.label} · ${copy.foodLogged}`} />
               ) : (
                 <p className="ah-incomplete-note" data-balance="empty">
-                  {selectedInfo.balance === null ? copy.noEnergy : homeCopy.energy.provisional} · {homeCopy.energy.withoutMeals}
+                  {!hasEnergyData(dayRecord) ? copy.noEnergy : homeCopy.energy.provisional} · {homeCopy.energy.withoutMeals}
                 </p>
               )}
-              {selectedInfo.balance !== null && (
+              {selected <= today && hasEnergyData(dayRecord) && (
                 <dl className="ah-day-channels">
                   <div>
                     <dt>{homeCopy.energy.intake}</dt>
-                    <dd>{selectedInfo.withMeals
-                      ? <>{number(getCaloriesIngested(dayRecord))} <small>kcal</small></>
-                      : <span className="ah-missing">{homeCopy.energy.withoutMeals}</span>}</dd>
+                    <dd>{selectedInfo.withMeals && selectedIntake !== null
+                      ? <>{number(selectedIntake)} <small>kcal</small></>
+                      : <span className="ah-missing">{selectedInfo.withMeals ? homeCopy.energy.noData : homeCopy.energy.withoutMeals}</span>}</dd>
                   </div>
                   <div>
                     <dt>{homeCopy.energy.expenditure}</dt>

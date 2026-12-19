@@ -27,6 +27,6 @@ El 7 de diciembre se verificaron los ocho precios activos por la API de Paddle S
 
 ## Límites y decisiones de lanzamiento
 
-- El portal permite gestionar la renovación de una suscripción web que tiene una cuenta Paddle Sandbox vinculada. El prorrateo y la fecha efectiva de un upgrade o downgrade siguen pendientes.
+- El portal permite gestionar la renovación de una suscripción web vinculada a Paddle Sandbox. La cotización de 7C.3D.1 prepara el prorrateo simulado y muestra como proyección la fecha de los cambios diferidos. [Cotización y validación pendiente](paddle-subscription-quotes-7c3d1.md)
 - La procedencia de Apple App Store o Google Play se muestra cuando está disponible. Las compras, cancelaciones y restauraciones nativas requieren su integración y certificación en prueba.
 - El coste de IA supera el margen de los dos planes anuales en el escenario de usuarios que agotan su cuota con la carga técnica máxima supuesta. Confirmar el consumo y la tarifa contractual antes de activar ventas. [Supuestos, escenarios y mitigaciones](monetizacion-7a.md#reducir-el-coste-de-ia-con-las-cuotas-vigentes)

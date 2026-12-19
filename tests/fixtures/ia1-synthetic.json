@@ -1,0 +1,147 @@
+{
+  "transcripts": [
+    "Che, anotame dos huevos y una tostada.",
+    "Che, anotame una milanesa con puré. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces.",
+    "Che, anotame tres empanadas de carne, fue hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos.",
+    "Che, anotame un café con dos medialunas. Fué hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos. Al salir del laburo fui a entrenar y a la vuelta me preparé un licuado de banana con 200 ml de leche descremada. Para la cena hice un asado con amigos, comí unos 200 g de vacío y una ensalada de tomate con una cucharadita de aceite.",
+    "Che, anotame una banana de 100 gramos.",
+    "Che, anotame dos huevos y una tostada. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces.",
+    "Che, anotame una milanesa con puré. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 g.",
+    "Che, anotame tres empanadas de carne, fue hoy al mediodía. También comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos. Al salir del laburo fui a entrenar y a la vuelta me preparé un licuado de banana con 200 ml de leche descremada. Para la cena hice un asado con amigos, comí unos 200 g de vacío y una ensalada de tomate con una cucharadita de aceite.",
+    "Che, anotame un café con dos medialunas.",
+    "Che, anotame una banana de 100 gramos. Fue hoy al mediodía. También comí una manzana chica y un puñado de nueces.",
+    "Che, anotame dos huevos y una tostada. Fue hoy al mediodía. También comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos.",
+    "Che, anotame una milanesa con puré. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 g. Al salir del laburo fui a entrenar y a la vuelta me preparé un licuado de banana con 200 ml de leche descremada. Para la cena hice un asado con amigos, comí unos 200 g de vacío y una ensalada de tomate con una cucharadita de aceite.",
+    "Che, anotame tres empanadas de carne.",
+    "Che, anotame un café con dos medialunas. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces.",
+    "Che, anotame una banana de 100 gramos. Fue hoy al mediodía, también comí una manzana chica y un puñado de nueces. Después me tomé unos mates sin azúcar y comí un alfajor de chocolate. Ah, me olvidaba, había un poquito de pan, unos 30 gramos."
+  ],
+  "answers": {
+    "1": {
+      "calories": 89,
+      "description": "100 g de banana cruda pelada",
+      "assumptions": [
+        "Se utilizó una porción exacta de 100 g de banana cruda según lo indicado."
+      ],
+      "estimated": false,
+      "proteinG": 1.1,
+      "carbsG": 22.8,
+      "fatG": 0.3
+    },
+    "38": {
+      "error": "Información insuficiente"
+    },
+    "59": {
+      "reply": "Para un día con partido y cena social, te conviene estructurar la energía con anticipación:\n\n1. **Almuerzo:** Priorizá una base de carbohidratos complejos (arroz, pastas o papas) con una proteína magra (pollo, atún o huevos) unas 3 a 4 horas antes de jugar para llegar con buena digestión y energía.\n2. **Pre-partido (1 a 2 horas antes):** Un snack ligero y fácil de digerir, como una fruta (banana) o una tostada con miel, además de asegurar una buena hidratación.\n3. **Cena con amigos:** Servite primero una porción de proteína para favorecer la saciedad y la recuperación muscular, disfrutá la comida con moderación y alterná las bebidas con agua.\n\n¿A qué hora tenés programado el partido?"
+    },
+    "75": {
+      "error": "Información insuficiente"
+    },
+    "110": {
+      "error": "Información insuficiente"
+    },
+    "129": {
+      "calories": 155,
+      "description": "100 g de huevo duro",
+      "assumptions": [
+        "Se asume un huevo de gallina entero, cocido sin agregado de grasas ni sal."
+      ],
+      "estimated": false,
+      "proteinG": 12.6,
+      "carbsG": 1.1,
+      "fatG": 10.6
+    },
+    "133": {
+      "error": "Información insuficiente"
+    },
+    "136": {
+      "error": "Información insuficiente"
+    }
+  },
+  "interpretations": {
+    "1": {
+      "reply": "Preparé el registro para tu almuerzo de hoy con la milanesa, el puré, la manzana y las nueces. Revisalo y confirmalo cuando quieras.",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Milanesa con puré, manzana y nueces",
+            "type": "Almuerzo",
+            "calories": 780,
+            "time": "13:00",
+            "details": "Milanesa con puré, una manzana chica y un puñado de nueces.",
+            "proteinG": 32.5,
+            "carbsG": 75,
+            "fatG": 38
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    },
+    "5": {
+      "reply": "Te propongo este registro para el almuerzo de hoy con los ingredientes que mencionaste.",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Huevos, tostada, manzana y nueces",
+            "type": "Almuerzo",
+            "calories": 380,
+            "time": "12:00",
+            "details": "Dos huevos, una tostada, una manzana chica y un puñado de nueces.",
+            "proteinG": 16,
+            "carbsG": 35,
+            "fatG": 20
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    },
+    "9": {
+      "reply": "Preparé el registro para tu banana de 100 gramos al mediodía. Para la manzana y las nueces, ¿las comiste en esa misma comida o en otro momento, y a qué hora?",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Banana de 100 gramos",
+            "type": "Almuerzo",
+            "calories": 89,
+            "time": "13:00",
+            "details": "100 gramos",
+            "proteinG": 1.1,
+            "carbsG": 22.8,
+            "fatG": 0.3
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    },
+    "13": {
+      "reply": "Preparé el registro para tu almuerzo de hoy con el café, las medialunas, la manzana y las nueces.",
+      "actions": [
+        {
+          "type": "add_meal",
+          "payload": {
+            "dateStr": "2026-12-16",
+            "name": "Café con medialunas, manzana y nueces",
+            "type": "Almuerzo",
+            "calories": 420,
+            "time": "12:00",
+            "details": "Café, 2 medialunas, manzana chica y puñado de nueces",
+            "proteinG": 6.5,
+            "carbsG": 55,
+            "fatG": 18
+          },
+          "estimated": true
+        }
+      ],
+      "presentation": "none"
+    }
+  }
+}

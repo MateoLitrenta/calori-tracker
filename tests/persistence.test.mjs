@@ -54,6 +54,13 @@ test('new-user default is persisted; saved activity survives fresh fetches', asy
   assert.equal((await fetchUserData('test-user')).onboarding_completed, false);
 });
 
+test('ONB.1 an existing profile with prior measurements bypasses a stale false flag without any write', async () => {
+  row = { id: 'test-user', age: 42, height_cm: 180, weight_kg: 75, onboarding_completed: false };
+  const before = { ...row };
+  assert.equal((await fetchUserData('test-user')).onboarding_completed, true);
+  assert.deepEqual(row, before);
+});
+
 test('legacy/invalid values load safely; failed saves reject', async () => {
   row = { id: 'test-user', activity_level: 'unknown' };
   assert.equal((await fetchUserData('test-user')).activity, 'Sedentario');

@@ -16,6 +16,8 @@ export interface MealEntry extends MealMacros {
 }
 
 export interface WorkoutEntry {
+  /** Confirmed subset of this day's step counter. Never inferred from activity or duration. */
+  includedSteps?: number;
   id: string;
   activity: string;
   duration: number;
@@ -43,6 +45,9 @@ export interface DailyRecord {
 export type DailyRecordsMap = Record<string, DailyRecord>;
 
 export interface UserProfile {
+  targetStatus?: 'loading' | 'ready' | 'error';
+  estimatedMacrosWritable?: boolean;
+  targetHistory?: import('../utils/personalTargets.ts').Revision[];
   recordGeneration?: string;
   recordProtocol?: 'unavailable' | 'prepared' | 'atomic' | 'read_only';
   mealMacrosWritable?: boolean;

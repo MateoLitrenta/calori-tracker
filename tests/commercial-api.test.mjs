@@ -55,6 +55,7 @@ function setup(t) {
             ...buckets, nextDailyReset: day + 'T00:00:00Z', nextMonthlyReset: day + 'T00:00:00Z',
           } });
         }
+        case 'claim_dictation_turn': return Response.json(mock.claim(params));
         case 'reserve_commercial_ai': mock.reserves.push(params); return Response.json(mock.reserve(params));
         case 'settle_commercial_ai': {
           mock.settlements.push(params);
@@ -202,7 +203,7 @@ test('Pro cannot request 14-day analysis, expose previous-window details or supp
   assert.equal(mock.calls.length, 1);
 });
 
-test('one commercial charge covers a technical reattempt and a replay never contacts Gemini', async t => {
+test('one reservation is released for a redundant question and a replay never contacts Gemini', async t => {
   const mock = setup(t);
   mock.entitlements = pro;
   mock.provider = () => answer(mock.calls.length === 1
@@ -211,15 +212,16 @@ test('one commercial charge covers a technical reattempt and a replay never cont
   const operation = randomUUID();
   assert.equal((await mock.request(request, operation)).status, 200);
   assert.equal(mock.reserves.length, 1);
-  assert.equal(mock.calls.length, 2);
-  assert.equal(mock.technicalAttempts, 2);
+  assert.equal(mock.calls.length, 1);
+  assert.equal(mock.technicalAttempts, 1);
   assert.equal(mock.settlements.length, 1);
+  assert.equal(mock.settlements[0].p_usable_result,false);
   assert.equal(mock.logs[0].commercialRequests, 1);
-  assert.equal(mock.logs[0].providerAttempts.length, 2);
+  assert.equal(mock.logs[0].providerAttempts.length, 1);
   mock.reserve = () => ({ outcome: 'duplicate' });
   assert.equal((await mock.request(request, operation)).status, 409);
   assert.equal(mock.reserves[0].p_fingerprint, mock.reserves[1].p_fingerprint);
-  assert.equal(mock.calls.length, 2);
+  assert.equal(mock.calls.length, 1);
 });
 
 test('unusable output releases the charge and lost settlement ACK can be retried by ID', async t => {
@@ -234,4 +236,52 @@ test('unusable output releases the charge and lost settlement ACK can be retried
   assert.equal((await mock.request(meal)).status, 200);
   assert.deepEqual(mock.settlements[1], mock.settlements[2]);
   assert.equal(mock.calls.length, 2);
+});
+
+test('the paid voice continuation respects owner, replay and per-attempt telemetry without another debit', async t => {
+  const mock = setup(t);
+  mock.entitlements = pro;
+  const dictationId = randomUUID();
+  let claims = 0;
+  mock.claim = params => {
+    assert.equal(params.p_operation_id, dictationId);
+    return { outcome: ++claims === 1 ? 'claimed' : 'duplicate' };
+  };
+  const body = { ...conversation('Anotame una banana'), dictationId };
+  const clarification = await (await mock.request(body)).json();
+  assert.equal(clarification.pendingDictation, true);
+  assert.equal(claims,0);
+  body.messages.push({role:'bot',text:clarification.reply},{role:'user',text:'12:30'});
+  mock.provider = () => answer({reply:'Revisá tu propuesta.',actions:[{type:'add_meal',estimated:true,
+    payload:{dateStr:day,type:'Almuerzo',name:'Banana',calories:89,time:'12:30'}}]});
+  assert.equal((await mock.request(body)).status,200);
+  assert.equal((await mock.request(body)).status,409);
+  assert.equal(mock.calls.length,1);
+  assert.equal(mock.reserves.length,0);
+  assert.equal(mock.settlements.length,0);
+  assert.equal(mock.logs[1].tokens.total,112);
+});
+
+test('insufficient food is a recoverable non-chargeable result with measured provider cost', async t => {
+  const mock = setup(t);
+  mock.provider = () => answer({error:'Información insuficiente'});
+  assert.deepEqual(await (await mock.request({...meal,attachment:{kind:'image',mimeType:'image/jpeg',data:'YWJj'}})).json(),
+    {status:'insufficient_food'});
+  assert.equal(mock.settlements[0].p_usable_result,false);
+  assert.equal(mock.logs[0].providerAttempts[0].estimatedCostNanoUsd,60000);
+});
+
+test('a rejected recommendation releases exactly once and keeps provider usage',async t=>{
+  const m=setup(t);m.entitlements=pro;
+  m.provider=()=>answer({reply:'I saved your plan.',actions:[],interpretation:{primary:'recommend'}});
+  const body=conversation('Can you suggest a strength routine?','en');
+  const operation=randomUUID();
+  const output=await (await m.request(body,operation)).json();
+  assert.doesNotMatch(output.reply,/I saved/);
+  assert.equal(m.settlements.length,1);
+  assert.equal(m.settlements[0].p_usable_result,false);
+  assert.equal(m.logs[0].providerAttempts.length,1);
+  m.reserve=()=>({outcome:'duplicate'});
+  assert.equal((await m.request(body,operation)).status,409);
+  assert.equal(m.calls.length,1);
 });

@@ -369,4 +369,12 @@ grant execute on function public.calori_begin_account_deletion(uuid, uuid, text,
   public.calori_prepare_account_deletion(uuid, text), public.calori_finish_account_deletion(uuid, text)
   to service_role;
 
+-- Commercial proposal 018 can also be installed before this laboratory.
+do $$
+begin
+  if to_regprocedure('commercial_private.install_native_deletion_fence()') is not null then
+    perform commercial_private.install_native_deletion_fence();
+  end if;
+end
+$$;
 commit;

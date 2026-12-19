@@ -27,6 +27,8 @@ import './FitnessSystem.css';
 import './components/NavigationGlass.css';
 
 const HomeView = lazy(() => import('./components/HomeView'));
+const RegistrationEntry = lazy(() => import('./components/RegistrationEntry'));
+const RegistrationGate = lazy(() => import('./components/RegistrationGate'));
 const AccountDeletionRecovery = lazy(() => import('./components/AccountDeletionControl.tsx'));
 const loadChatView = () => import('./components/ChatView');
 const loadChartsView = () => import('./components/ChartsView');
@@ -50,7 +52,7 @@ declare const __CALORI_PREVIEW_COMMIT__: string;
 function App() {
   const mobileEnvironment = getMobileEnvironment();
   const mobile = mobileEnvironment !== null;
-  const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, signOut, coachConversations } = useAppStore();
+  const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, registration, finishRegistration, signOut, coachConversations } = useAppStore();
   const [activeTab, setActiveTab] = useState<Tab>('home');
   // Presentation context only: no records, drafts or credentials are persisted.
   const [homeContext, setHomeContext] = useState<{ ownerId: string; value: HomeViewState } | null>(null);
@@ -87,8 +89,10 @@ function App() {
     },
   }), [userId]);
   const profileReady = !!user && activeProfile?.user_id === user.id;
-  const route = resolveEntryRoute(path, !!user, activeProfile?.onboarding_completed, mobile);
-  const commercialOwner = !loading && profileReady && route === '/app' ? userId : null;
+  const entryPath = !user && mobile && path === '/' ? '/register' : path;
+  const route = resolveEntryRoute(entryPath, !!user, activeProfile?.onboarding_completed, mobile);
+  const resolvingRegistration = typeof user?.user_metadata?.onb1 === 'string' && registration?.owner !== userId;
+  const commercialOwner = !loading && !resolvingRegistration && profileReady && route === '/app' ? userId : null;
   const commercialResource = useCommercialStatus(commercialOwner);
   const openPlans = useCallback(() => setPlansOwner(commercialOwner), [commercialOwner]);
   const closePlans = useCallback(() => setPlansOwner(null), []);
@@ -214,8 +218,10 @@ function App() {
   if (!user) {
     return <><Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} />
       <Suspense fallback={null}><AccountDeletionRecovery key="signed-out-deletion" recoveryOnly owner={null} language={language} /></Suspense>
-      {route === '/login' || route === '/register'
-        ? <AuthModal key={route} presentation="page" initialMode={route === '/login' ? 'login' : 'register'}
+      {route === '/register'
+        ? <Suspense fallback={<p role="status">{copy.shell.loadingSession}</p>}><RegistrationEntry onLogin={() => navigate('/login')} /></Suspense>
+        : route === '/login'
+        ? <AuthModal key={route} presentation="page" initialMode="login"
           onClose={() => navigate(mobile ? '/login' : '/')} onModeChange={mode => navigate(mode === 'login' ? '/login' : '/register')} />
         : <LandingPage onNavigate={navigate} />}
     </>;
@@ -230,6 +236,14 @@ function App() {
         <SignOutButton key={user.id} language={language} className="auth-secondary p-3 min-h-11" signOut={signOut}>{access[language].signOut.action}</SignOutButton>
       </div>
     </main>;
+  }
+
+  if (!loading && profileReady && resolvingRegistration) {
+    return <><Toaster position="bottom-right" />
+      <Suspense fallback={<p role="status">{copy.shell.loadingSession}</p>}>
+        <RegistrationGate key={user.id} owner={user.id} />
+      </Suspense>
+    </>;
   }
 
   if (!loading && profileReady && activeProfile && route === '/onboarding') {
@@ -274,6 +288,16 @@ function App() {
             ) : (
               <Suspense fallback={tabSkeleton}>
                 <RestoreTabScroll key={`${userId}:${activeTab}`} onReady={restoreTabScroll}>
+                  {activeTab === 'home' && registration?.welcome && (
+                    <aside className="mb-4 flex items-center gap-3 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3">
+                      <p role="status" className="flex-1 break-words">
+                        <strong>{language === 'en' ? 'Welcome to CALORI' : '¡Hola'}, {activeProfile.name}!</strong>{' '}
+                        {language === 'en' ? 'Let’s log your first meal.' : 'Empecemos registrando tu primera comida.'}
+                      </p>
+                      <button type="button" aria-label={language === 'en' ? 'Close' : 'Cerrar'} className="min-h-11 min-w-11"
+                        onClick={() => finishRegistration(user.id, registration.preferences)}>×</button>
+                    </aside>
+                  )}
                   {activeTab === 'home' && <HomeView key={user.id} activeProfile={activeProfile} updateRecord={updateRecord} habitDrafts={habitDrafts}
                     viewState={homeContext?.ownerId === user.id ? homeContext.value : undefined}
                     onViewStateChange={value => setHomeContext({ ownerId: user.id, value })}

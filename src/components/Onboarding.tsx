@@ -47,7 +47,7 @@ function validateDraft(draft: ProfileDraft): FieldErrors {
   const errors: FieldErrors = {};
   if (!draft.name.trim()) errors.name = true;
   const age = Number(draft.age);
-  if (!draft.age.trim() || !Number.isFinite(age) || age <= 0 || !Number.isInteger(age)) {
+  if (!draft.age.trim() || !Number.isFinite(age) || age < 18 || age > 120 || !Number.isInteger(age)) {
     errors.age = true;
   }
   if (draft.sex !== 'Masculino' && draft.sex !== 'Femenino') errors.sex = true;
@@ -201,7 +201,7 @@ export default function Onboarding({ profile, onComplete, onSignOut }: Onboardin
                 </div>
                 <div className="onboarding-field">
                   <label htmlFor="onboarding-age">{copy.fields.age} <span>({copy.years})</span></label>
-                  <input id="onboarding-age" name="age" type="number" inputMode="numeric" min="1" step="1" required
+                  <input id="onboarding-age" name="age" type="number" inputMode="numeric" min="18" max="120" step="1" required
                     value={draft.age} onChange={(event) => updateField('age', event.target.value)} placeholder="25"
                     aria-invalid={Boolean(errors.age)} aria-describedby={errors.age ? 'onboarding-age-error' : undefined} />
                   {errors.age && <p className="onboarding-field-error" id="onboarding-age-error">{copy.fieldErrors.age}</p>}

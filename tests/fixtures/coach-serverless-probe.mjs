@@ -182,7 +182,7 @@ try {
   const serialized = JSON.stringify(result);
   for (const [index, parts] of [
     [{ text: serialized }],
-    [{ text: '{"reply":"Respuesta sintética."}' }],
+    [{ text: '{"reply":"Respuesta sintética.","actions":null}' }],
     [{ text: serialized.slice(0, 15) }, { text: serialized.slice(15) }],
   ].entries()) {
     providerOverride = { candidates: [{ finishReason: 'STOP', content: { parts } }],
@@ -357,7 +357,7 @@ try {
   const beforeMigration = modelCalls, quotaBeforeMigration = quotaCalls;
   for (const [body, expected] of migrationCases) {
     expectedMode = body.mode || 'chat';
-    const serialized = JSON.stringify(expected);
+    const serialized = JSON.stringify(body.attachment && body.mode==='estimate' ? {...expected,quantityEvidence:'visible'} : expected);
     providerOverride = { candidates: [{ content: { parts: [
       { thought: true, text: 'synthetic_private_reasoning', thoughtSignature: 'synthetic_private_signature' },
       { text: serialized.slice(0, 10) }, { text: serialized.slice(10) },

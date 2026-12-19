@@ -33,7 +33,9 @@ export async function stageAndroidBeta(root, plan) {
     server: { hostname: 'localhost', androidScheme: 'https', cleartext: false },
     android: { allowMixedContent: false },
   }));
-  await symlink(join(root, 'node_modules'), join(stage, 'node_modules'), 'dir');
+  // A directory junction works on Windows without elevated symlink privileges.
+  await symlink(join(root, 'node_modules'), join(stage, 'node_modules'),
+    process.platform === 'win32' ? 'junction' : 'dir');
   return stage;
 }
 

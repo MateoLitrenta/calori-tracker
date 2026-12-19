@@ -12,6 +12,22 @@ html[data-calori-native], html[data-calori-native] body {
   overflow: hidden;
 }
 
+.native-legal[open] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  margin: 0;
+  border: 0;
+  background: #fff;
+  color: #1f2937;
+}
+.native-legal button { min-height: 48px; padding: 0 24px; align-self: flex-end; font-weight: 600; }
+.native-legal iframe { width: 100%; min-height: 0; flex: 1; border: 0; }
+
 /* Keep the header outside the keyboard's scrollport. The full card scrolls as one unit. */
 [data-calori-native] .auth-page {
   display: flex;

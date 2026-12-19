@@ -14,6 +14,9 @@ import { nativePhotoMessage } from '../i18n/nativePhoto.ts';
 import UserAvatar from './UserAvatar';
 import ViewSkeleton from './ViewSkeleton';
 import ProfileAchievements from './ProfileAchievements';
+import PersonalTargets from './PersonalTargets';
+import RegistrationSummary from './RegistrationPreferences';
+import MemoryPanel from './MemoryPanel';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import SignOutButton from './SignOutButton';
 import AccountDeletionControl from './AccountDeletionControl.tsx';
@@ -42,7 +45,7 @@ type PhotoAction = 'choose' | 'save' | 'remove';
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
-  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets, registration } = useAppStore();
   const { theme, setTheme } = useTheme();
   const beta = getMobileEnvironment()?.channel === 'beta';
   const commercial = useCommercialExperience();
@@ -241,7 +244,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
     const nextWeight = measurements.weight === undefined ? weight : parseDecimalInput(measurements.weight);
     const nextHeight = measurements.height === undefined ? height : parseDecimalInput(measurements.height);
     const error: FieldError | null = !name ? 'name'
-      : !Number.isInteger(age) || age < 1 || age > 120 ? 'age'
+      : !Number.isInteger(age) || age < 18 || age > 120 ? 'age'
         : !Number.isFinite(nextWeight) || nextWeight < 20 || nextWeight > 300 ? 'weight'
           : !Number.isFinite(nextHeight) || nextHeight < 50 || nextHeight > 250 ? 'height' : null;
     setInvalidField(error);
@@ -537,7 +540,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
                 </select>
               </label>
               <label className="profile-field">{copy.personal.age}
-                <input name="age" required type="number" min="1" max="120" value={age} onChange={e => change('age', Number(e.target.value))}
+                <input name="age" required type="number" min="18" max="120" value={age} onChange={e => change('age', Number(e.target.value))}
                   aria-invalid={invalidField === 'age' || undefined} aria-describedby={invalidField === 'age' ? 'profile-field-error' : undefined} />
               </label>
               <div className="profile-weight-field">
@@ -582,6 +585,8 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
         </div>
       </section>
 
+      {registration?.preferences && <RegistrationSummary preferences={registration.preferences} language={language} />}
+
       <section className="profile-panel profile-main-goal" aria-labelledby="profile-main-goal-heading" data-editing={editingGoal}>
         <h2 id="profile-main-goal-heading" className="profile-section-title"><Target size={22} aria-hidden="true" /> {copy.energy.goal}</h2>
         {goalDraft === undefined ? (
@@ -621,7 +626,9 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
         )}
       </section>
 
-      <ProfileAchievements key={user.id} userId={user.id} language={language} />
+    <PersonalTargets key={'targets-' + user.id} profile={activeProfile} language={language} save={saveTargets} />
+    <MemoryPanel key={'memory-' + user.id} owner={user.id} language={language} />
+    <ProfileAchievements key={user.id} userId={user.id} language={language} />
 
       {commercial && <SubscriptionProfile resource={commercial.resource} userId={user.id} language={language} onOpenPlans={commercial.openPlans} />}
 
