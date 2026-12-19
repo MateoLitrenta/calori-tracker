@@ -1,5 +1,6 @@
 # Estado actual de Calori
 
+
 ## NUT.2 · Confiabilidad del motor nutricional
 
 Sobre el Draft #173 en `668c0fc`. ONB.1 y su adaptación responsive cuentan con aprobación visual del propietario. [Correcciones y pruebas de NUT.2](nut2-reliability.md) unifican el cálculo diario, protegen la lectura de metas, distinguen datos incompletos y corrigen consultas deterministas del Coach. Las propuestas de perfil histórico, procedencia de macros y lectura por titular se ensayan únicamente en bases descartables. Antes de promoverlas falta revisión y autorización independiente. [Decisiones de fórmulas](nut2-decisions.md) pendientes, sin cambiar coeficientes, activar otros modelos ni desplegar.
@@ -57,6 +58,63 @@ El PR #142 se integró en `60599aa2a7240343602a5b8fc5ad05f3a7feb88e`. El desplie
 La prueba física aprobada en el Samsung SM-A055M con Android 15 utilizó el APK firmado de `206edb6746ca0738a024072dea9053cfdc3d99f6`. Se verificaron instalación y apertura, acceso y persistencia de sesión, comida manual y Datos, objetivos, Coach y código de barras sintéticos, cámara y galería, aislamiento A/B y estado comercial desactivado. La evidencia se conserva en el archivo privado del ensayo. En el HEAD aprobado `5b1dcd2d871c2f41b7b84c7ee820c29d1b59a203` aprobaron Android, iOS Simulator, el contrato de distribución y el ensayo de esquema. Los dos hallazgos de interfaz siguen pendientes para el lanzamiento. [CI móvil](https://github.com/MateoLitrenta/calori-tracker/actions/runs/49193348487) · [CI de esquema](https://github.com/MateoLitrenta/calori-tracker/actions/runs/49193348517) · [Lista de arreglos](plan-visual-y-nutricion.md#arreglos-previos-al-lanzamiento-en-android)
 
 El canal Android Beta interno queda limitado a `app.caloritracker.beta`, `https://api-beta.caloritracker.app` y Supabase Staging `lydxhwudfbfpcgftvrkp`. El canal móvil de Production y las ventas siguen desactivados. App Links, confirmación de correo y recuperación con PKCE se mantienen pendientes de revisión y autorización independiente. [Retornos PKCE y controles](mobile-beta-auth-8d4c.md)
+
+## 7C.3 · Upgrade mensual de Paddle Sandbox · 2E.7
+
+El 15/12/2026 se completó un único cambio de Pro mensual v1 a Ultra mensual v2 en Sandbox. El proveedor capturó USD 4,41. La copia local liquidó mediante adaptación privada después del bloqueo de #162. Se mantuvieron dos pagos anteriores, UUID comercial, consumo y vencimiento del 05/01/2027 a las 18:47 UTC. El canal temporal quedó cerrado. No repetir la operación.
+
+La regresión de 2E.7 reproduce automáticamente la evidencia saneada con precios de prueba y firmas locales, bandeja reiniciada, propuestas 001–016 en PGlite y transporte simulado. La corrección permanente no se ha ejecutado contra el proveedor. Ventas desactivadas. [Evidencia, controles e integración propuesta](commercial-convergence-7c3-7d.md#cierre-mensual-2e7)
+
+## Convergencia comercial · 7C.3 y 7D
+
+La línea de referencia es #155 → #156 → #157 → #158 → #160, verificada en `a82b7ae3910af4d891574e2886ae054cde0c090b` antes de la convergencia. La Terminal mensual recupera de #159 la aceptación explícita del importe y la consulta privada de estado mediante los handlers de #156/#157. Paddle conserva una sola reserva, un único PATCH y la propuesta 016 de #157. El catálogo sintético usa fechas reproducibles y los volúmenes y respaldos privados conservan su custodia. [Auditoría, dependencias y retoma entre equipos](commercial-convergence-7c3-7d.md)
+
+## 7D.2 · Suscripciones nativas y derechos multiplataforma
+
+La [propuesta 018](../supabase/proposals/commercial-v7-a/018_native_subscriptions.sql) ensaya con datos sintéticos los ocho mapeos Apple/Google, la continuidad de cobertura y consumo, la revisión de cobros incompatibles y el bloqueo de eliminación. El estado autenticado sigue usando el resolver de 001. No hay compras, productos publicados, SDK ni integración HTTP nativa. [Modelo, límites y retoma de RevenueCat](native-subscriptions-7d2.md)
+
+## 7D.1 · Identidad comercial de Calori
+
+La [propuesta 017](../supabase/proposals/commercial-v7-a/017_commercial_identity.sql) conserva los UUID históricos y permite resolver la identidad antes de vincular un proveedor. Sólo se ensayó con datos descartables. El endpoint de inscripción está restringido al laboratorio privado y el estado comercial sigue siendo de lectura. No se activaron compras nativas. [Diseño, pruebas y próxima etapa](commercial-identity-7d1.md)
+
+Para el ensayo mensual en la Mac, usar el candidato de convergencia aprobado y una copia Paddle con propuestas hasta 016. Usar otra copia para los ensayos de 7D.1 y 7D.2. [Orden de propuestas](commercial-convergence-7c3-7d.md#resultado-de-la-comparación)
+
+## 7C.3 · Fase 2D · Upgrade de Sandbox bajo autorización individual
+
+El laboratorio local incorpora una reserva de envío único y liquidación por evidencia firmada. [016](../supabase/proposals/commercial-v7-a/016_paddle_sandbox_upgrades.sql) sólo se ensayó en bases descartables. El transporte se probó con HTTP simulado. La copia privada, la cotización integrada de 2C, la escritura mensual, el webhook alojado y RevenueCat requieren verificaciones y autorizaciones separadas en la Mac. [Procedimiento de 2D](paddle-sandbox-upgrades-7c3-fase2d.md)
+
+## 7C.3 · Fase 2C · Cotizaciones en el laboratorio privado
+
+El servicio ya puede seleccionar el transporte de preview de Paddle Sandbox con ventas cerradas. Se probó con HTTP simulado y datos descartables. Falta comprobar el mapeo Ultra mensual v2 y autorizar el ensayo integrado de la Mac. La confirmación y liquidación reales siguen bloqueadas. [Procedimiento y límites](paddle-sandbox-quotes-7c3-fase2c.md)
+
+## Etapa 7C.3 · Compatibilidad local con el preview de Paddle Sandbox
+
+La Fase 2A verificó un preview mensual real con dos GET canónicos idénticos. La Fase 2B prepara regresiones locales para validar la identidad del preview sin `data.id` y conciliar la línea de crédito con cantidad negativa. La API comercial desplegada conserva la simulación. El preview anual y la ejecución mensual real requieren decisiones y autorizaciones propias. [Evidencia, límites y continuidad](paddle-preview-compat-7c3-fase2b.md)
+
+## Etapa 7C.3D.3 · Facturación y cobertura tras un upgrade
+
+La propuesta 015 permite que la cotización lea el ciclo de Paddle junto con la cobertura efectiva y el historial de precios. Mi suscripción vuelve a proyectar un cambio al final del período tras un upgrade simulado asentado, incluso si ambos intervalos empezaron en fechas distintas. La ejecución de cambios diferidos sigue pendiente de certificar el comportamiento real de Paddle. La retoma en la Mac distingue la lectura histórica autorizada de previews y acciones que requieren aprobación propia. [Matriz y retoma comercial](paddle-billing-cycle-7c3d3.md) · [Hallazgo pendiente de Perfil](plan-visual-y-nutricion.md#arreglos-previos-al-lanzamiento-en-web)
+
+## Etapa 7C.3D.2 · Confirmación y liquidación de upgrades simulados
+
+La propuesta 014 registra una intención idempotente para pasar de Pro a Ultra en el mismo intervalo. La liquidación simulada pasa por el webhook firmado y conserva el vencimiento, el pago histórico, el UUID comercial y las cuotas ya usadas. Mi suscripción distingue procesamiento, pendiente, fallo, cotización cambiada y liquidación asentada. La ejecución permanece limitada al laboratorio. [Procedimiento y validación pendiente en Paddle Sandbox](paddle-upgrade-settlement-7c3d2.md)
+
+## Etapa 7C.3D.1 · Cotización de cambios de suscripción
+
+El laboratorio de cotizaciones resuelve el vínculo comercial y los precios versionados con la propuesta 013 de solo lectura. Mi suscripción distingue una vista previa simulada con prorrateo de una proyección de cambio al renovar. El consumo se conserva y la confirmación permanece deshabilitada. La verificación contra Paddle Sandbox real requiere autorización independiente. [Contrato, pruebas y retoma](paddle-subscription-quotes-7c3d1.md)
+
+## Etapa 7C.3C · Disputas, contracargos y reversos de cobertura
+
+La propuesta comercial 012 registra las decisiones sobre ajustes en el laboratorio Sandbox y permite restaurar el período original cuando se confirma un reverso y la cobertura conserva vigencia. El conciliador informa la evidencia y las razones que impiden una restauración. La validación en Windows utiliza datos sintéticos y bases descartables. La consulta en Paddle Sandbox real sigue reservada a la retoma autorizada desde macOS. [Matriz y procedimiento](paddle-disputes-7c3c.md)
+
+## Etapa 7C.3B · Continuidad local de la conciliación Paddle Sandbox
+
+El ejecutor de Windows y macOS conserva el progreso privado de una cuenta sintética, relee un tramo solapado y confirma cada ventana completa. Una lectura parcial conserva el punto confirmado y los hallazgos abiertos quedan disponibles para revisión manual. El ensayo real de dos cuentas y una hora en Paddle Sandbox está autorizado para la Mac una vez verificada la copia comercial y preparada la clave dedicada de sólo lectura. En Windows quedaron pendientes la ubicación de un respaldo comercial verificable y la inspección de los volúmenes de Docker. [Procedimiento de retoma y alcance del ensayo](paddle-reconciliation-continuity-7c3b.md)
+
+## Etapa 7C.3A · Informe de conciliación Paddle Sandbox
+
+El conciliador coteja el historial de una cuenta sintética en el laboratorio local con lecturas acotadas de Paddle Sandbox. Informa diferencias de eventos, pagos, cobertura, catálogo, ajustes y la asociación local con RevenueCat. La propuesta 011 agrega sólo una consulta de lectura. El informe no aplica reparaciones. La política de cambios de plan ya fue aprobada y queda para una entrega posterior, con los cambios diferidos sujetos al ensayo de fechas e importes en Paddle. [Guía de ejecución y continuidad](paddle-reconciliation-report-7c3a.md)
+
 
 ## Etapa 8D.5A · Firma interna Android
 

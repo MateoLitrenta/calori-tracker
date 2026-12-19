@@ -53,9 +53,11 @@ export function paddleObject(value: unknown): Record<string, unknown> {
 
 export class PaddleRequestError extends Error {
   readonly status: number;
-  constructor(status: number) {
+  readonly retryAfter?: string;
+  constructor(status: number, retryAfter?: string) {
     super('Paddle request failed');
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 
   get definiteProviderRejection() {
@@ -64,7 +66,7 @@ export class PaddleRequestError extends Error {
   }
 }
 
-async function paddleData(config: PaddleSandboxConfig, path: string, init: RequestInit = {}) {
+async function paddleEnvelope(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init: RequestInit = {}, timeoutMs = 3500) {
   // The API key is only sent to the pinned Sandbox origin, without redirects.
   if (!path.startsWith('/') || new URL(path, sandboxAPI).origin !== sandboxAPI) throw new PaddleRequestError(0);
   try {
@@ -72,17 +74,27 @@ async function paddleData(config: PaddleSandboxConfig, path: string, init: Reque
       ...init,
       headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json', 'Paddle-Version': '1' },
       cache: 'no-store', redirect: 'error',
-    }, 3500, 'paddle');
-    if (!response.ok) throw new PaddleRequestError(response.status);
-    return (paddleObject(data).data);
+    }, timeoutMs, 'paddle');
+    if (!response.ok) {
+      throw new PaddleRequestError(response.status, response.status === 429 ? response.headers.get('Retry-After') ?? undefined : undefined);
+    }
+    return paddleObject(data);
   } catch (error) {
     if (error instanceof PaddleRequestError) throw error;
     throw new PaddleRequestError(0);
   }
 }
 
-export async function paddleRequest(config: PaddleSandboxConfig, path: string, init?: RequestInit) {
-  const value = paddleObject(await paddleData(config, path, init));
+export async function paddleReadEnvelope(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string) {
+  return paddleEnvelope(config, path, { method: 'GET' });
+}
+
+async function paddleData(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init?: RequestInit, timeoutMs?: number) {
+  return (await paddleEnvelope(config, path, init, timeoutMs)).data;
+}
+
+export async function paddleRequest(config: Pick<PaddleSandboxConfig, 'apiKey'>, path: string, init?: RequestInit, timeoutMs?: number) {
+  const value = paddleObject(await paddleData(config, path, init, timeoutMs));
   if (!Object.keys(value).length) throw new PaddleRequestError(0);
   return value;
 }
@@ -117,6 +129,8 @@ const errors = {
   paddle_checkout_pending: ['Hay un checkout pendiente para tu cuenta.', 'Your account has a pending checkout.'],
   paddle_subscription_exists: ['Ya tenés una suscripción vigente.', 'You already have a current subscription.'],
   paddle_portal_unavailable: ['El portal de prueba no está disponible para tu cuenta.', 'The test portal is unavailable for your account.'],
+  paddle_quote_unavailable: ['La cotización de prueba no está disponible.', 'The test quote is unavailable.'],
+  paddle_upgrade_unavailable: ['El cambio de prueba no está disponible.', 'The test upgrade is unavailable.'],
 } as const;
 
 type PaddleErrorCode = keyof typeof errors;
@@ -142,7 +156,7 @@ export async function authorizePaddleRequest(request: Request) {
   return { config, userId: await authenticateAIRequest(request) };
 }
 
-export async function readCheckoutSelection(request: Request) {
+export async function readPaddleSelectionBody(request: Request, fields: readonly string[] = ['plan', 'interval']) {
   if (request.headers.get('Content-Type')?.split(';', 1)[0].trim() !== 'application/json' ||
     !request.body) throw paddleError('invalid_request', 400);
   const reader = request.body.getReader();
@@ -160,9 +174,18 @@ export async function readCheckoutSelection(request: Request) {
       offset += chunk.value.byteLength;
     }
     const value = paddleObject(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.subarray(0, offset))));
-    if (Object.keys(value).length !== 2 || (value.plan !== 'pro' && value.plan !== 'ultra') ||
-      (value.interval !== 'month' && value.interval !== 'year')) throw paddleError('invalid_request', 400);
-    return { plan: value.plan, interval: value.interval } as const;
+    if (Object.keys(value).length !== fields.length || !fields.every(field => Object.hasOwn(value, field))) {
+      throw paddleError('invalid_request', 400);
+    }
+    return value;
   } catch { throw paddleError('invalid_request', 400); }
   finally { reader.releaseLock(); }
+}
+
+export async function readCheckoutSelection(request: Request) {
+  const { plan, interval } = await readPaddleSelectionBody(request);
+  if ((plan !== 'pro' && plan !== 'ultra') || (interval !== 'month' && interval !== 'year')) {
+    throw paddleError('invalid_request', 400);
+  }
+  return { plan, interval } as const;
 }

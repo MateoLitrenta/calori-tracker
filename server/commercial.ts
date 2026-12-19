@@ -33,6 +33,16 @@ async function rpc(name: string, parameters: Record<string, unknown>, language: 
   } catch { throw unavailable(language); }
 }
 
+// Called only after session verification. Keep the identifier out of status,
+// entitlement decisions, quota requests and provider-specific checkout input.
+export async function resolveCommercialIdentity(ownerId: string) {
+  if (!commercialSchemaReady()) throw unavailable('es');
+  const { appUserId } = await rpc('resolve_commercial_identity', { p_user_id: ownerId }, 'es');
+  if (typeof appUserId !== 'string' || !uuid.test(appUserId) || appUserId.toLowerCase() === ownerId.toLowerCase() ||
+    appUserId === '00000000-0000-0000-0000-000000000000') throw unavailable('es');
+  return { appUserId };
+}
+
 const limitKeys = ['daily','monthly','photoDaily','audioDaily','activeGoals'] as const;
 const capabilityKeys = ['coach','mealEstimate','workoutEstimate','dictation','goals'] as const;
 function validPlanShape(entry: Record<string, unknown>) {

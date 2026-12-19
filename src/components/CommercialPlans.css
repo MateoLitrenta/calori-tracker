@@ -253,6 +253,70 @@
 .commercial-plan-comparison th:first-child { inline-size: 41%; text-align: start; }
 .commercial-plan-usage-note { margin-block-start: 6px; }
 
+.commercial-quote {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+  padding: clamp(12px, 2cqi, 20px);
+  border: 1px solid var(--fit-rule);
+  border-radius: var(--commercial-edge);
+  background: var(--fit-surface);
+  color: var(--fit-ink);
+  overflow-wrap: anywhere;
+}
+
+.commercial-quote h3 {
+  scroll-margin-block: var(--commercial-inset);
+  font: italic 700 clamp(1.45rem, 2.65cqi, 2.05rem)/1.1 var(--fit-face);
+}
+
+.commercial-quote h3:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: 3px; }
+
+.commercial-quote dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .625rem .875rem;
+  margin: 0;
+}
+
+.commercial-quote dl > div { min-inline-size: 0; }
+.commercial-quote :is(dt, p) { font-size: .8125rem; line-height: 1.4; }
+.commercial-quote :is(dt, .commercial-quote-note, .commercial-quote-usage p) { color: var(--fit-quiet); }
+.commercial-quote dd { margin: 0; font-variant-numeric: tabular-nums; font-size: .875rem; font-weight: 650; }
+.commercial-quote-selection strong { display: block; }
+.commercial-quote-selection span { color: var(--fit-quiet); font-size: .8125rem; font-weight: 500; }
+.commercial-quote-source { padding: .5rem .75rem; border-radius: var(--shape-control); background: var(--fit-soft); }
+.commercial-quote [data-quote-field='dueTodayCents'] dd { color: var(--fit-accent); font-size: 1.1rem; }
+
+.commercial-quote-usage {
+  display: grid;
+  gap: .4rem;
+  padding-block-start: .625rem;
+  border-block-start: 1px solid var(--fit-rule);
+}
+
+.commercial-quote-usage h4 { font-size: .9rem; }
+.commercial-quote-usage ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .75rem;
+  margin: 0 0 .25rem;
+  padding: 0;
+  list-style: none;
+  color: var(--fit-ink);
+  font-size: .8125rem;
+}
+
+.commercial-quote-usage li { padding-inline-start: .4em; border-inline-start: 2px solid var(--fit-accent); }
+.commercial-quote-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.commercial-quote-upgrade-status {
+  padding: .5rem .75rem;
+  border-radius: var(--shape-control);
+  background: var(--fit-soft);
+  border-inline-start: 3px solid var(--fit-accent);
+}
+.commercial-quote-upgrade-status[data-upgrade-status='settled'] { border-inline-start-color: var(--fit-success); }
+
 .commercial-plan-inclusion { display: inline-grid; place-items: center; color: var(--fit-quiet); vertical-align: middle; }
 .commercial-plan-inclusion[data-included='true'] { color: var(--fit-success); }
 

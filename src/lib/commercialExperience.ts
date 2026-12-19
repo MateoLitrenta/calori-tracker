@@ -16,7 +16,14 @@ export const CommercialExperience = createContext<{
 export const useCommercialExperience = () => useContext(CommercialExperience);
 
 export function hasPaddleSandboxPortal(status: ActiveCommercialStatus) {
-  return status.paddleSandbox?.portal === true && status.entitlements.subscription?.source === 'web';
+  return status.paddleSandbox?.quote !== true && status.paddleSandbox?.portal === true && status.entitlements.subscription?.source === 'web';
+}
+
+export function hasPaddleSandboxQuote(status: ActiveCommercialStatus) {
+  if (status.paddleSandbox?.quote !== true) return false;
+  const { plan, subscription } = status.entitlements;
+  if (plan === 'free') return subscription === null || ['expired', 'cancelled', 'refunded'].includes(subscription.status);
+  return subscription?.source === 'web' && subscription.status === 'active' && subscription.plan === plan;
 }
 
 export function commercialIssueFrom(error: unknown, context: Context): CommercialIssue | null {

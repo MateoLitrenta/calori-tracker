@@ -1,7 +1,11 @@
 import { notifyCommercialStatusChanged } from '../lib/commercialStatusStore.ts';
 import { supabase } from '../lib/supabase.ts';
 import type { Language } from '../i18n/language.ts';
-import type { BillingPeriod, PlanId } from '../types/commercial.ts';
+import { commercialPlanOrder, type BillingPeriod, type PlanId } from '../types/commercial.ts';
+import type { CommercialQuote, CommercialQuoteSelection } from '../types/commercialQuote.ts';
+import type {
+  CommercialUpgradeDecision, CommercialUpgradeLookup, CommercialUpgradeReference,
+} from '../types/commercialUpgrade.ts';
 import { getMobileEnvironment, isNativePlatform } from '../lib/mobileEnvironment.ts';
 
 export type PaidPlan = Exclude<PlanId, 'free'>;
@@ -29,23 +33,125 @@ async function currentAccessToken(ownerId: string, signal: AbortSignal) {
   return session.access_token;
 }
 
-async function paddleAction(ownerId: string, action: 'checkout' | 'portal', body: object, signal: AbortSignal) {
-  // Native purchases belong to a later delivery; this laboratory build cannot open Paddle sales.
+async function paddleRequest(ownerId: string, path: string, signal: AbortSignal,
+  mutation?: { body: object; idempotencyKey?: string }) {
+  // Native purchases belong to a later delivery.
   if (getMobileEnvironment() || isNativePlatform()) throw new PaddleActionError('unavailable');
   const token = await currentAccessToken(ownerId, signal);
-  const response = await fetch(`/api/commercial/${action}`, {
-    method: 'POST', cache: 'no-store', signal,
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+  const response = await fetch('/api/commercial/' + path, {
+    method: mutation ? 'POST' : 'GET', cache: 'no-store', redirect: 'error', signal,
+    headers: { Authorization: 'Bearer ' + token, ...(mutation && { 'Content-Type': 'application/json' }),
+      ...(mutation?.idempotencyKey && { 'Idempotency-Key': mutation.idempotencyKey }) },
+    ...(mutation && { body: JSON.stringify(mutation.body) }),
   });
   const result = await response.json().catch(() => null);
   await currentAccessToken(ownerId, signal);
+  return { response, result };
+}
+
+async function paddleAction(ownerId: string, action: 'checkout' | 'portal' | 'quote', body: object, signal: AbortSignal,
+  language?: Language) {
+  const query = language ? `?lang=${language}` : '';
+  const { response, result } = await paddleRequest(ownerId, action + query, signal, { body });
   if (!response.ok) {
     const code: unknown = result?.error?.code ?? result?.code;
     throw new PaddleActionError(response.status === 401 ? 'session'
       : (typeof code === 'string' && Object.hasOwn(actionErrors, code) ? actionErrors[code] : undefined) ?? (action === 'portal' ? 'portal' : 'unavailable'));
   }
   return result;
+}
+
+export async function getPaddleSubscriptionQuote(ownerId: string, selection: CommercialQuoteSelection, language: Language,
+  signal: AbortSignal): Promise<CommercialQuote> {
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  const quote = await paddleAction(ownerId, 'quote', { plan: selection.plan, interval: selection.interval }, requestSignal, language);
+  if (quote?.status === 'unavailable' && ['same_selection', 'not_eligible', 'review_required'].includes(quote.reason)) return quote;
+  const validPreview = quote?.status === 'preview' && ['paddle_simulated', 'paddle_preview'].includes(quote.source)
+    && typeof quote.quoteToken === 'string' && quote.quoteToken.length > 0;
+  const validProjection = quote?.status === 'projection' && quote.source === 'policy';
+  const completeQuota = ['daily', 'monthly', 'photoDaily', 'audioDaily'].every(key => {
+    const bucket = quote?.quota?.[key];
+    return bucket && [bucket.used, bucket.projectedLimit].every(value => Number.isSafeInteger(value) && value >= 0);
+  });
+  if (!(validPreview || validProjection) || quote.target?.plan !== selection.plan || quote.target?.interval !== selection.interval
+    || quote.currency !== 'USD' || !commercialPlanOrder.includes(quote.current?.plan) || !quote.current?.capabilities
+    || !quote.target.capabilities || !quote.money || !completeQuota
+    || typeof quote.expiresAt !== 'string' || !Number.isFinite(Date.parse(quote.expiresAt))) {
+    throw new PaddleActionError('unavailable');
+  }
+  return quote;
+}
+
+const upgradeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const upgradeStates = ['requested', 'processing', 'pending', 'settled', 'failed', 'review_required'];
+const upgradeRejections = ['quote_expired', 'quote_changed', 'conflict', 'unavailable'];
+const upgradeStorageKey = (ownerId: string) => 'calori:paddle-upgrade:' + ownerId;
+
+export function readRememberedPaddleUpgrade(ownerId: string): CommercialUpgradeReference | null {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(upgradeStorageKey(ownerId)) ?? 'null');
+    if (value && typeof value.intentId === 'string' && upgradeId.test(value.intentId)
+      && (value.interval === 'month' || value.interval === 'year')) {
+      return { intentId: value.intentId, interval: value.interval };
+    }
+  } catch { /* Storage is optional. The server still applies idempotency. */ }
+  return null;
+}
+
+export function rememberPaddleUpgrade(ownerId: string, { intentId, interval }: CommercialUpgradeReference) {
+  try { window.sessionStorage.setItem(upgradeStorageKey(ownerId), JSON.stringify({ intentId, interval })); }
+  catch { /* Recovery can continue while the review is open. */ }
+}
+
+export function forgetPaddleUpgrade(ownerId: string, intentId: string) {
+  try {
+    if (readRememberedPaddleUpgrade(ownerId)?.intentId === intentId) window.sessionStorage.removeItem(upgradeStorageKey(ownerId));
+  } catch { /* Storage may no longer be available after sign-out. */ }
+}
+
+function parseUpgradeDecision(response: Response, result: unknown, expectedId: string | null): CommercialUpgradeDecision {
+  if (response.status === 401) throw new PaddleActionError('session');
+  if (result && typeof result === 'object' && 'status' in result && typeof result.status === 'string') {
+    if (response.ok && upgradeStates.includes(result.status) && 'intentId' in result && typeof result.intentId === 'string'
+      && upgradeId.test(result.intentId) && (expectedId === null || result.intentId === expectedId)) {
+      return result as CommercialUpgradeDecision;
+    }
+    if (upgradeRejections.includes(result.status)) return result as CommercialUpgradeDecision;
+  }
+  throw new PaddleActionError('unavailable');
+}
+
+function upgradeLookup(response: Response, result: unknown, intentId: string): CommercialUpgradeLookup {
+  if (response.status === 404 && result && typeof result === 'object' && 'status' in result && result.status === 'not_found'
+    && 'intentId' in result && result.intentId === intentId) return { status: 'not_found', intentId };
+  return parseUpgradeDecision(response, result, intentId);
+}
+
+export async function confirmPaddleUpgrade(ownerId: string, reference: CommercialUpgradeReference, quoteToken: string,
+  language: Language, signal: AbortSignal): Promise<CommercialUpgradeDecision> {
+  if (!upgradeId.test(reference.intentId) || !quoteToken) throw new PaddleActionError('unavailable');
+  const { response, result } = await paddleRequest(ownerId, `upgrade?lang=${language}`,
+    AbortSignal.any([signal, AbortSignal.timeout(15_000)]), {
+      body: { plan: 'ultra', interval: reference.interval, quoteToken }, idempotencyKey: reference.intentId,
+    });
+  return parseUpgradeDecision(response, result, null);
+}
+
+export async function getPaddleUpgradeStatus(ownerId: string, intentId: string, language: Language,
+  signal: AbortSignal): Promise<CommercialUpgradeLookup> {
+  if (!upgradeId.test(intentId)) throw new PaddleActionError('unavailable');
+  const query = new URLSearchParams({ lang: language, intentId });
+  const { response, result } = await paddleRequest(ownerId, 'upgrade?' + query,
+    AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+  return upgradeLookup(response, result, intentId);
+}
+
+export async function reconcilePaddleUpgrade(ownerId: string, intentId: string, language: Language,
+  signal: AbortSignal): Promise<CommercialUpgradeLookup> {
+  if (!upgradeId.test(intentId)) throw new PaddleActionError('unavailable');
+  const { response, result } = await paddleRequest(ownerId, `upgrade/reconcile?lang=${language}`,
+    AbortSignal.any([signal, AbortSignal.timeout(10_000)]), { body: { intentId } });
+  return upgradeLookup(response, result, intentId);
 }
 
 const sandboxPortal = 'https://sandbox-customer-portal.paddle.com';
