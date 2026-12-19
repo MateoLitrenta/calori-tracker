@@ -17,6 +17,10 @@ export default function RegistrationEntry({ onLogin, resume }: Props) {
   const en = language === 'en';
   const platform = Capacitor.getPlatform();
   const closedBeta = getMobileEnvironment()?.channel === 'beta' && (platform === 'android' || platform === 'ios');
+  // Staging signup is closed. Confirm a provisioned account before the real ONB ticket resumes.
+  if (import.meta.env?.MODE === 'int2' && !resume) {
+    return <AuthModal presentation="page" initialMode="register" onClose={onLogin} />;
+  }
   return <Registration language={language} onLogin={onLogin} resumeNonce={resume?.nonce}
     closedBeta={!resume && closedBeta}
     onLanguage={() => setPreference(en ? 'es' : 'en')}

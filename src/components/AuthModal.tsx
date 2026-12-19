@@ -22,7 +22,7 @@ interface AuthModalProps {
 export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal', registration: handoff }: AuthModalProps) {
   const mobile = getMobileEnvironment();
   const platform = Capacitor.getPlatform();
-  const nativeBeta = mobile?.channel === 'beta' && (platform === 'android' || platform === 'ios');
+  const nativeBeta = import.meta.env?.MODE === 'int2' || mobile?.channel === 'beta' && (platform === 'android' || platform === 'ios');
   const { language } = useLanguage();
   const copy = access[language];
   const [isLogin, setIsLogin] = useState(initialMode === 'login');
@@ -136,7 +136,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
         onClose();
       } else if (confirmingBetaEmail) {
         const { error } = await supabase.auth.resend({
-          type: 'signup', email, options: { emailRedirectTo: mobile.authCallback },
+          type: 'signup', email, options: { emailRedirectTo: mobile?.authCallback ?? new URL('/login', window.location.origin).href },
         });
         // The same acknowledgement covers missing, confirmed and rate-limited accounts.
         if (error && error.status !== 404 && error.status !== 429 &&

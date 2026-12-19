@@ -92,6 +92,11 @@ export function mobileViteConfig(configuration: MobileEnvironment): UserConfig {
 }
 
 export default defineConfig(({ mode }) => {
+  if (process.env.VERCEL_GIT_COMMIT_REF === 'codex/calori-v1-private-preview' ||
+      process.env.VERCEL_PROJECT_ID === 'prj_zJDyfpoyupLcZbwVjqcVjxSHra5g' ||
+      (mode === 'int2' && !process.env.INT2_ORIGIN)) {
+    throw Error('INT.2 requires the isolated offline packager')
+  }
   if (mode === 'mobile-beta' || mode === 'mobile-production') {
     return mobileViteConfig(readDistributionConfiguration(mode === 'mobile-beta' ? 'beta' : 'production', process.cwd()))
   }

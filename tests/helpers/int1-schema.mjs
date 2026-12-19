@@ -7,7 +7,7 @@ function expand(url) {
 }
 
 // Only for disposablePostgres. The legacy hook runs before any new proposal.
-export async function installInt1({sql}, legacy = () => {}) {
+export function stagingBaseline({sql}) {
   const root = new URL('../../supabase/proposals/', import.meta.url);
   const apply = name => sql(expand(new URL(name, root)));
   sql('create role anon; create role authenticated; create role service_role bypassrls;');
@@ -20,6 +20,11 @@ export async function installInt1({sql}, legacy = () => {}) {
   tx('005_meal_macronutrients');
   tx('002_activate');
   apply('mobile-beta-barcode-rate-limit/001_reserve_barcode_quota.sql');
+  return {tx,apply,root};
+}
+
+export async function installInt1({sql}, legacy = () => {}) {
+  const {tx,apply,root} = stagingBaseline({sql});
   legacy(sql);
   tx('006_estimated_macros');
   const files = readdirSync(new URL('commercial-v7-a/',root)).filter(f => /^\d{3}_.*\.sql$/.test(f)).sort();

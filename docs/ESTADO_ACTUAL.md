@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## INT.2 · Preview privada en preparación
+
+Candidato derivado de #175 en `codex/calori-v1-private-preview`. [Aislamiento, delta y procedimiento de revisión](int2.md). El proyecto independiente está bloqueado. Esperar aprobación explícita antes de SQL remoto, altas y despliegue. Sin Gemini ni ventas. Los apartados siguientes corresponden a etapas anteriores.
+
 ## INT.1 · Candidato único de laboratorio
 
 Retomar en `codex/calori-v1-integration-mac` y verificar el HEAD y los checks del Draft antes de continuar. [Mapa, instalación descartable, validación y procedimiento futuro](int1.md). Reúne Android, producto hasta NUT.2, comercial hasta 2E.7 e iOS 8D.7B. Los apartados siguientes son históricos. IA.2E.4 sigue detenida con 37 casos pendientes. Sin habilitación para publicar, instalar SQL remoto, cobrar ni iniciar otra etapa.
