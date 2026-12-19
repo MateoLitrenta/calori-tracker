@@ -17,6 +17,7 @@
     "mobile:android": "node scripts/mobile/build-android.mjs",
     "mobile:android:beta": "node scripts/mobile/build-android-beta.mjs",
     "mobile:ios": "node scripts/mobile/build-ios.mjs",
+    "mobile:ios:beta": "node scripts/mobile/build-ios-beta.mjs",
     "mobile:open:android": "cap open android",
     "mobile:open:ios": "cap open ios",
     "capacitor:sync:before": "node scripts/mobile/prepare-native.mjs",

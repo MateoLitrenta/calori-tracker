@@ -21,7 +21,8 @@ interface AuthModalProps {
 
 export default function AuthModal({ onClose, initialMode = 'login', onModeChange, presentation = 'modal', registration: handoff }: AuthModalProps) {
   const mobile = getMobileEnvironment();
-  const androidBeta = mobile?.channel === 'beta' && Capacitor.getPlatform() === 'android';
+  const platform = Capacitor.getPlatform();
+  const nativeBeta = mobile?.channel === 'beta' && (platform === 'android' || platform === 'ios');
   const { language } = useLanguage();
   const copy = access[language];
   const [isLogin, setIsLogin] = useState(initialMode === 'login');
@@ -37,9 +38,9 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
   const recoveryFocus = useRef(false);
   const page = presentation === 'page';
-  const confirmingBetaEmail = androidBeta && !isLogin && !recovering;
+  const confirmingBetaEmail = nativeBeta && !isLogin && !recovering;
   const emailOnly = recovering || confirmingBetaEmail;
-  const registration = androidBeta ? copy.betaConfirmation : handoff ? {
+  const registration = nativeBeta ? copy.betaConfirmation : handoff ? {
     title: copy.register.action, action: copy.register.action,
     description: language === 'en' ? 'Save your plan with a free account. No card required.'
       : 'Guardá tu plan con una cuenta gratuita. No necesitás tarjeta.',
@@ -77,9 +78,9 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
     if (busy.current) return;
     setError(undefined); setConfirmationSent(false);
     // Android Beta still has a confirmation-only tab for invited accounts.
-    if (onModeChange && !androidBeta) onModeChange(mode);
+    if (onModeChange && !nativeBeta) onModeChange(mode);
     else setIsLogin(mode === 'login');
-  }, [onModeChange, androidBeta]);
+  }, [onModeChange, nativeBeta]);
 
   const changeRecovery = useCallback((show: boolean) => {
     if (busy.current) return;
@@ -190,7 +191,7 @@ export default function AuthModal({ onClose, initialMode = 'login', onModeChange
         </div>
         {!recovering && <div className="auth-modal-header flex shrink-0 gap-5 px-6">
           <button type="button" disabled={loading} onClick={() => changeMode('login')} className={`auth-tab text-sm font-medium ${isLogin ? 'auth-tab-active' : ''}`} aria-pressed={isLogin}>{copy.login.action}</button>
-          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>{androidBeta ? copy.betaConfirmation.tab : copy.register.action}</button>
+          <button type="button" disabled={loading} onClick={() => changeMode('register')} className={`auth-tab text-sm font-medium ${!isLogin ? 'auth-tab-active' : ''}`} aria-pressed={!isLogin}>{nativeBeta ? copy.betaConfirmation.tab : copy.register.action}</button>
         </div>}
         <div className="auth-form-scroll min-h-0 overflow-y-auto p-5 sm:p-6">
           {confirmationSent ? <div className="auth-confirmation" role="status">
