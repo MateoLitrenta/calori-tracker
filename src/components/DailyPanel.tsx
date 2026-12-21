@@ -28,13 +28,19 @@ import EntryEstimateResult, { type EstimateContext } from './EntryEstimateResult
 import { MealMacroFields, MealMacroWriteNotice } from './MealMacroFields';
 import { mealMacrosCopy } from '../i18n/mealMacros';
 import { mealMacroDraftsFromValues, mealMacrosFromDrafts, reviewMealMacroDrafts, type MealMacroDrafts } from '../lib/mealMacroDrafts';
-import { readMealMacros, withMacroSources, type MealMacroKey, type MealMacros } from '../lib/mealMacros';
+import { MAX_MEAL_MACRO_GRAMS, MEAL_MACRO_KEYS, readMealMacros, withMacroSources, type MealMacroKey, type MealMacros } from '../lib/mealMacros';
 import { mealTypeLabel, mealTypes, recordFailureLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
 import type { RecordWriteFailure } from '../lib/recordFeedback';
 import { HabitDraftController } from '../lib/habitDraft';
 import type { RecordWriter } from '../lib/recordFeedback';
 import { WORKOUT_GOAL_ACTIVITIES } from '../utils/workoutCategories';
 import MealMacroReadout from './MealMacroReadout';
+import { FavoriteNotice, FavoriteStar, MealLibrary, type MealTab } from './QuickMeals';
+import { useFavorites } from '../hooks/useFavorites.ts';
+import CaloriGlassSelector from './CaloriGlassSelector';
+import { quickCopy } from '../i18n/quickMeals.ts';
+import { portions, portionLabels, scalePortion, templateKey, templateOf,
+  type FavoriteRequest, type Portion, type PortionBase, type Template } from '../lib/quickMeals.ts';
 
 // Allow one spare digit for the caret alongside the native stepper and field padding.
 const habitFieldWidth = (value: string) => `calc(${Math.max(4, value.length + 1)}ch + 16px + 1.25em)`;
@@ -205,6 +211,8 @@ function ConfirmRecordDeletion({ item, date, deleting, available, error, onCance
 }
 
 interface DailyPanelProps {
+  favoriteRequest?: FavoriteRequest;
+  onRepeatToday?: () => boolean;
   record: DailyRecord | undefined;
   dateStr: string;
   onUpdateRecord: RecordWriter;
@@ -401,6 +409,17 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [mealError, setMealError] = useState<RecordWriteFailure | 'unconfirmed' | 'macroUnavailable' | ''>('');
   const [entryReceipt, setEntryReceipt] = useState<EntryReceipt | null>(null);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
+  const quick = quickCopy[language];
+  const mealContent = useRef<HTMLDivElement>(null);
+  const [sourceTab, setSourceTab] = useState<MealTab>('manual');
+  useLayoutEffect(() => {
+    if (mealContent.current) mealContent.current.scrollTop = 0;
+  }, [sourceTab]);
+  const [portion, setPortion] = useState<PortionBase>();
+  const [favoriteSource, setFavoriteSource] = useState<{ id: string; key: string }>();
+  const [nutritionNotice, setNutritionNotice] = useState<'invalid' | 'changed'>();
+  const favorites = useFavorites(profile.user_id, props.favoriteRequest,
+    activeTab === 'comida' || liveDetailItem?._type === 'meal');
   const [mealName, setMealName] = useState('');
   const [isEditingWater, setIsEditingWater] = useState(false);
   const [editWaterVal, setEditWaterVal] = useState('');
@@ -473,7 +492,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     const reference = { workInput: workInputVersion, workCalories: workCalorieVersion, mealInput: mealInputVersion, mealCalories: mealCalorieVersion }[kind];
     const next = ++reference.current;
     setEstimateVersions(previous => ({ ...previous, [kind]: next }));
-    if (kind === 'mealInput') setMealMacroEditor(previous => ({ ...previous, estimated: {} }));
+    if (kind === 'mealInput' && !portion) setMealMacroEditor(previous => ({ ...previous, estimated: {} }));
   };
   const changeMealMacro = (key: MealMacroKey, value: string) => {
     if (barcodeReview) barcodeCorrections.current.add(key);
@@ -538,6 +557,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   };
 
   const resetForms = () => {
+    setSourceTab('manual');
+    setPortion(undefined);
+    setFavoriteSource(undefined);
+    setNutritionNotice(undefined);
     setEntryReceipt(null);
     setMealError('');
     entryChanged.current = false;
@@ -579,6 +602,76 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     } else {
       workoutDraftRef.current = { id: generateUUID(), base };
       setWorkTime(format(new Date(), 'HH:mm'));
+    }
+  };
+
+  const applyNutrition = (meal: Template) => {
+    setMealName(meal.name);
+    setMealCals(meal.calories ?? '');
+    const edited = mealMacroDraftsFromValues(language, meal, true);
+    const estimated: MealMacroDrafts = {};
+    for (const key of meal.estimatedMacros) {
+      estimated[key] = edited[key];
+      delete edited[key];
+    }
+    setMealMacroEditor({ baseline: {}, edited, estimated });
+    setNutritionNotice(undefined);
+    markEntryChanged();
+  };
+
+  const reuse = (meal: Template, favoriteId?: string, repeat = false) => {
+    if (savingMealRef.current || photoProcessing || estimating) return;
+    if (repeat) {
+      if (dateStr !== today && !props.onRepeatToday?.()) return;
+      closeDetail();
+    } else if (entryChanged.current && !window.confirm(quick.replace)) return;
+    resetForms();
+    const base = habitRecord(props, repeat ? today : dateStr);
+    mealDraftRef.current = { id: generateUUID(), base, upload: null };
+    setMealSchedule({ ...newMealSchedule(), type: meal.type, manualType: true });
+    setPortion({ template: meal, amount: '1' });
+    if (favoriteId) setFavoriteSource({ id: favoriteId, key: templateKey(meal) });
+    applyNutrition(meal);
+    setActiveTab('comida');
+  };
+
+  const currentTemplate = () => {
+    const grams = mealMacrosFromDrafts(mealMacroReview.visible);
+    if (!grams) return null;
+    return templateOf({ ...withMacroSources(undefined, grams, mealMacroEditor.estimated, mealMacroEditor.edited),
+      name: mealName, type: mealType, calories: mealCals === '' ? null : mealCals });
+  };
+
+  const changePortion = (amount: Portion) => {
+    if (!portion || savingMeal || estimating || photoProcessing) return;
+    const current = currentTemplate();
+    if (!current || (mealCals !== '' && (mealCals < 0 || !Number.isInteger(mealCals)))) {
+      setNutritionNotice('invalid');
+      return;
+    }
+    const next = scalePortion(portion, amount, current);
+    if ((next.scaled.calories ?? 0) > 2_147_483_647 ||
+        MEAL_MACRO_KEYS.some(key => (next.scaled[key] ?? 0) > MAX_MEAL_MACRO_GRAMS)) {
+      setNutritionNotice('invalid');
+      return;
+    }
+    clearEstimates();
+    setPortion(next.base);
+    applyNutrition(next.scaled);
+  };
+
+  const updateFavorite = () => {
+    const template = currentTemplate();
+    if (!template?.name || mealCals === '' || mealCals < 0 || !Number.isInteger(mealCals)) {
+      setNutritionNotice('invalid');
+      return;
+    }
+    if (!favoriteSource || favorites.index.get(favoriteSource.key)?.id !== favoriteSource.id) return;
+    if (window.confirm(quick.confirm)) {
+      const id = favoriteSource.id;
+      void favorites.change(id, template).then(saved => {
+        if (saved) setFavoriteSource(previous => previous?.id === id ? { id, key: templateKey(template) } : previous);
+      });
     }
   };
 
@@ -630,6 +723,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setLookingUpBarcode(false);
     requestAnimationFrame(() => barcodeReviewNotice.current?.focus({ preventScroll: true }));
     if (samePortion) return;
+    setPortion(undefined);
+    setFavoriteSource(undefined);
+    setNutritionNotice(undefined);
     clearEstimates();
     markEntryChanged();
     setMealError('');
@@ -669,6 +765,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       markEntryChanged();
       // Keep the category sent to the estimator even if the draft was reclassified while it ran.
       const macros = mealMacroWriteAvailable.current ? readMealMacros({ ...result }) : {};
+      setNutritionNotice(undefined);
       setMealEstimate({ calories: result.calories, assumptions: result.assumptions, context, inputVersion, calorieVersion,
         contextKey: estimateContextKey, category: mealType, macros });
       if (mealMacroWriteAvailable.current) {
@@ -715,8 +812,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
   const handleAddMeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mealName.trim() || mealCals === '' || !Number.isFinite(mealCals) || mealCals < 0 ||
-      (!editingMealId && !barcodeReview && mealCals === 0) || savingMealRef.current || photoProcessing) return;
+    if (sourceTab !== 'manual' || !mealName.trim() || mealCals === '' || !Number.isFinite(mealCals) || mealCals < 0 ||
+      (!editingMealId && !barcodeReview && !portion && mealCals === 0) || savingMealRef.current || photoProcessing) return;
     if (hasMealMacroChanges && !mealMacroWriteAvailable.current) {
       setMealError('macroUnavailable');
       return;
@@ -835,7 +932,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setWorkTime(w.time || format(new Date(), 'HH:mm'));
   };
 
-  const entryDate = <p className="entry-date-context">{entryText.date} <time dateTime={dateStr}>{panelSubtitle}</time></p>;
+  const entryDate = <p className="entry-date-context">{entryText.date} <time dateTime={dateStr}>{portion && dateStr === today ? quick.today + ' · ' : ''}{panelSubtitle}</time></p>;
   const mealPhotoPath = mealPhotoRemoved ? null : currentRecord.meals.find(m => m.id === editingMealId)?.photo_path;
   const mealPhotoControls = <MealPhotoPicker language={language} blob={mealPhoto}
     path={mealPhotoPath}
@@ -1013,8 +1110,22 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               title={entryText.addMeal} onClose={closeEntry}>
               {lookingUpBarcode ? <BarcodeMealEntry key={estimateContextKey} language={language} owner={profile.user_id || profile.id}
                 initialReview={barcodeReview} onBack={backFromBarcode} onReview={applyBarcodeReview} /> :
-              <form onChangeCapture={markEntryChanged} onSubmit={handleAddMeal} aria-busy={savingMeal || photoProcessing} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
-                <div className="entry-form-content entry-fields-grid entry-meal-fields">
+              <form onChangeCapture={() => { if (sourceTab === 'manual') markEntryChanged(); }} onSubmit={handleAddMeal} aria-busy={savingMeal || photoProcessing} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
+                <div ref={mealContent} className="entry-form-content entry-fields-grid entry-meal-fields">
+                  <CaloriGlassSelector<MealTab> label={quick.source} className="quick-tabs"
+                    options={(['manual','recent','favorites'] as const).map(value => ({ value, label: quick[value] }))}
+                    value={sourceTab} onChange={value => {
+                      if (!savingMeal && !estimating && !photoProcessing) setSourceTab(value);
+                    }} />
+                  {sourceTab !== 'manual' ? <MealLibrary key={sourceTab} language={language} tab={sourceTab}
+                    records={records ?? profile.records} today={today} owner={profile.user_id} favorites={favorites}
+                    pick={reuse} manual={() => setSourceTab('manual')} /> : <>
+                  {portion && <div className="quick-portions">
+                    <p>{quick.basis}</p>
+                    <CaloriGlassSelector<Portion> label={quick.portions} value={portion.amount} onChange={changePortion}
+                      options={portions.map(value => ({ value, label: portionLabels[value] }))} />
+                  </div>}
+                  {nutritionNotice && <p className="quick-notice" role="status">{quick[nutritionNotice]}</p>}
                   {barcodeReview ? <div className="barcode-review-summary" ref={barcodeReviewNotice} tabIndex={-1}>
                     {barcodePortionText ? <strong>{barcodePortionText}</strong> : null}
                     <p className="barcode-feedback">{barcodeText.reviewed}</p>
@@ -1036,7 +1147,18 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                       required
                       inputMode="text"
                       placeholder={entryText.descriptionHint}
-                      value={mealName} onChange={e => { reviseEstimate('mealInput'); setMealName(e.target.value); }}
+                      value={mealName} onChange={e => {
+                        if (portion && e.target.value !== mealName) {
+                          if (!window.confirm(quick.reset)) return;
+                          setPortion(undefined);
+                          setMealCals('');
+                          setMealMacroEditor({ baseline: {}, estimated: {}, edited: {} });
+                          setNutritionNotice('changed');
+                          clearEstimates();
+                        }
+                        reviseEstimate('mealInput');
+                        setMealName(e.target.value);
+                      }}
                       className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
                     />
                   </div>
@@ -1088,13 +1210,19 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                       </div>
                     </div>
                   </details>
+                  {favoriteSource && <div className="quick-update">
+                    <button type="button" disabled={favorites.busy || savingMeal || estimating ||
+                      favorites.index.get(favoriteSource.key)?.id !== favoriteSource.id} onClick={updateFavorite}>{quick.edit}</button>
+                    <FavoriteNotice favorites={favorites} language={language} />
+                  </div>}
+                  </>}
                 </div>
-                {mealErrorMessage && <p className="meal-write-error" role="alert">{mealErrorMessage}</p>}
+                {sourceTab === 'manual' && mealErrorMessage && <p className="meal-write-error" role="alert">{mealErrorMessage}</p>}
                 <div className="entry-form-footer">
                   <button type="button" className="entry-cancel" disabled={savingMeal || photoBlocksClose} onClick={closeEntry}>{entryText.cancel}</button>
-                  <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">
+                  {sourceTab === 'manual' && <button type="submit" disabled={savingMeal || photoProcessing} className="entry-save">
                     <Check weight="bold" /> {savingMeal ? entryText.saving : photoProcessing ? entryText.preparingPhoto : entryText.saveMeal}
-                  </button>
+                  </button>}
                 </div>
               </form>}
             </EntryFormShell>
@@ -1425,6 +1553,13 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {detailModalItem._type === 'meal' && detailModalItem.photo_path &&
                 <MealThumbnail language={language} key={detailModalItem.photo_path} path={detailModalItem.photo_path} detail />}
 
+              {liveDetailItem?._type === 'meal' && <div className="quick-detail">
+                <button type="button" disabled={deleting} onClick={() => reuse(templateOf(liveDetailItem), undefined, true)}>
+                  {quick.repeat}
+                </button>
+                <FavoriteStar language={language} favorites={favorites} template={templateOf(liveDetailItem)} />
+                <FavoriteNotice language={language} favorites={favorites} />
+              </div>}
               {detailModalItem.details && <p className="record-detail-details">{detailModalItem.details}</p>}
 
               {detailModalItem._type === 'workout' && (detailModalItem.distance || detailModalItem.pace) &&

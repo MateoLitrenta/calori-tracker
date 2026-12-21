@@ -43,7 +43,11 @@ const macroReadoutUrl = await entryComponentURL('MealMacroReadout');
 const macroFieldsUrl = await entryComponentURL('MealMacroFields');
 const estimateResultUrl = await entryComponentURL('EntryEstimateResult', { './MealMacroReadout': macroReadoutUrl });
 globalThis.__entryServices = { estimateMeal: async () => ({}), estimateWorkout: async () => ({}), toast: { error() {} } };
+const favoritesUrl = new URL('../src/hooks/useFavorites.ts', import.meta.url).href;
 const imports = {
+  '../hooks/useFavorites.ts': favoritesUrl,
+  './CaloriGlassSelector': await entryComponentURL('CaloriGlassSelector', { './CaloriGlassLens': stub('export default () => null;') }),
+  './QuickMeals': await entryComponentURL('QuickMeals', { './MealPhoto': stub('export const MealThumbnail = () => null;') }),
   './CommercialNotice.tsx': stub('export default () => null;'),
   '../lib/commercialExperience.ts': stub('export * from ' + JSON.stringify(new URL('../src/lib/commercialExperience.ts', import.meta.url).href) +
     '; export const useCommercialExperience = () => null;'),
@@ -306,10 +310,16 @@ const hookUrl = stub(`
   export const useRef = value => globalThis.__dailyHooks.useRef(value);
   export const useId = () => globalThis.__dailyHooks.useRef('daily-records-test').current;
   export const useMemo = factory => factory();
+  export const useCallback = fn => fn;
   export const useEffect = (...args) => globalThis.__dailyHooks.useEffect(...args);
   export const useLayoutEffect = useEffect;
 `);
-const interactiveCode = code.replace(JSON.stringify(import.meta.resolve('react')), JSON.stringify(hookUrl));
+const favoritesCode = ts.transpileModule(await readFile(new URL(favoritesUrl), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 },
+}).outputText.replace(/from ["']([^"']+)["']/g, (_, specifier) =>
+  'from ' + JSON.stringify(specifier === 'react' ? hookUrl : resolveModule(specifier)));
+const interactiveCode = code.replace(JSON.stringify(import.meta.resolve('react')), JSON.stringify(hookUrl))
+  .replace(JSON.stringify(favoritesUrl), JSON.stringify(stub(favoritesCode)));
 const { default: InteractiveDailyPanel } = await import(`data:text/javascript;base64,${Buffer.from(interactiveCode).toString('base64')}`);
 const { default: InteractiveShell } = await import(`data:text/javascript;base64,${Buffer.from(
   shellCode.replace(JSON.stringify(import.meta.resolve('react')), JSON.stringify(hookUrl))).toString('base64')}`);
@@ -1748,4 +1758,94 @@ test('UX.2A · Home matches personal target preview, Datos and deterministic Coa
   assert.equal(buildChartStats(user, 'Semana', dateStr).buckets.find(b => b.start === dateStr).summary.balance, -468);
   assert.match(target, /Restantes 650 kcal/);
   assert.match(nutritionFact('remaining', context, false), /650 kcal/);
+});
+
+test('quick meals · drafts, partial nutrition, isolated star, retries and explicit double submit', async t => {
+  const original = { id: 'old', name: 'Pan 100 g', type: 'Desayuno', time: '11:24', calories: 240,
+    proteinG: 8, fatG: 0, estimatedMacros: ['proteinG'], details: 'private' };
+  const previous = { ...base, dateStr: '2002-01-01', meals: [original] };
+  let snapshot = { revision: 0, items: [] }, offline = true, writes = 0;
+  const view = await journalDOM(t, { profile: { ...profile, user_id: 'owner', mealMacrosWritable: true },
+    records: { [previous.dateStr]: previous, [dateStr]: base }, record: base,
+    favoriteRequest: async (owner, change) => {
+      assert.equal(owner, 'owner');
+      if (change) {
+        if (offline) throw new Error('resolution unknown');
+        assert.equal(change.expected, snapshot.revision);
+        writes++;
+        snapshot = { revision: 1, items: [{ id: 'a', template: change.template }] };
+      }
+      return snapshot;
+    },
+  });
+  const one = selector => document.querySelector(selector);
+  const click = selector => act(async () => one(selector).click());
+  const tab = n => act(async () => document.querySelectorAll('.quick-tabs button')[n].click());
+  const fill = (selector, value) => act(() => {
+    const el = one(selector);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, value);
+    el.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  const name = '#add-meal-description';
+  await click('.daily-quick-actions button');
+  assert.ok(one(name));
+  assert.equal(one('.quick-portions'), null);
+  await fill(name, 'Borrador');
+  await tab(1);
+  await click('.quick-star');
+  assert.ok(one('.quick-notice[role=alert]'));
+  assert.equal(one('.quick-star').getAttribute('aria-pressed'), 'false');
+  offline = false;
+  await click('.quick-notice button');
+  await act(async () => { one('.quick-star').click(); one('.quick-star').click(); });
+  assert.equal(writes, 1);
+  assert.equal(one(name), null);
+  await tab(2);
+  window.confirm = () => false;
+  await click('.quick-pick');
+  await tab(0);
+  assert.equal(one(name).value, 'Borrador');
+  await tab(2);
+  window.confirm = () => true;
+  await click('.quick-pick');
+  assert.equal(one('#add-meal-notes').value, '');
+  assert.equal(one('.entry-date-context time').dateTime, dateStr);
+  assert.equal(view.saves.length, 0);
+  await click('.quick-portions button');
+  assert.equal(one(name).value, '½ × (Pan 100 g)');
+  assert.equal(one('#add-meal-calories').value, '120');
+  assert.deepEqual(Array.from(document.querySelectorAll('.meal-macro-fields input'), el => el.value), ['4','','0']);
+  await act(async () => { one('.entry-save').click(); one('.entry-save').click(); });
+  assert.equal(view.saves.length, 1);
+  const [fresh] = view.saves[0].record.meals;
+  assert.notEqual(fresh.id, original.id);
+  assert.equal(fresh.proteinG, 4);
+  assert.deepEqual(fresh.estimatedMacros, ['proteinG']);
+  assert.equal(fresh.fatG, 0);
+  assert.equal(snapshot.items[0].template.calories, 240);
+  assert.equal(original.calories, 240);
+});
+
+test('quick meals · empty lists, progressive display, composition change and unknown values', async t => {
+  const view = await journalDOM(t, { record: base, profile: { ...profile, user_id: 'owner', mealMacrosWritable: true },
+    favoriteRequest: async () => ({ revision: 0, items: [] }) });
+  const click = selector => act(async () => document.querySelector(selector).click());
+  await click('.daily-quick-actions button');
+  await act(async () => document.querySelectorAll('.quick-tabs button')[1].click());
+  assert.match(document.querySelector('.quick-empty').textContent, /recientes/);
+  const meals = Array.from({length: 36}, (_,i) => ({ id: String(i), name: 'Arroz', type: 'Cena', calories: 600+i }));
+  await view.render({ records: { [dateStr]: { ...base, meals } } });
+  assert.equal(document.querySelectorAll('.quick-pick').length, 20);
+  await click('.quick-more');
+  assert.equal(document.querySelectorAll('.quick-pick').length, 36);
+  await click('.quick-pick');
+  window.confirm = () => true;
+  await act(() => {
+    const el = document.querySelector('#add-meal-description');
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, 'Pollo');
+    el.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  assert.equal(document.querySelector('#add-meal-calories').value, '');
+  assert.equal(document.querySelector('.quick-portions'), null);
+  assert.equal(view.saves.length, 0);
 });
