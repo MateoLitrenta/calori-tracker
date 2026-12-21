@@ -1,6 +1,10 @@
 # Estado actual de Calori
 
-## UX.2A · Revisión de Inicio pendiente
+## UX.2B · Registro rápido en revisión local
+
+Continuar en `codex/ux2b-quick-meals`, sobre [#178](https://github.com/MateoLitrenta/calori-tracker/pull/178) aprobado en `95835922eef10d5ff518f7a429c0ecd1a81620e3`. [Flujos, aislamiento, validación, recuperación y continuidad Mac/Windows](ux2b.md). Favoritas requiere autorización independiente para instalar la propuesta SQL en Staging. Conservar la Preview privada en UX.2A. Sin merge ni inicio de UX.2C.
+
+## UX.2A · Referencia aprobada (histórico)
 
 En Mac y Windows continuar en `codex/ux2a-energy-macros`, sobre el Draft #177 aprobado visualmente en `b674dbcab2acb48571695e0973ea10cf25e25c27`. [Auditoría, decisiones históricas y validaciones](ux2a.md). Se conserva el motor de NUT.2 y se presentan metas de energía y macros por fecha. Solo Preview privada de calori-int2. Sin migraciones ni modificaciones a cuentas de evaluación. Esperar revisión antes de UX.2B.
 

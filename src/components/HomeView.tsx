@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CaretDown, CaretUp } from '@phosphor-icons/react';
 import Heatmap, { type ActivityHistoryState } from './Heatmap';
+import { mealFavorites } from '../lib/db';
 import DailyPanel from './DailyPanel';
 import WeeklyDateNav from './WeeklyDateNav';
 import HomeDatePicker from './HomeDatePicker';
@@ -164,6 +165,8 @@ export default function HomeView({ activeProfile, updateRecord, habitDrafts, vie
         onSelectDate={date => selectDay(date)} restoreFocusTo={calendarOpener} onClose={() => setCalendarOwner(null)} />}
       <DailyPanel
         key={ownerId}
+        favoriteRequest={mealFavorites}
+        onRepeatToday={() => selectDay(today)}
         record={records[selectedDateStr]}
         dateStr={selectedDateStr}
         onUpdateRecord={updateRecord}

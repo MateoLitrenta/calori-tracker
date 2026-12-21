@@ -60,7 +60,7 @@ const boundaries = {
   } };`,
   'lib/db.ts': [
     `export { intentHasMealMacros, mealMacrosUnavailableMessage, RecordPersistenceError } from ${JSON.stringify(recordIntentDbUrl)};`,
-    ...['fetchUserData', 'ensureDailyLog', 'syncAddMeal', 'syncAddWorkout', 'fetchDailyLog',
+    ...['mealFavorites', 'fetchUserData', 'ensureDailyLog', 'syncAddMeal', 'syncAddWorkout', 'fetchDailyLog',
       'syncDeleteMeal', 'syncDeleteWorkout', 'syncUpdateMeal', 'syncUpdateWorkout', 'syncProfile',
       'syncAvatarPath', 'completeOnboarding', 'deleteUserRecords', 'createRecordIntent', 'createResetIntent',
       'commitRecordIntent', 'fetchRecordSnapshot'].map(name =>

@@ -36,7 +36,7 @@ export function MealThumbnail({ path, size = 56, detail = false, language = 'es'
   if (!url) return null;
   return detail
     ? <img src={url} alt={copy.alt} className="record-detail-image" />
-    : <img src={url} alt={copy.alt} width={size} height={size} className="flex-none object-cover rounded-[var(--radius-control)]" style={{ width: size, height: size }} />;
+    : <img key={url} src={url} onError={event => { event.currentTarget.hidden = true; cache.delete(path); }} alt={copy.alt} width={size} height={size} className="flex-none object-cover rounded-[var(--radius-control)]" style={{ width: size, height: size }} />;
 }
 
 export async function prepareMealPhoto(file: Blob, language: Language = 'es'): Promise<Blob> {

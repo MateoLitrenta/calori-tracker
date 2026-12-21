@@ -522,3 +522,14 @@ export async function commitRecordIntent(userId: string, intent: RecordIntent): 
   }
   throw new RecordPersistenceError('ambiguous', 'No pudimos confirmar el guardado. Tu borrador se conserva.');
 }
+
+// Same authenticated transport as personal targets. The RPC takes no owner argument.
+export async function mealFavorites(owner: string, change?: import('./quickMeals.ts').FavoriteChange):
+Promise<import('./quickMeals.ts').Favorites> {
+  const { data, error } = await ownedRpc(owner, 'calori_meal_favorites_v1', change ? {
+    p_expected: change.expected, p_id: change.id ?? null, p_template: change.template ?? null,
+  } : {});
+  if (error || !Number.isSafeInteger(data?.revision) || !Array.isArray(data.items) ||
+      (change && data.revision !== change.expected + 1)) throw Error('Favorites not confirmed');
+  return data;
+}
