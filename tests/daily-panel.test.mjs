@@ -48,6 +48,7 @@ const imports = {
   '../lib/commercialExperience.ts': stub('export * from ' + JSON.stringify(new URL('../src/lib/commercialExperience.ts', import.meta.url).href) +
     '; export const useCommercialExperience = () => null;'),
   '@phosphor-icons/react': stub('export const ForkKnife=()=>null, Flame=()=>null, Barbell=()=>null, Drop=()=>null, Trash=()=>null, Check=()=>null, PencilSimple=()=>null, Scales=()=>null, Sneaker=()=>null, X=()=>null, CaretRight=()=>null, Clock=()=>null, Sparkle=()=>null, Barcode=()=>null;'),
+  '../utils/personalTargets.ts': new URL('../src/utils/personalTargets.ts', import.meta.url).href,
   '../utils/helpers': new URL('../src/utils/helpers.ts', import.meta.url).href,
   '../utils/workoutCategories': new URL('../src/utils/workoutCategories.ts', import.meta.url).href,
   '../i18n/languageContext': stub("export const useLanguage = () => ({ language: globalThis.__entryServices.language ?? 'es' });"),
@@ -1628,4 +1629,123 @@ test('daily records and habits follow language changes without changing free des
   assert.deepEqual(view.saves.map(({ day, record }) => ({ day, weight: record.weight })), [{ day, weight: 72.5 }]);
   assert.deepEqual(view.saves[0].record.meals, record.meals);
   assert.deepEqual(view.saves[0].record.workouts, record.workouts);
+});
+
+function homeReading({ meals = [], day = dateStr, values = {}, history, person = {}, activity = {} } = {}) {
+  const record = { ...base, ...activity, dateStr: day, meals: meals.map((fields, i) =>
+    ({ id: String(i), name: 'Test', type: 'Cena', ...fields })) };
+  const user = { ...profile, targetStatus: 'ready', targetHistory: history ?? [{ day, version: 1, values }],
+    ...person, records: { [day]: record } };
+  const html = renderToStaticMarkup(React.createElement(DailyPanel, {
+    record, profile: user, dateStr: day, records: user.records, onUpdateRecord() { assert.fail('read only'); },
+  }));
+  const card = JSDOM.fragment(html).querySelector('.fitness-score');
+  const target = card.querySelector('.daily-target')?.textContent;
+  const balance = card.querySelector('.energy-number').textContent;
+  const widths = Array.from(card.querySelectorAll('.meal-macro-track span'), el => parseFloat(el.style.width));
+  assert.doesNotMatch(card.textContent, /NaN|undefined|Infinity/);
+  return { card, user, target, balance, widths };
+}
+
+test('UX.2A · one energy engine, automatic adjustments and a fixed override even on training days', () => {
+  const meals = [{ calories: 1150 }];
+  const workouts = [{ id: 'a', activity: 'Correr', calories: 300, duration: 45, muscles: [] }];
+  for (const [goal, activity, kcal, left] of [
+    ['Mantenimiento', {}, '1.618', 468], ['Déficit', {}, '1.218', 68], ['Superávit', {}, '1.918', 768],
+    ['Mantenimiento', { workouts }, '1.918', 768], ['Mantenimiento', { workouts, steps: 1000 }, '1.958', 808],
+  ]) {
+    const input = { meals, activity, person: { goal } };
+    const auto = homeReading(input);
+    const manual = homeReading({ ...input, values: { calories: 1800 } });
+    assert.equal(auto.balance, manual.balance);
+    assert.equal(auto.target, 'Objetivo diario · ' + kcal + ' kcal Restantes ' + left + ' kcal');
+    assert.equal(manual.target, 'Objetivo diario · 1.800 kcal Restantes 650 kcal');
+  }
+});
+
+test('UX.2A · absence, explicit zero, incomplete intake and unsafe or unconfirmed targets', () => {
+  const values = { calories: 1800, proteinG: 90 };
+  for (const meals of [[], [{ calories: 1800 }, { calories: null }]]) {
+    const reading = homeReading({ meals, values });
+    assert.equal(reading.target, 'Objetivo diario · 1.800 kcal');
+    assert.doesNotMatch(reading.balance, /kcal/);
+    assert.deepEqual(reading.widths, []);
+  }
+  assert.match(homeReading({ meals: [{ calories: 0 }], values }).target, /Restantes 1.800 kcal/);
+  for (const person of [{ targetStatus: 'loading' }, { targetStatus: 'error' }, { age: 18 }]) {
+    const reading = homeReading({ meals: [{ calories: 1150, proteinG: 30 }], values, person });
+    assert.equal(reading.target, undefined);
+    assert.equal(reading.balance, person.age === 18 ? '-528 kcal' : '-468 kcal');
+    if (person.targetStatus) assert.deepEqual(reading.widths, []);
+  }
+  assert.equal(homeReading({ values: { calories: 1200 } }).target, undefined);
+});
+
+test('UX.2A · recorded intake, edits, overage, deletion and single rounding including negative zero', () => {
+  const values = { calories: 1800 };
+  for (const amount of [800, 799.6, 800.4]) {
+    const reading = homeReading({ values, meals: [{ calories: 1000 }, { calories: amount }] });
+    assert.equal(reading.target, 'Objetivo diario alcanzado · 1.800 kcal');
+    assert.match(reading.card.textContent, /día puede estar incompleto/);
+  }
+  const meals = [{ calories: 1950 }];
+  assert.match(homeReading({ meals, values }).target, /150 kcal por encima del objetivo/);
+  assert.match(homeReading({ meals, values: { calories: 2000 } }).target, /Restantes 50 kcal/);
+  assert.doesNotMatch(homeReading({ values }).target, /Restantes|alcanzado/);
+  globalThis.__entryServices.language = 'en';
+  try { assert.match(homeReading({ meals, values }).target, /150 kcal above target/); }
+  finally { delete globalThis.__entryServices.language; }
+});
+
+test('UX.2A · revisions are effective by day and owner, with no retroactive automatic reconstruction', () => {
+  const history = [
+    { day: dateStr, version: 3, values: { calories: 2050, carbsG: 150 } },
+    { day: '2020-03-01', version: 2, values: {} },
+    { day: '2020-01-01', version: 1, values: { calories: 1800, proteinG: 100 } },
+  ];
+  const meals = [{ calories: 1150, proteinG: 50, carbsG: 150 }];
+  const previous = homeReading({ meals, history, day: '2020-02-29' });
+  assert.match(previous.target, /1.800 kcal 650 kcal por debajo del objetivo/);
+  assert.deepEqual(previous.widths, [50]);
+  for (const day of ['2019-12-31', '2020-03-01', '2020-03-02']) {
+    const reading = homeReading({ day, meals, history });
+    assert.equal(reading.target, undefined);
+    assert.deepEqual(reading.widths, []);
+  }
+  assert.deepEqual(homeReading({ history, meals }).widths, [100]);
+  assert.deepEqual(homeReading({ history: [], meals, person: { id: 'other' } }).widths, []);
+});
+
+test('UX.2A · each macro has independent coverage, estimates and bounded graphics', () => {
+  const meals = [{ calories: 900, proteinG: 165.2, carbsG: 0, estimatedMacros: ['proteinG'] }, { calories: 510, carbsG: 0 }];
+  const values = { proteinG: 150, carbsG: 250, fatG: 70 };
+  const reading = homeReading({ meals, values });
+  assert.deepEqual(reading.widths, [100, 0]);
+  const amounts = [...reading.card.querySelectorAll('.meal-macro-values dd')].map(node => node.textContent);
+  assert.match(amounts[0], /≈ 165,2 \/ Objetivo 150 g1 de 2 comidas/);
+  assert.match(amounts[1], /^0 \/ Objetivo 250 g$/);
+  assert.match(amounts[2], /Sin datos \/ Objetivo 70 g0 de 2 comidas/);
+  assert.deepEqual(homeReading({ meals }).widths, []);
+  assert.deepEqual(homeReading({ meals, values: { carbsG: 50 } }).widths, [0]);
+  const complete = [{ calories: 1150, proteinG: 60, carbsG: 125, fatG: 35 }];
+  assert.deepEqual(homeReading({ meals: complete, values }).widths, [40, 50, 50]);
+});
+
+test('UX.2A · Home matches personal target preview, Datos and deterministic Coach', async () => {
+  const { buildCoachContext } = await import('../src/utils/coachContext.ts');
+  const { nutritionFact } = await import('../server/coachNutrition.ts');
+  const { buildChartStats } = await import('../src/utils/chartStats.ts');
+  const { default: PersonalTargets } = await import(await entryComponentURL('PersonalTargets', {
+    '../utils/helpers.ts': imports['../utils/helpers'], '../utils/personalTargets.ts': imports['../utils/personalTargets.ts'],
+  }));
+  const { user, balance, target } = homeReading({ meals: [{ calories: 1150, proteinG: 85 }],
+    values: { calories: 1800, proteinG: 150 } });
+  const context = buildCoachContext(user, dateStr);
+  const settings = JSDOM.fragment(renderToStaticMarkup(React.createElement(PersonalTargets, { profile: user, language: 'es' })));
+  assert.match(settings.textContent, /1150 \/ 1800/);
+  assert.match(settings.textContent, /85 \/ 150/);
+  assert.equal(balance, '-468 kcal');
+  assert.equal(buildChartStats(user, 'Semana', dateStr).buckets.find(b => b.start === dateStr).summary.balance, -468);
+  assert.match(target, /Restantes 650 kcal/);
+  assert.match(nutritionFact('remaining', context, false), /650 kcal/);
 });

@@ -3,6 +3,7 @@ import { ForkKnife, Barbell, Drop, Trash, Check, PencilSimple, Scales, Sneaker, 
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { energyBalanceLabel } from '../i18n/energy.ts';
+import { targetsOn } from '../utils/personalTargets.ts';
 import { dailyEnergy } from '../utils/helpers';
 import { formatHomeDate, formatHomeTime, home } from '../i18n/home.ts';
 import { formatDecimalInput, formatNumber, interpolate, languageTags, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
@@ -274,7 +275,12 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const weightAt = useMemo(() => createWeightResolver(profile, records), [profile, records]);
   const dayWeight = weightAt(dateStr);
   const energy = dailyEnergy(profile, currentRecord, dateStr, dayWeight);
-  const { expenditure, target: dailyTarget, remaining } = energy;
+  const { expenditure, target, remaining } = energy;
+  const targets = !isGroup && dateStr <= today && (!profile.targetStatus || profile.targetStatus === 'ready')
+    ? targetsOn(profile.targetHistory, dateStr) : undefined;
+  // A reconstructed automatic goal is not proof of a past daily target.
+  const dailyTarget = targets && (dateStr === today || targets.calories !== undefined) ? target : null;
+  const en = language === 'en';
   const summary = aggregateEnergy(records || {}, isGroup ? selectedGroup.dates : [dateStr], profile, today, weightAt);
   const ingested = isGroup ? summary.consumed : energy.consumed ?? 0;
   const balance = isGroup ? summary.balance : energy.balance;
@@ -916,10 +922,17 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {!provisionalBalance && <dd className="fitness-track" aria-hidden="true"><span style={{ width: `${100 * Math.max(0, value) / scaleMax}%` }} /></dd>}
             </div>)}
           </dl>}
-          {!isGroup && dateStr === today && <p className="energy-qualifier">
-            {language === 'en' ? 'Daily target' : 'Objetivo diario'} · {dailyTarget === null ? energyCopy.noData : <>{displayNumber(dailyTarget)} kcal</>}
-            {remaining !== null && <> · {remaining < 0 ? (language === 'en' ? 'Over' : 'Exceso') :
-              (language === 'en' ? 'Remaining' : 'Restantes')} {displayNumber(Math.abs(remaining))} kcal</>}
+          {dailyTarget !== null && <p className="energy-qualifier daily-target">
+            <span>{remaining === 0 && !incomplete
+              ? (en ? 'Daily target reached' : 'Objetivo diario alcanzado')
+              : (en ? 'Daily target' : 'Objetivo diario')} · <bdi>{displayNumber(dailyTarget)} kcal</bdi></span>
+            {!incomplete && remaining !== null && remaining !== 0 && <span>{' '}
+              {remaining > 0 && dateStr === today
+                ? <>{en ? 'Remaining' : 'Restantes'} <bdi>{displayNumber(remaining)} kcal</bdi></>
+                : <><bdi>{displayNumber(Math.abs(remaining))} kcal</bdi> {remaining < 0
+                  ? (en ? 'above target' : 'por encima del objetivo')
+                  : (en ? 'below target' : 'por debajo del objetivo')}</>}
+            </span>}
           </p>}
           {!isGroup && <details className="energy-breakdown fitness-breakdown">
             <summary aria-label={energyCopy.breakdown}>
@@ -941,7 +954,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
             </div>
           </details>}
           {!isGroup && currentRecord.meals.length > 0 &&
-            <MealMacroReadout language={language} meals={currentRecord.meals} daily />}
+            <MealMacroReadout language={language} meals={currentRecord.meals} daily targets={targets} />}
           {isGroup && <p className="fitness-scale-note">{energyCopy.scale}</p>}
           {isGroup && <p className="fitness-period-days">{translatePlural(language, summary.days, energyCopy.days)} {balanceLabel}</p>}
         </section>

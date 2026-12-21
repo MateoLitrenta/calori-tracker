@@ -422,3 +422,58 @@
 @media (min-width: 768px) {
   .meal-saved { inset-inline: auto 24px; width: min(28rem, 90vw); }
 }
+
+.fitness-score .daily-target {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.daily-target bdi { white-space: nowrap; }
+
+.fitness-score .meal-macro-readout:has([data-goals]) { padding-top: 6px; }
+.fitness-score .meal-macro-values[data-goals] { margin-top: 3px; row-gap: 0; }
+.fitness-score .meal-macro-values {
+  grid-template-columns: repeat(3, minmax(min-content, 1fr));
+  column-gap: 8px;
+}
+.fitness-score .meal-macro-values dt { overflow-wrap: normal; }
+.fitness-score .meal-macro-values[data-goals] > div,
+.fitness-score .meal-macro-values[data-goals] dd {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.fitness-score .meal-macro-values[data-goals] dd { grid-row: span 3; }
+.fitness-score [data-goals] .meal-macro-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: .2em;
+}
+.fitness-score .meal-macro-amount > * { white-space: nowrap; }
+.fitness-score .meal-macro-track {
+  display: block;
+  grid-row: 2;
+  margin-top: 3px;
+  height: 3px;
+  background: var(--fit-track);
+  border-radius: var(--shape-capsule);
+}
+.fitness-score .meal-macro-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fit-expenditure);
+}
+.fitness-score .meal-macro-coverage { grid-row: 3; }
+@container daily-energy (max-width: 22rem) {
+  .fitness-score .meal-macro-values[data-goals] dd { font-size: .875rem; }
+}
+@container daily-energy (max-width: 18rem) {
+  .fitness-score .meal-macro-values { grid-template-columns: 1fr; }
+  .fitness-score .meal-macro-values[data-goals] > div + div { margin-top: 8px; }
+  .home-variants.fitness-home .daily-panel .fitness-comparison { grid-template-columns: 1fr; }
+  .fitness-score .fitness-channel + .fitness-channel { margin-top: 6px; }
+}
