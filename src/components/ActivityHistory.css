@@ -1110,7 +1110,26 @@ html.dark .activity-history-v2 {
   }
 }
 
-/* Enlarge the full week, including headings, for long signed balances. */
-.ah-calendar-surface:has(.ah-day-balance[data-wide="true"]) :is(.ah-weekdays, .ah-week) {
+/* Signed four-digit readings need space for the thousands separator.
+   Keep the touch target and align the weekday headings with their cells. */
+.ah-day-balance[data-size] { white-space: nowrap; }
+@container (width > 380px) {
+  .ah-calendar-surface:has(.ah-day-balance[data-size="medium"]) :is(.ah-weekdays, .ah-week) {
+    grid-template-columns: repeat(7, minmax(max(44px, 3.125rem), 1fr));
+  }
+}
+@container (max-width: 380px) {
+  .ah-day:has(.ah-day-balance[data-size="medium"]) { padding-inline: 0; }
+  .ah-day-balance[data-size="medium"] { font-size: .6875rem; }
+}
+@container (max-width: 317px) {
+  /* Six complete days fit here. The seventh remains horizontally accessible. */
+  .ah-calendar-surface:has(.ah-day-balance[data-size="medium"]) :is(.ah-weekdays, .ah-week) {
+    grid-template-columns: repeat(7, max(44px, 2.75rem, (100% - 5px) / 6));
+    min-width: 0;
+    gap: 1px;
+  }
+}
+.ah-calendar-surface:has(.ah-day-balance[data-size="long"]) :is(.ah-weekdays, .ah-week) {
   grid-template-columns: repeat(7, minmax(4em, 1fr));
 }

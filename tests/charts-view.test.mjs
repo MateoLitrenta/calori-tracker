@@ -796,3 +796,19 @@ test('macro plot reveals selection on mount and resize, respects manual pan and 
   assert.equal(host.querySelector('.macro-trend-scroll'), null);
   assert.equal(disconnected, true);
 });
+
+test('chart selection adjusts only clipped edges relative to the viewport, including after rotation', async () => {
+  const { revealChartBar } = await import('../src/utils/revealChartBar.ts');
+  const plot = { scrollLeft: 340, clientLeft: 1, clientWidth: 284, getBoundingClientRect: () => ({ left: 72 }) };
+  const bar = { getBoundingClientRect: () => ({ left: 645 - plot.scrollLeft, right: 697 - plot.scrollLeft }) };
+  revealChartBar(plot, bar);
+  assert.equal(plot.scrollLeft, 340);
+  plot.clientWidth = 214;
+  revealChartBar(plot, bar);
+  assert.equal(plot.scrollLeft, 410);
+  revealChartBar(plot, bar);
+  assert.equal(plot.scrollLeft, 410);
+  plot.clientWidth = 700;
+  revealChartBar(plot, { getBoundingClientRect: () => ({ left: 61.5, right: 113.5 }) });
+  assert.equal(plot.scrollLeft, 398);
+});

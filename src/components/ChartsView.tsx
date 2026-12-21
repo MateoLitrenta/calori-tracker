@@ -8,6 +8,7 @@ import { interpolate, translatePlural } from '../i18n/language.ts';
 import { useLanguage } from '../i18n/languageContext.ts';
 import { navigation } from '../i18n/navigation.ts';
 import { useAppStore } from '../hooks/useAppStore';
+import { revealChartBar } from '../utils/revealChartBar.ts';
 import { chartPresentation } from '../utils/chartPresentation';
 import { buildChartStats } from '../utils/chartStats';
 import type { ChartPeriod, ChartSummary } from '../utils/chartStats';
@@ -58,16 +59,25 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
       annualWindow.current = { plot, scope: annualScope, width: 0, overflow: false, left: null };
     }
 
+    let previousWidth = -1;
+    let previousPlot = -1;
     const update = () => {
       const width = plot.clientWidth;
-      const overflow = plot.scrollWidth > width + 1;
+      const plotWidth = plot.scrollWidth;
+      if (width === previousWidth && plotWidth === previousPlot) return;
+      previousWidth = width;
+      previousPlot = plotWidth;
+      const overflow = plotWidth > width + 1;
       const annual = annualWindow.current;
-      if (annual && overflow && !annual.overflow) {
-        const anchor = plot.querySelector<HTMLElement>('[aria-pressed="true"]')
-          ?? plot.querySelector<HTMLElement>('[data-has-energy="true"]');
-        plot.scrollLeft = annual.left ?? (anchor
-          ? plot.scrollLeft + anchor.getBoundingClientRect().left - plot.getBoundingClientRect().left
-          : 0);
+      if (annual && overflow) {
+        const selected = plot.querySelector<HTMLElement>('[aria-pressed="true"]');
+        if (selected) revealChartBar(plot, selected);
+        else if (!annual.overflow) {
+          const anchor = plot.querySelector<HTMLElement>('[data-has-energy="true"]');
+          plot.scrollLeft = annual.left ?? (anchor
+            ? plot.scrollLeft + anchor.getBoundingClientRect().left - plot.getBoundingClientRect().left
+            : 0);
+        }
         annual.left = plot.scrollLeft;
       }
       if (annual) {
@@ -81,6 +91,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
       // Resizing to a fully visible chart clamps scroll to zero.
       if (annual?.overflow && annual.width === plot.clientWidth) annual.left = plot.scrollLeft;
     };
+    update();
     plot.addEventListener('scroll', rememberScroll);
     const observer = new ResizeObserver(update);
     observer.observe(plot);
@@ -89,7 +100,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
       observer.disconnect();
       plot.removeEventListener('scroll', rememberScroll);
     };
-  }, [annualScope, hasPlot, period]);
+  }, [annualScope, hasPlot, period, selectedBucket]);
   const futureEntries = useMemo(() => Object.entries(activeProfile?.records ?? {}).filter(([date, record]) =>
     data && date > today && date >= data.start && date <= data.end &&
     (record.water > 0 || (record.weight ?? 0) > 0 || hasEnergyData(record))

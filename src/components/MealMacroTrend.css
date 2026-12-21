@@ -116,3 +116,17 @@
 }
 
 .macro-trend-detail h3 { margin: 0; font-weight: 690; }
+
+/* Keep localized nutrient names intact and align the three readings. */
+@container macro-trend (max-width: 19rem) {
+  .macro-trend-detail .meal-macro-values {
+    column-gap: .25rem;
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
+  }
+  .macro-trend-detail dt { overflow-wrap: normal; }
+  .macro-trend-detail dd { font-size: .875rem; }
+  .macro-trend-detail .meal-macro-coverage { overflow-wrap: normal; }
+}
+@container macro-trend (max-width: 15rem) {
+  .macro-trend-detail .meal-macro-values { grid-template-columns: 1fr; }
+}
