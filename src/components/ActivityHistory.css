@@ -1109,3 +1109,8 @@ html.dark .activity-history-v2 {
     scroll-margin-block-end: calc(var(--glass-nav-reserve) + var(--space-small));
   }
 }
+
+/* Enlarge the full week, including headings, for long signed balances. */
+.ah-calendar-surface:has(.ah-day-balance[data-wide="true"]) :is(.ah-weekdays, .ah-week) {
+  grid-template-columns: repeat(7, minmax(4em, 1fr));
+}

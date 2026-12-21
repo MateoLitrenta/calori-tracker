@@ -1,6 +1,10 @@
 # Estado actual de Calori
 
-## INT.2 · Preview privada en preparación
+## UX.1 · Revisión visual pendiente
+
+Base integrada del Draft #176 (`8aa434e35053437f4747fcb8d80c7b56a3c9f258`). INT.2A ya instaló la Preview aislada. No repetir SQL, altas ni configuración de autenticación. Revisar [alcance, pruebas y reversión de UX.1](ux1.md) en `codex/ux1-visual-responsive`. Solo Preview privada en calori-int2, IA simulada y ventas cerradas. Esperar aprobación visual. Las instrucciones de preparación anteriores quedan como referencia histórica.
+
+## INT.2 · Preview privada en preparación (histórico)
 
 Candidato derivado de #175 en `codex/calori-v1-private-preview`. [Aislamiento, delta y procedimiento de revisión](int2.md). El proyecto independiente está bloqueado. Esperar aprobación explícita antes de SQL remoto, altas y despliegue. Sin Gemini ni ventas. Los apartados siguientes corresponden a etapas anteriores.
 

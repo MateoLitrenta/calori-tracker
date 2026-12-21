@@ -1,4 +1,5 @@
 .meal-macro-fields {
+  container: macro-fields / inline-size;
   grid-column: 1 / -1;
   min-width: 0;
   margin: 0;
@@ -21,13 +22,14 @@
 }
 .meal-macro-fields-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .6rem .75rem;
 }
 .meal-macro-field {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: .25rem;
 }
 .meal-macro-field label {
@@ -40,3 +42,12 @@
 .meal-macro-fields .meal-macro-field input[aria-invalid="true"]:focus-visible { outline: 2px solid var(--fit-focus); outline-offset: 1px; }
 .meal-macro-validation { margin: .35rem 0 0; color: var(--fit-danger); }
 .meal-macro-write-notice { grid-column: 1 / -1; margin: 0; }
+
+@container macro-fields (max-width: 23rem) {
+  .meal-macro-fields-grid { grid-template-columns: minmax(0, 1fr); }
+  .meal-macro-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+  }
+}

@@ -144,7 +144,7 @@
 .profile-subheading { font: 700 clamp(1.375rem, 2.4vw, 1.75rem)/1.1 var(--fit-face); }
 .profile-facts {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .6fr) repeat(2, minmax(0, 1.2fr));
   margin-top: 10px;
   gap: 10px;
 }
@@ -347,7 +347,7 @@
   }
   .profile-identity-copy, .profile-photo-actions { align-self: center; }
   .profile-photo-actions { justify-content: end; }
-  .profile-facts { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1.4fr) repeat(3, minmax(0, .65fr)); align-items: center; }
+  .profile-facts { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1.4fr) repeat(2, minmax(0, .65fr)) minmax(max-content, .8fr); align-items: center; }
   .profile-facts > div, .profile-facts :is(.profile-fact-weight, .profile-fact-base) { grid-column: auto; }
   .profile-facts :is(.profile-fact-weight, .profile-fact-base) { align-self: stretch; }
   .profile-main-goal {
@@ -357,6 +357,9 @@
   .profile-main-goal[data-editing="true"] { grid-template-areas: "heading editor editor"; }
   .profile-settings-grid { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
   .profile-account-panel { padding: 0 0 0 var(--fit-space); border: 0; border-inline-start: 1px solid var(--fit-rule); }
+}
+@container profile-personal (max-width: 24em) {
+  .profile-fact-sex dd { font-size: 1.4375rem; }
 }
 @container profile-personal (max-width: 20em) {
   .profile-facts :is(.profile-fact-weight, .profile-fact-base) { grid-column: 1 / -1; }
@@ -369,6 +372,14 @@
   .profile-facts .profile-weight-note { grid-area: 1 / 1; }
   .profile-fact-sex dd { font-size: 1.25rem; }
   .profile-fact-weight:not(:has(.profile-weight-value)) .profile-weight-note { grid-column: 1 / -1; }
+}
+@container profile-personal (max-width: 17em) {
+  .profile-facts > div { grid-column: span 3; }
+  .profile-facts > div + div.profile-fact-sex:last-child {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+    padding-inline-start: 0;
+  }
 }
 @container profile-personal (max-width: 12em) {
   :is(.profile-fact-weight, .profile-fact-base) dd { grid-template-columns: minmax(0, 1fr); }

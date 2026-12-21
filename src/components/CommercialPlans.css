@@ -11,6 +11,7 @@
   margin: auto;
   padding: 0;
   overflow: auto;
+  scroll-padding-block-start: calc(3rem + var(--commercial-inset));
   overscroll-behavior: contain;
   border: 1px solid var(--glass-nav-rim);
   border-radius: var(--shape-dialog);
@@ -33,6 +34,12 @@
 }
 
 .commercial-plans-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--fit-page);
+  margin: calc(-1 * var(--commercial-inset)) calc(-1 * var(--commercial-inset)) 0;
+  padding: var(--commercial-inset) var(--commercial-inset) .5rem;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;

@@ -26,7 +26,7 @@ const config={name:'int2-config',enforce:'pre',load(id){
 await build({mode:'int2',envFile:false,envPrefix:'INT2_UNUSED_',build:{outDir:resolve(out,'public')},
   define:{__INT2_WEB_ORIGIN__:JSON.stringify(origin)},
   plugins:[config,{name:'int2-label',transformIndexHtml(html){
-    return html.replace('</body>','<aside style="position:fixed;top:0;right:0;pointer-events:none;z-index:99999;font:11px system-ui;background:#17354b;color:white;padding:2px 6px">Preview · IA simulada / Simulated AI</aside></body>');
+    return html.replace('</body>','<aside class="int2-badge" style="position:fixed;top:env(safe-area-inset-top,0px);right:0;pointer-events:none;z-index:99999;font:11px/13px system-ui;background:#17354b;color:white;padding:2px 6px">Preview · IA simulada / Simulated AI</aside></body>');
   }}]});
 const bundle=await rolldown({
   input:'scripts/int2/router.mjs',platform:'node',

@@ -601,3 +601,10 @@ html .home-variants :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-gl
 .home-variants [data-entry-glass] .entry-weight-form .entry-form-content {
   padding: var(--fit-space);
 }
+
+@media (max-width: 32rem) {
+  :is(.fitness-home, .fitness-entry-portal) .entry-form .entry-activity-chips button {
+    flex: 1 0 27%;
+    padding-inline: 4px;
+  }
+}

@@ -437,7 +437,7 @@ export default function Heatmap({
         )}
         <span className="ah-day-number">{parseISO(date).getDate()}</span>
         {!unavailable && energy.activity && (
-          <span className="ah-day-balance">
+          <span className="ah-day-balance" data-wide={energy.canColorBalance && energy.balance !== null && signed(energy.balance).length > 6}>
             {energy.canColorBalance && energy.balance !== null ? signed(energy.balance) : copy.partial}
           </span>
         )}

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { formatNumber, interpolate, type Language } from '../i18n/language.ts';
 import { mealMacrosCopy } from '../i18n/mealMacros.ts';
 import { macroReading, MEAL_MACRO_KEYS, roundMacroGrams, type MealMacroKey } from '../lib/mealMacros.ts';
@@ -54,6 +54,34 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
   const hasValues = (bucket: ChartBucket) => MEAL_MACRO_KEYS.some(key => bucket.macros.nutrients[key].knownMeals > 0);
   const latest = buckets.findLast(hasValues);
   const current = buckets.find(bucket => bucket.start === selected) ?? latest;
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const viewport = scroll.current;
+    const active = viewport?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!viewport || !active) return;
+    // Keep the detail in view on selection or layout changes only. A manual
+    // pan (or an unrelated render) must not snap back to the selected bar.
+    let previousWidth = -1;
+    let previousPlot = -1;
+    const reveal = () => {
+      const width = viewport.clientWidth;
+      const plot = viewport.scrollWidth;
+      if (width === previousWidth && plot === previousPlot) return;
+      previousWidth = width;
+      previousPlot = plot;
+      const left = viewport.getBoundingClientRect().left + viewport.clientLeft;
+      const bar = active.getBoundingClientRect();
+      if (bar.left < left) viewport.scrollLeft -= Math.ceil(left - bar.left);
+      else if (bar.right > left + width) viewport.scrollLeft += Math.ceil(bar.right - left - width);
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(viewport);
+    if (viewport.firstElementChild) observer.observe(viewport.firstElementChild);
+    return () => observer.disconnect();
+  }, [current?.start, period, language]);
+
   const peak = Math.max(1, ...buckets.flatMap(bucket => MEAL_MACRO_KEYS.map(key => valueFor(bucket, key) ?? 0)));
   const max = peak > 10 ? Math.ceil(peak / 10) * 10 : Math.ceil(peak);
   const label = (bucket: ChartBucket) => period === 'Semana'
@@ -73,7 +101,7 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
       </ul>
       <div className="macro-trend-chart">
         <div className="macro-trend-axis" aria-hidden="true"><span>{formatGrams(max)} {unit}</span><span>0</span></div>
-        <div className="macro-trend-scroll">
+        <div className="macro-trend-scroll" ref={scroll}>
           <div className="macro-trend-plot" role="list" aria-describedby={legend}>
             {buckets.map(bucket => {
               const future = bucket.start > today;
