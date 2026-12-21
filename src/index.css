@@ -151,3 +151,12 @@ html.dark { --scroll-thumb: #34383b; --scroll-thumb-hover: #a9abae; }
     font-size: 16px;
   }
 }
+
+/* Reserve the private preview label without moving the bottom bar or composer. */
+body:has(> .int2-badge) .app-shell { padding-block-start: 17px; }
+body:has([role="dialog"], dialog[open], .app-shell-coach[data-coach-keyboard="open"]) > .int2-badge { display: none; }
+body:has(> .int2-badge) .app-shell-coach[data-coach-keyboard="open"] { padding-block-start: 0; }
+
+@media (max-width: 767px) {
+  .app-shell:not(.app-shell-coach) .app-main { scroll-padding-block-end: var(--glass-nav-content-reserve); }
+}

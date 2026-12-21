@@ -398,6 +398,8 @@ export default function Heatmap({
         habitText +
         (missingMeals ? ` · ${homeCopy.energy.withoutMeals}` : '')
       : copy.noRecords;
+    const reading = energy.canColorBalance && energy.balance !== null ? signed(energy.balance) : null;
+    const readingSize = reading && (reading.length > 6 ? 'long' : reading.length === 6 ? 'medium' : 'short');
     return (
       <button
         type="button"
@@ -437,8 +439,8 @@ export default function Heatmap({
         )}
         <span className="ah-day-number">{parseISO(date).getDate()}</span>
         {!unavailable && energy.activity && (
-          <span className="ah-day-balance">
-            {energy.canColorBalance && energy.balance !== null ? signed(energy.balance) : copy.partial}
+          <span className="ah-day-balance" data-size={readingSize}>
+            {reading ?? copy.partial}
           </span>
         )}
         {future && (

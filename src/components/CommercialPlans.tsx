@@ -33,7 +33,7 @@ function PlanPrice({ language, period, plan }: {
   plan: PlanId;
 }) {
   const copy = commercialPlansCopy[language];
-  if (plan === 'free') return <p className="commercial-plan-price"><strong>{commercialCopy[language].price.free}</strong></p>;
+  if (plan === 'free') return <p className="commercial-plan-price"><strong>{formatCommercialAmount(language, 0, 'USD')}</strong></p>;
   const offer = commercialReferencePrices.find(price => price.plan === plan && price.billingPeriod === period);
   if (!offer) return <p className="commercial-plan-price">{copy.unavailablePrice}</p>;
   const { monthlyEquivalentCents, savings } = annualCommercialTerms(offer, commercialReferencePrices);
@@ -243,6 +243,7 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
           {ordered.map(summary => {
             const { plan } = summary;
             const current = plan === currentPlan;
+            const currentOffer = current && (!currentInterval || currentInterval === period);
             const name = shared.plans[plan];
             const canPurchase = feedback !== 'completed'
               && checkoutOffers.some(offer => offer.plan === plan);
@@ -253,10 +254,10 @@ export function CommercialPlans({ status, userId, language, onClose }: Commercia
               ? copy.reviewUpgrade : copy.reviewDowngrade;
             const isReviewed = reviewedPlan === plan;
             const previewId = changeId + '-' + plan;
-            return <article className="commercial-plan-card" key={plan} data-plan={plan} data-current={current}>
+            return <article className="commercial-plan-card" key={plan} data-plan={plan} data-current={currentOffer}>
               <div className="commercial-plan-card-heading">
                 <h3>{name}</h3>
-                {current && <span className="commercial-plan-current"><Check size={14} weight="bold" aria-hidden="true" />{copy.current}</span>}
+                {currentOffer && <span className="commercial-plan-current"><Check size={14} weight="bold" aria-hidden="true" />{copy.current}</span>}
               </div>
               <PlanPrice language={language} period={period} plan={plan} />
               <PlanHighlights summary={summary} language={language} />

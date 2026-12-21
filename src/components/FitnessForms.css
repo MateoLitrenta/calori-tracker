@@ -449,10 +449,26 @@ body:has(> .fitness-entry-portal form.entry-form) :is(.app-main, .app-bottom-nav
    background or changing the text selection. */
 /* Safari does not focus a tapped button. Removing this range on field blur
    can move the button between pointerdown and pointerup and cancel its click. */
-.fitness-entry-portal form.entry-form > .entry-form-content::after,
+.fitness-entry-portal form.entry-form > .entry-form-content:not(.entry-meal-fields)::after,
 .fitness-entry-portal .entry-weight-form .entry-form-content:focus-within::after {
   content: '';
   flex: 0 0 calc(var(--entry-viewport-height, 100dvh) / 2);
+}
+
+/* Only reserve extra caret space while the visual viewport is shortened.
+   Tying it to geometry instead of blur keeps the actions stable on Safari. */
+.fitness-entry-portal .entry-bottom-sheet > form.entry-form > .entry-meal-fields {
+  --meal-end: 16px;
+  scroll-padding-block: 12px;
+  padding-bottom: max(var(--meal-end), env(safe-area-inset-bottom, 0px),
+    min(calc(var(--entry-viewport-height, 100dvh) / 2), calc(100svh - var(--entry-viewport-height, 100dvh))));
+}
+
+@media (max-width: 23rem) {
+  .fitness-entry-portal .entry-bottom-sheet > form.entry-form > .entry-meal-fields {
+    --meal-end: 10px;
+    gap: 12px;
+  }
 }
 
 /* Shared material for the Inicio dialogs that opt in. */
@@ -600,4 +616,11 @@ html .home-variants :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-gl
 
 .home-variants [data-entry-glass] .entry-weight-form .entry-form-content {
   padding: var(--fit-space);
+}
+
+@media (max-width: 32rem) {
+  :is(.fitness-home, .fitness-entry-portal) .entry-form .entry-activity-chips button {
+    flex: 1 0 27%;
+    padding-inline: 4px;
+  }
 }

@@ -747,3 +747,68 @@ test('opening Insights again restores the saved period and bucket in the new lan
   assert.deepEqual(saved, { period: 'Mes', bucket: null });
   assert.equal(findBucket(open('en')).props['aria-pressed'], false);
 });
+
+test('macro plot reveals selection on mount and resize, respects manual pan and handles empty periods', async t => {
+  const { JSDOM } = await import('jsdom');
+  const { createRoot } = await import('react-dom/client');
+  const { summarizeMealMacroDays } = await import('../src/lib/mealMacros.ts');
+  const { default: Trend } = await import(imports['./MealMacroTrend']);
+  const dom = new JSDOM('<main></main>');
+  const { window } = dom;
+  let resize;
+  let width = 260;
+  let disconnected = false;
+  class Observer {
+    constructor(callback) { resize = callback; }
+    observe() {}
+    disconnect() { disconnected = true; }
+  }
+  Object.assign(globalThis, { window, document: window.document, ResizeObserver: Observer, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = window.document.querySelector('main');
+  const root = createRoot(host);
+  t.after(() => {
+    React.act(() => root.unmount());
+    window.close();
+    for (const key of ['window', 'document', 'ResizeObserver', 'IS_REACT_ACT_ENVIRONMENT']) delete globalThis[key];
+  });
+  Object.defineProperty(window.HTMLElement.prototype, 'clientWidth', { get: () => width });
+  window.HTMLElement.prototype.getBoundingClientRect = function () {
+    const left = this.matches('button') ? 550 - host.querySelector('.macro-trend-scroll').scrollLeft : 0;
+    return { left, right: left + 40 };
+  };
+  const show = meals => React.act(() => root.render(React.createElement(Trend, {
+    today: '2026-12-31', language: 'es', period: 'Año',
+    buckets: ['01', '12'].map(month => ({ start: '2026-' + month + '-01', title: month === '12' ? 'Diciembre' : 'Enero',
+      macros: summarizeMealMacroDays([month === '12' ? meals : []]) })),
+  })));
+  globalThis.__chartsHarness = {};
+  show([{ proteinG: 10 }]);
+  const viewport = host.querySelector('.macro-trend-scroll');
+  assert.equal(viewport.scrollLeft, 330);
+  assert.match(host.querySelector('.macro-trend-detail h3').textContent, /diciembre/i);
+  viewport.scrollLeft = 15;
+  resize();
+  assert.equal(viewport.scrollLeft, 15);
+  width = 200;
+  resize();
+  assert.equal(viewport.scrollLeft, 390);
+  show([]);
+  assert.equal(host.querySelector('.macro-trend-scroll'), null);
+  assert.equal(disconnected, true);
+});
+
+test('chart selection adjusts only clipped edges relative to the viewport, including after rotation', async () => {
+  const { revealChartBar } = await import('../src/utils/revealChartBar.ts');
+  const plot = { scrollLeft: 340, clientLeft: 1, clientWidth: 284, getBoundingClientRect: () => ({ left: 72 }) };
+  const bar = { getBoundingClientRect: () => ({ left: 645 - plot.scrollLeft, right: 697 - plot.scrollLeft }) };
+  revealChartBar(plot, bar);
+  assert.equal(plot.scrollLeft, 340);
+  plot.clientWidth = 214;
+  revealChartBar(plot, bar);
+  assert.equal(plot.scrollLeft, 410);
+  revealChartBar(plot, bar);
+  assert.equal(plot.scrollLeft, 410);
+  plot.clientWidth = 700;
+  revealChartBar(plot, { getBoundingClientRect: () => ({ left: 61.5, right: 113.5 }) });
+  assert.equal(plot.scrollLeft, 398);
+});

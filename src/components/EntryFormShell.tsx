@@ -152,7 +152,10 @@ export default function EntryFormShell({ title, onClose, children, dailyEditor =
       // Keep the caret in the upper reading area. Safari's floating controls
       // can cover the lower part even when it belongs to the visual viewport.
       const readingBottom = editor ? visible.top + Math.max((visible.bottom - visible.top) / 2, bounds.bottom - bounds.top) : visible.bottom;
-      if (bounds.bottom > readingBottom) content.scrollTop += bounds.bottom - readingBottom + 12;
+      const legend = editor && field.closest('.meal-macro-fields')?.querySelector('legend')?.getBoundingClientRect();
+      if (legend && legend.top < visible.top && bounds.bottom - legend.top + 24 <= readingBottom - visible.top) {
+        content.scrollTop -= visible.top - legend.top + 12;
+      } else if (bounds.bottom > readingBottom) content.scrollTop += bounds.bottom - readingBottom + 12;
       else if (bounds.top < visible.top) content.scrollTop -= visible.top - bounds.top + 12;
     };
     let frame: number | undefined;

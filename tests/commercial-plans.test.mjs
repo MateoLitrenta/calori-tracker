@@ -592,3 +592,24 @@ test('changed billing intervals and a real-source quote cannot enable lab confir
   assert.equal(otherInterval.querySelector('[data-upgrade-confirm]'), null);
   assert.equal(otherInterval.querySelector('button').disabled, true);
 });
+
+test('the active offer badge follows billing period while free has a numeric zero price', t => {
+  const { render } = setup(t);
+  const status = statusFor('ultra');
+  status.entitlements.subscription = { status: 'active', plan: 'ultra', billingPeriod: 'month', source: 'manual' };
+  const dialog = render(status);
+  const badge = () => dialog.querySelector('[data-plan="ultra"] .commercial-plan-current');
+  assert.match(dialog.querySelector('[data-plan="free"] .commercial-plan-price').textContent, /USD\s*0,00/);
+  const [month, annual] = dialog.querySelectorAll('.commercial-plan-period button');
+  assert.ok(badge());
+  act(() => annual.click());
+  assert.equal(badge(), null);
+  assert.equal(dialog.querySelector('[data-plan="ultra"]').dataset.current, 'false');
+  act(() => month.click());
+  assert.ok(badge());
+  status.entitlements.subscription.billingPeriod = 'year';
+  render(status, 'en');
+  assert.equal(badge(), null);
+  act(() => annual.click());
+  assert.ok(badge());
+});

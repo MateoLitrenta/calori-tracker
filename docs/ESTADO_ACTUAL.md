@@ -1,6 +1,14 @@
 # Estado actual de Calori
 
-## INT.2 · Preview privada en preparación
+## UX.1A · Revisión visual pendiente
+
+Continuar en el mismo [Draft #177](https://github.com/MateoLitrenta/calori-tracker/pull/177), rama `codex/ux1-visual-responsive`. La referencia anterior de UX.1 es `7b6298a6b3c821caf2023a717cba6f6e8712b2a7`. [Cuatro ajustes, reproducción y criterios de control](ux1.md#ux1a). Mantener la Preview de calori-int2 protegida y el origen de Staging existente. No repetir instalaciones, altas ni migraciones. Esperar revisión antes de UX.2.
+
+## UX.1 · Revisión original (histórico)
+
+Base integrada del Draft #176 (`8aa434e35053437f4747fcb8d80c7b56a3c9f258`). INT.2A ya instaló la Preview aislada. No repetir SQL, altas ni configuración de autenticación. Revisar [alcance, pruebas y reversión de UX.1](ux1.md) en `codex/ux1-visual-responsive`. Solo Preview privada en calori-int2, IA simulada y ventas cerradas. Esperar aprobación visual. Las instrucciones de preparación anteriores quedan como referencia histórica.
+
+## INT.2 · Preview privada en preparación (histórico)
 
 Candidato derivado de #175 en `codex/calori-v1-private-preview`. [Aislamiento, delta y procedimiento de revisión](int2.md). El proyecto independiente está bloqueado. Esperar aprobación explícita antes de SQL remoto, altas y despliegue. Sin Gemini ni ventas. Los apartados siguientes corresponden a etapas anteriores.
 

@@ -2,7 +2,7 @@ name: Calori mobile laboratory builds
 
 on:
   pull_request:
-    branches: [main, codex/calori-v1-integration-mac, codex/ia1-reliability, codex/ia2b-metrics, codex/ia2c-history, codex/ia2d-memory, codex/ia2e3-reliability, codex/onb1-registration, 'codex/android-pkce-cold-8d6b3a']
+    branches: [main, codex/calori-v1-private-preview, codex/calori-v1-integration-mac, codex/ia1-reliability, codex/ia2b-metrics, codex/ia2c-history, codex/ia2d-memory, codex/ia2e3-reliability, codex/onb1-registration, 'codex/android-pkce-cold-8d6b3a']
     paths:
       - "scripts/int2/**"
       - '.github/workflows/mobile-*.yml'
@@ -32,7 +32,7 @@ concurrency:
 jobs:
   distribution-contract:
     if: >-
-      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-integration-mac' ||
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-private-preview' || github.base_ref == 'codex/calori-v1-integration-mac' ||
       (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -52,7 +52,7 @@ jobs:
 
   android-debug:
     if: >-
-      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-integration-mac' ||
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-private-preview' || github.base_ref == 'codex/calori-v1-integration-mac' ||
       (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -108,7 +108,7 @@ jobs:
 
   ios-simulator:
     if: >-
-      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-integration-mac' ||
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-private-preview' || github.base_ref == 'codex/calori-v1-integration-mac' ||
       (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: macos-26
     timeout-minutes: 30
@@ -154,7 +154,7 @@ jobs:
 
   ios-beta-unsigned-and-simulator:
     if: >-
-      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-integration-mac' ||
+      github.event_name == 'workflow_dispatch' || github.base_ref == 'main' || github.base_ref == 'codex/calori-v1-private-preview' || github.base_ref == 'codex/calori-v1-integration-mac' ||
       (github.head_ref == 'codex/ios-beta-packaging-8d7a' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: macos-26
     timeout-minutes: 35
