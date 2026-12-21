@@ -25,6 +25,14 @@ const fixture = `
     profile.records[dateStr] = record;
     meal.calories = calculateDailyExpenditure(profile, record, 73) + [-1651, 1324, 0][i % 3];
   }
+  if (location.search === '?targets') {
+    profile.targetStatus = 'ready';
+    profile.targetHistory = [{ day: '2026-12-19', version: 1,
+      values: { calories: 1800, proteinG: 10000, carbsG: 9999.9, fatG: 1500 } }];
+    Object.assign(profile.records['2026-12-19'].meals[0], {
+      calories: 19110, proteinG: 12345.6, carbsG: 9999.9, fatG: 1234, estimatedMacros: ['proteinG'],
+    });
+  }
   export const AppStoreProvider = ({ children }) => children;
   const state = { user, activeProfile: profile, loading: false, updateRecord: async () => { throw Error('Read only'); } };
   export const useAppStore = () => state;
@@ -98,6 +106,28 @@ async function verify(browser, lang, outDir) {
     [Math.round(dt.clientHeight / parseFloat(getComputedStyle(dt).lineHeight)), dt.nextElementSibling.offsetTop]));
   assert.equal(rows.length, 3);
   assert.ok(rows.every(([lines, y]) => lines === 1 && y === rows[0][1]), 'Broken labels or misaligned values');
+
+  // UX.2A. Use a separate navigation so the original regression keeps its fixture.
+  await page.goto(origin + '/app?targets');
+  await page.locator('.daily-target').waitFor();
+  for (const width of [320, 390, 768, 1366]) {
+    await page.setViewportSize({ width, height: 768 });
+    await settle(page);
+    const tracks = await page.locator('.fitness-score .meal-macro-track').evaluateAll(items =>
+      items.map(el => [el.clientWidth, el.firstElementChild.clientWidth]));
+    assert.equal(tracks.length, 3);
+    assert.ok(tracks.every(([max, value]) => value > 0 && value <= max));
+    assert.equal(tracks[0][0], tracks[0][1]);
+    assert.ok(await page.locator('.fitness-score').evaluate(card => {
+      const labels = [...card.querySelectorAll('.meal-macro-values dt')];
+      return [card, ...card.querySelectorAll('dl, dd, .meal-macro-amount')].every(el =>
+        el.scrollWidth <= el.clientWidth + 1) && labels.length === 3 &&
+        labels.every(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1);
+    }), 'Overflow or split label at width ' + width);
+  }
+  await page.locator('[data-day="2026-12-18"]').click();
+  await settle(page);
+  assert.equal(await page.locator('.daily-target, .meal-macro-track').count(), 0);
   await page.close();
 }
 
