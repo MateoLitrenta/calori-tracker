@@ -383,12 +383,15 @@ try {
             await t.click('Consultar ejercicio', row);
             await t.click('Editar ejercicio', detail.getByRole('button', { name: 'Editar', exact: true }));
             await t.fill('Corregir duración', t.page.locator('#edit-workout-duration'), '35');
+            assert.equal(await t.page.locator('#edit-workout-calories').inputValue(), '');
+            await t.fill('Revisar calorías', t.page.locator('#edit-workout-calories'), '165');
             await t.submit();
             await waitWrites(t.page, 2);
             const updates = (await snapshots(t.page)).profile.records[yesterday].workouts.filter(w => w.activity === name);
             assert.equal(updates.length, 1);
             assert.equal(updates[0].id, entry.id);
             assert.equal(updates[0].duration, 35);
+            assert.equal(updates[0].calories, 165);
             await t.click('Reabrir ejercicio', row);
             await t.click('Eliminar ejercicio', detail.getByRole('button', { name: 'Eliminar', exact: true }));
             await waitWrites(t.page, 3);

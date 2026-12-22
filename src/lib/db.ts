@@ -139,7 +139,7 @@ export const fetchDailyLog = async (userId: string, dateStr: string): Promise<Da
       weight: l.weight,
       meals: (l.meals || []).map(mapMeal),
       workouts: (l.workouts || []).map((e: any) => ({
-        id: e.id, activity: e.activity_name, duration: e.duration_min, calories: e.calories_burned, muscles: [], details: e.workout_details, time: e.time_str, distance: e.distance_km, pace: e.pace_str
+        id: e.id, activity: e.activity_name, duration: e.duration_min, calories: e.calories_burned, muscles: [], details: e.workout_details, time: e.time_str, distance: e.distance_km, pace: e.pace_str, ...(e.workout_meta && { workoutMeta: e.workout_meta })
       }))
     };
   } catch (e) {
@@ -278,7 +278,8 @@ export const syncAddWorkout = async (userId: string, logId: string, w: WorkoutEn
     workout_details: w.details || null,
     time_str: w.time || null,
     distance_km: w.distance || null,
-    pace_str: w.pace || null
+    pace_str: w.pace || null,
+    ...(w.workoutMeta && { workout_meta: w.workoutMeta })
   }).select('id').single();
   confirmWrite(data, error);
 };
@@ -309,7 +310,8 @@ export const syncUpdateWorkout = async (w: WorkoutEntry) => {
     workout_details: w.details || null,
     time_str: w.time || null,
     distance_km: w.distance || null,
-    pace_str: w.pace || null
+    pace_str: w.pace || null,
+    ...(w.workoutMeta && { workout_meta: w.workoutMeta })
   }).eq('id', w.id).select('id').single();
   confirmWrite(data, error);
 };
@@ -363,7 +365,8 @@ export function recordPayload(record: DailyRecord, includeMealMacros = true, inc
         ? { estimated_macros: m.estimatedMacros } : {}) })).sort((a, b) => a.id.localeCompare(b.id)),
     workouts: record.workouts.map(w => ({ id: w.id, activity_name: w.activity,
       duration_min: w.duration, calories_burned: w.calories, workout_details: w.details ?? null,
-      time_str: w.time ?? null, distance_km: w.distance ?? null, pace_str: w.pace ?? null
+      time_str: w.time ?? null, distance_km: w.distance ?? null, pace_str: w.pace ?? null,
+      ...(w.workoutMeta && { workout_meta: w.workoutMeta })
     })).sort((a, b) => a.id.localeCompare(b.id)),
   };
 }
@@ -375,7 +378,7 @@ function mapRecord(row: any, generation: string | null): DailyRecord {
     meals: (row.meals ?? []).map(mapMeal),
     workouts: (row.workouts ?? []).map((w: any) => ({ id: w.id, activity: w.activity_name,
       duration: w.duration_min, calories: w.calories_burned, muscles: [], details: w.workout_details,
-      time: w.time_str, distance: w.distance_km, pace: w.pace_str })),
+      time: w.time_str, distance: w.distance_km, pace: w.pace_str, ...(w.workout_meta && { workoutMeta: w.workout_meta }) })),
   };
 }
 
@@ -524,9 +527,15 @@ export async function commitRecordIntent(userId: string, intent: RecordIntent): 
 }
 
 // Same authenticated transport as personal targets. The RPC takes no owner argument.
-export async function mealFavorites(owner: string, change?: import('./quickMeals.ts').FavoriteChange):
-Promise<import('./quickMeals.ts').Favorites> {
-  const { data, error } = await ownedRpc(owner, 'calori_meal_favorites_v1', change ? {
+type Collection<T> = import('../hooks/useFavorites.ts').LibraryRequest<T>;
+export const mealFavorites: Collection<import('./quickMeals.ts').Template> =
+  (owner, change) => favoriteRequest(owner, 'calori_meal_favorites_v1', change);
+export const workoutFavorites: Collection<import('./quickExercises.ts').ExerciseTemplate> =
+  (owner, change) => favoriteRequest(owner, 'calori_workout_favorites_v1', change);
+
+async function favoriteRequest(owner: string, rpc: 'calori_meal_favorites_v1' | 'calori_workout_favorites_v1',
+  change?: { expected: number; id?: string; template?: unknown }) {
+  const { data, error } = await ownedRpc(owner, rpc, change ? {
     p_expected: change.expected, p_id: change.id ?? null, p_template: change.template ?? null,
   } : {});
   if (error || !Number.isSafeInteger(data?.revision) || !Array.isArray(data.items) ||

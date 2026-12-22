@@ -47,7 +47,7 @@ const imports = {
   '../hooks/useNativePrivatePhoto.ts': stub('export const useNativePrivatePhoto = () => null;'),
   '../lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
   './lib/nativeNavigation.ts': new URL('../src/lib/nativeNavigation.ts', import.meta.url).href,
-  '../lib/db': stub('export const mealFavorites = async () => ({revision:0,items:[]}); export const completeOnboarding = (...args) => globalThis.__entryHarness.db.completeOnboarding(...args);'),
+  '../lib/db': stub('export const workoutFavorites = async () => ({revision:0,items:[]}); export const mealFavorites = async () => ({revision:0,items:[]}); export const completeOnboarding = (...args) => globalThis.__entryHarness.db.completeOnboarding(...args);'),
   'react-hot-toast': stub('export default globalThis.__entryHarness.toast; export const Toaster = () => null;'),
   './ThemeToggle': stub('export default function ThemeToggle() { return null; }'),
   '../i18n/landing': new URL('../src/i18n/landing.ts', import.meta.url).href,

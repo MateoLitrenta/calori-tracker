@@ -47,6 +47,7 @@ const favoritesUrl = new URL('../src/hooks/useFavorites.ts', import.meta.url).hr
 const imports = {
   '../hooks/useFavorites.ts': favoritesUrl,
   './CaloriGlassSelector': await entryComponentURL('CaloriGlassSelector', { './CaloriGlassLens': stub('export default () => null;') }),
+  './QuickExercises': await entryComponentURL('QuickExercises', { '../utils/workoutCategories.ts': new URL('../src/utils/workoutCategories.ts', import.meta.url).href }),
   './QuickMeals': await entryComponentURL('QuickMeals', { './MealPhoto': stub('export const MealThumbnail = () => null;') }),
   './CommercialNotice.tsx': stub('export default () => null;'),
   '../lib/commercialExperience.ts': stub('export * from ' + JSON.stringify(new URL('../src/lib/commercialExperience.ts', import.meta.url).href) +

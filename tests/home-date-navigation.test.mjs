@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../src/', import.meta.url));
 const url = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 const cache = new Map();
 const mocks = {
-  'lib/db.ts': 'export async function mealFavorites(){ return {revision:0,items:[]} }',
+  'lib/db.ts': 'export const workoutFavorites = async () => ({revision:0,items:[]}); export async function mealFavorites(){ return {revision:0,items:[]} }',
   'lib/supabase.ts': 'export const supabase = { storage: { from: () => ({}) } };',
   'services/aiService.ts': 'export const estimateMeal = async () => ({}); export const estimateWorkout = async () => ({});',
   'components/MealPhoto.tsx': 'export const MealPhotoPicker = () => null; export const MealThumbnail = () => null;',
