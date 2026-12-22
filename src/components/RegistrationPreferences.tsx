@@ -1,40 +1,249 @@
-import { CaretDown, Heart } from '@phosphor-icons/react';
-import { registrationCopy } from '../i18n/registration.ts';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Barbell, Bell, CaretDown, CaretRight, ChatCircleDots, Check, ForkKnife, Heart, Steps } from '@phosphor-icons/react';
+import toast from 'react-hot-toast';
 import type { Language } from '../i18n/language.ts';
+import { registrationCopy } from '../i18n/registration.ts';
 import { choices } from '../lib/onbDraft.ts';
-import type { RegistrationPreferences } from '../lib/onboardingHandoff.ts';
+import { categoryValue, fields, samePreferences, type Category, type PreferenceResource, type Preferences } from '../lib/personalPreferences.ts';
+import DiscardDraftDialog from './DiscardDraftDialog';
+import EntryFormShell from './EntryFormShell';
+import './RegistrationPreferences.css';
 
-export default function RegistrationSummary({ language, preferences }: {
-  language: Language; preferences?: RegistrationPreferences;
-}) {
+type Props = {
+  language: Language;
+  resource: PreferenceResource;
+  beforeLeave: RefObject<((leave: () => void) => void) | null>;
+};
+
+const sections = [
+  { key: 'food', icon: ForkKnife },
+  { key: 'training', icon: Barbell },
+  { key: 'pace', icon: Steps },
+  { key: 'coach', icon: ChatCircleDots },
+  { key: 'reminders', icon: Bell },
+] as const;
+type Section = typeof sections[number];
+type Field = typeof fields[Category][number];
+
+function preferenceCopy(language: Language) {
   const { t, labels } = registrationCopy(language === 'en');
-  const describe = (key: keyof typeof labels, values: string[]) => values
-    .map(value => labels[key][choices[key].indexOf(value)]).filter(Boolean).join(', ');
-  const rows = preferences ? [
-    [t('Objetivo inicial', 'Starting goal'), describe('goal', [preferences.goal])],
-    [t('Peso objetivo inicial', 'Initial goal weight'), preferences.target ? preferences.target.toLocaleString(language) + ' kg' : ''],
-    [t('Actividad cotidiana', 'Daily activity'), describe('activity', [preferences.activity])],
-    [t('Dificultades', 'Challenges'), describe('barriers', preferences.barriers)],
-    [t('Alimentación', 'Diet'), describe('diet', [preferences.diet])],
-    [t('Preferencias', 'Preferences'), describe('extras', preferences.extras)],
-    [t('Entrenamientos por semana', 'Training days per week'), describe('frequency', [preferences.frequency])],
-    [t('Deportes', 'Sports'), describe('sports', preferences.sports)],
-    [t('Ritmo', 'Pace'), describe('pace', [preferences.pace])],
-    [t('Apoyo del Coach', 'Coach support'), describe('coach', preferences.coach)],
-    [t('Recordatorios', 'Reminders'), preferences.reminders
-      ? t('Me interesan cuando estén disponibles', 'Interested when available') : t('Desactivados', 'Off')],
-  ] : [];
+  const names: Record<Category, string> = {
+    food: t('Alimentación', 'Diet'),
+    training: t('Entrenamiento', 'Training'),
+    pace: t('Ritmo y dificultades', 'Pace and challenges'),
+    coach: t('Apoyo del Coach', 'Coach support'),
+    reminders: t('Recordatorios', 'Reminders'),
+  };
+  const questions: Record<Field, string> = {
+    diet: t('Tipo de alimentación', 'Diet type'),
+    extras: t('Preferencias alimentarias', 'Food preferences'),
+    frequency: t('Frecuencia semanal', 'Weekly frequency'),
+    sports: t('Deportes y actividades', 'Sports and activities'),
+    pace: t('Ritmo preferido', 'Preferred pace'),
+    barriers: t('Dificultades personales', 'Personal challenges'),
+    coach: t('¿En qué querés que te ayude?', 'What would you like help with?'),
+    reminders: t('¿Te interesan los recordatorios?', 'Interested in reminders?'),
+  };
+  const hints: Record<Category, string> = {
+    food: t('Estas preferencias no cambian tus metas nutricionales.', 'These preferences do not change your nutrition targets.'),
+    training: t('Esta selección no registra entrenamientos ni modifica tu gasto energético.',
+      'These choices do not log workouts or change your energy expenditure.'),
+    pace: t('El ritmo sirve para organizarte. Tus objetivos se mantienen.', 'Choose a pace that suits you. Your goals stay the same.'),
+    coach: t('Tus prioridades ordenan las sugerencias disponibles en tu plan.', 'Your priorities help sort the suggestions available on your plan.'),
+    reminders: t('Esta selección no activa las notificaciones.', 'This choice does not turn on notifications.'),
+  };
+
+  function options(field: Field) {
+    if (field === 'reminders') return [
+      { value: true, label: t('Me interesan', 'Interested') },
+      { value: false, label: t('Por ahora no', 'Not right now') },
+    ];
+    return choices[field].map((value, index) => ({ value, label: labels[field][index] }))
+      .filter(option => field !== 'sports' || option.value !== 'none');
+  }
+  return { t, names, hints, questions, options };
+}
+
+function selected(values: Preferences, field: Field, value: boolean | string) {
+  const current = values[field];
+  return Array.isArray(current) ? typeof value === 'string' && current.includes(value) : current === value;
+}
+
+function multiple(field: Field) {
+  return field === 'extras' || field === 'sports' || field === 'barriers' || field === 'coach';
+}
+
+function toggle(values: Preferences, field: Field, value: string | boolean): Preferences {
+  const updated = { ...values };
+  if (multiple(field) && typeof value === 'string') {
+    const old = values[field] ?? [];
+    const next = old.includes(value) ? old.filter(item => item !== value) : [...old, value];
+    if (next.length) updated[field] = next;
+    else delete updated[field];
+  } else if (values[field] === value) delete updated[field];
+  else return { ...values, [field]: value };
+  return updated;
+}
+
+function PreferenceEditor({ language, resource, beforeLeave, section, opener, close }: Props & {
+  section: Section; opener: RefObject<HTMLButtonElement | null>; close: () => void;
+}) {
+  const { names, hints, questions, options, t } = preferenceCopy(language);
+  const category = section.key;
+  const [base, setBase] = useState(() => ({ revision: resource.revision, values: categoryValue(category, resource.values) }));
+  const [draft, setDraft] = useState(base.values);
+  const [result, setResult] = useState<'saving' | 'conflict' | 'error'>();
+  const [discard, setDiscard] = useState<() => void>();
+  const content = useRef<HTMLDivElement>(null);
+  const busy = useRef(false);
+  const mounted = useRef(false);
+  // Keep sports only in this draft during a temporary pause. Never save them for frequency "none".
+  const value = categoryValue(category, draft);
+  const dirty = !samePreferences(base.values, value);
+  const saving = result === 'saving';
+  const conflict = result === 'conflict';
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  function guard(next: () => void) {
+    if (busy.current) return;
+    if (dirty) setDiscard(() => next);
+    else next();
+  }
+
+  useImperativeHandle(beforeLeave, () => leave => guard(() => { close(); leave(); }));
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  function recover() {
+    const values = categoryValue(category, resource.values);
+    setBase({ values, revision: resource.revision });
+    setDraft(values);
+    setResult(undefined);
+    content.current?.focus();
+  }
+
+  async function save() {
+    if (!dirty || busy.current || conflict) return;
+    busy.current = true;
+    setResult('saving');
+    try {
+      const outcome = await resource.save(category, value, base.revision);
+      if (!mounted.current) return;
+      if (outcome === 'saved') {
+        toast.success(t('Preferencias guardadas', 'Preferences saved'));
+        close();
+        return;
+      }
+      setResult(outcome);
+    } catch {
+      if (mounted.current) setResult('error');
+    } finally {
+      busy.current = false;
+      if (content.current) content.current.scrollTop = 0;
+    }
+  }
+
+  function cancel() {
+    guard(close);
+  }
+
+  return <EntryFormShell title={names[category]} language={language} fitness liquidGlass dailyEditor
+    dismissOnBackdrop onClose={cancel} restoreFocusTo={opener}>
+    <div className="entry-form preference-editor" aria-busy={saving}>
+      <div className="preference-content" ref={content} tabIndex={-1}>
+        {conflict && <div role="alert" className="preference-alert">
+          <p>{t('Tus preferencias cambiaron en otra sesión. Conservamos tu borrador.',
+            'Your preferences changed in another session. Your draft is still here.')}</p>
+          <button type="button" className="profile-button profile-button-neutral"
+            onClick={() => guard(recover)}>
+            {t('Recuperar versión vigente', 'Load latest preferences')}
+          </button>
+        </div>}
+        {result === 'error' && <p className="preference-alert" role="alert">
+          {t('No pudimos confirmar el guardado. Revisá tu conexión y volvé a intentarlo.',
+            'We couldn’t confirm the save. Check your connection and try again.')}
+        </p>}
+        <p className="profile-muted">{hints[category]}</p>
+        {fields[section.key].map(field => field === 'sports' && draft.frequency === 'none'
+          ? <p className="profile-muted" key={field}>{t('Si guardás, tus deportes quedarán sin configurar.',
+            'Saving will clear your sports preferences.')}</p>
+          : <fieldset key={field} disabled={saving || conflict}>
+            <legend>{questions[field]}{multiple(field) && <span className="profile-muted">
+              {t(' · Varias opciones', ' · Select any')}
+            </span>}</legend>
+            <div className="preference-choices" data-field={field}>
+              {options(field).map(({ label, value: option }) => <button key={String(option)} type="button"
+                aria-pressed={selected(draft, field, option)}
+                onClick={() => setDraft(current => toggle(current, field, option))}>
+                <Check size={16} weight="bold" aria-hidden="true" />
+                {label}
+              </button>)}
+            </div>
+          </fieldset>)}
+        <button className="preference-clear" type="button" disabled={saving || conflict || !Object.keys(value).length}
+          onClick={() => setDraft({})}>{t('Limpiar selección', 'Clear selection')}</button>
+      </div>
+      <div className="entry-form-footer">
+        <button className="entry-cancel" type="button" disabled={saving} onClick={cancel}>{t('Cancelar', 'Cancel')}</button>
+        <button className="entry-save" type="button" disabled={!dirty || saving || conflict} onClick={save}>
+          {saving ? t('Guardando…', 'Saving…') : result === 'error' ? t('Reintentar', 'Retry') : t('Guardar', 'Save')}
+        </button>
+      </div>
+    </div>
+    {discard && <DiscardDraftDialog context="home" language={language} onKeep={() => setDiscard(undefined)}
+      onDiscard={() => { setDiscard(undefined); discard(); }} />}
+  </EntryFormShell>;
+}
+
+export default function RegistrationSummary({ language, resource, beforeLeave }: Props) {
+  const { names, options, t } = preferenceCopy(language);
+  const [setup, setSetup] = useState(false);
+  const [editing, setEditing] = useState<Section>();
+  const opener = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const empty = !setup && resource.revision === 0 && !Object.keys(resource.values).length;
+  useLayoutEffect(() => {
+    if (setup) first.current?.focus();
+  }, [setup]);
+
   return <details className="profile-panel profile-disclosure">
     <summary className="profile-section-title min-h-11 cursor-pointer">
       <Heart size={20} aria-hidden="true" />{t('Mis preferencias', 'My preferences')}<CaretDown aria-hidden="true" size={18} />
     </summary>
-    <p className="profile-muted">{preferences ? t('Tus respuestas al registrarte.', 'Your answers at sign-up.')
-      : t('No hay preferencias iniciales disponibles.', 'No sign-up preferences available.')}</p>
-    {preferences && <dl className="grid gap-3 py-2">
-      {rows.map(([label, value]) => value && <div key={label}>
-        <dt className="profile-muted text-sm">{label}</dt>
-        <dd>{value}</dd>
-      </div>)}
-    </dl>}
+    {resource.status === 'loading' && <p className="profile-muted" role="status">{t('Cargando preferencias…', 'Loading preferences…')}</p>}
+    {resource.status === 'error' && <div className="preference-intro">
+      <p className="profile-muted" role="alert">{t('No pudimos consultar tus preferencias.', 'We couldn’t load your preferences.')}</p>
+      <button type="button" className="profile-button profile-button-neutral" onClick={() => void resource.reload()}>{t('Reintentar', 'Retry')}</button>
+    </div>}
+    {resource.status === 'ready' && (empty ? <div className="preference-intro">
+      <p className="profile-muted">{t('Elegí qué querés contarle a CALORI sobre tus hábitos.', 'Choose what you’d like to tell CALORI about your habits.')}</p>
+      <button type="button" className="profile-button profile-button-primary" onClick={() => setSetup(true)}>
+        {t('Configurar preferencias', 'Set up preferences')}
+      </button>
+    </div> : <div className="preference-list">
+      {sections.map((section, index) => {
+        const summary = fields[section.key].flatMap(field => options(field)
+          .filter(item => selected(resource.values, field, item.value)).map(item => item.label)).join(' · ');
+        const title = names[section.key];
+        const action = summary ? t('Editar', 'Edit') : t('Configurar', 'Set up');
+        return <button type="button" className="preference-row" key={section.key} ref={index === 0 ? first : undefined}
+          aria-haspopup="dialog" aria-label={action + ' ' + title} aria-describedby={'summary-' + section.key}
+          onClick={event => { opener.current = event.currentTarget; setEditing(section); }}>
+          <section.icon aria-hidden="true" size={22} />
+          <strong>{title}</strong>
+          <span className="profile-muted" id={'summary-' + section.key}>{summary || t('Sin configurar', 'Not set')}</span>
+          <span className="preference-action">{action}<CaretRight size={16} aria-hidden="true" /></span>
+        </button>;
+      })}
+    </div>)}
+    {editing && <PreferenceEditor language={language} resource={resource} beforeLeave={beforeLeave}
+      section={editing} opener={opener} close={() => setEditing(undefined)} />}
   </details>;
 }

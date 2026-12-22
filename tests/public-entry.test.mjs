@@ -34,6 +34,7 @@ const imports = {
     export const useRef = (...args) => globalThis.__entryHarness.hooks.useRef(...args);
     export const useEffect = (...args) => globalThis.__entryHarness.hooks.useEffect?.(...args);
     export const useLayoutEffect = (...args) => globalThis.__entryHarness.hooks.useEffect?.(...args);
+    export const useImperativeHandle = (ref, create) => { if (ref) ref.current = create(); };
     export const useCallback = callback => callback;
     export const useMemo = factory => factory();
     export const useId = () => 'synthetic-entry-id';
@@ -57,7 +58,7 @@ const imports = {
   '../i18n/LanguageSelector': stub('export default function LanguageSelector() { return null; }'),
   './ThemeProvider': stub("export const useTheme = () => globalThis.__entryHarness.themeStore ?? { theme: 'dark', setTheme() {} };"),
   './CaloriNavGlass': stub('export default () => null;'),
-  '../hooks/useAppStore': stub('export const useAppStore = () => globalThis.__entryHarness.profileStore;'),
+  '../hooks/useAppStore': stub('export const useAppStore = () => ({preferences:{status:"ready",revision:0,values:{}}, ...globalThis.__entryHarness.profileStore});'),
   '../lib/avatar': new URL('../src/lib/avatar.ts', import.meta.url).href,
   './Heatmap': stub('export default () => null;'),
   './DailyPanel': stub('export default () => null;'),
@@ -128,8 +129,15 @@ imports['./ProfileShortcuts'] = await moduleURL('../src/components/ProfileShortc
 });
 const { ProfileWeight, SportsGoals } = await import(imports['./ProfileShortcuts']);
 imports['./MemoryPanel'] = stub('export default () => null;');
+imports['./usePreferences.ts'] = stub('export const usePreferences = () => ({ status: "loading", values: {}, revision: 0 });');
+const preferenceImports = {
+  ...imports,
+  './EntryFormShell': stub('export default ({ children }) => children;'),
+  '../lib/personalPreferences.ts': new URL('../src/lib/personalPreferences.ts', import.meta.url).href,
+  '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
+};
 imports['./RegistrationPreferences'] = await moduleURL('../src/components/RegistrationPreferences.tsx', {
-  ...imports, '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
+  ...preferenceImports, react: import.meta.resolve('react'),
 });
 imports['./PersonalTargets'] = await moduleURL('../src/components/PersonalTargets.tsx', {
   ...imports,
@@ -2341,19 +2349,27 @@ test('UX.4A a real local date and a versioned snapshot back the same weight dial
   assert.equal(initial.water, 200);
 });
 
-test('UX.4A distinguishes unavailable preferences and confirmed answers in both languages without editing', async () => {
-  const { default: Preferences } = await import(imports['./RegistrationPreferences']);
-  for (const language of ['es','en']) {
-    const absent = Preferences({ language });
+test('UX.4B keeps a single closed disclosure with legacy setup and only current editable data in both languages', async () => {
+  const { default: Preferences } = await import(await moduleURL('../src/components/RegistrationPreferences.tsx', preferenceImports));
+  for (const language of ['es', 'en']) {
+    const resource = { revision: 0, status: 'ready', values: {} };
+    const view = () => mount(Preferences, { language, resource, beforeLeave: { current: null } });
+    const legacy = view();
+    const absent = legacy.render();
     assert.equal(absent.type, 'details');
     assert.equal(absent.props.open, undefined);
-    assert.match(markup(absent), language === 'es' ? /No hay preferencias/ : /No sign-up preferences/);
-    assert.doesNotMatch(markup(absent), /<dd>/);
-    const loaded = Preferences({ language, preferences: { goal:'lose',activity:'low',target:75,
-      frequency:'regular',sports:['gym'],diet:'any',extras:[],barriers:['time'],pace:'steady',coach:['food'],reminders:false } });
+    assert.match(markup(absent), language === 'es' ? /Configurar preferencias/ : /Set up preferences/);
+    node(absent, el => el.type === 'button').props.onClick();
+    assert.equal(nodes(legacy.render(), el => el.props.className === 'preference-row').length, 5);
+    resource.values = { frequency:'regular',sports:['gym'],diet:'any',barriers:['time'],pace:'steady',coach:['food'],reminders:false };
+    const loaded = view().render();
     assert.match(markup(loaded), language === 'es' ? /Gimnasio/ : /Gym/);
-    assert.match(markup(loaded), /75 kg/);
-    assert.doesNotMatch(markup(loaded), /<input|<button|<form/);
+    assert.match(markup(loaded), language === 'es' ? /Por ahora no/ : /Not right now/);
+    assert.doesNotMatch(markup(loaded), /<input|<form|kg|undefined/);
+    assert.equal(nodes(loaded, el => el.props['aria-haspopup'] === 'dialog').length, 5);
+    resource.status = 'error';
+    assert.match(markup(view().render()), language === 'es' ? /Reintentar/ : /Retry/);
+    assert.doesNotMatch(markup(view().render()), /Gym|Gimnasio/);
   }
 });
 

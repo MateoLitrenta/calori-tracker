@@ -255,7 +255,7 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   composerDraft?: CoachDraftAccess;
   language?: Language;
 }) {
-  const { user, activeProfile, avatarRevision, updateRecord, coachConversations, registration } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateRecord, coachConversations, preferences } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const historyTrigger = useRef<HTMLButtonElement>(null);
@@ -296,7 +296,7 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   if (!user) return null;
   const dateStr = selectedDate ?? today;
   return <UserChat key={`${user.id}:${today}:${dateStr}`} userId={user.id} activeProfile={activeProfile} avatarRevision={avatarRevision}
-    coachInterests={registration?.owner === user.id ? registration.preferences?.coach : undefined}
+    coachInterests={preferences?.values.coach}
     updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
     onSelectDate={date => { restoreHistoryFocusFor.current = user.id; setSelectedDate(date); }}
     scrollContainer={scrollContainer} readingPositions={readingPositions} composerDraft={composerDraft} goals={goals} language={language} />;

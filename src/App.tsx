@@ -52,7 +52,7 @@ declare const __CALORI_PREVIEW_COMMIT__: string;
 function App() {
   const mobileEnvironment = getMobileEnvironment();
   const mobile = mobileEnvironment !== null;
-  const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, registration, finishRegistration, signOut, coachConversations } = useAppStore();
+  const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, preferences, registration, finishRegistration, signOut, coachConversations } = useAppStore();
   const [activeTab, setActiveTab] = useState<Tab>('home');
   // Presentation context only: no records, drafts or credentials are persisted.
   const [homeContext, setHomeContext] = useState<{ ownerId: string; value: HomeViewState } | null>(null);
@@ -94,6 +94,10 @@ function App() {
   const resolvingRegistration = typeof user?.user_metadata?.onb1 === 'string' && registration?.owner !== userId;
   const commercialOwner = !loading && !resolvingRegistration && profileReady && route === '/app' ? userId : null;
   const commercialResource = useCommercialStatus(commercialOwner);
+  const refreshPreferences = preferences?.reload;
+  useEffect(() => {
+    if (activeTab === 'chat' || activeTab === 'profile') void refreshPreferences?.();
+  }, [activeTab, refreshPreferences]);
   const openPlans = useCallback(() => setPlansOwner(commercialOwner), [commercialOwner]);
   const closePlans = useCallback(() => setPlansOwner(null), []);
   const commercialExperience = useMemo(() => ({ resource: commercialResource, openPlans }), [commercialResource, openPlans]);

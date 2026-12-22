@@ -1,3 +1,4 @@
+import type { PreferenceCommand } from './personalPreferences.ts';
 import { supabase } from './supabase';
 
 export async function deleteUserRecords(): Promise<void> {
@@ -422,6 +423,12 @@ async function ownedRpc(userId: string, name: string, args: Record<string, unkno
     throw new RecordPersistenceError('session', 'No pudimos validar tu sesión. Tus datos siguen en el formulario.');
   return supabase.rpc(name, args).setHeader('Authorization', 'Bearer ' + session.access_token)
     .abortSignal(AbortSignal.timeout(20000));
+}
+
+export async function requestPreferences(owner: string, command: PreferenceCommand): Promise<unknown> {
+  const { data, error } = await ownedRpc(owner, 'calori_preferences_v1', { p_owner: owner, p_command: command });
+  if (error) throw Error('Unconfirmed preferences');
+  return data;
 }
 
 function rpcFailure(error: any, status?: number): RecordPersistenceError {
