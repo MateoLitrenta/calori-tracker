@@ -1,10 +1,18 @@
 # Estado actual de Calori
 
-## UX.2D · Hábitos en revisión local
+## UX.3A · Datos en revisión
+
+Usar `codex/ux3a-history-navigation` sobre el [Draft #181](https://github.com/MateoLitrenta/calori-tracker/pull/181), base `091d9b2235545d08a139a700199bec703d407790`. [Auditoría, navegación histórica, cálculos y continuidad Mac/Windows](ux3a.md). Se aprobaron 1.724 pruebas locales sin omisiones. Confirmar el SHA del nuevo Draft y sus Actions en GitHub. Sin migraciones ni despliegue de UX.3A. UX.3B queda pendiente.
+
+## UX.2D.1 · Última Preview instalada
+
+La [Preview privada](https://calori-int2-evaluacion.vercel.app/app) quedó en #181, deployment `dpl_74bwsR4TiKer98vQ3xyET5CyFwDh` de calori-int2. UX.3A conserva ese entorno. Las referencias a candidatos anteriores que siguen son históricas.
+
+## UX.2D · Hábitos (histórico)
 
 Continuar desde `codex/ux2d-habits` sobre el [Draft #180](https://github.com/MateoLitrenta/calori-tracker/pull/180) aprobado en `d33d3d57a6f53081f3d97ab8ba45a05467b4a335`. [Operaciones de agua y pasos, peso, Deshacer y continuidad Mac/Windows](ux2d.md). Sin SQL pendiente para esta etapa. Verificar el HEAD del Draft en GitHub antes de continuar. Sin despliegue automático ni autorización para cambiar la Preview o Staging.
 
-## UX.2C.1 · Estado de la Preview y Staging
+## UX.2C.1 · Estado de la Preview y Staging (histórico)
 
 La instalación de UX.2C se completó en calori-staging con la migración `20261222012415 ux2c_quick_exercises_180`. [Preview privada](https://calori-int2-evaluacion.vercel.app/app) en calori-int2 con el SHA de #180. IA simulada, autenticación de Vercel y ventas desactivadas. La instalación descrita en [UX.2C](ux2c.md) es histórica. No repetirla. No hay merge ni despliegue de UX.2D.
 

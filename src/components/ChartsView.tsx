@@ -1,8 +1,10 @@
 import CaloriGlassSelector from './CaloriGlassSelector';
+import ChartNavigator from './ChartNavigator';
+import { chartHistory } from '../utils/chartDates.ts';
 import MealMacroTrend from './MealMacroTrend';
 import './FitnessCharts.css';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChartBar, Footprints, Barbell, CalendarBlank, CaretDown, CaretLeft, CaretRight, Fire, Timer, X } from '@phosphor-icons/react';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ChartBar, Footprints, Barbell, CaretDown, CaretLeft, CaretRight, Fire, Timer, X } from '@phosphor-icons/react';
 import { insights, insightsPeriods } from '../i18n/insights.ts';
 import { interpolate, translatePlural } from '../i18n/language.ts';
 import { useLanguage } from '../i18n/languageContext.ts';
@@ -21,6 +23,8 @@ const hasAdditionalDays = (summary: ChartSummary) => summary.energyDays > summar
 export interface ChartSelection {
   period: ChartPeriod;
   bucket: string | null;
+  /** Undefined follows the local clock, including a new week at midnight. */
+  reference?: string;
 }
 
 export interface ChartSelectionAccess {
@@ -28,23 +32,52 @@ export interface ChartSelectionAccess {
   save: (value: ChartSelection) => void;
 }
 
-export default function ChartsView({ selection }: { selection?: ChartSelectionAccess } = {}) {
-  const { activeProfile } = useAppStore();
+function subscribeClock(refresh: () => void) {
+  let timer: number;
+  const schedule = () => {
+    window.clearTimeout(timer);
+    const now = new Date(), midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 100);
+    timer = window.setTimeout(tick, Math.max(1000, midnight.getTime() - now.getTime()));
+  };
+  const tick = () => { refresh(); schedule(); };
+  schedule();
+  window.addEventListener('focus', tick);
+  document.addEventListener('visibilitychange', tick);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener('focus', tick);
+    document.removeEventListener('visibilitychange', tick);
+  };
+}
+
+const localDay = () => formatDateStr(new Date());
+const confirmed = () => 'confirmed' as const;
+export default function ChartsView({ selection, onHome }: { selection?: ChartSelectionAccess; onHome?: () => void } = {}) {
+  const { activeProfile, habitDrafts } = useAppStore();
   const { language } = useLanguage();
   const copy = insights[language];
-  const [{ period, bucket: selectedBucket }, setSelection] = useState<ChartSelection>(
+  const [{ period, bucket: selectedBucket, reference }, setSelection] = useState<ChartSelection>(
     () => selection?.read() ?? { period: 'Semana', bucket: null },
   );
   const updateSelection = (value: ChartSelection) => {
-    setSelection(value);
-    selection?.save(value);
+    const next = reference && !('reference' in value) ? { ...value, reference } : value;
+    setSelection(next);
+    selection?.save(next);
   };
   const [plotOverflows, setPlotOverflows] = useState(false);
   const plotRef = useRef<HTMLDivElement>(null);
   const annualWindow = useRef<{ plot: HTMLDivElement; scope: string; width: number; overflow: boolean; left: number | null } | null>(null);
-  const today = formatDateStr(new Date());
-  const data = useMemo(() => activeProfile ? buildChartStats(activeProfile, period, today) : null,
-    [activeProfile, period, today]);
+  const today = useSyncExternalStore(subscribeClock, localDay, localDay);
+  const { min, latest } = useMemo(() => chartHistory(activeProfile?.records ?? {}, today), [activeProfile, today]);
+  const cursor = reference && reference >= min && reference <= today ? reference : today;
+  const move = (date: string) => updateSelection({ period, bucket: null, reference: date === today ? undefined : date });
+  const data = useMemo(() => activeProfile ? buildChartStats(activeProfile, period, today, cursor) : null,
+    [activeProfile, period, today, cursor]);
+  const sync = useSyncExternalStore(
+    notify => habitDrafts?.subscribe(notify) ?? (() => {}),
+    () => data && habitDrafts ? habitDrafts.rangeState(data.start, data.cutoff) : confirmed(), confirmed,
+  );
   const annualScope = period === 'Año' && data ? `${activeProfile?.user_id}/${activeProfile?.id}/${data.start}` : null;
   const hasPlot = !!data?.summary.energyDays;
   useLayoutEffect(() => {
@@ -100,12 +133,17 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
       observer.disconnect();
       plot.removeEventListener('scroll', rememberScroll);
     };
-  }, [annualScope, hasPlot, period, selectedBucket]);
+  }, [annualScope, hasPlot, period, selectedBucket, data?.start]);
   const futureEntries = useMemo(() => Object.entries(activeProfile?.records ?? {}).filter(([date, record]) =>
     data && date > today && date >= data.start && date <= data.end &&
     (record.water > 0 || (record.weight ?? 0) > 0 || hasEnergyData(record))
   ).sort(([a], [b]) => a.localeCompare(b)), [activeProfile, data, today]);
   if (!data) return null;
+  const past = data.end < today;
+  const en = language === 'en';
+  const empty = !data.lastRecorded && !futureEntries.length;
+  const previousWeek = latest && latest >= data.previousStart && latest <= data.previousEnd;
+  const jump = latest && latest < data.start ? latest : undefined;
 
   const { number, signed, kcal, date: dateLabel, year: yearLabel, range: dateRange, axisLabel, bucketTitle, days,
     mealDays, energyDays, stepDays, balanceLabel } = chartPresentation(language);
@@ -126,7 +164,8 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
     updateSelection({ period, bucket: null });
   };
   const insight = summary.balance === null
-    ? copy.summary.emptyInsight
+    ? (past ? copy.noMeals : copy.summary.emptyInsight)
+    : past ? `${copy.metrics.averageBalance} · ${kcal(summary.balance, true, true)} · ${balanceLabel(summary.balance)}`
     : interpolate(copy.summary.insight[period], { balance: kcal(summary.balance, true, true), category: balanceLabel(summary.balance) });
   const futureDetail = detail && detail.start > today;
   const dayRecord = detail && !averages ? activeProfile?.records[detail.start] : undefined;
@@ -139,18 +178,49 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
   const recordedMonths = period === 'Año' ? buckets.filter(bucket => bucket.summary.energyDays > 0)
     .map(bucket => language === 'es' ? bucket.label.toLowerCase() : axisLabel(bucket, period)) : [];
 
+  const observations = (data.observations.averageWater !== null || data.observations.measurements > 0) &&
+        <div className="charts-panel charts-observations">
+          {data.observations.averageWater !== null && <p>{language === 'en' ? 'Average water' : 'Agua promedio'} · {number(data.observations.averageWater)} ml
+            {' · '}{data.observations.waterDays}/{data.observations.days} {language === 'en' ? 'days logged' : 'días con registro'}</p>}
+          {data.observations.measurements === 1 && data.lastMeasurement &&
+            <p>{en ? 'Weight' : 'Peso'} · {number(activeProfile!.records[data.lastMeasurement].weight!)} kg · {dateLabel(data.lastMeasurement)}</p>}
+          {data.observations.weightChange !== null && <p>{language === 'en' ? 'Weight change' : 'Cambio de peso'} · {number(data.observations.weightChange)} kg
+            {' · '}{data.observations.measurements} {language === 'en' ? 'measurements' : 'mediciones'}
+            {data.targets.weight && <> · {past ? (en ? 'Target at period end' : 'Meta al cierre') : (en ? 'Current target' : 'Meta actual')} {number(data.targets.weight)} kg</>}</p>}
+        </div>;
+
   return (
     <div className="charts-view charts-insights">
       <header className="charts-header">
         <div className="charts-heading">
           <h1 className="screen-title">{navigation[language].tabs.charts}</h1>
-          <p className="charts-range"><CalendarBlank size={16} aria-hidden="true" />{dateRange(data.start, data.end, true)}</p>
         </div>
         <CaloriGlassSelector className="charts-period" label={copy.period.control}
           options={insightsPeriods.map(value => ({ value, label: copy.period.labels[value] }))}
           value={period} onChange={value => updateSelection({ period: value, bucket: null })} />
+        <ChartNavigator period={period} language={language} start={data.start} end={data.end}
+          referenceDate={cursor} min={min} today={today} onDate={move} />
       </header>
 
+      {sync !== 'confirmed' && <p role="status" className="charts-secondary chart-sync">
+        {sync === 'review'
+          ? (en ? 'Review unsaved changes in Home.' : 'Revisá los cambios sin confirmar en Inicio.')
+          : (en ? 'Saving changes. Only confirmed records are shown.' : 'Guardando cambios. Solo se muestran registros confirmados.')}
+      </p>}
+      {empty ? sync === 'confirmed' && <section className="charts-panel chart-no-records">
+        <p role="status">{!latest
+          ? (en ? 'Log meals and activity to see your progress here.' : 'Cuando registres tus comidas y actividad, vas a poder consultar tu evolución acá.')
+          : !past && period === 'Semana'
+            ? (en ? 'No entries yet this week.' : 'Esta semana todavía no tenés registros.')
+            : (en ? 'No records for this period.' : 'No hay registros para este período.')}</p>
+        {!latest && onHome && <button type="button" onClick={onHome}>{en ? 'Go to Home' : 'Ir a Inicio'}</button>}
+        {jump && <button type="button" onClick={() => move(jump)}>
+          {period === 'Semana' && previousWeek
+            ? (en ? 'View previous week' : 'Ver semana anterior')
+            : (en ? 'View last entry' : 'Ver último registro') + ' · ' + dateLabel(jump)}
+        </button>}
+      </section> : <>
+      {!hasPlot && observations}
       <section className="charts-panel charts-summary" aria-label={copy.period.summaryLabel[period]}>
         <div key={`summary-${period}`} className="charts-kpis">
           <h2 className="sr-only">{copy.summary.heading}</h2>
@@ -162,7 +232,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
               {summary.balance !== null && <p className="charts-balance-label">{balanceLabel(summary.balance)}</p>}
               <p className="charts-summary-note">{summary.mealDays > 0
                 ? <>{coverageStart}<strong>{mealDays(summary.mealDays)}</strong>{coverageEnd}</>
-                : copy.summary.emptyCoverage}</p>
+                : past ? copy.noMeals : copy.summary.emptyCoverage}</p>
             </div>
             <div className="charts-summary-secondary">
               <dl className="charts-summary-metrics">
@@ -180,7 +250,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
             <p className="charts-insight">{insight}</p>
             <p className="charts-method-note">{copy.summary.methodology}</p>
             <p>{copy.summary.estimateDefinition}</p>
-            <p>{copy.summary.partialDay}</p>
+            {!past && <p>{copy.summary.partialDay}</p>}
           </details>
         </div>
         {hasAdditionalDays(summary) && <div className="charts-additional-days">
@@ -216,7 +286,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
         {!hasPlot ? (
           <div className="charts-empty" role="status">
             <ChartBar size={32} aria-hidden="true" />
-            <p>{copy.plot.noEnergy}</p>
+            <p>{past ? (en ? 'No meals, steps or workouts in this period.' : 'Sin comidas, pasos ni entrenamientos en este período.') : copy.plot.noEnergy}</p>
             <span>{copy.plot.emptyHint}</span>
           </div>
         ) : (
@@ -225,7 +295,7 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
               <div className="charts-scale" aria-hidden="true">
                 {scale.map(value => <span key={value}>{number(value)}</span>)}
               </div>
-              <div key={`plot-${period}`} ref={plotRef} className="charts-plot-scroll">
+              <div key={`plot-${period}-${data.start}`} ref={plotRef} className="charts-plot-scroll">
                 <div className={`charts-bars ${period === 'Año' ? 'charts-bars-year' : ''}`} role="list" aria-label={copy.period.plotLabel[period]} aria-describedby="charts-energy-reading">
                   {buckets.map(bucket => {
                     const item = bucket.summary;
@@ -360,21 +430,14 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
         </div>
       </section>
 
-      {(data.observations.averageWater !== null || data.observations.weightChange !== null) &&
-        <div className="charts-panel">
-          {data.observations.averageWater !== null && <p>{language === 'en' ? 'Average water' : 'Agua promedio'} · {number(data.observations.averageWater)} ml
-            {' · '}{data.observations.waterDays}/{data.observations.days} {language === 'en' ? 'days logged' : 'días con registro'}</p>}
-          {data.observations.weightChange !== null && <p>{language === 'en' ? 'Weight change' : 'Cambio de peso'} · {number(data.observations.weightChange)} kg
-            {' · '}{data.observations.measurements} {language === 'en' ? 'measurements' : 'mediciones'}
-            {data.targets.weight && <> · {language === 'en' ? 'Current target' : 'Meta actual'} {number(data.targets.weight)} kg</>}</p>}
-        </div>}
-      <MealMacroTrend key={period} language={language} buckets={buckets} period={period} today={today} />
+      {hasPlot && observations}
+      <MealMacroTrend key={period + data.start} language={language} buckets={buckets} period={period} today={today} />
 
       {comparison && (
         <section key={`comparison-${period}`} className="charts-panel charts-comparison" aria-labelledby="charts-comparison-heading">
           <h2 id="charts-comparison-heading">{copy.comparison.heading}</h2>
           <div className="charts-comparison-periods">
-            <div><h3>{interpolate(copy.comparison.current, { range: dateRange(data.start, data.end < today ? data.end : today) })}</h3>
+            <div><h3>{interpolate(past ? (en ? 'Selected · {range}' : 'Consultado · {range}') : copy.comparison.current, { range: dateRange(data.start, data.cutoff) })}</h3>
               <p>{mealDays(summary.mealDays)}</p></div>
             <div><h3>{interpolate(copy.comparison.previous, { range: dateRange(data.previousStart, data.previousEnd) })}</h3>
               <p>{mealDays(data.previousSummary.mealDays)}</p></div>
@@ -384,9 +447,10 @@ export default function ChartsView({ selection }: { selection?: ChartSelectionAc
             <div><dt>{copy.metrics.expenditure}</dt><dd>{signed(comparison.expenditure)} <span>{copy.unit.daily}</span></dd></div>
             <div><dt>{copy.metrics.balance}</dt><dd>{signed(comparison.balance)} <span>{copy.unit.daily}</span></dd></div>
           </dl>
-          <p className="charts-secondary">{copy.comparison.difference} {data.end > today ? `${copy.comparison.inProgress} ` : ''}{copy.comparison.coverage}</p>
+          <p className="charts-secondary">{past ? (en ? 'Selected minus previous.' : 'Consultado menos anterior.') : copy.comparison.difference} {data.end > today ? `${copy.comparison.inProgress} ` : ''}{copy.comparison.coverage}</p>
         </section>
       )}
+      </>}
     </div>
   );
 }

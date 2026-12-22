@@ -303,7 +303,7 @@ function App() {
                     onViewStateChange={value => setHomeContext({ ownerId: user.id, value })}
                     onEntryActiveChange={reportEntryActivity} />}
                   {activeTab === 'chat' && <ChatView language={language} scrollContainer={mainRef} readingPositions={coachReadingPositions} composerDraft={composerDraft} />}
-                  {activeTab === 'charts' && <ChartsView selection={chartSelection} />}
+                  {activeTab === 'charts' && <ChartsView selection={chartSelection} onHome={() => changeTab('home')} />}
                   {activeTab === 'profile' && <ProfileView key={user.id} language={language} beforeLeave={profileBeforeLeave} />}
                 </RestoreTabScroll>
               </Suspense>
