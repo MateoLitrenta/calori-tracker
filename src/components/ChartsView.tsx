@@ -2,6 +2,7 @@ import { energyMessage, foodCoverage, goalDetails } from '../i18n/energyInsight.
 import CaloriGlassSelector from './CaloriGlassSelector';
 import ChartNavigator from './ChartNavigator';
 import { chartHistory } from '../utils/chartDates.ts';
+import WeightProgress from './WeightProgress';
 import MealMacroTrend from './MealMacroTrend';
 import './FitnessCharts.css';
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -26,6 +27,7 @@ export interface ChartSelection {
   bucket: string | null;
   /** Undefined follows the local clock, including a new week at midnight. */
   reference?: string;
+  weightDate?: string;
 }
 
 export interface ChartSelectionAccess {
@@ -58,11 +60,13 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const { activeProfile, habitDrafts, unsettledDates } = useAppStore();
   const { language } = useLanguage();
   const copy = insights[language];
-  const [{ period, bucket: selectedBucket, reference }, setSelection] = useState<ChartSelection>(
+  const [{ period, bucket: selectedBucket, reference, weightDate }, setSelection] = useState<ChartSelection>(
     () => selection?.read() ?? { period: 'Semana', bucket: null },
   );
   const updateSelection = (value: ChartSelection) => {
-    const next = reference && !('reference' in value) ? { ...value, reference } : value;
+    const next = 'reference' in value ? value : {
+      ...value, ...(reference && { reference }), ...(weightDate && { weightDate }),
+    };
     setSelection(next);
     selection?.save(next);
   };
@@ -197,16 +201,14 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const recordedMonths = period === 'Año' ? buckets.filter(bucket => bucket.summary.energyDays > 0)
     .map(bucket => language === 'es' ? bucket.label.toLowerCase() : axisLabel(bucket, period)) : [];
 
-  const observations = (data.observations.averageWater !== null || data.observations.measurements > 0) &&
-        <div className="charts-panel charts-observations">
-          {data.observations.averageWater !== null && <p>{language === 'en' ? 'Average water' : 'Agua promedio'} · {number(data.observations.averageWater)} ml
-            {' · '}{data.observations.waterDays}/{data.observations.days} {language === 'en' ? 'days logged' : 'días con registro'}</p>}
-          {data.observations.measurements === 1 && data.lastMeasurement &&
-            <p>{en ? 'Weight' : 'Peso'} · {number(activeProfile!.records[data.lastMeasurement].weight!)} kg · {dateLabel(data.lastMeasurement)}</p>}
-          {data.observations.weightChange !== null && <p>{language === 'en' ? 'Weight change' : 'Cambio de peso'} · {number(data.observations.weightChange)} kg
-            {' · '}{data.observations.measurements} {language === 'en' ? 'measurements' : 'mediciones'}
-            {data.targets.weight && <> · {past ? (en ? 'Target at period end' : 'Meta al cierre') : (en ? 'Current target' : 'Meta actual')} {number(data.targets.weight)} kg</>}</p>}
-        </div>;
+  const weightCard = <WeightProgress key={JSON.stringify([activeProfile?.user_id, activeProfile?.id, period, data.start])}
+    stats={data.weight} language={language} past={past} onDate={move} selectedDate={weightDate}
+    onSelect={date => updateSelection({ period, bucket: selectedBucket, reference, weightDate: date })} />;
+  const observations = data.observations.averageWater !== null &&
+    <div className="charts-panel charts-observations">
+      <p>{en ? 'Average water' : 'Agua promedio'} · {number(data.observations.averageWater)} ml
+        {' · '}{data.observations.waterDays}/{data.observations.days} {en ? 'days logged' : 'días con registro'}</p>
+    </div>;
 
   return (
     <div className="charts-view charts-insights">
@@ -226,7 +228,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
           ? (en ? 'Review unsaved changes in Home.' : 'Revisá los cambios sin confirmar en Inicio.')
           : (en ? 'Saving changes. Only confirmed records are shown.' : 'Guardando cambios. Solo se muestran registros confirmados.')}
       </p>}
-      {empty ? sync === 'confirmed' && <section className="charts-panel chart-no-records">
+      {empty ? <>{sync === 'confirmed' && <section className="charts-panel chart-no-records">
         <p role="status">{!latest
           ? (en ? 'Log meals and activity to see your progress here.' : 'Cuando registres tus comidas y actividad, vas a poder consultar tu evolución acá.')
           : !past && period === 'Semana'
@@ -238,7 +240,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
             ? (en ? 'View previous week' : 'Ver semana anterior')
             : (en ? 'View last entry' : 'Ver último registro') + ' · ' + dateLabel(jump)}
         </button>}
-      </section> : <>
+      </section>}{weightCard}</> : <>
       {!hasPlot && observations}
       <section className="charts-panel charts-summary" aria-label={copy.period.summaryLabel[period]}>
         <div key={`summary-${period}`} className="charts-kpis">
@@ -460,6 +462,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
 
       {hasPlot && observations}
       <MealMacroTrend key={period + data.start} language={language} buckets={buckets} period={period} today={today} />
+      {weightCard}
 
       {summary.mealDays > 0 && (!comparison || !comparisonReady) &&
         <p className="charts-secondary">{!comparisonReady

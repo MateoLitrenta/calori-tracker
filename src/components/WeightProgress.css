@@ -1,0 +1,71 @@
+.weight-progress {
+  grid-column: 1 / -1;
+  container: weights / inline-size;
+  --mean: #2b958f;
+  color: var(--fit-quiet);
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+.weight-progress :is(header, h2, footer > div:not(.weight-track), .weight-empty) {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px;
+}
+.weight-progress h2 { flex-wrap: nowrap; color: var(--fit-ink); }
+.weight-progress h2 svg { color: var(--fit-accent); flex: none; }
+.weight-progress strong { color: var(--fit-ink); display: block; }
+.weight-progress button {
+  display: inline-flex; gap: 5px; align-items: center; justify-content: center;
+  min-height: var(--fit-target); min-width: var(--fit-target); padding: 4px;
+  background: none; color: var(--fit-ink); font: inherit; font-weight: 650;
+  border: 0; border-radius: var(--shape-capsule); cursor: pointer;
+}
+.weight-progress button:disabled { cursor: default; }
+.weight-progress :focus-visible { outline: 2px solid var(--fit-accent); outline-offset: 2px; }
+.weight-empty, .weight-body { margin-top: 16px; }
+.weight-empty button { color: var(--fit-accent); padding-inline: 12px; background: var(--fit-soft); }
+.weight-body, .weight-summary { display: grid; gap: 12px; align-items: center; }
+.weight-summary { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
+.weight-summary > div:first-child { grid-column: 1 / -1; }
+.weight-summary strong { font: 700 1.5rem/1.2 var(--fit-face); margin-block: 3px; }
+.weight-summary > div:first-child strong { font-size: 2.375rem; }
+.weight-summary [data-trend=toward] { color: var(--fit-success); font-weight: 700; }
+.weight-summary [data-trend=away] { color: var(--fit-accent); font-weight: 700; }
+.weight-plot, .weight-body > * { min-width: 0; }
+.weight-legend { display: flex; flex-wrap: wrap; justify-content: space-evenly; }
+.weight-legend [aria-pressed=false] { color: var(--fit-quiet); text-decoration: line-through; }
+.weight-legend [aria-pressed=false] i { opacity: .38; }
+.weight-legend i { width: 13px; border-top: 3px solid; border-radius: 2px; }
+.weight-progress [data-line=weight] { color: var(--fit-orange); fill: currentColor; }
+.weight-progress [data-line=mean] { color: var(--mean); fill: currentColor; }
+.weight-progress [data-line=target] { color: var(--fit-quiet); fill: currentColor; stroke-dasharray: 5 4; border-top-style: dashed; }
+.weight-axis { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 12px; margin: 18px 6px 34px 0; font-size: .75rem; }
+.weight-axis > div:first-child { display: flex; flex-direction: column; justify-content: space-between; text-align: end; position: relative; margin: -.7em 0; }
+.weight-axis > div:first-child span:first-child { position: absolute; right: 0; bottom: 100%; }
+.weight-canvas { height: clamp(130px, 22cqi, 195px); position: relative; cursor: crosshair; touch-action: pan-y pinch-zoom; }
+.weight-canvas > svg { display: block; overflow: visible; }
+.weight-canvas > div { display: flex; justify-content: space-between; margin-top: 5px; }
+.weight-canvas > div span:only-child { margin: auto; }
+.weight-detail {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 5px; align-items: center;
+  background: var(--fit-soft); text-align: center; padding: 6px 0; border-radius: var(--shape-card);
+}
+.weight-detail span { display: inline-block; margin-inline: 5px; }
+.weight-detail button { font-size: 1.125rem; }
+.weight-detail button:disabled { opacity: .38; }
+.weight-progress footer { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--fit-rule); }
+.weight-progress footer strong { font-size: 1rem; }
+.weight-progress footer > div + div { margin-top: 9px; }
+.weight-track { background: var(--fit-rule); border-radius: var(--shape-capsule); height: 8px; overflow: hidden; }
+.weight-track div { background: var(--fit-orange); height: 100%; border-radius: inherit; }
+@container weights (min-width: 680px) {
+  .weight-body { grid-template-columns: 27% minmax(0,1fr); gap: 4%; }
+  .weight-summary { grid-template-columns: 1fr; gap: 20px; }
+  .weight-legend { justify-content: center; gap: 20px; }
+}
+@container weights (max-width: 285px) {
+  .weight-progress h2 { font-size: 1.25rem; gap: 6px; }
+  .weight-legend { font-size: .75rem; }
+  .weight-legend i { width: 9px; }
+}
+@container weights (max-width: 225px) {
+  .weight-summary { grid-template-columns: 1fr; }
+}
