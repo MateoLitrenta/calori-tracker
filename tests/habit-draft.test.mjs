@@ -254,11 +254,13 @@ test('a late weight receipt cannot clear a newer counter draft', t => {
 test('Insights observes only pending days in scope without flushing or retrying writes', async t => {
   const s = setup(t), c = s.controller;
   c.add(date, 'water', 200);
+  assert.deepEqual(c.unconfirmedDates(), [date]);
   assert.equal(c.rangeState(date, date), 'pending');
   assert.equal(c.rangeState('2026-10-01', '2026-10-31'), 'confirmed');
   assert.equal(s.calls.length, 0);
   s.flush();
   await s.finish(0, false);
+  assert.deepEqual(c.unconfirmedDates(), [date]);
   assert.equal(c.rangeState(date, date), 'review');
   assert.equal(s.calls.length, 1);
 });

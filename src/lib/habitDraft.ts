@@ -71,6 +71,10 @@ export class HabitDraftController {
   }
 
   // A read-only snapshot for Insights, including drafts for days with no saved row.
+  unconfirmedDates() {
+    return Array.from(this.drafts).flatMap(([day, draft]) => draft.dirty.size ? [day] : []);
+  }
+
   rangeState(start: string, end: string) {
     let pending = false;
     for (const [day, draft] of this.drafts) {

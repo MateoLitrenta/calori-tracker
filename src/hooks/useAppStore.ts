@@ -21,6 +21,10 @@ const useAppStoreState = () => {
   const [profileRead, setProfileRead] = useState(0);
   const pendingRecordWrites = useRef(new Set<string>());
   const pendingIntents = useRef(new Map<string, db.RecordIntent>());
+  // Publish dates only. A timed-out intent stays uncertain until the server acknowledges it.
+  const [unsettledDates, setUnsettledDates] = useState<string[]>([]);
+  const publishUnsettled = () => setUnsettledDates(Array.from(pendingIntents.current.values(),
+    intent => intent.kind === 'reset' ? '*' : intent.date!));
   const identity = useRef({ userId: null as string | null, epoch: 0 });
   const profileRef = useRef(activeProfile);
   const [habitDrafts] = useState(() => new HabitDraftController(day => ({ dateStr: day,
@@ -41,6 +45,7 @@ const useAppStoreState = () => {
         identity.current = { userId: nextUser?.id ?? null, epoch: identity.current.epoch + 1 };
         setRegistration(null);
         pendingIntents.current.clear();
+        setUnsettledDates([]);
         habitDrafts.resetOwner();
         coachConversations.resetOwner(nextUser?.id ?? null);
       }
@@ -258,6 +263,7 @@ const useAppStoreState = () => {
       const snapshot = await db.fetchRecordSnapshot(owner);
       if (!publishSnapshot(owner, epoch, snapshot)) return false;
       pendingIntents.current.delete(key);
+      publishUnsettled();
       // A replay acknowledges the original commit, not a promise that no one
       // changed/reset that day afterwards. Never resurrect its old snapshot.
       if ((intent.kind === 'save' && (snapshot.records[intent.date!]?.version !== String(receipt.version) || snapshot.generation !== receipt.generation)) ||
@@ -274,6 +280,7 @@ const useAppStoreState = () => {
         (intent.mayHaveCommitted && (failure.kind === 'session' || failure.kind === 'inactive'));
       if (keepIntent) intent.mayHaveCommitted = true;
       else pendingIntents.current.delete(key);
+      publishUnsettled();
       if (failure.kind === 'conflict' || (db.intentHasMealMacros(intent) && (failure.kind === 'inactive' || failure.kind === 'invalid'))) {
         try { publishSnapshot(owner, epoch, await db.fetchRecordSnapshot(owner)); } catch { /* Keep the draft and old CAS tokens; do not guess a new baseline. */ }
       }
@@ -310,6 +317,7 @@ const useAppStoreState = () => {
       }
       const intent = pending ?? candidate;
       pendingIntents.current.set(key, intent);
+      publishUnsettled();
       return await persistIntent(owner, epoch, key, intent, options);
     } catch (error) {
       if (sameSession(owner, epoch)) reportRecordFailure(key, { kind: error instanceof db.RecordPersistenceError ? error.kind : 'invalid',
@@ -336,6 +344,7 @@ const useAppStoreState = () => {
       }
       const intent = pending ?? db.createResetIntent(profile.recordGeneration);
       pendingIntents.current.set(key, intent);
+      publishUnsettled();
       if (!await persistIntent(owner, epoch, key, intent, { feedback: 'contextual' })) throw new Error('No se confirmó el reinicio. Revisá los registros antes de reintentar.');
     } finally { pendingRecordWrites.current.delete(key); }
   };
@@ -375,6 +384,7 @@ const useAppStoreState = () => {
     finishRegistration,
     updateRecord,
     habitDrafts,
+    unsettledDates,
     coachConversations,
     resetData,
     signOut

@@ -1,3 +1,4 @@
+import { energyMessage, foodCoverage, goalDetails } from '../i18n/energyInsight.ts';
 import CaloriGlassSelector from './CaloriGlassSelector';
 import ChartNavigator from './ChartNavigator';
 import { chartHistory } from '../utils/chartDates.ts';
@@ -14,7 +15,7 @@ import { revealChartBar } from '../utils/revealChartBar.ts';
 import { chartPresentation } from '../utils/chartPresentation';
 import { buildChartStats } from '../utils/chartStats';
 import type { ChartPeriod, ChartSummary } from '../utils/chartStats';
-import { formatDateStr, hasEnergyData, getBalanceTone } from '../utils/helpers';
+import { formatDateStr, hasEnergyData } from '../utils/helpers';
 
 const bucketExpenditure = (summary: ChartSummary, grouped: boolean) =>
   grouped ? summary.expenditure : summary.energyExpenditure;
@@ -54,7 +55,7 @@ function subscribeClock(refresh: () => void) {
 const localDay = () => formatDateStr(new Date());
 const confirmed = () => 'confirmed' as const;
 export default function ChartsView({ selection, onHome }: { selection?: ChartSelectionAccess; onHome?: () => void } = {}) {
-  const { activeProfile, habitDrafts } = useAppStore();
+  const { activeProfile, habitDrafts, unsettledDates } = useAppStore();
   const { language } = useLanguage();
   const copy = insights[language];
   const [{ period, bucket: selectedBucket, reference }, setSelection] = useState<ChartSelection>(
@@ -72,12 +73,23 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const { min, latest } = useMemo(() => chartHistory(activeProfile?.records ?? {}, today), [activeProfile, today]);
   const cursor = reference && reference >= min && reference <= today ? reference : today;
   const move = (date: string) => updateSelection({ period, bucket: null, reference: date === today ? undefined : date });
-  const data = useMemo(() => activeProfile ? buildChartStats(activeProfile, period, today, cursor) : null,
-    [activeProfile, period, today, cursor]);
-  const sync = useSyncExternalStore(
+  // Subscribe to individual dates. A pending breakfast must not invalidate
+  // a different day, even when the overall range status has not changed.
+  const draftDates = useSyncExternalStore(
     notify => habitDrafts?.subscribe(notify) ?? (() => {}),
-    () => data && habitDrafts ? habitDrafts.rangeState(data.start, data.cutoff) : confirmed(), confirmed,
+    () => habitDrafts?.unconfirmedDates().join('|') ?? '', () => '',
   );
+  const data = useMemo(() => activeProfile ? buildChartStats(activeProfile, period, today, cursor,
+    new Set([...(unsettledDates ?? []), ...(draftDates ? draftDates.split('|') : [])])) : null,
+    [activeProfile, period, today, cursor, unsettledDates, draftDates]);
+  const rangeSync = (start: string, end: string) =>
+    unsettledDates?.some(d => d === '*' || (d >= start && d <= end)) ? 'pending'
+      : habitDrafts?.rangeState(start, end) ?? confirmed();
+  const [sync, priorSync] = useSyncExternalStore(
+    notify => habitDrafts?.subscribe(notify) ?? (() => {}),
+    () => data ? [rangeSync(data.start, data.cutoff), rangeSync(data.previousStart, data.previousEnd)].join('|') : confirmed(),
+    confirmed,
+  ).split('|');
   const annualScope = period === 'Año' && data ? `${activeProfile?.user_id}/${activeProfile?.id}/${data.start}` : null;
   const hasPlot = !!data?.summary.energyDays;
   useLayoutEffect(() => {
@@ -142,12 +154,18 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const past = data.end < today;
   const en = language === 'en';
   const empty = !data.lastRecorded && !futureEntries.length;
-  const previousWeek = latest && latest >= data.previousStart && latest <= data.previousEnd;
+  const previousWeek = latest && latest >= data.previousStart && latest < data.start;
   const jump = latest && latest < data.start ? latest : undefined;
 
   const { number, signed, kcal, date: dateLabel, year: yearLabel, range: dateRange, axisLabel, bucketTitle, days,
     mealDays, energyDays, stepDays, balanceLabel } = chartPresentation(language);
-  const { summary, buckets, comparison } = data;
+  const { summary, comparison, insight: evaluation, buckets } = data;
+  const labels = { consumed: copy.metrics.intake, expenditure: copy.metrics.expenditure, balance: copy.metrics.balance };
+  const metrics = ['consumed', 'expenditure', 'balance'] as const;
+  const pairedDays = (value: typeof evaluation) => en
+    ? `${value.coverage.valid} of ${value.coverage.elapsed} comparable days`
+    : `${value.coverage.valid} de ${value.coverage.elapsed} días comparables`;
+  const comparisonReady = sync === 'confirmed' && (!priorSync || priorSync === 'confirmed');
   const detail = buckets.find(bucket => bucket.start === selectedBucket);
   const averages = period !== 'Semana';
   const peak = Math.max(1, ...buckets.flatMap(bucket =>
@@ -158,12 +176,13 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const unit = <span className="charts-unit">{copy.unit.daily}</span>;
   const plotUnit = averages ? copy.unit.daily : copy.unit.kcal;
   const activityOnlyDays = (item: ChartSummary) => translatePlural(language, item.energyDays - item.mealDays, copy.activityOnlyDays);
-  const activityOnly = buckets.some(bucket => bucket.summary.energyDays > 0 && bucket.summary.mealDays === 0);
+  const incompleteLabel = en ? 'Incomplete energy data' : 'Datos energéticos incompletos';
+  const activityOnly = buckets.some(bucket => bucket.summary.energyDays > 0 && bucket.insight.coverage.food === 0);
   const clearDetail = (restoreFocus: boolean) => {
     if (restoreFocus) plotRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
     updateSelection({ period, bucket: null });
   };
-  const insight = summary.balance === null
+  const insight = summary.balance === null && evaluation.coverage.food ? incompleteLabel : summary.balance === null
     ? (past ? copy.noMeals : copy.summary.emptyInsight)
     : past ? `${copy.metrics.averageBalance} · ${kcal(summary.balance, true, true)} · ${balanceLabel(summary.balance)}`
     : interpolate(copy.summary.insight[period], { balance: kcal(summary.balance, true, true), category: balanceLabel(summary.balance) });
@@ -171,7 +190,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const dayRecord = detail && !averages ? activeProfile?.records[detail.start] : undefined;
   const emptyDay = !averages && !dayRecord?.water && !dayRecord?.weight && !hasEnergyData(dayRecord);
   const detailStatus = futureDetail ? copy.plot.dateFuture : emptyDay ? copy.detail.emptyDay : null;
-  const detailActivityOnly = detail && detail.summary.energyDays > 0 && detail.summary.mealDays === 0;
+  const detailActivityOnly = detail && detail.summary.energyDays > 0 && detail.insight.coverage.food === 0;
   const detailExpenditure = detail ? bucketExpenditure(detail.summary, averages) : null;
   const consumedMetric = averages ? copy.metrics.averageIntake : copy.metrics.intake;
   const balanceMetric = averages ? copy.metrics.averageBalance : copy.metrics.balance;
@@ -227,12 +246,12 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
           <div className="charts-summary-body">
             <div className="charts-summary-balance" data-empty={summary.balance === null}>
               <h3>{copy.metrics.averageBalance}</h3>
-              <p className="charts-balance-value fit-balance-text" data-balance-tone={getBalanceTone(summary.balance)}>{summary.balance === null ? copy.empty : signed(summary.balance)}</p>
+              <p className="charts-balance-value fit-balance-text" data-balance-tone={evaluation.tone}
+                aria-describedby={evaluation.coverage.food ? 'balance-scope goal-scope' : 'balance-scope'}>
+                {summary.balance === null ? copy.empty : signed(summary.balance)}
+              </p>
               {summary.balance !== null && unit}
               {summary.balance !== null && <p className="charts-balance-label">{balanceLabel(summary.balance)}</p>}
-              <p className="charts-summary-note">{summary.mealDays > 0
-                ? <>{coverageStart}<strong>{mealDays(summary.mealDays)}</strong>{coverageEnd}</>
-                : past ? copy.noMeals : copy.summary.emptyCoverage}</p>
             </div>
             <div className="charts-summary-secondary">
               <dl className="charts-summary-metrics">
@@ -244,10 +263,16 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
             </div>
           </div>
         </div>
+        <p id="balance-scope" className="charts-food-coverage">{foodCoverage(language, evaluation)}</p>
+        {evaluation.coverage.food > 0 && <p id="goal-scope" className="charts-goal-message">{energyMessage(language, evaluation)}</p>}
         <div className="charts-summary-foot">
           <details className="charts-method">
             <summary>{copy.summary.method} <CaretDown size={14} aria-hidden="true" /></summary>
             <p className="charts-insight">{insight}</p>
+            <p className="charts-summary-note">{summary.mealDays > 0
+                ? <>{coverageStart}<strong>{mealDays(summary.mealDays)}</strong>{coverageEnd}</>
+                : evaluation.coverage.food ? incompleteLabel : past ? copy.noMeals : copy.summary.emptyCoverage}</p>
+            <p>{goalDetails(language, evaluation)}</p>
             <p className="charts-method-note">{copy.summary.methodology}</p>
             <p>{copy.summary.estimateDefinition}</p>
             {!past && <p>{copy.summary.partialDay}</p>}
@@ -260,7 +285,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
               <dd><strong>{kcal(summary.energyExpenditure, false, true)}</strong> · {energyDays(summary.energyDays)}</dd>
             </div>
           </dl>
-          <p className="charts-secondary charts-activity-only-note">{activityOnlyDays(summary)}</p>
+          <p className="charts-secondary charts-activity-only-note">{evaluation.coverage.food > summary.mealDays ? incompleteLabel : activityOnlyDays(summary)}</p>
         </div>}
       </section>
 
@@ -303,23 +328,24 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
                     const title = period === 'Mes' ? heading : `${heading}, ${averages ? yearLabel(bucket.start) : dateLabel(bucket.start)}`;
                     const expenditure = bucketExpenditure(item, averages);
                     const state = bucket.start > today ? 'future'
-                      : item.energyDays === 0 ? 'missing' : item.mealDays === 0 ? 'activity-only' : 'recorded';
+                      : item.energyDays === 0 ? 'missing' : bucket.insight.coverage.food === 0 ? 'activity-only' : item.mealDays === 0 ? 'partial' : 'recorded';
                     const unpaired = state === 'activity-only';
                     const expenditureLabel = unpaired && !averages ? copy.metrics.expenditureWithoutMeals : copy.metrics.expenditure;
                     const accessible = state === 'future' ? interpolate(copy.plot.bucketFuture, { title })
                       : interpolate(copy.plot.bucketSummary, {
-                        title, intakeLabel: consumedMetric, intake: item.consumed === null ? copy.noMeals : kcal(item.consumed, false, averages),
+                        title, intakeLabel: consumedMetric, intake: item.consumed === null ? (state === 'partial' ? incompleteLabel : copy.noMeals) : kcal(item.consumed, false, averages),
                         expenditureLabel, expenditure: kcal(expenditure, false, averages), balanceLabel: balanceMetric,
                         balance: kcal(item.balance, true, averages), category: unpaired ? copy.noComparableBalance : balanceLabel(item.balance),
                       });
+                    const description = bucket.insight.coverage.food ? accessible + ' ' + energyMessage(language, bucket.insight) : accessible;
                     return (
                       <div key={bucket.start} role="listitem">
-                        <button type="button" className="charts-bucket" aria-label={accessible}
+                        <button type="button" className="charts-bucket" aria-label={description}
                           data-has-energy={item.energyDays > 0} data-state={state}
                           aria-pressed={detail?.start === bucket.start}
                           aria-controls="charts-bucket-detail"
                           aria-describedby={detail?.start === bucket.start ? 'charts-bucket-detail' : undefined}
-                          title={accessible}
+                          title={description}
                           onClick={() => updateSelection({ period, bucket: bucket.start })}>
                           <span className="charts-bar-pair" aria-hidden="true">
                             {(state === 'future' || state === 'missing' || (unpaired && averages)) &&
@@ -334,7 +360,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
                             </span>
                           </span>
                           <span className="charts-bucket-label" aria-hidden="true">{axisLabel(bucket, period)}</span>
-                          <span className="charts-bucket-balance fit-balance-text" data-balance-tone={getBalanceTone(item.balance)} aria-hidden="true">{state === 'future' ? copy.plot.futureShort : item.balance === null ? '—' : signed(item.balance)}</span>
+                          <span className="charts-bucket-balance fit-balance-text" data-balance-tone={bucket.insight.tone} aria-hidden="true">{state === 'future' ? copy.plot.futureShort : item.balance === null ? '—' : signed(item.balance)}</span>
                         </button>
                       </div>
                     );
@@ -378,17 +404,19 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
                     </button>
                   </div>
                   <dl>
-                    <div><dt>{consumedMetric}</dt><dd title={!detailStatus && detail.summary.consumed === null ? copy.noMeals : undefined}>{detailStatus ? '—' : detail.summary.consumed === null ? copy.noMeals : kcal(detail.summary.consumed, false, averages)}</dd></div>
+                    <div><dt>{consumedMetric}</dt><dd title={!detailStatus && detail.summary.consumed === null && !detail.insight.coverage.food ? copy.noMeals : undefined}>{detailStatus ? '—' : detail.summary.consumed === null ? (detail.insight.coverage.food ? incompleteLabel : copy.noMeals) : kcal(detail.summary.consumed, false, averages)}</dd></div>
                     <div><dt>{detailActivityOnly && !averages ? copy.metrics.expenditureWithoutMeals : copy.metrics.expenditure}</dt><dd>{detailStatus ? '—' : kcal(detailExpenditure, false, averages)}</dd></div>
-                    <div><dt>{averages ? balanceMetric : copy.dailyBalance}</dt><dd className="fit-balance-text" data-balance-tone={getBalanceTone(detailStatus ? null : detail.summary.balance)}>{detailStatus ? '—' : kcal(detail.summary.balance, true, averages)}</dd></div>
+                    <div><dt>{averages ? balanceMetric : copy.dailyBalance}</dt><dd className="fit-balance-text" data-balance-tone={detailStatus ? 'neutral' : detail.insight.tone}>{detailStatus ? '—' : kcal(detail.summary.balance, true, averages)}</dd></div>
                   </dl>
                   <p className="charts-secondary charts-detail-caption">
                     <span className="charts-detail-category">
                       {detailStatus ?? (detailActivityOnly ? copy.noComparableBalance : balanceLabel(detail.summary.balance))}
                     </span>
-                    {!futureDetail && <span>{mealDays(detail.summary.mealDays)}</span>}
-                    {hasAdditionalDays(detail.summary) && <span>{activityOnlyDays(detail.summary)}</span>}
+                    {!futureDetail && <span>{mealDays(detail.insight.coverage.food)}</span>}
+                    {hasAdditionalDays(detail.summary) && <span>{detail.insight.coverage.food > detail.summary.mealDays ? incompleteLabel : activityOnlyDays(detail.summary)}</span>}
                   </p>
+                  {!detailStatus && detail.insight.coverage.food > 0 &&
+                    <p className="charts-secondary">{energyMessage(language, detail.insight)}</p>}
                   {averages && hasAdditionalDays(detail.summary) &&
                     <p className="charts-secondary charts-detail-supplemental">
                       {copy.supplemental} · <strong>{kcal(detail.summary.energyExpenditure, false, true)}</strong> · {energyDays(detail.summary.energyDays)}
@@ -433,21 +461,36 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
       {hasPlot && observations}
       <MealMacroTrend key={period + data.start} language={language} buckets={buckets} period={period} today={today} />
 
-      {comparison && (
+      {summary.mealDays > 0 && (!comparison || !comparisonReady) &&
+        <p className="charts-secondary">{!comparisonReady
+          ? (en ? 'Comparison awaiting confirmation.' : 'Comparación pendiente de confirmación.')
+          : (en ? 'Not enough comparable days in both periods.' : 'Faltan días comparables entre ambos períodos.')}</p>}
+      {comparison && comparisonReady && (
         <section key={`comparison-${period}`} className="charts-panel charts-comparison" aria-labelledby="charts-comparison-heading">
           <h2 id="charts-comparison-heading">{copy.comparison.heading}</h2>
           <div className="charts-comparison-periods">
             <div><h3>{interpolate(past ? (en ? 'Selected · {range}' : 'Consultado · {range}') : copy.comparison.current, { range: dateRange(data.start, data.cutoff) })}</h3>
-              <p>{mealDays(summary.mealDays)}</p></div>
+              <p>{pairedDays(evaluation)}</p></div>
             <div><h3>{interpolate(copy.comparison.previous, { range: dateRange(data.previousStart, data.previousEnd) })}</h3>
-              <p>{mealDays(data.previousSummary.mealDays)}</p></div>
+              <p>{pairedDays(data.previousInsight)}</p></div>
           </div>
-          <dl>
-            <div><dt>{copy.metrics.intake}</dt><dd>{signed(comparison.consumed)} <span>{copy.unit.daily}</span></dd></div>
-            <div><dt>{copy.metrics.expenditure}</dt><dd>{signed(comparison.expenditure)} <span>{copy.unit.daily}</span></dd></div>
-            <div><dt>{copy.metrics.balance}</dt><dd>{signed(comparison.balance)} <span>{copy.unit.daily}</span></dd></div>
-          </dl>
-          <p className="charts-secondary">{past ? (en ? 'Selected minus previous.' : 'Consultado menos anterior.') : copy.comparison.difference} {data.end > today ? `${copy.comparison.inProgress} ` : ''}{copy.comparison.coverage}</p>
+          <table className="charts-deltas">
+            <thead><tr><th scope="col">{copy.unit.daily}</th>
+              <th scope="col">{past ? (en ? 'Selected' : 'Consulta') : (en ? 'Current' : 'Actual')}</th>
+              <th scope="col">{en ? 'Previous' : 'Anterior'}</th><th scope="col">{en ? 'Change' : 'Cambio'}</th>
+            </tr></thead>
+            <tbody>{metrics.map(key => <tr key={key}>
+              <th scope="row">{labels[key]}</th>
+              <td>{(key === 'balance' ? signed : number)(summary[key]!)}</td>
+              <td>{(key === 'balance' ? signed : number)(data.previousSummary[key]!)}</td>
+              <td>{signed(comparison[key])}</td>
+            </tr>)}</tbody>
+          </table>
+          <p className="charts-secondary">{past ? (en ? 'Selected minus previous.' : 'Consultado menos anterior.') : copy.comparison.difference} {!past && copy.comparison.inProgress} {copy.comparison.coverage}
+            {data.clipped && (en ? ' End adjusted to the last valid day.' : ' Cierre ajustado al último día válido.')}
+            {(summary.mealDays !== data.previousSummary.mealDays || evaluation.coverage.elapsed !== data.previousInsight.coverage.elapsed) &&
+              (en ? ' Coverage differs.' : ' La cobertura difiere.')}
+          </p>
         </section>
       )}
       </>}

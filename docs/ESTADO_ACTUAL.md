@@ -1,10 +1,22 @@
 # Estado actual de Calori
 
-## UX.3A · Datos en revisión
+## UX.3B.1 · Candidato local para revisión
+
+Continuar en el [Draft #183](https://github.com/MateoLitrenta/calori-tracker/pull/183), rama `codex/ux3b-energy-insights`. Sobre `e41051b0eb1b487d2379829376e88fbd4330afb7` se separaron las medias descriptivas hasta hoy del color de cumplimiento en días cerrados. [Política, casos límite y verificación](ux3b.md#política-visual-provisional). La cobertura mínima provisional sigue en 50 % de los días cerrados, con metas verificables y sincronización por fecha. La comparación sigue usando tramos equivalentes. Sin cambio de fórmulas, infraestructura, CI ni diseño. Revisar los cinco trabajos del HEAD en GitHub, especialmente la disponibilidad del runner macOS de ios-simulator. La Preview sigue en #182. Requiere autorización independiente para actualizarla.
+
+## UX.3A.2 y UX.3B · Base del candidato
+
+Trabajar en `codex/ux3b-energy-insights` sobre el [Draft #182](https://github.com/MateoLitrenta/calori-tracker/pull/182) aprobado en `8212bfc84b190e175fa88ca0bd9caf213ef638ed`. [Auditoría, política visual provisional, verificaciones y continuidad](ux3b.md). 1778 pruebas locales aprobadas. Revisar el SHA y las Actions del Draft en GitHub. Sin cambios de fórmulas, migraciones, publicación ni UX.3C.
+
+## UX.3A.1 · Última Preview instalada
+
+La [Preview privada](https://calori-int2-evaluacion.vercel.app/app) sigue en #182, deployment `dpl_4pC5NaD9zyXjU3N6AQQn8vgwT2JC` de calori-int2. Las entradas siguientes son históricas. Conservar la protección y no actualizar sin autorización.
+
+## UX.3A · Referencia histórica
 
 Usar `codex/ux3a-history-navigation` sobre el [Draft #181](https://github.com/MateoLitrenta/calori-tracker/pull/181), base `091d9b2235545d08a139a700199bec703d407790`. [Auditoría, navegación histórica, cálculos y continuidad Mac/Windows](ux3a.md). Se aprobaron 1.724 pruebas locales sin omisiones. Confirmar el SHA del nuevo Draft y sus Actions en GitHub. Sin migraciones ni despliegue de UX.3A. UX.3B queda pendiente.
 
-## UX.2D.1 · Última Preview instalada
+## UX.2D.1 · Preview histórica
 
 La [Preview privada](https://calori-int2-evaluacion.vercel.app/app) quedó en #181, deployment `dpl_74bwsR4TiKer98vQ3xyET5CyFwDh` de calori-int2. UX.3A conserva ese entorno. Las referencias a candidatos anteriores que siguen son históricas.
 
