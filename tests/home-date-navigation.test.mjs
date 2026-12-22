@@ -306,11 +306,14 @@ test('a delayed habit write keeps its original day while another day is visible'
   assert.match(document.querySelector('.habit-metric').textContent, /1[.\s]?000/);
 });
 
-test('blurred step edits save their selected day before navigation and weight confirmation keeps that same date', async t => {
+test('confirmed step edits save their selected day before navigation and weight confirmation keeps that same date', async t => {
   const view = await mount(t); await view.click(view.day(yesterday));
   await view.click(view.button('Editar total de pasos'));
-  const steps = document.querySelector('.daily-habits input'); await fill(steps, '9200');
+  await view.click(document.querySelectorAll('.habit-form [role=radio]')[1]);
+  const steps = document.querySelector('.habit-form input'); await fill(steps, '9200');
   await act(() => steps.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })));
+  assert.equal(view.saves.length, 0);
+  await view.click(document.querySelector('.habit-form .entry-save'));
   await view.click(view.button('Hoy')); assert.equal(view.selected(), today);
   await act(async () => new Promise(resolve => setTimeout(resolve, 450)));
   assert.equal(view.saves.length, 1); assert.equal(view.saves[0].date, yesterday); assert.equal(view.saves[0].record.steps, 9200);
@@ -450,4 +453,35 @@ test('the open monthly calendar changes language without moving focus, changing 
   assert.equal(view.selected(), yesterday);
   assert.match(view.day(yesterday).getAttribute('aria-label'), /miércoles 11 de noviembre de 2026/i);
   assert.equal(view.saves.length, 0);
+});
+
+test('the weight reference excludes the selected date and no profile measurement is invented', async t => {
+  const view = await mount(t);
+  await view.click(document.querySelector('.habit-edit'));
+  assert.match(document.querySelector('.habit-previous').textContent,/71,2 kg/);
+  assert.equal(document.querySelector('.habit-previous time').dateTime,yesterday);
+  await view.click(document.querySelector('.habit-form .entry-cancel'));
+  await view.click(view.day(yesterday));
+  await view.click(document.querySelector('.habit-edit'));
+  assert.equal(document.querySelector('.habit-previous'),null);
+  assert.equal(document.querySelector('input[name=weight]').value,'71,2');
+  await view.switchOwner('B');
+  assert.equal(document.querySelector('.habit-form'),null);
+  assert.equal(view.saves.length,0);
+});
+
+test('midnight leaves an open custom amount and its undo pinned to the selected date', async t => {
+  const view = await mount(t);
+  await view.click(view.button('Editar cantidad de agua'));
+  await fill(document.querySelector('.habit-form input'),'500');
+  await view.advanceClock('2026-11-13T00:01:00');
+  assert.equal(document.querySelector('.entry-date-context time').dateTime,today);
+  await view.click(document.querySelector('.habit-form .entry-save'));
+  await act(async () => new Promise(resolve => setTimeout(resolve,450)));
+  assert.equal(view.saves[0].date,today);
+  assert.equal(view.saves[0].record.water,1500);
+  await view.click(document.querySelector('.habit-undo button'));
+  await act(async () => new Promise(resolve => setTimeout(resolve,40)));
+  assert.equal(view.saves[1].date,today);
+  assert.equal(view.saves[1].record.water,1000);
 });

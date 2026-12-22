@@ -404,14 +404,14 @@ html :is(.fitness-home, .fitness-entry-portal).home-variants .entry-form .entry-
 
 /* Keep mobile editors away from Safari's floating bottom controls. The
    backdrop paints through the keyboard transition, including below the sheet. */
-body:has(> .fitness-entry-portal form.entry-form) :is(.app-main, .app-bottom-nav)[inert] { opacity: 0; }
-.fitness-entry-portal .entry-sheet-backdrop:has(form.entry-form) {
+body:has(> .fitness-entry-portal form.entry-form:where(:not(.habit-form))) :is(.app-main, .app-bottom-nav)[inert] { opacity: 0; }
+.fitness-entry-portal .entry-sheet-backdrop:has(form.entry-form:where(:not(.habit-form))) {
   position: absolute;
   top: var(--entry-page-top, 0px);
   bottom: auto;
   background: var(--fit-page);
 }
-.fitness-entry-portal .entry-bottom-sheet:has(> form.entry-form) {
+.fitness-entry-portal .entry-bottom-sheet:has(> form.entry-form:where(:not(.habit-form))) {
   position: relative;
   top: auto;
   bottom: auto;
@@ -422,7 +422,7 @@ body:has(> .fitness-entry-portal form.entry-form) :is(.app-main, .app-bottom-nav
   padding-top: env(safe-area-inset-top, 0px);
   animation: none;
 }
-.fitness-entry-portal .entry-bottom-sheet:has(> form.entry-form) .entry-sheet-header {
+.fitness-entry-portal .entry-bottom-sheet:has(> form.entry-form:where(:not(.habit-form))) .entry-sheet-header {
   border-radius: 0;
   padding-block: 8px;
 }
@@ -623,4 +623,115 @@ html .home-variants :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-gl
     flex: 1 0 27%;
     padding-inline: 4px;
   }
+}
+
+/* The three habit editors share the existing sheet, date header and glass actions. */
+.home-variants [data-entry-glass]:has(> .habit-form) {
+  max-height: calc(var(--entry-viewport-height, 100dvh) - max(12px, env(safe-area-inset-top, 0px)));
+  overflow: auto;
+}
+.home-variants .entry-desktop-modal[data-entry-glass]:has(> .habit-form) {
+  max-width: 26rem;
+  max-height: calc(100dvh - 2rem);
+}
+.home-variants [data-entry-glass] > .habit-form.entry-form {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.home-variants [data-entry-glass] > .habit-form.entry-form > .entry-form-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.home-variants [data-entry-glass] > .habit-form.entry-form > .entry-form-content::after { content: none; }
+.home-variants [data-entry-glass] > .habit-form .entry-form-content > * { flex-shrink: 0; }
+.home-variants [data-entry-glass] > .habit-form.entry-form > .entry-form-footer {
+  display: flex;
+  flex: none;
+  order: 0;
+  gap: 10px;
+  padding: 12px 16px max(12px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--fit-rule);
+  border-bottom: 0;
+}
+.home-variants [data-entry-glass] > .habit-form .entry-form-footer button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  gap: 5px;
+  width: auto;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.home-variants [data-entry-glass] > .habit-form .entry-form-footer .entry-save { flex-grow: 1.4; }
+.habit-form .habit-presets { display: flex; gap: 6px; }
+.habit-form .habit-presets button, .habit-undo button {
+  flex: 1;
+  min-height: 44px;
+  min-width: 0;
+  padding-inline: 2px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--fit-control-line);
+  background: var(--fit-surface);
+  box-shadow: var(--entry-glass-control-shadow);
+  color: var(--fit-ink);
+  font-size: .875rem;
+  font-weight: 650;
+}
+.habit-form .habit-presets button[aria-pressed=true], .habit-undo button {
+  background: var(--fit-orange);
+  color: var(--fit-on-orange);
+}
+.habit-form .habit-previous, .habit-form output {
+  color: var(--fit-quiet);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.habit-form output strong { color: var(--fit-ink); }
+.fitness-home .habit-undo {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: var(--feedback-offset);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  margin-inline: auto;
+  border-radius: var(--shape-surface);
+  padding: 6px 6px 6px 16px;
+  color: var(--fit-ink);
+  font-size: .875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+body:has([data-rht-toaster] > *) .habit-undo, .fitness-home .habit-undo[data-raised] {
+  top: max(20px, calc(env(safe-area-inset-top, 0px) + 8px));
+  bottom: auto;
+}
+.habit-undo button { flex: none; padding-inline: 14px; }
+.habit-undo button:focus-visible, .habit-form button:focus-visible { outline: 2px solid var(--fit-ink); outline-offset: 2px; }
+@media (min-width: 580px) and (max-height: 430px) {
+  .home-variants [data-entry-glass] > .habit-form.entry-form > .entry-form-content:has(output) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+  .habit-form .quick-tabs, .habit-form output { grid-column: 1 / -1; }
+  .habit-form .entry-field { grid-column: 2; }
+  .habit-form .quick-tabs + .entry-field { grid-column: 1 / -1; }
+}
+@media (max-height: 340px) {
+  .home-variants [data-entry-glass]:has(> .habit-form) > .entry-sheet-header { padding-block: 2px; }
+  .home-variants [data-entry-glass] > .habit-form.entry-form > .entry-form-footer { padding-top: 4px; }
 }

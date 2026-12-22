@@ -125,7 +125,7 @@ export default function EntryFormShell({ title, onClose, children, dailyEditor =
     const dialog = dialogRef.current;
     if (!mobile || !dialog) return;
     const viewport = window.visualViewport;
-    const editor = fitness && !!dialog.querySelector('form.entry-form');
+    const editor = fitness && !!dialog.querySelector('form.entry-form:not(.habit-form)');
     const updateViewport = () => {
       const height = viewport?.height ?? window.innerHeight;
       dialog.style.setProperty('--entry-viewport-height', `${height}px`);

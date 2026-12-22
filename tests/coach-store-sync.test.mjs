@@ -1787,8 +1787,9 @@ test('goals follow shared Home workout add/edit/delete and step changes across n
   await act(async () => { confirm.click(); await turn(); });
   assert.equal(state.persisted.workouts.length, 0);
   await act(async () => { state.document.querySelector('[title="Editar pasos"]').click(); await turn(); });
-  await inputValue(state, '.daily-habits input', '8000');
-  await act(async () => { state.document.querySelector('.daily-habits input').blur(); await new Promise(resolve => setTimeout(resolve, 450)); });
+  await act(async () => { state.document.querySelectorAll('.habit-form [role=radio]')[1].click(); await turn(); });
+  await inputValue(state, '.habit-form input', '8000');
+  await act(async () => { state.document.querySelector('.habit-form .entry-save').click(); await new Promise(resolve => setTimeout(resolve, 450)); });
   await sendActions(state, false, '¿Cuál es mi objetivo?');
   const cards = state.document.querySelectorAll('.coach-goal-card');
   assert.equal(cards.length, 3); // Previous workout response plus the new contextual pair, all live.
