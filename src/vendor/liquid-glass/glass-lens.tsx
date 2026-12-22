@@ -268,6 +268,9 @@ export function GlassLens({ value, disabled = false, control, motionRef, classNa
     let traveling = false
     const stop = () => {
       active = false
+      // Clearing the pixels does not remove an absolute canvas from scrollable
+      // overflow. Keep its cached buffer, but only lay it out on a fresh draw.
+      canvas.style.display = 'none'
       traveling = false
       press.x = press.v = 0
       if (target) place(target)
@@ -358,8 +361,8 @@ export function GlassLens({ value, disabled = false, control, motionRef, classNa
         const padBottom = Math.round(tall * 1.1 + 8)
         const box = root.getBoundingClientRect()
         // Absolute canvas positioning starts at the padding edge.
-        const borderX = control ? root.clientLeft : 0
-        const borderY = control ? root.clientTop : 0
+        const borderX = root.clientLeft
+        const borderY = root.clientTop
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = mh.x / OPTION_UNITS
         const swell = 1 + TRAVEL_H * deformation
@@ -370,7 +373,7 @@ export function GlassLens({ value, disabled = false, control, motionRef, classNa
         // The highlight's corners, growing with the glass; a pill stays a pill.
         const radius = pill ? 999 : Math.min(mr.x * swell, hx, hy)
         const origin = { left: box.left - padX, top: box.top - padTop }
-        const width = control?.clipInline ? box.width : root.offsetWidth + 2 * padX
+        const width = control?.clipInline ? box.width : box.width + 2 * padX
         const height = root.offsetHeight + padTop + padBottom
         if (control) {
           canvas.dataset.lensBox = [mx.x - hx, my.x - hy, hx * 2, hy * 2].map(n => n.toFixed(2)).join(',')
@@ -461,6 +464,7 @@ export function GlassLens({ value, disabled = false, control, motionRef, classNa
       // The flat highlight hides only once the lens has drawn its first frame.
       drawn: () => {
         if (!active || 'glassMoving' in root.dataset) return
+        canvas.style.display = 'block'
         root.dataset.glassMoving = ''
         root.dataset.glassTraveling = ''
         clearDeparture()
@@ -636,7 +640,15 @@ export function GlassLens({ value, disabled = false, control, motionRef, classNa
     })
     io.observe(root)
     const ro = new ResizeObserver(() => {
-      if (control || !active) sync(false)
+      // A layout change is not a selection change. Retarget even mid-slide;
+      // sync settles to CSS, or continues a held gesture in the new geometry.
+      sync(false)
+      if (active && target && pressed) {
+        place(target)
+        drag = null
+        view.dirty = true
+        engine.wake()
+      }
     })
     ro.observe(root)
     engine.add(view)
@@ -675,7 +687,7 @@ export function GlassLens({ value, disabled = false, control, motionRef, classNa
         ref={canvasRef}
         className={className}
         aria-hidden
-        style={{ position: 'absolute', zIndex: control ? 1 : 30, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
+        style={{ display: 'none', position: 'absolute', zIndex: control ? 1 : 30, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
       />
     </>
   )

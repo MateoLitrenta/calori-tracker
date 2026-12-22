@@ -2,7 +2,7 @@ name: Calori mobile laboratory builds
 
 on:
   pull_request:
-    branches: [main, codex/ux2d-habits, codex/ux2c-quick-exercises, codex/ux2b-quick-meals, codex/ux2a-energy-macros, codex/ux1-visual-responsive, codex/calori-v1-private-preview, codex/calori-v1-integration-mac, codex/ia1-reliability, codex/ia2b-metrics, codex/ia2c-history, codex/ia2d-memory, codex/ia2e3-reliability, codex/onb1-registration, 'codex/android-pkce-cold-8d6b3a']
+    branches: [main, codex/ux3a-history-navigation, codex/ux2d-habits, codex/ux2c-quick-exercises, codex/ux2b-quick-meals, codex/ux2a-energy-macros, codex/ux1-visual-responsive, codex/calori-v1-private-preview, codex/calori-v1-integration-mac, codex/ia1-reliability, codex/ia2b-metrics, codex/ia2c-history, codex/ia2d-memory, codex/ia2e3-reliability, codex/onb1-registration, 'codex/android-pkce-cold-8d6b3a']
     paths:
       - "scripts/int2/**"
       - '.github/workflows/mobile-*.yml'
