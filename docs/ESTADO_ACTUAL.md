@@ -1,6 +1,10 @@
 # Estado actual de Calori
 
-## UX.3A.2 y UX.3B · Candidato de laboratorio
+## UX.3B.1 · Candidato local para revisión
+
+Continuar en el [Draft #183](https://github.com/MateoLitrenta/calori-tracker/pull/183), rama `codex/ux3b-energy-insights`. Sobre `e41051b0eb1b487d2379829376e88fbd4330afb7` se separaron las medias descriptivas hasta hoy del color de cumplimiento en días cerrados. [Política, casos límite y verificación](ux3b.md#política-visual-provisional). La cobertura mínima provisional sigue en 50 % de los días cerrados, con metas verificables y sincronización por fecha. La comparación sigue usando tramos equivalentes. Sin cambio de fórmulas, infraestructura, CI ni diseño. Revisar los cinco trabajos del HEAD en GitHub, especialmente la disponibilidad del runner macOS de ios-simulator. La Preview sigue en #182. Requiere autorización independiente para actualizarla.
+
+## UX.3A.2 y UX.3B · Base del candidato
 
 Trabajar en `codex/ux3b-energy-insights` sobre el [Draft #182](https://github.com/MateoLitrenta/calori-tracker/pull/182) aprobado en `8212bfc84b190e175fa88ca0bd9caf213ef638ed`. [Auditoría, política visual provisional, verificaciones y continuidad](ux3b.md). 1778 pruebas locales aprobadas. Revisar el SHA y las Actions del Draft en GitHub. Sin cambios de fórmulas, migraciones, publicación ni UX.3C.
 

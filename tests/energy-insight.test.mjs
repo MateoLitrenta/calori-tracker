@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildChartStats } from '../src/utils/chartStats.ts';
-import { confirmedInsight } from '../src/utils/energyInsight.ts';
-import { energyMessage, foodCoverage } from '../src/i18n/energyInsight.ts';
+import { energyMessage, foodCoverage, goalDetails } from '../src/i18n/energyInsight.ts';
 
 // Hand references: 800 + 1125 - 150 + 5 = 1780; steps + 200, workout + 520.
 const person = { age: 30, height: 180, weight: 80, sex: 'Masculino', goal: 'Mantenimiento' };
@@ -50,7 +49,6 @@ for (const [name, history] of [
   ['sin historial',[]],['perfil vivo sin captura',[{day:date(14),currentProfile:person,values:{}}]],
   ['posterior',[manual(2200,21)]],['cero',[manual(0)]],['inválida',[manual(-100)]],
   ['límite inferior NUT.2',[manual(1200)]],['límite superior NUT.2',[manual(4450)]],
-  ['historial parcial',[manual(2200,16)]],
 ]) test(`Neutral · ${name}`, () => {
   const { insight } = week(2200,history);
   assert.equal(insight.balance,-300);
@@ -61,7 +59,7 @@ test('Metas manuales desde la fecha efectiva y revisiones del mismo día', () =>
   const { insight } = week(2200,[manual(2350,17),manual(2100,17),manual(2000)]);
   assert.equal(insight.target,2200);
   assert.equal(insight.coverage.within,0);
-  assert.match(energyMessage('es',insight),/fuera del rango/);
+  assert.match(energyMessage('es',insight),/media en meta/);
 });
 test('Historial automático · tres modos, variaciones de pasos y peso fechado', () => {
   const { buckets } = week(2200,[snapshot('Superávit'),snapshot('Mantenimiento',19),snapshot('Déficit',16)],p=>{
@@ -109,13 +107,14 @@ for (const [name, fields, reason, balance] of [
 });
 test('Día en curso, sincronización y registro parcial aislado',()=>{
   const current=week(2000,undefined,undefined,date(17));
-  assert.equal(current.insight.reason,'ongoing');
+  assert.equal(current.insight.reason,'aligned');
   assert.equal(current.insight.coverage.elapsed,4);
   assert.equal(current.buckets[0].insight.tone,'aligned');
-  assert.equal(confirmedInsight(current.buckets[0].insight,true).tone,'neutral');
+  assert.equal(current.insight.coverage.goals,3);
+  assert.equal(current.buckets[3].insight.reason,'ongoing');
   const mixed=week(2000,undefined,p=>{p.records[date(14)].meals=[meal(null)];});
   assert.deepEqual([mixed.insight.reason,mixed.insight.coverage.food,mixed.summary.mealDays,mixed.summary.consumed],
-    ['unknown',7,6,2000]);
+    ['aligned',7,6,2000]);
 });
 test('Días discontinuos · no se imputan ceros',()=>{
   const result=week(2000,undefined,p=>{for(let n=15;n<20;n++)delete p.records[date(n)];});
@@ -148,4 +147,90 @@ test('Lunes contra lunes sin mezclar el resto de la semana ni redondear primero'
   for(const [n,k] of [[14,2000.45],[15,9000],[21,2100.55]])records[date(n)]=row(n,k);
   const data=buildChartStats({...person,records},'Semana',date(21));
   assert.deepEqual(data.comparison,{consumed:100,expenditure:0,balance:100});
+});
+
+function periodData(start, end, intake = 2000) {
+  const records = {};
+  for (let day = start; day <= end; day = new Date(Date.parse(day) + 86400000).toISOString().slice(0,10)) {
+    records[day] = {...row(14,intake), dateStr:day};
+  }
+  return {...person, targetStatus:'ready', targetHistory:[{day:start,values:{calories:2000}}], records};
+}
+for (const [period,start,end,span] of [
+  ['Semana','2026-12-14','2026-12-20',7],
+  ['Mes','2024-02-01','2024-02-29',29],
+  ['Año','2024-01-01','2024-12-31',366],
+]) test(period+' · último día abierto y cerrado, desayuno y medianoche',()=>{
+  const data = periodData(start,end);
+  const run = today => buildChartStats(data,period,today,start);
+  const closed = span-1;
+  data.records[end].meals = [meal(400)];
+  const open = run(end);
+  assert.deepEqual([open.insight.coverage.closed,open.insight.coverage.goals,open.insight.coverage.valid],
+    [closed,closed,span]);
+  assert.equal(open.summary.balance, Math.round(-500-1600/span));
+  assert.equal(open.insight.goalIntake,2000);
+  assert.equal(open.insight.tone,'aligned');
+  assert.match(foodCoverage('en',open.insight),/Balance incl. today/);
+  assert.match(energyMessage('es',open.insight),/días cerrados/);
+  const next = run(new Date(Date.parse(end)+86400000).toISOString().slice(0,10));
+  assert.equal(next.insight.coverage.goals,span);
+  assert.equal(next.insight.coverage.low,1);
+  assert.equal(next.summary.balance,open.summary.balance);
+  assert.equal(next.insight.tone,span===7?'considerable':'aligned');
+  assert.ok(Math.abs(next.insight.percent-80/span)<1e-8);
+});
+
+test('Superávit · 20 y 21 días con comidas, mismo cumplimiento hasta ayer',()=>{
+  const profile=periodData('2026-12-01',date(21),2800);
+  profile.targetHistory=[snapshot('Superávit')];
+  for(const n of [21,20]){
+    const {insight:i,summary}=buildChartStats(profile,'Mes',date(21));
+    assert.deepEqual([i.tone,summary.balance,i.coverage.food,i.coverage.elapsed,i.coverage.goals,i.coverage.closed],
+      ['aligned',300,n,21,20,20]);
+    delete profile.records[date(21)];
+  }
+});
+test('Hoy solo · sin denominador inventado ni valoraciones de cumplimiento',()=>{
+  const data=periodData(date(21),date(21));
+  for(const period of ['Semana','Mes','Año']){
+    const {insight:i}=buildChartStats(data,period,date(21));
+    assert.deepEqual([i.tone,i.reason,i.coverage.goals,i.target,i.percent],['neutral','ongoing',0,null,null]);
+    assert.doesNotMatch(energyMessage('en',i)+goalDetails('es',i),/NaN|Infinity|0\/0/);
+  }
+});
+for(const n of [9,10,11])test(`Cobertura cerrada · ${n}/20 con el día abierto`,()=>{
+  const data=periodData(date(21-n),date(21));
+  const {insight:i}=buildChartStats(data,'Mes',date(21));
+  assert.deepEqual([i.coverage.valid,i.coverage.goals,i.coverage.missing,i.tone],
+    [n+1,n,20-n,n<10?'neutral':'aligned']);
+});
+test('20 días completos y uno con calorías desconocidas · nunca se imputa cero',()=>{
+  const data=periodData('2026-12-01',date(21));
+  data.records[date(15)].meals=[meal(300),meal(null)];
+  const {insight:i,summary}=buildChartStats(data,'Mes',date(22));
+  assert.deepEqual([i.coverage.goals,i.coverage.unknown,i.coverage.closed,i.coverage.zero,i.tone,summary.consumed],
+    [20,1,21,0,'aligned',2000]);
+});
+test('Historial parcial · solo se comparan las mismas fechas en ambas medias',()=>{
+  const {insight:i}=week(2200,[manual(2200,16)],p=>{p.records[date(14)]=row(14,800);});
+  assert.deepEqual([i.coverage.goals,i.coverage.withoutGoal,i.goalIntake,i.target,i.tone],[5,2,2200,2200,'aligned']);
+  assert.equal(i.consumed,2000);
+});
+test('Cero y consumo bajo reales · pesan en los desvíos incluso si empeoran la clasificación',()=>{
+  for(const [kcal,tone] of [[0,'considerable'],[800,'moderate']]){
+    const {insight:i}=week(2000,undefined,p=>{p.records[date(14)]=row(14,kcal);});
+    assert.deepEqual([i.coverage.goals,i.coverage.low,i.coverage.zero,i.goalIntake,i.tone],
+      [7,1,kcal===0?1:0,(12000+kcal)/7,tone]);
+  }
+});
+test('Pendientes por fecha · separa grupo, resumen, día actual y reinicio general',()=>{
+  const profile=periodData(date(14),date(21));
+  const run=(...pending)=>buildChartStats(profile,'Semana',date(21),date(14),new Set(pending));
+  const {insight:i,buckets}=run(date(14),date(21));
+  assert.deepEqual([i.coverage.pending,i.coverage.goals,i.coverage.valid,i.tone],[1,6,7,'aligned']);
+  assert.deepEqual(buckets.slice(0,2).map(b=>b.insight.reason),['pending','aligned']);
+  assert.equal(run('*').insight.reason,'pending');
+  assert.equal(run(date(21)).insight.coverage.goals,7);
+  assert.equal(run().insight.coverage.goals,7);
 });

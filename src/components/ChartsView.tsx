@@ -1,5 +1,4 @@
 import { energyMessage, foodCoverage, goalDetails } from '../i18n/energyInsight.ts';
-import { confirmedInsight } from '../utils/energyInsight.ts';
 import CaloriGlassSelector from './CaloriGlassSelector';
 import ChartNavigator from './ChartNavigator';
 import { chartHistory } from '../utils/chartDates.ts';
@@ -74,18 +73,23 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const { min, latest } = useMemo(() => chartHistory(activeProfile?.records ?? {}, today), [activeProfile, today]);
   const cursor = reference && reference >= min && reference <= today ? reference : today;
   const move = (date: string) => updateSelection({ period, bucket: null, reference: date === today ? undefined : date });
-  const data = useMemo(() => activeProfile ? buildChartStats(activeProfile, period, today, cursor) : null,
-    [activeProfile, period, today, cursor]);
+  // Subscribe to individual dates. A pending breakfast must not invalidate
+  // a different day, even when the overall range status has not changed.
+  const draftDates = useSyncExternalStore(
+    notify => habitDrafts?.subscribe(notify) ?? (() => {}),
+    () => habitDrafts?.unconfirmedDates().join('|') ?? '', () => '',
+  );
+  const data = useMemo(() => activeProfile ? buildChartStats(activeProfile, period, today, cursor,
+    new Set([...(unsettledDates ?? []), ...(draftDates ? draftDates.split('|') : [])])) : null,
+    [activeProfile, period, today, cursor, unsettledDates, draftDates]);
   const rangeSync = (start: string, end: string) =>
     unsettledDates?.some(d => d === '*' || (d >= start && d <= end)) ? 'pending'
       : habitDrafts?.rangeState(start, end) ?? confirmed();
-  // Track the affected intervals even when the aggregate status stays the same.
-  const states = useSyncExternalStore(
+  const [sync, priorSync] = useSyncExternalStore(
     notify => habitDrafts?.subscribe(notify) ?? (() => {}),
-    () => data ? [rangeSync(data.start, data.cutoff), rangeSync(data.previousStart, data.previousEnd),
-      ...data.buckets.map(b => rangeSync(b.start, b.end < today ? b.end : today))].join('|') : confirmed(), confirmed,
+    () => data ? [rangeSync(data.start, data.cutoff), rangeSync(data.previousStart, data.previousEnd)].join('|') : confirmed(),
+    confirmed,
   ).split('|');
-  const [sync, priorSync] = states;
   const annualScope = period === 'Año' && data ? `${activeProfile?.user_id}/${activeProfile?.id}/${data.start}` : null;
   const hasPlot = !!data?.summary.energyDays;
   useLayoutEffect(() => {
@@ -155,10 +159,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
 
   const { number, signed, kcal, date: dateLabel, year: yearLabel, range: dateRange, axisLabel, bucketTitle, days,
     mealDays, energyDays, stepDays, balanceLabel } = chartPresentation(language);
-  const { summary, comparison } = data;
-  const evaluation = confirmedInsight(data.insight, sync !== 'confirmed');
-  const buckets = data.buckets.map((b, i) => ({ ...b,
-    insight: confirmedInsight(b.insight, !!states[i+2] && states[i+2] !== 'confirmed') }));
+  const { summary, comparison, insight: evaluation, buckets } = data;
   const labels = { consumed: copy.metrics.intake, expenditure: copy.metrics.expenditure, balance: copy.metrics.balance };
   const metrics = ['consumed', 'expenditure', 'balance'] as const;
   const pairedDays = (value: typeof evaluation) => en
@@ -245,7 +246,10 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
           <div className="charts-summary-body">
             <div className="charts-summary-balance" data-empty={summary.balance === null}>
               <h3>{copy.metrics.averageBalance}</h3>
-              <p className="charts-balance-value fit-balance-text" data-balance-tone={evaluation.tone}>{summary.balance === null ? copy.empty : signed(summary.balance)}</p>
+              <p className="charts-balance-value fit-balance-text" data-balance-tone={evaluation.tone}
+                aria-describedby={evaluation.coverage.food ? 'balance-scope goal-scope' : 'balance-scope'}>
+                {summary.balance === null ? copy.empty : signed(summary.balance)}
+              </p>
               {summary.balance !== null && unit}
               {summary.balance !== null && <p className="charts-balance-label">{balanceLabel(summary.balance)}</p>}
             </div>
@@ -259,8 +263,8 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
             </div>
           </div>
         </div>
-        <p className="charts-food-coverage">{foodCoverage(language, evaluation)}</p>
-        {evaluation.coverage.food > 0 && <p className="charts-goal-message">{energyMessage(language, evaluation)}</p>}
+        <p id="balance-scope" className="charts-food-coverage">{foodCoverage(language, evaluation)}</p>
+        {evaluation.coverage.food > 0 && <p id="goal-scope" className="charts-goal-message">{energyMessage(language, evaluation)}</p>}
         <div className="charts-summary-foot">
           <details className="charts-method">
             <summary>{copy.summary.method} <CaretDown size={14} aria-hidden="true" /></summary>
@@ -333,14 +337,15 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
                         expenditureLabel, expenditure: kcal(expenditure, false, averages), balanceLabel: balanceMetric,
                         balance: kcal(item.balance, true, averages), category: unpaired ? copy.noComparableBalance : balanceLabel(item.balance),
                       });
+                    const description = bucket.insight.coverage.food ? accessible + ' ' + energyMessage(language, bucket.insight) : accessible;
                     return (
                       <div key={bucket.start} role="listitem">
-                        <button type="button" className="charts-bucket" aria-label={bucket.insight.coverage.food ? accessible + ' ' + energyMessage(language, bucket.insight) : accessible}
+                        <button type="button" className="charts-bucket" aria-label={description}
                           data-has-energy={item.energyDays > 0} data-state={state}
                           aria-pressed={detail?.start === bucket.start}
                           aria-controls="charts-bucket-detail"
                           aria-describedby={detail?.start === bucket.start ? 'charts-bucket-detail' : undefined}
-                          title={accessible}
+                          title={description}
                           onClick={() => updateSelection({ period, bucket: bucket.start })}>
                           <span className="charts-bar-pair" aria-hidden="true">
                             {(state === 'future' || state === 'missing' || (unpaired && averages)) &&
