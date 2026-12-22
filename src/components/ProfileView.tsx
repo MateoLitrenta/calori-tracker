@@ -21,16 +21,20 @@ import DiscardDraftDialog from './DiscardDraftDialog';
 import SignOutButton from './SignOutButton';
 import AccountDeletionControl from './AccountDeletionControl.tsx';
 import toast from 'react-hot-toast';
-import { parseISO } from 'date-fns';
-import { latestWeightMeasurement } from '../utils/profileWeight';
+import { ProfileWeight, SportsGoals } from './ProfileShortcuts';
+import { targetsOn } from '../utils/personalTargets';
+import { dailyEnergy } from '../utils/helpers';
+import { civilDate } from '../utils/profileWeight';
 import { access } from '../i18n/access.ts';
 import { common } from '../i18n/common.ts';
-import { formatDate, formatDecimalInput, formatNumber, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
+import { formatDecimalInput, formatNumber, parseDecimalInput, translatePlural, type Language } from '../i18n/language.ts';
 import LanguageSelector from '../i18n/LanguageSelector';
 import { appearanceThemes, navigation } from '../i18n/navigation.ts';
 import { useCommercialExperience } from '../lib/commercialExperience.ts';
 import SubscriptionProfile from './SubscriptionProfile.tsx';
 import { profileMessages } from '../i18n/profile.ts';
+
+import './ProfileOverview.css';
 
 const goalValues = ['Déficit', 'Mantenimiento', 'Superávit'] as const;
 
@@ -209,7 +213,17 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
   if (!user || !activeProfile || activeProfile.user_id !== user.id) return <ViewSkeleton view="profile" language={language} />;
   const { name, sex, age, weight, height } = { ...(base ?? activeProfile), ...changes };
   if (sex == null || age == null || weight == null || height == null) return <ViewSkeleton view="profile" language={language} />;
-  const measurement = isEditing ? undefined : latestWeightMeasurement(activeProfile.records);
+  const en = language === 'en';
+  const names = en ? { Déficit: 'Weight loss', Mantenimiento: 'Maintenance', Superávit: 'Weight gain' }
+    : { Déficit: 'Pérdida de peso', Mantenimiento: 'Mantenimiento', Superávit: 'Aumento de peso' };
+  const ready = activeProfile.targetHistory && (!activeProfile.targetStatus || activeProfile.targetStatus === 'ready');
+  const today = civilDate(new Date());
+  const manual = targetsOn(activeProfile.targetHistory, today).calories !== undefined;
+  const supported = ready && dailyEnergy(activeProfile, activeProfile.records[today], today).target !== null;
+  const override = ready && manual && !supported
+    ? (en ? 'Review your manual calorie target.' : 'Revisá tu meta calórica manual.')
+    : !supported ? (en ? 'Calorie target unavailable.' : 'Meta calórica no disponible.')
+    : manual ? (en ? 'Your manual target overrides the automatic calculation.' : 'Tu meta manual reemplaza el cálculo automático.') : null;
 
   function change<K extends keyof Personal>(key: K, value: Personal[K]) {
     if (invalidField === key) setInvalidField(null);
@@ -454,6 +468,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
           </div>
           <div className="profile-identity-copy">
             <h2 id="profile-name">{activeProfile.name}</h2>
+            {!isEditing && <p className="profile-muted">{formatNumber(language, age)} {translatePlural(language, age, copy.personal.years)} · {formatNumber(language, height)} cm</p>}
             {draftAvatar && <p className="profile-muted profile-photo-state" role="status">{copy.photo.previewState}</p>}
             <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
               aria-label={copy.photo.choose} onChange={event => {
@@ -463,6 +478,12 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
               }} />
           </div>
           <div ref={photoActionsRef} className="profile-actions profile-photo-actions">
+            {!isEditing && (
+              <button type="button" ref={editButton} disabled={isResetting || savingGoal} onClick={() => setBase({ name, sex, age, weight, height })}
+                className="profile-button profile-button-primary">
+                <PencilSimple size={16} aria-hidden="true" /> {copy.personal.edit}
+              </button>
+            )}
             {!draftAvatar ? (
               <button type="button" disabled={photoBusy || profileSaving} onClick={() => void choosePhoto()}
                 data-photo-action="choose" aria-busy={photoOperation === 'preparing'}
@@ -494,37 +515,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
         </div>
 
         {!isEditing ? (
-          <div className="profile-personal">
-            <div className="profile-personal-heading">
-              <h3 className="profile-subheading">{copy.personal.title}</h3>
-              <button type="button" ref={editButton} disabled={isResetting || savingGoal} onClick={() => setBase({ name, sex, age, weight, height })}
-                className="profile-button profile-button-primary">
-                <PencilSimple size={16} aria-hidden="true" /> {copy.personal.edit}
-              </button>
-            </div>
-            <dl className="profile-facts">
-              <div className="profile-fact-weight">
-                <dt>{copy.personal.weight.current}</dt>
-                <dd>
-                  {measurement && <span className="profile-weight-value">{formatNumber(language, measurement.weight)} <small>kg</small></span>}
-                  <span className="profile-muted profile-weight-note">
-                    {measurement ? <>{copy.personal.weight.measured} <time dateTime={measurement.dateStr}>{formatDate(language, parseISO(measurement.dateStr), { dateStyle: 'long' })}</time></>
-                      : copy.personal.weight.none}
-                  </span>
-                </dd>
-              </div>
-              <div className="profile-fact-base">
-                <dt>{copy.personal.weight.base}</dt>
-                <dd>
-                  <span className="profile-base-weight-value">{formatNumber(language, weight)} <small>kg</small></span>
-                  <span className="profile-muted profile-weight-note">{copy.personal.weight.baseHint}</span>
-                </dd>
-              </div>
-              <div><dt>{copy.personal.height}</dt><dd>{formatNumber(language, height)} <span>cm</span></dd></div>
-              <div><dt>{copy.personal.age}</dt><dd>{formatNumber(language, age)} <span>{translatePlural(language, age, copy.personal.years)}</span></dd></div>
-              <div className="profile-fact-sex"><dt>{copy.personal.sex}</dt><dd>{copy.personal.sexLabels[sex]}</dd></div>
-            </dl>
-          </div>
+          <ProfileWeight profile={activeProfile} language={language} disabled={goalBusy} />
         ) : (
           <form onSubmit={handleSave} noValidate className="profile-form profile-personal">
             <h3 className="profile-subheading">{copy.personal.editTitle}</h3>
@@ -568,6 +559,50 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
             </div>
           </form>
         )}
+      </section>
+
+      <section className="profile-panel profile-objectives" aria-labelledby="profile-main-goal-heading">
+        <h2 id="profile-main-goal-heading" className="profile-section-title"><Target size={22} aria-hidden="true" />{en ? 'My goals' : 'Mis objetivos'}</h2>
+        <div className="profile-main-goal" data-editing={editingGoal}>
+          <h3 className="profile-section-title">{copy.energy.goalControl}</h3>
+          {goalDraft === undefined ? (
+            <>
+              <div className="profile-main-goal-summary">
+                <strong className="profile-main-goal-value">{currentGoal ? names[currentGoal] : copy.energy.goalMissing}</strong>
+                {override && <p className="profile-muted">{override}</p>}
+              </div>
+              <button type="button" ref={goalEditButton} className="profile-button profile-button-neutral profile-main-goal-action"
+                disabled={goalBusy} aria-label={copy.energy.editGoal} onClick={() => setGoalDraft(currentGoal ?? null)}>
+                <PencilSimple size={16} aria-hidden="true" /> {copy.energy.edit}
+              </button>
+            </>
+          ) : (
+            <form ref={goalForm} className="profile-main-goal-editor" onSubmit={handleSaveGoal}>
+              <fieldset disabled={goalBusy}>
+                <SegmentedControl<UserGoal> className="profile-main-goal-control segmented-control--glass" label={copy.energy.goalControl}
+                  options={goalOptions} value={goalDraft} onChange={value => {
+                    if (saveLock.current) return;
+                    setGoalError(false);
+                    setGoalDraft(value);
+                  }} />
+              </fieldset>
+              <div className="profile-main-goal-summary">
+                {goalDraft && <p className="profile-muted">{names[goalDraft]}{!override && ` · ${copy.energy.descriptions[goalDraft]}`}</p>}
+                <p className="profile-muted">{override ?? copy.energy.adjustment}</p>
+              </div>
+              {goalError && <p role="alert" className="profile-save-error">{copy.energy.saveFailed}</p>}
+              <div className="profile-actions profile-form-actions">
+                <button type="button" className="profile-button profile-button-neutral" disabled={savingGoal} onClick={closeGoalEdit}>{copy.cancel}</button>
+                <button ref={goalSaveButton} type="submit" disabled={!goalDirty || goalBusy} aria-busy={savingGoal}
+                  className="profile-button profile-button-primary">
+                  <Check size={18} aria-hidden="true" /> {savingGoal ? copy.saving : copy.save}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+        <PersonalTargets overview key={'targets-' + user.id} profile={activeProfile} language={language} save={saveTargets} />
+        <SportsGoals profile={activeProfile} language={language} />
         <div className="profile-energy">
           <button type="button" className="profile-info-toggle" aria-expanded={showEnergyInfo} aria-controls="profile-energy-details"
             onClick={() => setShowEnergyInfo(value => !value)}>
@@ -585,125 +620,88 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
         </div>
       </section>
 
-      {registration?.preferences && <RegistrationSummary preferences={registration.preferences} language={language} />}
-
-      <section className="profile-panel profile-main-goal" aria-labelledby="profile-main-goal-heading" data-editing={editingGoal}>
-        <h2 id="profile-main-goal-heading" className="profile-section-title"><Target size={22} aria-hidden="true" /> {copy.energy.goal}</h2>
-        {goalDraft === undefined ? (
-          <>
-            <div className="profile-main-goal-summary">
-              <strong className="profile-main-goal-value">{currentGoal ? goalLabels[currentGoal] : copy.energy.goalMissing}</strong>
-              {currentGoal && <p className="profile-muted">{copy.energy.descriptions[currentGoal]}</p>}
-            </div>
-            <button type="button" ref={goalEditButton} className="profile-button profile-button-neutral profile-main-goal-action"
-              disabled={goalBusy} aria-label={copy.energy.editGoal} onClick={() => setGoalDraft(currentGoal ?? null)}>
-              <PencilSimple size={16} aria-hidden="true" /> {copy.energy.edit}
-            </button>
-          </>
-        ) : (
-          <form ref={goalForm} className="profile-main-goal-editor" onSubmit={handleSaveGoal}>
-            <fieldset disabled={goalBusy}>
-              <SegmentedControl<UserGoal> className="profile-main-goal-control segmented-control--glass" label={copy.energy.goalControl}
-                options={goalOptions} value={goalDraft} onChange={value => {
-                  if (saveLock.current) return;
-                  setGoalError(false);
-                  setGoalDraft(value);
-                }} />
-            </fieldset>
-            <div className="profile-main-goal-summary">
-              {goalDraft && <p className="profile-muted">{copy.energy.descriptions[goalDraft]}</p>}
-              <p className="profile-muted">{copy.energy.adjustment}</p>
-            </div>
-            {goalError && <p role="alert" className="profile-save-error">{copy.energy.saveFailed}</p>}
-            <div className="profile-actions profile-form-actions">
-              <button type="button" className="profile-button profile-button-neutral" disabled={savingGoal} onClick={closeGoalEdit}>{copy.cancel}</button>
-              <button ref={goalSaveButton} type="submit" disabled={!goalDirty || goalBusy} aria-busy={savingGoal}
-                className="profile-button profile-button-primary">
-                <Check size={18} aria-hidden="true" /> {savingGoal ? copy.saving : copy.save}
-              </button>
-            </div>
-          </form>
-        )}
-      </section>
-
-    <PersonalTargets key={'targets-' + user.id} profile={activeProfile} language={language} save={saveTargets} />
-    <MemoryPanel key={'memory-' + user.id} owner={user.id} language={language} />
-    <ProfileAchievements key={user.id} userId={user.id} language={language} />
+      <RegistrationSummary preferences={registration?.preferences} language={language} />
+      <MemoryPanel key={'memory-' + user.id} owner={user.id} language={language} />
+      <ProfileAchievements key={user.id} userId={user.id} language={language} />
 
       {commercial && <SubscriptionProfile resource={commercial.resource} userId={user.id} language={language} onOpenPlans={commercial.openPlans} />}
 
-      <section className="profile-panel profile-settings" aria-label={settings.title}>
-        <div className="profile-settings-grid">
-          <section className="profile-information" aria-labelledby="profile-information-heading">
-            <h2 id="profile-information-heading" className="profile-section-title"><SlidersHorizontal size={20} aria-hidden="true" /> {settings.appearance}</h2>
-            <div className="profile-appearance-row">
-              <p className="profile-muted profile-appearance-copy">{settings.appearanceHint}</p>
-              <CaloriGlassSelector className="profile-theme-control" label={settings.appearance} options={themeOptions}
-                value={theme} onChange={setTheme} />
-            </div>
-            <div className="profile-language-row">
-              <h3 className="profile-subheading">{settings.language}</h3>
-              <LanguageSelector showPreference />
-            </div>
-          </section>
-          <section className="profile-account-panel" aria-labelledby="profile-account-heading">
-            <h2 id="profile-account-heading" className="profile-section-title"><LockKey size={20} aria-hidden="true" /> {copy.security.title}</h2>
-            <div className="profile-setting-row">
-              <div className="min-w-0"><p className="profile-label">{copy.security.email}</p><p className="profile-setting-value profile-email">{user.email}</p></div>
-            </div>
-            <div className="profile-setting-row profile-password-row">
-              {!showPasswordForm ? (
-                <>
-                  <p className="profile-label">{copy.password.title}</p>
-                  <button ref={passwordTrigger} type="button" aria-label={copy.password.changeLabel} disabled={savingGoal} onClick={() => {
-                    restorePasswordFocus.current = true;
-                    setShowPasswordForm(true);
-                  }}
-                    className="profile-button profile-button-neutral">{copy.password.change}</button>
-                </>
-              ) : (
-                <form onSubmit={handlePasswordChange} noValidate className="profile-form w-full">
-                  <fieldset disabled={passwordBusy} className="profile-field-grid">
-                    <label className="profile-field">{copy.password.newPassword}
-                      <input ref={passwordInput} type="password" autoComplete="new-password" required minLength={8} value={newPassword}
-                        aria-invalid={passwordError === 'length' || undefined}
-                        aria-describedby={passwordError === 'length' ? 'profile-password-error' : undefined}
-                        onChange={event => { setPasswordError(null); setNewPassword(event.target.value); }} />
-                    </label>
-                    <label className="profile-field">{copy.password.repeatPassword}
-                      <input ref={repeatPasswordInput} type="password" autoComplete="new-password" required minLength={8} value={repeatPassword}
-                        aria-invalid={passwordError === 'mismatch' || undefined}
-                        aria-describedby={passwordError === 'mismatch' ? 'profile-password-error' : undefined}
-                        onChange={event => { setPasswordError(null); setRepeatPassword(event.target.value); }} />
-                    </label>
-                  </fieldset>
-                  {passwordError && <p id="profile-password-error" role="alert" className="profile-save-error">{copy.password.errors[passwordError]}</p>}
-                  <div className="profile-actions profile-form-actions">
-                    <button type="button" disabled={passwordBusy} onClick={closePasswordForm}
-                      className="profile-button profile-button-neutral">{copy.cancel}</button>
-                    <button ref={passwordSubmit} type="submit" disabled={passwordBusy || savingGoal} aria-busy={passwordBusy}
-                      className="profile-button profile-button-primary">
-                      {passwordBusy ? copy.saving : copy.password.save}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-            <p className="profile-muted">{beta
-              ? (language === 'en' ? 'Account deletion is unavailable in Calori Beta.' : 'La eliminación de cuentas todavía está desactivada en Calori Beta.')
-              : (language === 'en' ? 'Deleting your daily logs does not delete your account. You can request full account deletion separately.' : 'Borrar tus registros diarios no elimina tu cuenta. Podés solicitar la eliminación completa por separado.')}</p>
-            <AccountDeletionControl key={user.id} owner={user.id} language={language}
-              disabled={isEditing || editingGoal || !!draftAvatar || showPasswordForm || goalBusy} />
-            <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut} language={language}
-              disabled={profileSaving || photoBusy || passwordBusy || isResetting}
-              hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword)}
-              className="profile-button profile-button-neutral profile-signout">
-              <SignOut size={20} aria-hidden="true" />
-              {isSigningOut ? signOutCopy.pending : signOutCopy.action}
-            </SignOutButton>
-          </section>
+      <details className="profile-panel profile-disclosure" aria-labelledby="profile-information-heading">
+        <summary id="profile-information-heading" className="profile-section-title"><SlidersHorizontal size={20} aria-hidden="true" />
+          {en ? 'Appearance and language' : 'Apariencia e idioma'}<CaretDown aria-hidden="true" size={18} />
+        </summary>
+        <div className="profile-information">
+          <div className="profile-appearance-row">
+            <p className="profile-muted profile-appearance-copy">{settings.appearanceHint}</p>
+            <CaloriGlassSelector className="profile-theme-control" label={settings.appearance} options={themeOptions}
+              value={theme} onChange={setTheme} />
+          </div>
+          <div className="profile-language-row">
+            <h3 className="profile-subheading">{settings.language}</h3>
+            <LanguageSelector showPreference />
+          </div>
         </div>
-      </section>
+      </details>
+      <details className="profile-panel profile-disclosure">
+        <summary className="profile-section-title"><LockKey size={20} aria-hidden="true" />
+          {copy.security.title}<CaretDown aria-hidden="true" size={18} />
+        </summary>
+        <div className="profile-account-panel">
+          <div className="profile-setting-row">
+            <div className="min-w-0"><p className="profile-label">{copy.security.email}</p><p className="profile-setting-value profile-email">{user.email}</p></div>
+          </div>
+          <div className="profile-setting-row profile-password-row">
+            {!showPasswordForm ? (
+              <>
+                <p className="profile-label">{copy.password.title}</p>
+                <button ref={passwordTrigger} type="button" aria-label={copy.password.changeLabel} disabled={savingGoal} onClick={() => {
+                  restorePasswordFocus.current = true;
+                  setShowPasswordForm(true);
+                }}
+                  className="profile-button profile-button-neutral">{copy.password.change}</button>
+              </>
+            ) : (
+              <form onSubmit={handlePasswordChange} noValidate className="profile-form w-full">
+                <fieldset disabled={passwordBusy} className="profile-field-grid">
+                  <label className="profile-field">{copy.password.newPassword}
+                    <input ref={passwordInput} type="password" autoComplete="new-password" required minLength={8} value={newPassword}
+                      aria-invalid={passwordError === 'length' || undefined}
+                      aria-describedby={passwordError === 'length' ? 'profile-password-error' : undefined}
+                      onChange={event => { setPasswordError(null); setNewPassword(event.target.value); }} />
+                  </label>
+                  <label className="profile-field">{copy.password.repeatPassword}
+                    <input ref={repeatPasswordInput} type="password" autoComplete="new-password" required minLength={8} value={repeatPassword}
+                      aria-invalid={passwordError === 'mismatch' || undefined}
+                      aria-describedby={passwordError === 'mismatch' ? 'profile-password-error' : undefined}
+                      onChange={event => { setPasswordError(null); setRepeatPassword(event.target.value); }} />
+                  </label>
+                </fieldset>
+                {passwordError && <p id="profile-password-error" role="alert" className="profile-save-error">{copy.password.errors[passwordError]}</p>}
+                <div className="profile-actions profile-form-actions">
+                  <button type="button" disabled={passwordBusy} onClick={closePasswordForm}
+                    className="profile-button profile-button-neutral">{copy.cancel}</button>
+                  <button ref={passwordSubmit} type="submit" disabled={passwordBusy || savingGoal} aria-busy={passwordBusy}
+                    className="profile-button profile-button-primary">
+                    {passwordBusy ? copy.saving : copy.password.save}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+          <p className="profile-muted">{beta
+            ? (language === 'en' ? 'Account deletion is unavailable in Calori Beta.' : 'La eliminación de cuentas todavía está desactivada en Calori Beta.')
+            : (language === 'en' ? 'Deleting your daily logs does not delete your account. You can request full account deletion separately.' : 'Borrar tus registros diarios no elimina tu cuenta. Podés solicitar la eliminación completa por separado.')}</p>
+          <AccountDeletionControl key={user.id} owner={user.id} language={language}
+            disabled={isEditing || editingGoal || !!draftAvatar || showPasswordForm || goalBusy} />
+          <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut} language={language}
+            disabled={profileSaving || photoBusy || passwordBusy || isResetting}
+            hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword)}
+            className="profile-button profile-button-neutral profile-signout">
+            <SignOut size={20} aria-hidden="true" />
+            {isSigningOut ? signOutCopy.pending : signOutCopy.action}
+          </SignOutButton>
+        </div>
+      </details>
 
       {!isEditing && (
         <details className="profile-panel profile-management" onToggle={event => { if (!event.currentTarget.open) setIsResetConfirm(false); }}>

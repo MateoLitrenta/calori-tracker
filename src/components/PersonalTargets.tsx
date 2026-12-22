@@ -1,3 +1,4 @@
+import { CaretDown, ListChecks } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { UserProfile } from '../types';
 import { keys, macroWarning, parseTargets, targetsOn, targetMax, type Targets, type TargetKey } from '../utils/personalTargets.ts';
@@ -10,9 +11,9 @@ const labels = {
   en: ['Calories', 'Protein', 'Carbohydrates', 'Fat', 'Target weight', 'Water', 'Steps'],
 };
 const units = ['kcal','g','g','g','kg','ml',''];
-type Props = { profile: UserProfile; language: 'es' | 'en'; save: (version: number, values: Targets, day: string) => Promise<void> };
+type Props = { overview?: boolean; profile: UserProfile; language: 'es' | 'en'; save: (version: number, values: Targets, day: string) => Promise<void> };
 
-export default function PersonalTargets({ profile, language, save }: Props) {
+export default function PersonalTargets({ profile, language, save, overview }: Props) {
   const en = language === 'en';
   const today = formatDateStr(new Date());
   const record = profile.records[today];
@@ -38,8 +39,15 @@ export default function PersonalTargets({ profile, language, save }: Props) {
       const v = macroReading(macros, k);
       return [k, v.grams === null ? null : (v.estimated ? '≈ ' : '') + v.grams + (v.state === 'partial' ? '*' : '')];
     })) } as Partial<Record<TargetKey,number|string|null>>;
+  const summary = kcal === null ? '—' : `${kcal} kcal · ${values?.calories ? 'Manual' : 'Auto'}`;
   return <details className="personal-targets">
-    <summary>{en ? 'Personal targets' : 'Objetivos personales'} <span>{kcal === null ? '—' : `${kcal} kcal · ${values?.calories ? 'Manual' : 'Auto'}`}</span></summary>
+    {overview ? <summary>
+      <ListChecks size={20} aria-hidden="true" />
+      <span className="target-label">{en ? 'Daily and weight targets' : 'Metas diarias y de peso'}
+        <span>{draft && (en ? 'Draft · ' : 'Borrador · ')}{summary}</span>
+      </span>
+      <CaretDown size={18} aria-hidden="true" />
+    </summary> : <summary>{en ? 'Personal targets' : 'Objetivos personales'} <span>{summary}</span></summary>}
     <p>{en ? 'Today · Logged / target. Blank fields have no target. Calories default to your estimated daily goal.'
       : 'Hoy · Registro / meta. Dejá en blanco lo que no quieras fijar. Las calorías vuelven al cálculo automático.'}</p>
     <form onSubmit={async event => {
@@ -69,14 +77,14 @@ export default function PersonalTargets({ profile, language, save }: Props) {
       {!revisions ? <p>{en ? 'Custom settings unavailable.' : 'Personalización no disponible.'}</p> :
         draft ? <div className="personal-actions">
           <button disabled={busy || stale || !valid} className="profile-button profile-button-primary" type="submit">{en ? 'Save from today' : 'Guardar desde hoy'}</button>
-          <button disabled={busy} type="button" className="profile-button profile-button-neutral" onClick={() => setDraft({...draft,fields:{}})}>{en ? 'Reset fields' : 'Restablecer campos'}</button>
+          <button disabled={busy} type="button" className="profile-button profile-button-neutral" onClick={() => setDraft({...draft,fields:{}})}>{en ? 'Clear fields' : 'Limpiar campos'}</button>
           <button disabled={busy} type="button" className="profile-button profile-button-neutral" onClick={() => { setDraft(undefined); setStatus(undefined); }}>{en ? 'Cancel' : 'Cancelar'}</button>
         </div> : <button type="button" className="profile-button profile-button-neutral" onClick={() => {
           setStatus(undefined); setDraft({version,day:today,fields:Object.fromEntries(Object.entries(current).map(([k,v])=>[k,String(v)]))});
         }}>{en ? 'Edit targets' : 'Editar objetivos'}</button>}
       {status === 'saved' && <p role="status">{en ? 'Targets saved' : 'Objetivos guardados'}</p>}
     </form>
-    <p>{en ? 'Set weekly training frequency in Coach → My goals → New goal.' :
-      'Configurá la frecuencia semanal de entrenamiento en Coach → Mis objetivos → Nuevo objetivo.'}</p>
+    {!overview && <p>{en ? 'Set weekly training frequency in Coach → My goals → New goal.' :
+      'Configurá la frecuencia semanal de entrenamiento en Coach → Mis objetivos → Nuevo objetivo.'}</p>}
   </details>;
 }

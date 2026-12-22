@@ -1,0 +1,80 @@
+.profile-view .profile-weigh, .profile-view .profile-main-goal {
+  border-radius: var(--shape-card);
+  padding: clamp(12px, 2cqi, 20px);
+}
+.profile-weigh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--fit-soft);
+  border: 1px solid var(--fit-rule);
+}
+.profile-weigh .profile-weight-value { display: block; margin-block: 4px; }
+.profile-weigh small { font: 500 1rem/1.35 system-ui, sans-serif; color: var(--fit-quiet); }
+.profile-objectives { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.profile-view .profile-objectives .personal-targets, .profile-sports {
+  background: var(--fit-soft);
+  border: 1px solid var(--fit-rule);
+  border-radius: var(--shape-card);
+  padding: 6px 14px;
+}
+.profile-view .profile-disclosure {
+  display: block;
+  padding-block: 0;
+  min-width: 0;
+}
+.profile-view .profile-disclosure[open] { padding-bottom: var(--fit-space); }
+.profile-view .profile-disclosure > summary, .profile-view .profile-management > summary,
+.profile-objectives > details > summary, .profile-sports {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+  min-height: 64px;
+  padding-block: 12px;
+  cursor: pointer;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.profile-view summary::-webkit-details-marker { display: none; }
+.profile-sports, .profile-objectives > details > summary {
+  font-weight: 650;
+  min-height: 48px;
+  padding-block: 6px;
+}
+.profile-sports { min-height: 62px; }
+.profile-sports .profile-muted { font-weight: 500; }
+.profile-objectives > details > summary .target-label { margin: 0; font: inherit; }
+.profile-view :is(.profile-disclosure, .profile-objectives) :is(summary, .profile-sports) > svg {
+  flex: none;
+  color: var(--fit-accent);
+}
+.profile-view :is(.profile-disclosure, .profile-objectives) :is(summary, .profile-sports) > svg:last-child {
+  margin-inline-start: auto;
+  color: var(--fit-quiet);
+}
+.profile-view .profile-disclosure[open] > summary > svg:last-child,
+.profile-objectives > details[open] > summary > svg:last-child { transform: rotate(180deg); }
+.profile-disclosure .profile-account-panel { border: 0; padding: 0; }
+.profile-view .profile-subscription > :not(summary) { margin-block-start: 14px; }
+.profile-disclosure .profile-muted { font-family: system-ui, sans-serif; font-weight: 500; }
+.profile-disclosure .profile-achievements-history { margin-top: 16px; }
+.profile-view :is(.profile-panel, .personal-targets) :is(button, select, input:not([type=checkbox])) { min-height: 44px; }
+.profile-view :is(.profile-button, .profile-sports, summary) { scroll-margin-block: 12px; }
+@container profile-layout (max-width: 34em) {
+  .profile-view .profile-identity { grid-template-areas: "avatar name" "photo photo"; }
+  .profile-view .profile-identity-copy { align-self: center; }
+  .profile-view .profile-photo-actions > button { flex: auto; }
+  .profile-weigh .profile-button { flex: auto; }
+  .profile-objectives .personal-targets .target-label > span { display: block; margin-inline-start: 0; }
+}
+@container profile-layout (min-width: 47em) {
+  .profile-objectives { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-objectives > :is(h2, .profile-main-goal) { grid-column: 1 / -1; }
+  .profile-objectives > .personal-targets:not([open]) { grid-column: auto; }
+  .profile-objectives > .personal-targets[open] + .profile-sports { grid-column: 1 / -1; }
+}
+.profile-view .profile-field select { height: 46px; }
+.profile-view .memory-panel label { min-height: 44px; }

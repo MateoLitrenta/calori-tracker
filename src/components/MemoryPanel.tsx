@@ -1,3 +1,4 @@
+import { CaretDown, ChatCircle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestAI } from '../services/aiTransport.ts';
 import './MemoryPanel.css';
@@ -35,11 +36,14 @@ export default function MemoryPanel({owner,language}:Props){
     document.addEventListener('visibilitychange',resume);
     return ()=>{seq.current++;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',resume);};
   },[open,send]);
-  return <details className="personal-targets memory-panel" onToggle={e=>{
+  return <details className="profile-panel profile-disclosure memory-panel" onToggle={e=>{
     setOpen(e.currentTarget.open);
     if(!e.currentTarget.open)setState(undefined);
   }}>
-    <summary>{en?'CALORI memory':'Memoria de CALORI'} <span>Ultra</span></summary>
+    <summary className="profile-section-title"><ChatCircle size={20} aria-hidden="true" />
+      {en ? 'My Coach' : 'Mi Coach'}<CaretDown size={18} aria-hidden="true" />
+    </summary>
+    <h3 className="profile-subheading">{en ? 'CALORI memory' : 'Memoria de CALORI'} · Ultra</h3>
     {busy&&<p role="status">{en?'Syncing…':'Sincronizando…'}</p>}
     {error&&<p role="alert">{en?'Unavailable or changed on another device.':'No disponible o cambió en otro dispositivo.'}
       <button type="button" onClick={()=>send({op:'list'})}>{en?'Reload':'Recargar'}</button></p>}

@@ -1,10 +1,18 @@
 # Estado actual de Calori
 
-## UX.3D · Candidato de laboratorio
+## UX.4A · Candidato de laboratorio
+
+Continuar en `codex/ux4a-profile` sobre [Draft #185](https://github.com/MateoLitrenta/calori-tracker/pull/185), SHA `54072d283097e773d541b6edc587102cb2327a4a`. [Perfil, persistencia, pruebas y continuidad Mac/Windows](ux4a.md). Pendiente de revisión personal. Sin migraciones ni despliegues autorizados para UX.4A.
+
+## UX.3D.1 · Última Preview instalada
+
+La [Preview privada](https://calori-int2-evaluacion.vercel.app/app) de calori-int2 quedó en #185 con deployment `dpl_8qhYP1578YH2nKjG6g6hmfJ51CgD`. La referencia de recuperación de UX.3C.1 es `dpl_63d1asTBGzeRp8tFBHFrKrygYpw9`.
+
+## UX.3D · Histórico
 
 Continuar en `codex/ux3d-data-refinement` sobre [Draft #184](https://github.com/MateoLitrenta/calori-tracker/pull/184), SHA `b7dc58e9e40d8a066f86b318708bf039242c0467`. [Decisiones, pruebas y continuidad Mac/Windows](ux3d.md). Accesos internos, peso anual por mes, cobertura coincidente y explicación del redondeo. Validar los cinco trabajos por SHA. Esperar revisión personal antes de cualquier despliegue.
 
-## UX.3C.1 · Última Preview instalada
+## UX.3C.1 · Histórico
 
 [Preview privada](https://calori-int2-evaluacion.vercel.app/app) en #184, deployment `dpl_63d1asTBGzeRp8tFBHFrKrygYpw9` de calori-int2. En #184 ios-simulator siguió cancelado por capacidad ARM64 sin pasos. No se actualiza el alias en UX.3D. Las referencias anteriores son históricas.
 

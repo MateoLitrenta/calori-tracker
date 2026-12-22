@@ -1,3 +1,4 @@
+import { HabitUndo, WeightEditor } from './WeightEditor';
 import React, { useState, useRef, useEffect, useLayoutEffect, useId, useMemo } from 'react';
 import { ForkKnife, Barbell, Drop, Trash, Check, PencilSimple, Scales, Sneaker, CaretRight, Sparkle, Barcode, X } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
@@ -31,8 +32,8 @@ import { mealMacroDraftsFromValues, mealMacrosFromDrafts, reviewMealMacroDrafts,
 import { MAX_MEAL_MACRO_GRAMS, MEAL_MACRO_KEYS, readMealMacros, withMacroSources, type MealMacroKey, type MealMacros } from '../lib/mealMacros';
 import { mealTypeLabel, mealTypes, recordFailureLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
 import type { RecordWriteFailure } from '../lib/recordFeedback';
-import { HabitDraftController, previousMeasurement, validCounter } from '../lib/habitDraft';
-import type { RecordWriter } from '../lib/recordFeedback';
+import { HabitDraftController, validCounter } from '../lib/habitDraft';
+import { recordErrorAppearance, type RecordWriter } from '../lib/recordFeedback';
 import { WORKOUT_GOAL_ACTIVITIES } from '../utils/workoutCategories';
 import MealMacroReadout from './MealMacroReadout';
 import { FavoriteNotice, FavoriteStar, MealLibrary, type MealTab } from './QuickMeals';
@@ -51,18 +52,6 @@ const exactWorkoutCategory = (activity: string) => workoutCategories.find(catego
 type EntryEstimate = { calories: number; assumptions: string[]; context: EstimateContext; inputVersion: number; calorieVersion: number; contextKey: string };
 type MealEstimate = EntryEstimate & { category: MealType; macros: MealMacros };
 
-const recordErrorAppearance = {
-  className: 'home-record-error',
-  style: {
-    background: 'var(--fit-danger-soft)',
-    color: 'var(--fit-danger)',
-    border: '1px solid var(--fit-control-line)',
-    borderRadius: 'var(--shape-surface)',
-    boxShadow: 'inset 0 1px 0 var(--glass-nav-glint), var(--glass-nav-shadow)',
-    overflowWrap: 'anywhere' as const,
-  },
-  iconTheme: { primary: 'var(--fit-danger)', secondary: 'var(--fit-danger-soft)' },
-};
 
 function mealTypeAtHour(hour: number): MealType {
   if (hour < 5) return 'Snack';
@@ -149,38 +138,6 @@ function DailyRecords({ count, children, receipt, onDismiss, language }: {
 type CounterDraft = {
   field: 'steps' | 'water'; date: string; initial: number; mode: 'add' | 'replace'; input: string;
 };
-
-function HabitUndo({ controller, change, language }: {
-  controller: HabitDraftController;
-  change: NonNullable<ReturnType<HabitDraftController['view']>['undo']>;
-  language: Language;
-}) {
-  const expires = change.receipt?.expires ?? 0;
-  const notice = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const element = notice.current;
-    if (!element) return;
-    // Keep the quick buttons available when they sit just above the navigation bar.
-    const cards = element.closest('.daily-panel')?.querySelector('.daily-habits');
-    const bounds = cards?.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-    if (bounds && bounds.bottom > box.top && bounds.top < box.bottom) element.dataset.raised = 'true';
-  }, []);
-  const [visible, setVisible] = useState(() => Date.now() < expires);
-  useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), Math.max(0, expires - Date.now()));
-    return () => clearTimeout(timer);
-  }, [expires]);
-  if (!visible) return null;
-  const copy = home[language].habits;
-  const delta = change.after - (change.before ?? 0);
-  const amount = change.field === 'weight' ? formatDecimalInput(language, change.after) + ' kg'
-    : (delta > 0 ? '+' : '') + formatNumber(language, delta) + (change.field === 'water' ? ' ml' : '');
-  return <aside className="habit-undo" ref={notice}>
-    <span role="status">{copy[change.field]} · {amount}</span>
-    <button type="button" onClick={() => controller.undo(change.date, change)}>{copy.undo}</button>
-  </aside>;
-}
 
 function HabitSaveConfirmation({ confirmedAt, label }: { confirmedAt: number; label: string }) {
   const expiresAt = confirmedAt + 3000;
@@ -401,30 +358,6 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setDeletionNotice({ scope: detailScope, message });
   };
 
-  const handleSetWeight = async (weight: number) => {
-    const previous = weightDraftBaseRef.current;
-    if (savingWeightRef.current || !previous || previous.dateStr !== dateStr || habit.hasPendingChanges) return false;
-    savingWeightRef.current = true;
-    setSavingWeight(true);
-    try {
-      const base = reviewEntryBase(previous, currentRecord, profile.recordGeneration, () => window.confirm(recordsCopy[language].entry.changedDay));
-      if (!base) return false;
-      weightDraftBaseRef.current = base;
-      if (!await onUpdateRecord(dateStr, { ...base, weight }, {
-        feedback: 'contextual', onConfirmed: habitController.weightConfirmation(base, weight),
-      })) throw new Error('Guardado no confirmado');
-      weightDraftBaseRef.current = null;
-      setWeightDate(null);
-      return true;
-    } catch {
-      toast.error(habitCopy.weightFailure, recordErrorAppearance);
-      return false;
-    } finally {
-      savingWeightRef.current = false;
-      setSavingWeight(false);
-    }
-  };
-
   // --- Forms State ---
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const entryChanged = useRef(false);
@@ -447,14 +380,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const habitOpener = useRef<HTMLButtonElement>(null);
   if (counter && counter.date !== dateStr) setCounter(null);
 
-  const [weightDate, setWeightDate] = useState<string | null>(null);
-  const isEditingWeight = weightDate === dateStr;
-  if (weightDate && !isEditingWeight) setWeightDate(null);
-  const [editWeightVal, setEditWeightVal] = useState('');
-  const [weightInvalid, setWeightInvalid] = useState(false);
-  const savingWeightRef = useRef(false);
-  const [savingWeight, setSavingWeight] = useState(false);
-  const weightDraftBaseRef = useRef<DailyRecord | null>(null);
+  const [weightDraft, setWeightDraft] = useState<DailyRecord | null>(null);
+  const isEditingWeight = weightDraft?.dateStr === dateStr;
+  if (weightDraft && !isEditingWeight) setWeightDraft(null);
+
 
   const [mealName, setMealName] = useState('');
   const [mealSchedule, setMealSchedule] = useState(newMealSchedule);
@@ -770,12 +699,6 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     if (entryChanged.current) setDiscard(() => close);
     else close();
   };
-  const closeWeight = () => {
-    if (savingWeightRef.current) return;
-    setWeightDate(null);
-    weightDraftBaseRef.current = null;
-    entryChanged.current = false;
-  };
   const closeEntry = () => {
     if (savingMealRef.current || savingWorkoutRef.current || photoBlocksClose) return;
     if (lookingUpBarcode) setLookingUpBarcode(false);
@@ -792,9 +715,6 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const habitIsSaving = habit.status === 'saving' || (habit.status === 'editing' && habit.hasPendingChanges);
   const habitIsEditing = habit.status === 'editing' || !!counter;
   const localWater = habit.water;
-  const previousWeight = isEditingWeight ? previousMeasurement(
-    records ?? profile.records ?? {}, dateStr,
-  ) : undefined;
   const adjust = (field: CounterDraft['field'], delta: number) => {
     setEntryReceipt(null);
     habitController.add(dateStr, field, delta);
@@ -1564,10 +1484,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   setEntryReceipt(null);
                   habitOpener.current = event.currentTarget;
                   entryChanged.current = false;
-                  setWeightInvalid(false);
-                  setEditWeightVal(currentRecord.weight ? formatDecimalInput(language, currentRecord.weight) : '');
-                  weightDraftBaseRef.current = snapshotEntryRecord(currentRecord, profile.recordGeneration);
-                  setWeightDate(dateStr);
+                  setWeightDraft(snapshotEntryRecord(currentRecord, profile.recordGeneration));
                 }} aria-label={currentRecord.weight ? habitCopy.editWeight : undefined}>{currentRecord.weight ? recordCopy.edit : habitCopy.logWeight}</button>
             </div>
           </div>
@@ -1780,39 +1697,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         </EntryFormShell>
       )}
 
-      {/* Weight uses the same accessible shell and selected-day context as other records. */}
       {isEditingWeight && (
-        <EntryFormShell language={language} fitness liquidGlass dateContext={entryDate} title={currentRecord.weight ? habitCopy.editWeight : habitCopy.logWeight} dailyEditor onClose={closeWeight} restoreFocusTo={habitOpener}>
-          <form className="entry-form entry-weight-form habit-form" aria-busy={savingWeight} onSubmit={async event => {
-            event.preventDefault();
-            const weight = editWeightVal.trim() === '' ? 0 : parseDecimalInput(editWeightVal);
-            const valid = Number.isFinite(weight) && weight > 0;
-            setWeightInvalid(!valid);
-            if (valid) await handleSetWeight(weight);
-          }}>
-            <div className="entry-form-content">
-
-              {habit.hasPendingChanges && <p role="status">{habit.failure ? recordFailureLabel(language, habit.failure) : habitCopy.saving}</p>}
-              <div className="entry-field">
-                <label className="entry-field-label" htmlFor={dayContextId + '-weight'}>{habitCopy.weight} <span>(kg)</span></label>
-                <input id={dayContextId + '-weight'} name="weight" type="text" inputMode="decimal"
-                  value={editWeightVal}
-                  aria-invalid={weightInvalid || undefined} aria-describedby={weightInvalid ? dayContextId + '-weight-error' : undefined}
-                  onChange={event => { setWeightInvalid(false); setEditWeightVal(event.target.value); }}
-                />
-                {previousWeight && <p className="habit-previous">
-                  {habitCopy.previous} · {formatDecimalInput(language, previousWeight.weight)} kg · <time dateTime={previousWeight.dateStr}>
-                    {formatHomeDate(language, previousWeight.dateStr, 'short')}</time>
-                </p>}
-                {weightInvalid && <p id={dayContextId + '-weight-error'} role="alert" className="entry-error">{habitCopy.invalidWeight}</p>}
-              </div>
-            </div>
-            <div className="entry-form-footer">
-              <button type="button" className="entry-cancel" disabled={savingWeight} onClick={closeWeight}>{recordCopy.cancel}</button>
-              <button type="submit" className="entry-save entry-weight-save" disabled={savingWeight || habit.hasPendingChanges}><Check size={18} weight="bold" aria-hidden="true" /> {savingWeight ? habitCopy.saving : habitCopy.saveWeight}</button>
-            </div>
-          </form>
-        </EntryFormShell>
+        <WeightEditor language={language} initial={weightDraft} currentRecord={currentRecord} profile={profile}
+          records={records} habitController={habitController} onUpdateRecord={onUpdateRecord}
+          habitOpener={habitOpener} onClose={() => setWeightDraft(null)} />
       )}
 
       {/* Edit Modal para Comidas */}
