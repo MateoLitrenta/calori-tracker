@@ -69,3 +69,12 @@
 @container weights (max-width: 225px) {
   .weight-summary { grid-template-columns: 1fr; }
 }
+.weight-progress .weight-drill { color: var(--fit-accent); padding-inline: 6px; font-size: .875rem; }
+.weight-months span { flex: 1 1 0; min-width: 0; white-space: nowrap; text-align: center; }
+.weight-months [data-empty=true] { text-decoration: underline dotted; }
+.weight-months [data-selected=true] { font-weight: 750; color: var(--fit-accent); }
+.weight-detail strong::first-letter { text-transform: uppercase; }
+@container weights (max-width: 480px) {
+  .weight-months span:nth-child(even) { transform: translateY(1.2em); }
+  .weight-axis:has(.weight-months) { margin-bottom: 50px; }
+}

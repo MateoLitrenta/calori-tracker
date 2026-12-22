@@ -1,3 +1,4 @@
+import ChartShortcuts from './ChartShortcuts';
 import { energyMessage, foodCoverage, goalDetails } from '../i18n/energyInsight.ts';
 import CaloriGlassSelector from './CaloriGlassSelector';
 import ChartNavigator from './ChartNavigator';
@@ -5,7 +6,7 @@ import { chartHistory } from '../utils/chartDates.ts';
 import WeightProgress from './WeightProgress';
 import MealMacroTrend from './MealMacroTrend';
 import './FitnessCharts.css';
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChartBar, Footprints, Barbell, CaretDown, CaretLeft, CaretRight, Fire, Timer, X } from '@phosphor-icons/react';
 import { insights, insightsPeriods } from '../i18n/insights.ts';
 import { interpolate, translatePlural } from '../i18n/language.ts';
@@ -28,6 +29,7 @@ export interface ChartSelection {
   /** Undefined follows the local clock, including a new week at midnight. */
   reference?: string;
   weightDate?: string;
+  fromYear?: boolean;
 }
 
 export interface ChartSelectionAccess {
@@ -60,17 +62,23 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const { activeProfile, habitDrafts, unsettledDates } = useAppStore();
   const { language } = useLanguage();
   const copy = insights[language];
-  const [{ period, bucket: selectedBucket, reference, weightDate }, setSelection] = useState<ChartSelection>(
+  const [{ period, bucket: selectedBucket, reference, weightDate, fromYear }, setSelection] = useState<ChartSelection>(
     () => selection?.read() ?? { period: 'Semana', bucket: null },
   );
   const updateSelection = (value: ChartSelection) => {
     const next = 'reference' in value ? value : {
-      ...value, ...(reference && { reference }), ...(weightDate && { weightDate }),
+      ...value, ...(reference && { reference }), ...(weightDate && { weightDate }), ...(fromYear && period === value.period && { fromYear }),
     };
     setSelection(next);
     selection?.save(next);
   };
   const [plotOverflows, setPlotOverflows] = useState(false);
+  const weightJump = useRef(false);
+  const takeWeightJump = useCallback(() => {
+    const requested = weightJump.current;
+    weightJump.current = false;
+    return requested;
+  }, []);
   const plotRef = useRef<HTMLDivElement>(null);
   const annualWindow = useRef<{ plot: HTMLDivElement; scope: string; width: number; overflow: boolean; left: number | null } | null>(null);
   const today = useSyncExternalStore(subscribeClock, localDay, localDay);
@@ -201,9 +209,16 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
   const recordedMonths = period === 'Año' ? buckets.filter(bucket => bucket.summary.energyDays > 0)
     .map(bucket => language === 'es' ? bucket.label.toLowerCase() : axisLabel(bucket, period)) : [];
 
+  function navigateWeight(nextPeriod: ChartPeriod, date: string) {
+    weightJump.current = true;
+    updateSelection({ period: nextPeriod, reference: date, bucket: null, weightDate: date,
+      fromYear: nextPeriod === 'Mes' });
+  }
   const weightCard = <WeightProgress key={JSON.stringify([activeProfile?.user_id, activeProfile?.id, period, data.start])}
     stats={data.weight} language={language} past={past} onDate={move} selectedDate={weightDate}
-    onSelect={date => updateSelection({ period, bucket: selectedBucket, reference, weightDate: date })} />;
+    annual={period === 'Año'} openMonth={date => navigateWeight('Mes', date)}
+    backToYear={fromYear && period === 'Mes' ? () => navigateWeight('Año', cursor) : undefined}
+    onSelect={date => updateSelection({ period, bucket: selectedBucket, reference, fromYear, weightDate: date })} />;
   const observations = data.observations.averageWater !== null &&
     <div className="charts-panel charts-observations">
       <p>{en ? 'Average water' : 'Agua promedio'} · {number(data.observations.averageWater)} ml
@@ -222,6 +237,8 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
         <ChartNavigator period={period} language={language} start={data.start} end={data.end}
           referenceDate={cursor} min={min} today={today} onDate={move} />
       </header>
+      <ChartShortcuts en={en} empty={empty} compare={!!comparison && comparisonReady}
+        takeWeightJump={takeWeightJump} scope={period + data.start} />
 
       {sync !== 'confirmed' && <p role="status" className="charts-secondary chart-sync">
         {sync === 'review'
@@ -242,7 +259,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
         </button>}
       </section>}{weightCard}</> : <>
       {!hasPlot && observations}
-      <section className="charts-panel charts-summary" aria-label={copy.period.summaryLabel[period]}>
+      <section data-section="summary" tabIndex={-1} className="charts-panel charts-summary" aria-label={copy.period.summaryLabel[period]}>
         <div key={`summary-${period}`} className="charts-kpis">
           <h2 className="sr-only">{copy.summary.heading}</h2>
           <div className="charts-summary-body">
@@ -441,7 +458,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
         ))}
       </section>
 
-      <section key={`activity-${period}`} className="charts-panel charts-activity-panel" aria-labelledby="charts-activity-heading">
+      <section data-section="activity" tabIndex={-1} key={`activity-${period}`} className="charts-panel charts-activity-panel" aria-labelledby="charts-activity-heading">
         <h2 id="charts-activity-heading">{copy.activity.heading}</h2>
         <div className="charts-activity">
           <div><Footprints size={20} aria-hidden="true" /><h3>{copy.activity.steps}</h3>
@@ -469,7 +486,7 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
           ? (en ? 'Comparison awaiting confirmation.' : 'Comparación pendiente de confirmación.')
           : (en ? 'Not enough comparable days in both periods.' : 'Faltan días comparables entre ambos períodos.')}</p>}
       {comparison && comparisonReady && (
-        <section key={`comparison-${period}`} className="charts-panel charts-comparison" aria-labelledby="charts-comparison-heading">
+        <section data-section="compare" tabIndex={-1} key={`comparison-${period}`} className="charts-panel charts-comparison" aria-labelledby="charts-comparison-heading">
           <h2 id="charts-comparison-heading">{copy.comparison.heading}</h2>
           <div className="charts-comparison-periods">
             <div><h3>{interpolate(past ? (en ? 'Selected · {range}' : 'Consultado · {range}') : copy.comparison.current, { range: dateRange(data.start, data.cutoff) })}</h3>
@@ -489,11 +506,16 @@ export default function ChartsView({ selection, onHome }: { selection?: ChartSel
               <td>{signed(comparison[key])}</td>
             </tr>)}</tbody>
           </table>
-          <p className="charts-secondary">{past ? (en ? 'Selected minus previous.' : 'Consultado menos anterior.') : copy.comparison.difference} {!past && copy.comparison.inProgress} {copy.comparison.coverage}
-            {data.clipped && (en ? ' End adjusted to the last valid day.' : ' Cierre ajustado al último día válido.')}
-            {(summary.mealDays !== data.previousSummary.mealDays || evaluation.coverage.elapsed !== data.previousInsight.coverage.elapsed) &&
-              (en ? ' Coverage differs.' : ' La cobertura difiere.')}
-          </p>
+          {data.clipped && <p className="charts-secondary">{en ? 'End adjusted to the last valid day.' : 'Cierre ajustado al último día válido.'}</p>}
+          {(summary.mealDays !== data.previousSummary.mealDays || evaluation.coverage.elapsed !== data.previousInsight.coverage.elapsed) &&
+            <p className="charts-secondary">{en ? 'Coverage differs.' : 'La cobertura difiere.'}</p>}
+          <details className="charts-method">
+            <summary>{en ? 'How the comparison works' : 'Cómo se calcula la comparación'} <CaretDown size={14} aria-hidden="true" /></summary>
+            <p>{past ? (en ? 'Selected minus previous, comparing equivalent periods.' : 'Consultado menos anterior, en períodos equivalentes.')
+              : copy.comparison.difference + ' ' + copy.comparison.inProgress} {copy.comparison.coverage}</p>
+            <p>{en ? 'We calculate the change before rounding for display. It may differ by 1 kcal from the difference between the displayed values.'
+              : 'Calculamos el cambio antes de redondear los valores. Por eso, la diferencia puede variar en 1 kcal respecto de las cifras mostradas.'}</p>
+          </details>
         </section>
       )}
       </>}

@@ -84,3 +84,25 @@ export function weightProgress(profile: UserProfile, dates: string[], pending: R
   return { days, count: measured.length, last, prior, change, trend, dirty,
     reference, maintenance, difference, initial, baseline, ratio };
 }
+
+// Input is the chronological, one-row-per-civil-day series through cutoff.
+// Use the goal valid at each month's cutoff, never an average of goals.
+export function monthlyWeights(days: readonly WeightDay[]) {
+  const groups = new Map<string, WeightDay[]>();
+  for (const day of days) {
+    const key = day.date.slice(0, 7);
+    const rows = groups.get(key) ?? [];
+    rows.push(day);
+    groups.set(key, rows);
+  }
+  return Array.from(groups.values(), rows => {
+    const closing = rows.at(-1)!;
+    const samples = rows.filter(d => valid(d.weight ?? undefined));
+    return {
+      date: samples.at(-1)?.date ?? closing.date,
+      weight: samples.length ? samples.reduce((sum, d) => sum + d.weight!, 0) / samples.length : null,
+      coverage: samples.length, elapsed: rows.length, mean: null, target: closing.target,
+      changed: rows.some(d => d.target !== closing.target),
+    };
+  });
+}

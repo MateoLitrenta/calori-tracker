@@ -56,6 +56,7 @@ imports['./CaloriGlassLens'] = stub('export default () => null;');
 imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlassSelector.tsx');
 imports['./EntryFormShell'] = stub('export default ({children}) => children;');
 imports['./HomeDatePicker'] = stub('export default () => null;');
+imports['./ChartShortcuts'] = await moduleURL('../src/components/ChartShortcuts.tsx');
 imports['./ChartNavigator'] = await moduleURL('../src/components/ChartNavigator.tsx');
 imports['./WeightProgress'] = await moduleURL('../src/components/WeightProgress.tsx');
 imports['./MealMacroTrend'] = await moduleURL('../src/components/MealMacroTrend.tsx');
@@ -845,4 +846,43 @@ test('empty states separate a new owner from a week with recent records', () => 
   assert.match(render({}).html, /Cuando registres tus comidas y actividad/);
   assert.match(render({ '2026-09-27': record('2026-09-27', { steps: 1 }) }).html, /Ver semana anterior/);
   assert.match(render({}, 'Semana', null, today, 'en').html, /Log meals and activity/);
+});
+
+test('Annual weight plot has monthly slots, unchanged KPIs and a daily drill-down', () => {
+  const records = {
+    '2026-01-05': record('2026-01-05',{weight:65}),
+    '2026-01-25': record('2026-01-25',{weight:70}),
+    '2026-03-04': record('2026-03-04',{weight:72}),
+    '2026-03-05': record('2026-03-05',{weight:74}),
+  };
+  const page = render(records,'Año',null,'2026-03-06').html;
+  assert.match(page,/aria-valuemax="3"/);
+  assert.match(page,/Media mensual · 73/);
+  assert.match(page,/74 kg/);
+  assert.match(page,/2 mediciones/);
+  assert.match(page,/Ver marzo/);
+  assert.match(page,/Poca cobertura/);
+  assert.match(page,/En curso/);
+  assert.match(page,/data-empty="true"/);
+  assert.doesNotMatch(page,/data-line="mean"/);
+  const en = render(records,'Año',null,'2026-03-06','en').html;
+  assert.match(en,/View March/);
+  assert.match(en,/2 measurements/);
+  assert.match(en,/In progress/);
+});
+
+test('Coverage is shared only for matching records, rounding help is disclosed in both languages',()=>{
+  const records = {};
+  for (const day of ['2026-09-21','2026-09-22','2026-09-28','2026-09-29']) {
+    records[day]=record(day,{meals:[{...meal(1900),proteinG:0,carbsG:80,fatG:4}]});
+  }
+  const page = render(records,'Semana',null,'2026-09-30').html;
+  assert.equal(page.match(/class="charts-secondary macro-common"/g)?.length,1);
+  assert.match(page,/Cómo se calcula la comparación/);
+  assert.match(page,/1 kcal respecto/);
+  assert.match(render(records,'Semana',null,'2026-09-30','en').html,/differ by 1 kcal/);
+  records['2026-09-29'].meals = [{...meal(100),proteinG:0},{...meal(150),carbsG:2,fatG:0}];
+  const mixed = render(records,'Semana',null,'2026-09-30').html;
+  assert.equal(mixed.match(/class="meal-macro-coverage"/g)?.length,3);
+  assert.doesNotMatch(mixed,/macro-common/);
 });

@@ -93,5 +93,12 @@ export function summarizeMealMacroDays(days: readonly (readonly MealMacros[])[])
       if (meals.some(meal => normalizeMacroGrams(meal[key]) !== null)) knownDays[key] += 1;
     }
   }
-  return { ...summarizeMealMacros(mealDays.flat()), mealDays: mealDays.length, knownDays };
+  // Matching counts are insufficient. The mask must coincide on every
+  // meal in every day, including meals with three unknown nutrients.
+  const sharedCoverage = mealDays.every(meals => meals.every(meal => {
+    const known = normalizeMacroGrams(meal.proteinG) !== null;
+    return (normalizeMacroGrams(meal.carbsG) !== null) === known &&
+      (normalizeMacroGrams(meal.fatG) !== null) === known;
+  }));
+  return { ...summarizeMealMacros(mealDays.flat()), mealDays: mealDays.length, knownDays, sharedCoverage };
 }
