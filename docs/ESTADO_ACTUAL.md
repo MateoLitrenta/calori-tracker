@@ -1,8 +1,12 @@
 # Estado actual de Calori
 
-## UX.4A · Candidato de laboratorio
+## UX.4A.1 · Ajustes de Perfil
 
-Continuar en `codex/ux4a-profile` sobre [Draft #185](https://github.com/MateoLitrenta/calori-tracker/pull/185), SHA `54072d283097e773d541b6edc587102cb2327a4a`. [Perfil, persistencia, pruebas y continuidad Mac/Windows](ux4a.md). Pendiente de revisión personal. Sin migraciones ni despliegues autorizados para UX.4A.
+Continuar en [Draft #186](https://github.com/MateoLitrenta/calori-tracker/pull/186), rama `codex/ux4a-profile`. UX.4A original recuperable en `1f9c047596e5f876f7407be728671bd31378cfce`. [Cambios, diagnóstico de Solo peso base y reproducción en Mac y Windows](ux4a.md). Pendiente de revisión personal. Sin despliegue, migración ni edición de preferencias.
+
+## UX.4A · Base aprobada
+
+Continuar en `codex/ux4a-profile` sobre [Draft #185](https://github.com/MateoLitrenta/calori-tracker/pull/185), SHA `54072d283097e773d541b6edc587102cb2327a4a`. [Perfil, persistencia, pruebas y continuidad Mac/Windows](ux4a.md). Diseño general aprobado para realizar los ajustes de UX.4A.1.
 
 ## UX.3D.1 · Última Preview instalada
 

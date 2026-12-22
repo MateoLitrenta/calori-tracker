@@ -458,7 +458,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
       <h1 className="screen-title profile-page-title">{tabs.profile}</h1>
 
       <section className="profile-panel profile-personal-panel" aria-labelledby="profile-name">
-        <div className="profile-identity">
+        <div className="profile-identity" data-long-name={activeProfile.name.length > 20}>
           <div className="profile-avatar-frame" data-preview={!!draftAvatar}>
             {draftAvatar ? (
               <img src={draftAvatar.url} alt={copy.photo.previewAlt} className="profile-avatar" />

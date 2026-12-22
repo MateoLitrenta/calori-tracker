@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Barbell, CaretRight, Plus } from '@phosphor-icons/react';
+import { Barbell, CaretRight, LockSimple, Plus } from '@phosphor-icons/react';
 import { parseISO } from 'date-fns';
-import { coachGoalDateLabel } from '../utils/coachGoalPresentation';
+import { profileGoalSummary } from '../utils/profileGoalSummary';
+import { commercialFeatureIssue, nextCommercialPlan, useCommercialExperience } from '../lib/commercialExperience.ts';
+import { commercialCopy } from '../i18n/commercial.ts';
 import type { DailyRecord, UserProfile } from '../types';
 import { useAppStore } from '../hooks/useAppStore';
 import { useCoachGoals } from '../hooks/useCoachGoals';
-import { buildGoalHistory, evaluateCoachGoal, goalEffectiveToday } from '../utils/coachGoals';
-import { goalPresentation } from '../i18n/goalPresentation';
-import { formatDate, formatNumber, translatePlural, type Language } from '../i18n/language';
+import { buildGoalHistory, goalEffectiveToday } from '../utils/coachGoals';
+import { formatDate, formatNumber, type Language } from '../i18n/language';
 import { profileMessages } from '../i18n/profile';
 import { home } from '../i18n/home';
 import { civilDate, latestWeightMeasurement } from '../utils/profileWeight';
@@ -65,6 +66,13 @@ export function SportsGoals({ profile, language }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const { unsettledDates = [] } = useAppStore();
   const goals = useCoachGoals(profile.user_id);
+  const commercial = useCommercialExperience();
+  const status = commercial?.resource.status === 'ready' && !commercial.resource.refreshError
+    ? commercial.resource.value : undefined;
+  const restriction = status?.entitlements.plan === 'free' && commercialFeatureIssue(status, { feature: 'goals' });
+  const upgrade = restriction ? nextCommercialPlan(restriction, status) : undefined;
+  const en = language === 'en';
+  const title = en ? 'Sports goals' : 'Objetivos deportivos';
   const lastHeight = useRef(0);
   // Focus refresh clears the cards between pointerdown and click. Reserve only
   // their space while loading, never a previous owner's progress or permissions.
@@ -82,31 +90,41 @@ export function SportsGoals({ profile, language }: Props) {
     const observer = new ResizeObserver(measure);
     observer.observe(button);
     return () => observer.disconnect();
-  }, [goals.status]);
+  }, [goals.status, upgrade]);
   const today = goalEffectiveToday();
   const history = useMemo(() => buildGoalHistory(profile.records, today), [profile.records, today]);
-  const copy = goalPresentation[language];
   const active = goals.status === 'ready' ? goals.goals.filter(goal => goal.status === 'active'
     && goal.startDate <= today && goal.endDate >= today) : [];
+  const plan = upgrade && commercialCopy[language].plans[upgrade];
+  const showExisting = !plan || open || goals.status === 'error' || goals.goals.length > 0;
   return <>
-    <button type="button" ref={trigger} className="profile-sports" aria-haspopup="dialog"
+    {plan && <div className="profile-sports-offer">
+      <div><Barbell size={20} aria-hidden="true" />{title}
+        <span><LockSimple size={16} aria-hidden="true" />{en ? 'From ' : 'Desde '}{plan}</span>
+      </div>
+      <p className="profile-muted">{en ? 'Set workout goals and track your weekly progress with your Coach.'
+        : 'Creá objetivos de entrenamiento y seguí tu progreso semanal con el Coach.'}</p>
+      <button type="button" className="profile-button profile-button-neutral" aria-haspopup="dialog"
+        onClick={event => {
+          // WebKit pointer activation does not always focus the opener for the dialog.
+          event.currentTarget.focus({ preventScroll: true });
+          commercial?.openPlans();
+        }}>{en ? 'Explore ' : 'Conocer '}{plan}</button>
+    </div>}
+    {showExisting && <button type="button" ref={trigger} className="profile-sports" aria-haspopup="dialog"
       onClick={() => { setOpen(true); void goals.reload(); }}>
       <Barbell size={20} aria-hidden="true" />
-      <span>{language === 'en' ? 'Sports goals' : 'Objetivos deportivos'}
+      <span>{plan ? (en ? 'View my goals' : 'Ver mis objetivos') : title}
         {active.slice(0, 2).map(goal => {
-          const { registered } = evaluateCoachGoal(goal, history, today);
-          const pending = unsettledDates.some(date => date === '*' || (date >= goal.startDate && date <= today));
-          const name = goal.activity ? copy.activities[goal.activity] : copy.kind[goal.type] +
-            (goal.stepThreshold ? ' · ' + formatNumber(language, goal.stepThreshold) : '');
-          return <span className="profile-muted block" key={goal.id}>{name} · {pending ? (language === 'en' ? 'Pending sync' : 'Sincronización pendiente') : registered === null
-            ? copy.incompletePeriod
-            : formatNumber(language, registered) + '/' + formatNumber(language, goal.target) + ' ' + translatePlural(language, goal.target, copy.units[goal.type])}
-            {' · '}{coachGoalDateLabel(goal.startDate, language)} – {coachGoalDateLabel(goal.endDate, language)}
+          const summary = profileGoalSummary(goal, history, today, unsettledDates, language);
+          return <span className="profile-sport-progress" key={goal.id}>
+            <span>{summary.name} · {summary.count}</span>
+            <span className="profile-muted"><span data-reached={summary.reached}>{summary.state}</span> · <span className="profile-sport-period">{summary.period}</span></span>
           </span>;
         })}
       </span>
       <CaretRight size={18} aria-hidden="true" />
-    </button>
+    </button>}
     {open && profile.user_id && <CoachGoalsPanel language={language} resource={goals} history={history} today={today} userId={profile.user_id}
       restoreFocusTo={trigger} onClose={() => setOpen(false)} />}
   </>;

@@ -117,6 +117,10 @@ imports['../utils/personalTargets'] = new URL('../src/utils/personalTargets.ts',
 imports['./ProfileShortcuts'] = await moduleURL('../src/components/ProfileShortcuts.tsx', {
   ...imports,
   '../hooks/useAppStore': stub('export const useAppStore = () => ({habitDrafts:{view:()=>({})},...globalThis.__entryHarness.profileStore});'),
+  '../utils/profileGoalSummary': new URL('../src/utils/profileGoalSummary.ts', import.meta.url).href,
+  '../i18n/commercial.ts': new URL('../src/i18n/commercial.ts', import.meta.url).href,
+  '../lib/commercialExperience.ts': stub(`export { commercialFeatureIssue, nextCommercialPlan } from '${imports['./lib/commercialExperience.ts']}';
+    export const useCommercialExperience = () => globalThis.__entryHarness.profileCommercial;`),
   '../hooks/useCoachGoals': stub('export const useCoachGoals = () => globalThis.__entryHarness.sports ?? {status:"ready",goals:[]};'),
   '../lib/entrySubmission': new URL('../src/lib/entrySubmission.ts', import.meta.url).href,
   './CoachGoalsPanel': stub('export default () => null;'),
@@ -2372,4 +2376,37 @@ test('UX.4A sports refresh drops old progress while keeping a single operable tr
     assert.equal(reads, 1);
     assert.equal(node(view.render(), e => e.props.resource === harness.sports).props.userId, profile.user_id);
   } finally { delete harness.sports; }
+});
+
+test('UX.4A.1 uses entitlement and catalog for one comparison, leaving prior goals accessible on Free', () => {
+  const harness = globalThis.__entryHarness;
+  let opened = 0;
+  const catalog = ['free', 'pro', 'ultra'].map(plan => ({ plan, capabilities: { goals: plan !== 'free' } }));
+  const entitlements = { ...catalog[0], catalog };
+  harness.profileStore = { unsettledDates: [] };
+  harness.sports = { status: 'ready', goals: [], reload: async () => {} };
+  harness.profileCommercial = { resource: { status: 'ready', value: { entitlements } }, openPlans: () => { opened++; } };
+  try {
+    const view = mount(SportsGoals, { profile, language: 'es' });
+    const read = () => markup(view.render());
+    assert.match(read(), /Desde Pro/);
+    assert.equal(opened, 0);
+    let focused = false;
+    node(view.render(), el => el.type === 'button' && el.props['aria-haspopup'] === 'dialog')
+      .props.onClick({ currentTarget: { focus() { focused = true; } } });
+    assert.equal(focused, true);
+    assert.equal(opened, 1);
+    assert.doesNotMatch(read(), /Ver mis objetivos/);
+    harness.sports.goals = [{ status: 'active', startDate: '2999-01-01', endDate: '2999-01-07' }];
+    assert.match(read(), /Ver mis objetivos/);
+    harness.sports.goals = [];
+    entitlements.catalog = catalog.filter(row => row.plan !== 'pro');
+    assert.match(read(), /Desde Ultra/);
+    for (const plan of catalog.slice(1)) {
+      Object.assign(entitlements, plan);
+      assert.doesNotMatch(read(), /Conocer|Desde Pro/);
+      assert.equal(node(view.render(), el => el.props.className === 'profile-sports').props['aria-haspopup'], 'dialog');
+    }
+    assert.equal(opened, 1);
+  } finally { delete harness.profileCommercial; delete harness.sports; }
 });

@@ -40,14 +40,15 @@ export default function PersonalTargets({ profile, language, save, overview }: P
       return [k, v.grams === null ? null : (v.estimated ? '≈ ' : '') + v.grams + (v.state === 'partial' ? '*' : '')];
     })) } as Partial<Record<TargetKey,number|string|null>>;
   const summary = kcal === null ? '—' : `${kcal} kcal · ${values?.calories ? 'Manual' : 'Auto'}`;
+  const title = en ? 'Daily and weight targets' : 'Metas diarias y de peso';
   return <details className="personal-targets">
     {overview ? <summary>
       <ListChecks size={20} aria-hidden="true" />
-      <span className="target-label">{en ? 'Daily and weight targets' : 'Metas diarias y de peso'}
+      <span className="target-label">{title}
         <span>{draft && (en ? 'Draft · ' : 'Borrador · ')}{summary}</span>
       </span>
       <CaretDown size={18} aria-hidden="true" />
-    </summary> : <summary>{en ? 'Personal targets' : 'Objetivos personales'} <span>{summary}</span></summary>}
+    </summary> : <summary>{title} <span>{summary}</span></summary>}
     <p>{en ? 'Today · Logged / target. Blank fields have no target. Calories default to your estimated daily goal.'
       : 'Hoy · Registro / meta. Dejá en blanco lo que no quieras fijar. Las calorías vuelven al cálculo automático.'}</p>
     <form onSubmit={async event => {

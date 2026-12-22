@@ -130,7 +130,7 @@ test('plan matrix uses the comparable catalog and the modal restores its launche
   const cells = label => [...comparison.querySelectorAll('tbody tr')].find(row => row.querySelector('th').textContent === label)
     .querySelectorAll('td');
   assert.deepEqual([...cells('AI requests per month')].map(cell => cell.textContent), ['30', '100', '240']);
-  assert.deepEqual([...cells('Active fitness goals')].map(cell => cell.textContent), ['0', '3', '8']);
+  assert.deepEqual([...cells('Active sports goals')].map(cell => cell.textContent), ['0', '3', '8']);
   assert.deepEqual([...cells('Conversational Coach')].map(cell => cell.textContent), ['Not included', 'Included', 'Included']);
   assert.deepEqual([...cells('Coach analysis periods')].map(cell => cell.textContent), ['Not included', '7 days', '7, 14, and 30 days']);
   assert.equal(dialog.querySelector('.commercial-plan-current').textContent, 'Current plan');
