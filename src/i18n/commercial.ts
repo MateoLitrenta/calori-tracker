@@ -41,7 +41,7 @@ export const commercialCopy = {
     subscription: { pending: 'Pending', active: 'Active', past_due: 'Past due', cancelled: 'Cancelled', expired: 'Expired', refunded: 'Refunded' },
     capabilities: {
       coach: 'Conversational Coach', mealEstimate: 'Meal estimates', workoutEstimate: 'Workout estimates',
-      dictation: 'Dictation', analysisDays: '{days}-day analysis', planning: 'Planning', goals: 'Fitness goals',
+      dictation: 'Dictation', analysisDays: '{days}-day analysis', planning: 'Planning', goals: 'Sports goals',
       planningNone: 'No planning', planningBasic: 'Basic planning', planningAdvanced: 'Advanced planning',
       photos: 'Photos', audio: 'Dictations', manual: 'Manual logging and history',
     },

@@ -109,7 +109,7 @@ export const profileMessages = {
       download: 'Descargar geometría del teclado',
     },
     achievements: {
-      title: 'Logros y objetivos', latest: 'Último logro', total: { one: 'objetivo cumplido', other: 'objetivos cumplidos' },
+      title: 'Logros e historial', latest: 'Último logro', total: { one: 'objetivo cumplido', other: 'objetivos cumplidos' },
       loading: 'Consultando tus objetivos…', empty: 'Acá vas a ver tu último logro cuando cumplas un objetivo.',
       disabled: 'El historial de objetivos todavía no está habilitado.',
       history: 'Historial de objetivos', filtersLabel: 'Filtrar objetivos',
@@ -188,7 +188,7 @@ export const profileMessages = {
       download: 'Download keyboard layout data',
     },
     achievements: {
-      title: 'Achievements and goals', latest: 'Latest achievement', total: { one: 'goal achieved', other: 'goals achieved' },
+      title: 'Achievements and history', latest: 'Latest achievement', total: { one: 'goal achieved', other: 'goals achieved' },
       loading: 'Loading your goals…', empty: 'Your latest achievement will appear here when you reach a goal.',
       disabled: 'Goal history is not available yet.',
       history: 'Goal history', filtersLabel: 'Filter goals',

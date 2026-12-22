@@ -488,12 +488,12 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal(chatRequests, independentConfirmationRequests + 1);
     assert.equal(goalWrites, 3);
     await button(page, 'Perfil').click();
-    const history = page.getByRole('region', { name: 'Logros y objetivos' });
+    const history = page.locator('details.profile-achievements');
+    await history.getByText('Logros e historial', { exact: true }).click();
     const featured = history.getByRole('group', { name: 'Último logro' }).locator('[data-goal-result=fulfilled]');
     await featured.waitFor();
     assert.match(await featured.textContent(), /14\/12.*117 %/);
-    await history.locator('.profile-goal-disclosure > summary').click();
-    const disclosure = history.locator('.profile-goal-disclosure');
+    const disclosure = history.locator('.profile-achievements-history');
     const accomplished = disclosure.locator('[data-goal-result=fulfilled]');
     await accomplished.waitFor();
     assert.match(await accomplished.textContent(), /14\/12.*117 %/);
@@ -718,8 +718,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     sub.after(clock.restore);
     const page = await browserLogin(browser, base, b, sub);
     await button(page, 'Perfil').click();
-    const section = page.getByRole('region', { name: 'Logros y objetivos' });
-    await section.locator('.profile-goal-disclosure > summary').click();
+    const section = page.locator('details.profile-achievements');
+    await section.getByText('Logros e historial', { exact: true }).click();
     const { goals } = await json(goalsAPI + '?view=history', b);
     assert.deepEqual(goals.map(goal => goal.id), [ids.b]);
     await section.locator('[data-goal-result=not_reached]').waitFor();

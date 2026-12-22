@@ -104,12 +104,12 @@ async function conversation(page, stem) {
 
 async function achievements(page, stem) {
   await go(page, 'Perfil');
-  const section = page.getByRole('region', { name: 'Logros y objetivos' });
+  const section = page.locator('details.profile-achievements');
+  await section.getByText('Logros e historial', { exact: true }).click();
   const progress = section.locator('.profile-goal-total');
   await progress.waitFor();
   assert.match(await progress.textContent(), /1\s*objetivo cumplido/);
-  await section.locator('.profile-goal-disclosure > summary').click();
-  const disclosure = section.locator('.profile-goal-disclosure');
+  const disclosure = section.locator('.profile-achievements-history');
   const accomplished = disclosure.locator('[data-goal-result="fulfilled"]');
   const unfinished = disclosure.locator('[data-goal-result="not_reached"]');
   const insufficient = disclosure.locator('[data-goal-result="insufficient_evidence"]');
@@ -122,7 +122,7 @@ async function achievements(page, stem) {
   assert.equal(await section.getByText('noviembre de 2026', { exact: true }).count(), 1);
   assert.equal(await section.getByText('agosto de 2026', { exact: true }).count(), 1);
   assert.equal(await button(section, 'Editar objetivo').count(), 0);
-  await section.getByRole('heading', { name: 'Logros y objetivos' }).scrollIntoViewIfNeeded();
+  await section.getByText('Logros e historial', { exact: true }).scrollIntoViewIfNeeded();
   if (!historyCapture) await shot(page, stem + '-historial');
   await button(section, 'No alcanzados').click();
   await unfinished.waitFor();

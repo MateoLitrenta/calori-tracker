@@ -13,3 +13,16 @@ export interface RecordWriteOptions {
 }
 
 export type RecordWriter = (date: string, record: DailyRecord, options?: RecordWriteOptions) => Promise<boolean>;
+
+export const recordErrorAppearance = {
+  className: 'home-record-error',
+  style: {
+    background: 'var(--fit-danger-soft)',
+    color: 'var(--fit-danger)',
+    border: '1px solid var(--fit-control-line)',
+    borderRadius: 'var(--shape-surface)',
+    boxShadow: 'inset 0 1px 0 var(--glass-nav-glint), var(--glass-nav-shadow)',
+    overflowWrap: 'anywhere' as const,
+  },
+  iconTheme: { primary: 'var(--fit-danger)', secondary: 'var(--fit-danger-soft)' },
+};

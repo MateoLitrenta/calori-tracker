@@ -66,12 +66,14 @@ const imports = {
   './MealPhoto': stub('export function MealPhotoPicker() { return null; } export const MealThumbnail = () => null;'),
   './DiscardDraftDialog': stub('export default function DiscardDraftDialog() { return null; }'),
   './EntryFormShell': shellUrl,
+  '../lib/recordFeedback': new URL('../src/lib/recordFeedback.ts', import.meta.url).href,
   './AutoResizeTextarea': textareaUrl,
   './MealMacroReadout': macroReadoutUrl,
   './MealMacroFields': macroFieldsUrl,
   './EntryEstimateResult': estimateResultUrl,
   './BarcodeMealEntry': stub('export default () => null; export const BarcodeSource = () => null;'),
 };
+imports['./WeightEditor'] = await entryComponentURL('WeightEditor', imports);
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext,
   jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2023 } }).outputText
   .replace(/from ["']([^"']+)["']/g, (_, specifier) => `from ${JSON.stringify(imports[specifier] || resolveModule(specifier))}`);
@@ -410,7 +412,7 @@ test('habit taps during an outstanding save wait instead of dispatching a stale 
   await Promise.resolve();
 });
 
-test('quick actions open forms and each habit has one compact editor', () => {
+test('quick actions open forms and each habit has one compact editor', async () => {
   const view = mount({ profile, record: base, dateStr, records: {}, onUpdateRecord: async () => true });
   for (const [label, content] of [['Agregar comida', 'Agregar comida'], ['Agregar ejercicio', 'Agregar ejercicio']]) {
     const button = () => node(view(), e => e.type === 'button' && e.props.children?.trim?.() === label);
@@ -433,7 +435,9 @@ test('quick actions open forms and each habit has one compact editor', () => {
   shell(view).props.onClose();
   const weight = node(view(), e => e.props.className === 'habit-edit');
   weight.props.onClick({currentTarget:null});
-  assert.equal(shell(view).props.title, base.weight ? 'Editar peso' : 'Registrar peso');
+  const editor = node(view(), e => e.type.name === 'WeightEditor');
+  const { WeightEditor } = await import(await entryComponentURL('WeightEditor', { ...imports, react: hookUrl }));
+  assert.equal(shell(mount(editor.props, WeightEditor)).props.title, base.weight ? 'Editar peso' : 'Registrar peso');
 });
 
 test('registration actions and both entry forms expose the selected date, including historical days', () => {

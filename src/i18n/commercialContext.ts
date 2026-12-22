@@ -35,7 +35,7 @@ export const commercialContextCopy = {
   en: {
     features: { coach: 'Conversational Coach', mealEstimate: 'Meal estimation',
       workoutEstimate: 'Workout estimation', dictation: 'Dictation',
-      goals: 'Creating fitness goals', analysisDays: 'Analysis for this period' },
+      goals: 'Creating sports goals', analysisDays: 'Analysis for this period' },
     requiresPlan: '{feature} requires a different plan.',
     compare: 'Compare with {plan}',
     availableAgain: 'Requests available again on',
@@ -45,7 +45,7 @@ export const commercialContextCopy = {
       description: 'With Coach in Pro, you can ask questions about what you’ve logged in Calori.',
       balance: 'Understand your energy balance for the week.',
       workout: 'Estimate a workout from a description.',
-      goals: 'Propose a fitness goal and review it before saving.',
+      goals: 'Propose a sports goal and review it before saving.',
       compare: 'Explore Pro',
     },
     modalityLimit: { image: 'You’ve reached your daily AI photo limit.', audio: 'You’ve reached your daily dictation limit.' },

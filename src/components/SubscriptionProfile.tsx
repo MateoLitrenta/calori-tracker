@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Check, CreditCard } from '@phosphor-icons/react';
+import { CaretDown, ArrowRight, ArrowUpRight, Check, CreditCard } from '@phosphor-icons/react';
 import { commercialCopy } from '../i18n/commercial.ts';
 import { commercialPaymentsCopy } from '../i18n/commercialPayments.ts';
 import { commercialProfileCopy } from '../i18n/commercialProfile.ts';
@@ -65,9 +65,23 @@ export default function SubscriptionProfile({ resource, userId, language, onOpen
   if (!disabled && (!resource.availableContext || resource.status === 'inactive')) return null;
   const copy = commercialProfileCopy[language];
 
-  return <section className="profile-panel profile-subscription" aria-labelledby={headingId} data-status={resource.status}
+  const commercial = commercialCopy[language];
+  const plan = resource.value?.entitlements.plan;
+  const subscription = resource.value?.entitlements.subscription;
+  const monthly = !resource.refreshing && !resource.refreshError && resource.value?.usage?.monthly;
+  return <details className="profile-panel profile-subscription profile-disclosure" aria-labelledby={headingId} data-status={resource.status}
     aria-busy={resource.status === 'loading' || undefined}>
-    <h2 className="profile-section-title" id={headingId}><CreditCard size={21} aria-hidden="true" /> {copy.title}</h2>
+    <summary className="profile-section-title" id={headingId}>
+      <CreditCard size={21} aria-hidden="true" />
+      <span>{copy.title}
+        {plan && <span className="profile-muted block">{commercial.plans[plan]}
+          {subscription ? ' · ' + commercial.subscription[subscription.status] +
+            (subscription.plan !== plan ? ' (' + commercial.plans[subscription.plan] + ')' : '') : plan === 'free' && ' · ' + copy.freeStatus}
+          {monthly && <> · {language === 'en' ? 'AI this month' : 'IA este mes'} {monthly.used}/{monthly.limit}</>}
+        </span>}
+      </span>
+      <CaretDown size={18} aria-hidden="true" />
+    </summary>
     {disabled && <div className="profile-subscription-feedback">
       <p className="profile-muted">{copy.unavailablePlan}</p>
       <button type="button" className="profile-button profile-button-primary" onClick={onOpenPlans}>
@@ -88,7 +102,7 @@ export default function SubscriptionProfile({ resource, userId, language, onOpen
     {resource.status === 'ready' && <SubscriptionOverview
       key={userId + ':' + (resource.value.entitlements.subscription?.source ?? '') + ':' + hasPaddleSandboxPortal(resource.value)}
       resource={resource} userId={userId} language={language} onOpenPlans={onOpenPlans} />}
-  </section>;
+  </details>;
 }
 
 type OverviewProps = Omit<SubscriptionProfileProps, 'resource'> & {

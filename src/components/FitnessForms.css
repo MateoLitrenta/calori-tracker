@@ -696,7 +696,7 @@ html .home-variants :is(.entry-bottom-sheet, .entry-desktop-modal)[data-entry-gl
   overflow-wrap: anywhere;
 }
 .habit-form output strong { color: var(--fit-ink); }
-.fitness-home .habit-undo {
+.fitness-home .habit-undo, .profile-view .habit-undo {
   position: fixed;
   inset-inline: 12px;
   bottom: var(--feedback-offset);
