@@ -1,10 +1,18 @@
 # Estado actual de Calori
 
-## UX.3C · Candidato de laboratorio
+## UX.3D · Candidato de laboratorio
+
+Continuar en `codex/ux3d-data-refinement` sobre [Draft #184](https://github.com/MateoLitrenta/calori-tracker/pull/184), SHA `b7dc58e9e40d8a066f86b318708bf039242c0467`. [Decisiones, pruebas y continuidad Mac/Windows](ux3d.md). Accesos internos, peso anual por mes, cobertura coincidente y explicación del redondeo. Validar los cinco trabajos por SHA. Esperar revisión personal antes de cualquier despliegue.
+
+## UX.3C.1 · Última Preview instalada
+
+[Preview privada](https://calori-int2-evaluacion.vercel.app/app) en #184, deployment `dpl_63d1asTBGzeRp8tFBHFrKrygYpw9` de calori-int2. En #184 ios-simulator siguió cancelado por capacidad ARM64 sin pasos. No se actualiza el alias en UX.3D. Las referencias anteriores son históricas.
+
+## UX.3C · Histórico
 
 Continuar en `codex/ux3c-weight-evolution` sobre [#183](https://github.com/MateoLitrenta/calori-tracker/pull/183), SHA `55e9af2418a285643f27ec9faa067020ff0e4cb0`. [Auditoría, criterios provisionales y continuidad Mac/Windows](ux3c.md). Solo lectura en Datos. Sin migraciones, llamadas de IA, cambios comerciales ni despliegue. Cotejar HEAD del nuevo Draft y sus cinco trabajos en GitHub antes de continuar. Esperar la revisión de UX.3C.
 
-## UX.3B.2 · Última Preview instalada
+## UX.3B.2 · Histórico
 
 [Preview privada](https://calori-int2-evaluacion.vercel.app/app) en #183, deployment `dpl_3pBQ52JwGSHFxDRk6GHgnmXVQi4c` de calori-int2. Las referencias siguientes son históricas.
 

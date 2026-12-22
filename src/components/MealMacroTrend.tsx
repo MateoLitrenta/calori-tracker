@@ -14,6 +14,7 @@ const trendCopy = {
     average: 'Promedio diario de cada nutriente en los días con datos para ese nutriente.',
     markers: 'Barras rayadas: cobertura parcial. Línea en la base: cero registrado. Círculo vacío: sin datos.',
     scroll: 'Desplazá el gráfico para ver más fechas.',
+    compact: '{meals}/{totalMeals} comidas · {days}/{totalDays} días con comidas',
     coverage: '{meals} de {totalMeals} comidas · {days} de {totalDays} días con comidas',
     dailyCoverage: '{meals} de {totalMeals} comidas',
     averageUnit: 'g/día',
@@ -25,6 +26,7 @@ const trendCopy = {
     average: 'Daily average for each nutrient across days with data for that nutrient.',
     markers: 'Striped bars: partial coverage. Baseline mark: recorded zero. Open circle: no data.',
     scroll: 'Scroll the chart to see more dates.',
+    compact: '{meals}/{totalMeals} meals · {days}/{totalDays} days with meals',
     coverage: '{meals} of {totalMeals} meals · {days} of {totalDays} days with meals',
     dailyCoverage: '{meals} of {totalMeals} meals',
     averageUnit: 'g/day',
@@ -90,7 +92,14 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
     return value === null ? copy.unknown : `${macroReading(bucket.macros, key).estimated ? '≈ ' : ''}${formatGrams(value)} ${unit}`;
   };
 
-  return <section className="charts-panel macro-trend" data-period={period} aria-labelledby={heading}>
+  const coverage = (bucket: ChartBucket, key: MealMacroKey) =>
+    interpolate(!average ? trend.dailyCoverage : bucket.macros.sharedCoverage ? trend.coverage : trend.compact, {
+      meals: formatNumber(language, bucket.macros.nutrients[key].knownMeals),
+      totalMeals: formatNumber(language, bucket.macros.mealCount),
+      days: formatNumber(language, bucket.macros.knownDays[key]),
+      totalDays: formatNumber(language, bucket.macros.mealDays),
+    });
+  return <section data-section="macros" tabIndex={-1} className="charts-panel macro-trend" data-period={period} aria-labelledby={heading}>
     <h2 id={heading}>{trend.title}</h2>
     {!current ? <p className="charts-secondary macro-trend-description">{copy.unavailable}</p> : <>
       <p className="charts-secondary macro-trend-description">{average ? trend.average : trend.daily}</p>
@@ -136,22 +145,18 @@ export default function MealMacroTrend({ language, buckets, period, today }: {
         <h3>{label(current)}</h3>
         {current.start > today ? <p className="charts-secondary">{trend.future}</p>
           : current.macros.mealCount === 0 ? <p className="charts-secondary">{copy.unavailable}</p>
-            : <dl className="meal-macro-values">
+            : <><dl className="meal-macro-values">
               {MEAL_MACRO_KEYS.map(key => <div key={key}>
                 <dt>{copy.labels[key]}</dt>
                 <dd>
                   {valueFor(current, key) === null ? <span className="meal-macro-unknown">{copy.unknown}</span> : valueLabel(current, key)}
-                  <small className="meal-macro-coverage">
-                    {interpolate(average ? trend.coverage : trend.dailyCoverage, {
-                      meals: formatNumber(language, current.macros.nutrients[key].knownMeals),
-                      totalMeals: formatNumber(language, current.macros.mealCount),
-                      days: formatNumber(language, current.macros.knownDays[key]),
-                      totalDays: formatNumber(language, current.macros.mealDays),
-                    })}
-                  </small>
+                  {!current.macros.sharedCoverage && <small className="meal-macro-coverage">{coverage(current, key)}</small>}
                 </dd>
               </div>)}
-            </dl>}
+            </dl>
+            {current.macros.sharedCoverage && <p className="charts-secondary macro-common">
+              {language === 'en' ? 'Coverage' : 'Cobertura'} · {coverage(current, 'proteinG')}
+            </p>}</>}
       </div>
     </>}
   </section>;

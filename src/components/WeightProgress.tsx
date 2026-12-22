@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { CaretLeft, CaretRight, Scales } from '@phosphor-icons/react';
-import { formatNumber, type Language } from '../i18n/language.ts';
+import { formatDate, formatNumber, type Language } from '../i18n/language.ts';
 import { chartPresentation } from '../utils/chartPresentation.ts';
-import type { WeightDay, weightProgress } from '../utils/weightProgress.ts';
+import { monthlyWeights, type WeightDay, type weightProgress } from '../utils/weightProgress.ts';
 import './WeightProgress.css';
 
 type Stats = ReturnType<typeof weightProgress>;
 type Props = { stats: Stats; language: Language; past: boolean; onDate: (date: string) => void;
+  annual?: boolean; openMonth?: (date: string) => void; backToYear?: () => void;
   selectedDate?: string; onSelect: (date: string) => void };
 const series = ['weight', 'mean', 'target'] as const;
 type Series = typeof series[number];
@@ -19,7 +20,7 @@ function plotScale(days: WeightDay[], visible: Series[]) {
   return { ticks: [4, 3, 2, 1, 0].map(i => low + step * i), y: (v: number) => 100 - (v - low) * 25 / step };
 }
 
-// Dates are consecutive civil days. Give each date its own slot and never
+// Slots are consecutive days or calendar months. Never
 // bridge missing observations. Targets occupy full slots, even a single day.
 function lines(days: WeightDay[], key: Series, y: (v: number) => number) {
   let path = '';
@@ -36,19 +37,21 @@ function lines(days: WeightDay[], key: Series, y: (v: number) => number) {
     } else {
       path += (start ? 'M' : 'L') + x + ' ' + height;
       if (key === 'weight' || (start && days[i + 1]?.mean == null)) {
-        dots.push(<circle key={i} cx={x + '%'} cy={height + '%'} r={days.length > 40 ? 1 : 3} />);
+        dots.push(<circle key={i} cx={x + '%'} cy={height + '%'} r="3" />);
       }
     }
   }
   return <g key={key} data-line={key}>
     <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path d={path} fill="none" stroke="currentColor" strokeWidth={days.length > 40 && key === 'weight' ? 1 : 2} vectorEffect="non-scaling-stroke" />
+      <path d={path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>{dots}
   </g>;
 }
 
-function WeightPlot({ stats: { days, last }, language, selectedDate, onSelect }: Omit<Props, 'past' | 'onDate'>) {
-  const selected = days.findIndex(d => d.date === selectedDate);
+function WeightPlot({ stats: { days: daily }, annual, openMonth, past, language, selectedDate, onSelect }: Omit<Props, 'onDate'>) {
+  const months = annual ? monthlyWeights(daily) : undefined;
+  const days = months ?? daily;
+  const selected = days.findIndex(d => annual ? d.date.slice(0, 7) === selectedDate?.slice(0, 7) : d.date === selectedDate);
   const select = (i: number) => onSelect(days[i].date);
   const [hidden, setHidden] = useState<Series[] | null>(null);
   const en = language === 'en', { date } = chartPresentation(language);
@@ -56,14 +59,30 @@ function WeightPlot({ stats: { days, last }, language, selectedDate, onSelect }:
   const enabled = available.filter(key => !hidden?.includes(key));
   const visible = enabled.length ? enabled : available;
   const { ticks, y } = plotScale(days, visible);
-  const latest = days.indexOf(last!);
+  const latest = days.findLastIndex(d => d.weight !== null);
   const index = selected >= 0 ? selected : latest;
   const day = days[index];
   const x = (i: number) => 100 * (i + .5) / days.length + '%';
-  const label = { weight: en ? 'Weight' : 'Peso', mean: en ? '7-day avg' : 'Media 7 días', target: en ? 'Goal' : 'Meta' };
+  const monthName = (d: WeightDay, short = false) => formatDate(language, new Date(d.date + 'T12:00:00Z'),
+    { month: short ? 'short' : 'long', timeZone: 'UTC' });
+  const title = annual ? monthName(day) + ' ' + day.date.slice(0, 4) : date(day.date);
+  const month = months?.[index];
+  const label = months ? {
+    weight: en ? 'Monthly average' : 'Media mensual', target: en ? 'Closing goal' : 'Meta al cierre', mean: '',
+  } : { weight: en ? 'Weight' : 'Peso', mean: en ? '7-day avg' : 'Media 7 días', target: en ? 'Goal' : 'Meta' };
   const kg = (v: number) => formatNumber(language, v, { maximumFractionDigits: 1 });
   const parts = available.map(key => label[key] + ' · ' + (day[key] === null ? '—' : kg(day[key]) + '\u00a0kg')
     + (key === 'mean' ? ' (' + day.coverage + '/7)' : ''));
+  if (month) {
+    parts.push(month.coverage === 0 ? (en ? 'No measurements' : 'Sin mediciones')
+      : month.coverage === 1 ? (en ? '1 measurement' : '1 medición')
+        : month.coverage + (en ? ' measurements' : ' mediciones'));
+    if (month.coverage > 0 && (month.coverage < 3 || month.coverage * 2 < month.elapsed)) {
+      parts.push((en ? 'Limited coverage' : 'Poca cobertura') + ' (' + month.coverage + '/' + month.elapsed + ')');
+    }
+    if (month.changed) parts.push(en ? 'Goal changed' : 'Cambio de meta');
+    if (!past && index === days.length - 1) parts.push(en ? 'In progress' : 'En curso');
+  }
   const middle = Math.floor(days.length / 2);
   const marker = (key: Series) => !visible.includes(key) || day[key] === null ? null :
     <circle key={key} data-line={key} cx={x(index)} cy={y(day[key]) + '%'} r={key === 'weight' ? 5 : 4} stroke="var(--fit-ink)" strokeWidth="1.5" />;
@@ -78,8 +97,8 @@ function WeightPlot({ stats: { days, last }, language, selectedDate, onSelect }:
     </div>
     <div className="weight-axis">
       <div aria-hidden="true"><span>kg</span>{ticks.map(v => <span key={v}>{kg(v)}</span>)}</div>
-      <div className="weight-canvas" role="slider" tabIndex={0} aria-label={en ? 'Select a date' : 'Seleccionar fecha'}
-        aria-valuemin={1} aria-valuemax={days.length} aria-valuenow={index + 1} aria-valuetext={date(day.date) + ' · ' + parts.join(' · ')}
+      <div className="weight-canvas" role="slider" tabIndex={0} aria-label={annual ? (en ? 'Select a month' : 'Seleccionar mes') : (en ? 'Select a date' : 'Seleccionar fecha')}
+        aria-valuemin={1} aria-valuemax={days.length} aria-valuenow={index + 1} aria-valuetext={title + ' · ' + parts.join(' · ')}
         onKeyDown={event => {
           const keys: Record<string, number> = { ArrowLeft: index - 1, ArrowRight: index + 1, ArrowUp: index + 1,
             ArrowDown: index - 1, Home: 0, End: days.length - 1, PageUp: index + 7, PageDown: index - 7 };
@@ -93,25 +112,33 @@ function WeightPlot({ stats: { days, last }, language, selectedDate, onSelect }:
           select(Math.max(0, Math.min(days.length - 1, Math.floor((event.clientX - rect.left) * days.length / rect.width))));
         }}>
         <svg width="100%" height="100%" aria-hidden="true">
+          {months?.map((m, i) => m.weight === null &&
+            <rect key={m.date} x={100 * i / days.length + '%'} width={100 / days.length + '%'} height="100%" fill="var(--fit-rule)" opacity=".35" />)}
           {ticks.map((v, i) => <line key={v} x2="100%" y1={i * 25 + '%'} y2={i * 25 + '%'} stroke="var(--fit-rule)" />)}
           {visible.map(key => lines(days, key, y))}
-          {visible.includes('weight') && <circle data-line="weight" cx={x(latest)} cy={y(last!.weight!) + '%'} r="5" />}
+          {visible.includes('weight') && <circle data-line="weight" cx={x(latest)} cy={y(days[latest].weight!) + '%'} r="5" />}
           <line x1={x(index)} x2={x(index)} y2="100%" stroke="var(--fit-quiet)" strokeDasharray="3 4" />
           {visible.map(marker)}
         </svg>
-        <div aria-hidden="true">{(days.length === 1 ? [0] : days.length < 5 ? [0, days.length - 1] :
-          [0, middle, days.length - 1]).map(i => <span key={i}>{date(days[i].date, false)}</span>)}</div>
+        {months ? <div aria-hidden="true" className="weight-months">
+          {months.map((m, i) => <span key={m.date} data-empty={m.weight === null} data-selected={i === index}>
+            {monthName(m, true).slice(0, 3)}</span>)}
+        </div> : <div aria-hidden="true">{(days.length === 1 ? [0] : days.length < 5 ? [0, days.length - 1] :
+          [0, middle, days.length - 1]).map(i => <span key={i}>{date(days[i].date, false)}</span>)}</div>}
       </div>
     </div>
     <div className="weight-detail">
-      <button type="button" disabled={!index} aria-label={en ? 'Previous day' : 'Día anterior'} onClick={() => select(index - 1)}><CaretLeft /></button>
-      <div aria-live="polite" aria-atomic="true"><strong>{date(day.date)}</strong><div>{parts.map(part => <span key={part}>{part}</span>)}</div></div>
-      <button type="button" disabled={index === days.length - 1} aria-label={en ? 'Next day' : 'Día siguiente'} onClick={() => select(index + 1)}><CaretRight /></button>
+      <button type="button" disabled={!index} aria-label={annual ? (en ? 'Previous chart month' : 'Mes previo del gráfico') : en ? 'Previous day' : 'Día anterior'} onClick={() => select(index - 1)}><CaretLeft /></button>
+      <div aria-live="polite" aria-atomic="true"><strong>{title}</strong><div>{parts.map(part => <span key={part}>{part}</span>)}</div>
+        {month && <button type="button" className="weight-drill" onClick={() => openMonth?.(day.date)}>
+          {en ? 'View ' : 'Ver '}{monthName(day)}<CaretRight aria-hidden="true" /></button>}
+      </div>
+      <button type="button" disabled={index === days.length - 1} aria-label={annual ? (en ? 'Next chart month' : 'Próximo mes del gráfico') : en ? 'Next day' : 'Día siguiente'} onClick={() => select(index + 1)}><CaretRight /></button>
     </div>
   </div>;
 }
 
-export default function WeightProgress({ stats, language, past, onDate, ...selection }: Props) {
+export default function WeightProgress({ stats, language, past, onDate, backToYear, ...selection }: Props) {
   const { count, last, prior, change, trend, ratio, reference, difference, initial, baseline, maintenance, dirty } = stats;
   const { date } = chartPresentation(language);
   const en = language === 'en';
@@ -129,9 +156,11 @@ export default function WeightProgress({ stats, language, past, onDate, ...selec
   const percentLabel = percent === null ? '' : percent >= 99.95 && percent < 100 ? '< 100 %'
     : percent > 0 && percent < .05 ? '< ' + formatNumber(language, .1) + ' %'
     : formatNumber(language, percent, { maximumFractionDigits: 1 }) + ' %';
-  return <section className="charts-panel weight-progress" aria-labelledby="weight-title">
+  return <section data-section="weight" tabIndex={-1} className="charts-panel weight-progress" aria-labelledby="weight-title">
     <header><h2 id="weight-title"><Scales aria-hidden="true" />{en ? 'Weight progress' : 'Evolución del peso'}</h2>
       <span>{count} {en ? count === 1 ? 'measurement' : 'measurements' : count === 1 ? 'medición' : 'mediciones'}</span></header>
+    {backToYear && <button type="button" className="weight-drill" onClick={backToYear}>
+      <CaretLeft aria-hidden="true" />{en ? 'Back to ' : 'Volver a '}{stats.days[0].date.slice(0, 4)}</button>}
     {!last ? <div className="weight-empty">
       <p>{en ? 'No weigh-ins in this period.' : 'Sin mediciones en este período.'}</p>
       {prior && <button type="button" onClick={() => onDate(prior.dateStr)}>
@@ -146,7 +175,7 @@ export default function WeightProgress({ stats, language, past, onDate, ...selec
           <div><span>{en ? '7-day average' : 'Promedio de 7 días'}</span><strong>{kg(last.mean)}</strong>
             <span>{last.coverage} {en ? 'of 7 days logged' : 'de 7 días con datos'}</span></div>
         </div>
-        <WeightPlot {...selection} stats={stats} language={language} />
+        <WeightPlot past={past} {...selection} stats={stats} language={language} />
       </div>
       {reference !== null && <footer>
         <div><strong>{maintenance ? en ? 'Reference' : 'Referencia' : en ? 'Goal' : 'Meta'} · {kg(reference)}</strong>
