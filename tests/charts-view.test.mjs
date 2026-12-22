@@ -467,21 +467,21 @@ for (const [period, intro, subtitle, count] of [
   });
 }
 
-for (const [calories, balance, label, tone] of [
-  [1279, '-501', 'Déficit Alto', 'deficit'],
-  [1407, '-373', 'Déficit Moderado', 'deficit'],
-  [1711, '-69', 'Déficit Leve', 'deficit'],
-  [1780, '0', 'Mantenimiento', 'neutral'],
-  [1865, '+85', 'Superávit Leve', 'surplus'],
-  [2100, '+320', 'Superávit Moderado', 'surplus'],
-  [2400, '+620', 'Superávit Alto', 'surplus'],
+for (const [calories, balance, label] of [
+  [1279, '-501', 'Déficit Alto'],
+  [1407, '-373', 'Déficit Moderado'],
+  [1711, '-69', 'Déficit Leve'],
+  [1780, '0', 'Mantenimiento'],
+  [1865, '+85', 'Superávit Leve'],
+  [2100, '+320', 'Superávit Moderado'],
+  [2400, '+620', 'Superávit Alto'],
 ]) {
   test(`${label} hero and insight preserve signed balance semantics`, () => {
     const { tree } = render({ '2026-09-30': record('2026-09-30', { meals: [meal(calories)] }) });
     const hero = nodes(tree, element => element.props.className === 'charts-summary-balance')[0];
     assert.equal(kpis(tree)[0].value, balance);
-    assert.equal(nodes(hero, element => element.props.className?.includes('fit-balance-text'))[0].props['data-balance-tone'], tone);
-    assert.equal(nodes(hero, element => element.props.className === 'charts-summary-note').length, 1);
+    assert.equal(nodes(hero, element => element.props.className?.includes('fit-balance-text'))[0].props['data-balance-tone'], 'neutral');
+    assert.equal(nodes(tree, element => element.props.className === 'charts-food-coverage').length, 1);
     assert.ok(html(hero).includes(label));
     const insight = nodes(tree, element => element.props.className === 'charts-insight')[0];
     assert.equal(insight.props.children, `Esta semana tu balance promedio fue de ${balance} kcal/día · ${label}.`);
@@ -610,29 +610,30 @@ test('zero consumption gets a visible marker while absent consumption stays abse
   assert.match(buckets[1].props['aria-label'], /Sin comidas registradas/);
 });
 
-test('comparison discloses current cutoff, full previous interval and each actual coverage', () => {
+test('comparison discloses current cutoff, equivalent previous interval and each actual coverage', () => {
   const records = {
     '2026-01-01':record('2026-01-01',{meals:[meal(2000)]}),
     '2026-01-02':record('2026-01-02',{meals:[meal(2000)]}),
     '2026-01-03':record('2026-01-03',{steps:1000}),
     '2025-12-01':record('2025-12-01',{meals:[meal(1800)]}),
-    '2025-12-31':record('2025-12-31',{meals:[meal(1800)]}),
+    '2025-12-02':record('2025-12-02',{meals:[meal(1800)]}),
+    '2025-12-31':record('2025-12-31',{meals:[meal(9999)]}),
   };
   const view = render(records, 'Mes', null, '2026-01-03');
   const section = nodes(view.tree, element => element.props.className === 'charts-panel charts-comparison')[0];
   const periods = nodes(section, element => element.props.className === 'charts-comparison-periods')[0];
   const current = periods.props.children[0], previous = periods.props.children[1];
   assert.match(html(current), /1 ene 2026 – 3 ene 2026/);
-  assert.match(html(current), /2 días con comidas/);
-  assert.match(html(previous), /1 dic 2025 – 31 dic 2025/);
-  assert.match(html(previous), /2 días con comidas/);
+  assert.match(html(current), /2 de 3 días comparables/);
+  assert.match(html(previous), /1 dic 2025 – 3 dic 2025/);
+  assert.match(html(previous), /2 de 3 días comparables/);
   assert.doesNotMatch(html(periods), /días con gasto estimado/);
-  assert.deepEqual(nodes(section, element => element.type === 'dd').map(text), ['+200 kcal/día', '0 kcal/día', '+200 kcal/día']);
+  assert.deepEqual(nodes(section, element => element.type === 'td').map(text), ['2.000','1.800','+200','1.780','1.780','0','+220','+20','+200']);
   assert.match(html(section), /Gasto comparable/);
   assert.match(html(section), /Actual menos anterior/);
-  assert.match(html(section), /período actual está en curso/);
-  assert.match(html(section), /anterior abarca el calendario completo/);
-  assert.match(html(section), /Cada período usa sus días con comidas registradas/);
+  assert.match(html(section), /Hoy aún está en curso/);
+  assert.match(html(section), /Se compara el tramo equivalente/);
+  assert.match(html(section), /Cada promedio usa días comparables/);
   assert.doesNotMatch(html(section), /mejor|peor/i);
 });
 
@@ -702,8 +703,8 @@ test('English Insights localizes controls, details, date ranges, coverage, and c
 
   const comparison = find('charts-panel charts-comparison');
   assert.match(text(comparison), /Current · Sep 28, 2026 – Sep 30, 2026/);
-  assert.match(text(comparison), /Previous · Sep 21, 2026 – Sep 27, 2026/);
-  assert.deepEqual(nodes(comparison, element => element.type === 'dd').map(text), ['+450 kcal/day', '+180 kcal/day', '+270 kcal/day']);
+  assert.match(text(comparison), /Previous · Sep 21, 2026 – Sep 23, 2026/);
+  assert.deepEqual(nodes(comparison, element => element.type === 'td').map(text), ['2,250','1,800','+450','1,960','1,780','+180','+290','+20','+270']);
   assert.match(markup, /Future date · Oct 1, 2026 · Milanesa casera \(1,250 kcal\) · 1 step · 250 ml of water · 80\.5 kg/);
   assert.doesNotMatch(markup, /Consumidas|Período|Pasos promedio/);
 });

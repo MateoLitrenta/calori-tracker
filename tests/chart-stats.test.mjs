@@ -266,6 +266,14 @@ test('month and year comparison use the preceding calendar period, including yea
     '2026-01-02': record('2026-01-02', { meals: [meal(2100)] }),
     '2026-01-03': record('2026-01-03', { meals: [meal(2300)] }),
   });
+  assert.equal(buildChartStats(user, 'Mes', '2026-01-03').comparison, null);
+  assert.equal(buildChartStats(user, 'Año', '2026-01-03').comparison, null);
+  for (const month of ['01','12']) {
+    for (const day of ['01','03']) {
+      const date = '2025-' + month + '-' + day;
+      user.records[date] = record(date, { meals: [meal(2000)] });
+    }
+  }
   assert.equal(buildChartStats(user, 'Mes', '2026-01-03').comparison.consumed, 200);
   assert.equal(buildChartStats(user, 'Año', '2026-01-03').comparison.consumed, 200);
 });

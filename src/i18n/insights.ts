@@ -88,8 +88,8 @@ export const insights = {
     },
     comparison: {
       heading: 'Comparado con el período anterior', current: 'Actual · {range}', previous: 'Anterior · {range}',
-      difference: 'Actual menos anterior.', inProgress: 'El período actual está en curso. El anterior abarca el calendario completo.',
-      coverage: 'Cada período usa sus días con comidas registradas.',
+      difference: 'Actual menos anterior.', inProgress: 'Hoy aún está en curso. Se compara el tramo equivalente.',
+      coverage: 'Cada promedio usa días comparables. El signo solo indica dirección.',
     },
   },
   en: {
@@ -144,8 +144,8 @@ export const insights = {
     },
     comparison: {
       heading: 'Compared with the previous period', current: 'Current · {range}', previous: 'Previous · {range}',
-      difference: 'Current minus previous.', inProgress: 'The current period is still in progress. The previous period covers its full calendar range.',
-      coverage: 'Each period uses its own days with logged meals.',
+      difference: 'Current minus previous.', inProgress: 'Today is ongoing. Equivalent intervals are compared.',
+      coverage: 'Averages use comparable days. Signs only show direction.',
     },
   },
 } as const satisfies Catalog<InsightsMessages>;
