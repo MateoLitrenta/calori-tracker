@@ -383,7 +383,7 @@
   .fitness-home .daily-logs { grid-area: records; }
 }
 
-.meal-saved {
+.meal-saved, .habit-undo {
   position: fixed; z-index: 45; inset-inline: 12px; bottom: var(--feedback-offset);
   max-width: 28rem; max-height: 45dvh; overflow-y: auto; margin-inline: auto;
   display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 4px 8px;

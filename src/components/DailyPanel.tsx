@@ -31,7 +31,7 @@ import { mealMacroDraftsFromValues, mealMacrosFromDrafts, reviewMealMacroDrafts,
 import { MAX_MEAL_MACRO_GRAMS, MEAL_MACRO_KEYS, readMealMacros, withMacroSources, type MealMacroKey, type MealMacros } from '../lib/mealMacros';
 import { mealTypeLabel, mealTypes, recordFailureLabel, recordsCopy, workoutActivityLabel } from '../i18n/records.ts';
 import type { RecordWriteFailure } from '../lib/recordFeedback';
-import { HabitDraftController } from '../lib/habitDraft';
+import { HabitDraftController, previousMeasurement, validCounter } from '../lib/habitDraft';
 import type { RecordWriter } from '../lib/recordFeedback';
 import { WORKOUT_GOAL_ACTIVITIES } from '../utils/workoutCategories';
 import MealMacroReadout from './MealMacroReadout';
@@ -44,9 +44,6 @@ import CaloriGlassSelector from './CaloriGlassSelector';
 import { quickCopy } from '../i18n/quickMeals.ts';
 import { portions, portionLabels, scalePortion, templateKey, templateOf,
   type FavoriteRequest, type Portion, type PortionBase, type Template } from '../lib/quickMeals.ts';
-
-// Allow one spare digit for the caret alongside the native stepper and field padding.
-const habitFieldWidth = (value: string) => `calc(${Math.max(4, value.length + 1)}ch + 16px + 1.25em)`;
 
 const workoutCategories = Object.values(WORKOUT_GOAL_ACTIVITIES);
 type WorkoutCategory = typeof workoutCategories[number];
@@ -147,6 +144,42 @@ function DailyRecords({ count, children, receipt, onDismiss, language }: {
       {expanded ? copy.showLess : interpolate(copy.showAll, { count: formatNumber(language, count) })}
     </button>}
   </>;
+}
+
+type CounterDraft = {
+  field: 'steps' | 'water'; date: string; initial: number; mode: 'add' | 'replace'; input: string;
+};
+
+function HabitUndo({ controller, change, language }: {
+  controller: HabitDraftController;
+  change: NonNullable<ReturnType<HabitDraftController['view']>['undo']>;
+  language: Language;
+}) {
+  const expires = change.receipt?.expires ?? 0;
+  const notice = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = notice.current;
+    if (!element) return;
+    // Keep the quick buttons available when they sit just above the navigation bar.
+    const cards = element.closest('.daily-panel')?.querySelector('.daily-habits');
+    const bounds = cards?.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    if (bounds && bounds.bottom > box.top && bounds.top < box.bottom) element.dataset.raised = 'true';
+  }, []);
+  const [visible, setVisible] = useState(() => Date.now() < expires);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(false), Math.max(0, expires - Date.now()));
+    return () => clearTimeout(timer);
+  }, [expires]);
+  if (!visible) return null;
+  const copy = home[language].habits;
+  const delta = change.after - (change.before ?? 0);
+  const amount = change.field === 'weight' ? formatDecimalInput(language, change.after) + ' kg'
+    : (delta > 0 ? '+' : '') + formatNumber(language, delta) + (change.field === 'water' ? ' ml' : '');
+  return <aside className="habit-undo" ref={notice}>
+    <span role="status">{copy[change.field]} · {amount}</span>
+    <button type="button" onClick={() => controller.undo(change.date, change)}>{copy.undo}</button>
+  </aside>;
 }
 
 function HabitSaveConfirmation({ confirmedAt, label }: { confirmedAt: number; label: string }) {
@@ -368,26 +401,20 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setDeletionNotice({ scope: detailScope, message });
   };
 
-  const handleAddWater = (amount: number) => {
-    habitController.add(dateStr, 'water', amount);
-  };
-
-  const handleSetWater = (amount: number) => {
-    habitController.set(dateStr, 'water', Math.max(0, amount));
-  };
-
   const handleSetWeight = async (weight: number) => {
-    if (savingWeightRef.current) return false;
+    const previous = weightDraftBaseRef.current;
+    if (savingWeightRef.current || !previous || previous.dateStr !== dateStr || habit.hasPendingChanges) return false;
     savingWeightRef.current = true;
     setSavingWeight(true);
     try {
-      const previous = weightDraftBaseRef.current ?? snapshotEntryRecord(currentRecord, profile.recordGeneration);
       const base = reviewEntryBase(previous, currentRecord, profile.recordGeneration, () => window.confirm(recordsCopy[language].entry.changedDay));
       if (!base) return false;
       weightDraftBaseRef.current = base;
-      if (!await onUpdateRecord(dateStr, { ...base, weight: Math.max(0, weight) }, { feedback: 'contextual' })) throw new Error('Guardado no confirmado');
+      if (!await onUpdateRecord(dateStr, { ...base, weight }, {
+        feedback: 'contextual', onConfirmed: habitController.weightConfirmation(base, weight),
+      })) throw new Error('Guardado no confirmado');
       weightDraftBaseRef.current = null;
-      setIsEditingWeight(false);
+      setWeightDate(null);
       return true;
     } catch {
       toast.error(habitCopy.weightFailure, recordErrorAppearance);
@@ -396,14 +423,6 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       savingWeightRef.current = false;
       setSavingWeight(false);
     }
-  };
-
-  const handleUpdateSteps = (steps: number) => {
-    habitController.set(dateStr, 'steps', Math.max(0, steps));
-  };
-
-  const handleAddSteps = (amount: number) => {
-    habitController.add(dateStr, 'steps', amount);
   };
 
   // --- Forms State ---
@@ -424,19 +443,20 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [nutritionNotice, setNutritionNotice] = useState<'invalid' | 'changed'>();
   const favorites = useFavorites(profile.user_id, props.favoriteRequest,
     activeTab === 'comida' || liveDetailItem?._type === 'meal');
-  const [mealName, setMealName] = useState('');
-  const [isEditingWater, setIsEditingWater] = useState(false);
-  const [editWaterVal, setEditWaterVal] = useState('');
+  const [counter, setCounter] = useState<CounterDraft | null>(null);
+  const habitOpener = useRef<HTMLButtonElement>(null);
+  if (counter && counter.date !== dateStr) setCounter(null);
 
-  const [isEditingWeight, setIsEditingWeight] = useState(false);
+  const [weightDate, setWeightDate] = useState<string | null>(null);
+  const isEditingWeight = weightDate === dateStr;
+  if (weightDate && !isEditingWeight) setWeightDate(null);
   const [editWeightVal, setEditWeightVal] = useState('');
   const [weightInvalid, setWeightInvalid] = useState(false);
   const savingWeightRef = useRef(false);
   const [savingWeight, setSavingWeight] = useState(false);
   const weightDraftBaseRef = useRef<DailyRecord | null>(null);
 
-  const [isEditingSteps, setIsEditingSteps] = useState(false);
-  const [editStepsVal, setEditStepsVal] = useState('');
+  const [mealName, setMealName] = useState('');
   const [mealSchedule, setMealSchedule] = useState(newMealSchedule);
   const { type: mealType, time: mealTime } = mealSchedule;
   const [mealCals, setMealCals] = useState<number | ''>('');
@@ -533,7 +553,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const savingWorkoutRef = useRef(false);
   const workoutDraftRef = useRef<{ id: string; base: DailyRecord; fallbackTime?: string } | null>(null);
 
-  const entryActive = !!(activeTab || editingMealId || editingWorkoutId || isEditingWater || isEditingSteps || isEditingWeight);
+  const entryActive = !!(activeTab || editingMealId || editingWorkoutId || counter || isEditingWeight);
   useEffect(() => { onEntryActiveChange?.(entryActive); }, [entryActive, onEntryActiveChange]);
 
   const clearEstimates = () => {
@@ -752,11 +772,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   };
   const closeWeight = () => {
     if (savingWeightRef.current) return;
-    requestClose(() => {
-      setIsEditingWeight(false);
-      weightDraftBaseRef.current = null;
-      entryChanged.current = false;
-    });
+    setWeightDate(null);
+    weightDraftBaseRef.current = null;
+    entryChanged.current = false;
   };
   const closeEntry = () => {
     if (savingMealRef.current || savingWorkoutRef.current || photoBlocksClose) return;
@@ -772,9 +790,28 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const habitController = habitDrafts ?? localHabitDrafts;
   const habit = habitController.view(dateStr, currentRecord);
   const habitIsSaving = habit.status === 'saving' || (habit.status === 'editing' && habit.hasPendingChanges);
-  const habitIsEditing = habit.status === 'editing' || isEditingWater || isEditingSteps;
+  const habitIsEditing = habit.status === 'editing' || !!counter;
   const localWater = habit.water;
-  const localSteps = habit.steps ? String(habit.steps) : '';
+  const previousWeight = isEditingWeight ? previousMeasurement(
+    records ?? profile.records ?? {}, dateStr,
+  ) : undefined;
+  const adjust = (field: CounterDraft['field'], delta: number) => {
+    setEntryReceipt(null);
+    habitController.add(dateStr, field, delta);
+  };
+  const openCounter = (field: CounterDraft['field'], trigger: HTMLButtonElement) => {
+    setEntryReceipt(null);
+    habitOpener.current = trigger;
+    habitController.begin(dateStr);
+    setCounter({ field, initial: habit[field], date: dateStr, mode: 'add', input: '' });
+  };
+  const quantity = counter && /^\d+$/.test(counter.input) ? Number(counter.input) : NaN;
+  const result = counter?.mode === 'add' ? counter.initial + quantity : quantity;
+  const validQuantity = validCounter(result) && (counter?.mode !== 'add' || quantity > 0);
+  const closeCounter = () => {
+    if (counter) habitController.cancelEdit(counter.date);
+    setCounter(null);
+  };
   useEffect(() => { localHabitDrafts.configure(day => habitRecord(props, day), props.onUpdateRecord); }, [localHabitDrafts, props]);
   useEffect(() => { localHabitDrafts.resetOwner(); localHabitDrafts.connect(); }, [localHabitDrafts, profile.id]);
   useEffect(() => {
@@ -1460,8 +1497,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               </span>
               <time dateTime={dateStr}>{dateStr === today ? copy.today : panelSubtitle}</time>
             </div>
-          <div className="daily-habits" data-needs-room={isEditingWater || isEditingSteps ||
-            Math.max(localWater, habit.steps, currentRecord.weight ?? 0) >= 1_000_000 || undefined}>
+          <div className="daily-habits" data-needs-room={Math.max(localWater, habit.steps, currentRecord.weight ?? 0) >= 1_000_000 || undefined}>
             <div className="habit-card">
               <div className="habit-reading">
                 <div className="habit-header">
@@ -1469,50 +1505,20 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   <span className="habit-label">{habitCopy.water}</span>
                 </div>
                 <div className="habit-metric">
-                  {isEditingWater ? (
-                    <input
-                      type="number"
-                      aria-label={habitCopy.waterAmount}
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      min="0"
-                      autoFocus
-                      value={editWaterVal}
-                      style={{ width: habitFieldWidth(editWaterVal) }}
-                      onChange={(e) => setEditWaterVal(e.target.value)}
-                      onBlur={() => {
-                        handleSetWater(Number(editWaterVal) || 0);
-                        setIsEditingWater(false);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          handleSetWater(Number(editWaterVal) || 0);
-                          setIsEditingWater(false);
-                        }
-                      }}
-                      className="w-16 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-1 py-0.5 text-center text-sm md:text-base focus:outline-none focus:border-cyan-500"
-                    />
-                  ) : (
-                    <button type="button"
-                      className="habit-value"
-                      onClick={() => {
-                        habitController.begin(dateStr);
-                        setEditWaterVal(localWater ? String(localWater) : '');
-                        setIsEditingWater(true);
-                      }}
-                      title={habitCopy.editAmount}
-                      aria-label={habitCopy.editWater}
-                      aria-description={`${displayNumber(localWater)} ml`}
-                    >
-                      {displayNumber(localWater)} <small className="habit-unit">ml</small>
-                    </button>
-                  )}
-                  {isEditingWater && <small className="habit-unit">ml</small>}
+                  <button type="button"
+                    className="habit-value"
+                    onClick={event => openCounter('water', event.currentTarget)}
+                    title={habitCopy.editAmount}
+                    aria-label={habitCopy.editWater}
+                    aria-description={`${displayNumber(localWater)} ml`}
+                  >
+                    {displayNumber(localWater)} <small className="habit-unit">ml</small>
+                  </button>
                 </div>
               </div>
               <div className="habit-controls">
-                <button type="button" onClick={() => handleAddWater(-250)} aria-label={habitCopy.decreaseWater}>−250</button>
-                <button type="button" onClick={() => handleAddWater(250)} aria-label={habitCopy.increaseWater}>+250</button>
+                <button type="button" onClick={() => adjust('water', -250)} aria-label={habitCopy.decreaseWater}>−250</button>
+                <button type="button" onClick={() => adjust('water', 250)} disabled={!validCounter(habit.water + 250)} aria-label={habitCopy.increaseWater}>+250</button>
               </div>
             </div>
 
@@ -1523,49 +1529,20 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   <span className="habit-label">{habitCopy.steps}</span>
                 </div>
                 <div className="habit-metric">
-                  {isEditingSteps ? (
-                    <input
-                      type="number"
-                      aria-label={habitCopy.stepTotal}
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      min="0"
-                      autoFocus
-                      value={editStepsVal}
-                      style={{ width: habitFieldWidth(editStepsVal) }}
-                      onChange={(e) => setEditStepsVal(e.target.value)}
-                      onBlur={() => {
-                        handleUpdateSteps(Number(editStepsVal) || 0);
-                        setIsEditingSteps(false);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          handleUpdateSteps(Number(editStepsVal) || 0);
-                          setIsEditingSteps(false);
-                        }
-                      }}
-                      className="w-16 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-1 py-0.5 text-center text-sm md:text-base focus:outline-none focus:border-green-500"
-                    />
-                  ) : (
-                    <button type="button"
-                      className="habit-value"
-                      onClick={() => {
-                        habitController.begin(dateStr);
-                        setEditStepsVal(localSteps);
-                        setIsEditingSteps(true);
-                      }}
-                      title={habitCopy.editSteps}
-                      aria-label={habitCopy.editStepTotal}
-                      aria-description={translatePlural(language, habit.steps, habitCopy.stepCount)}
-                    >
-                      {displayNumber(habit.steps)}
-                    </button>
-                  )}
+                  <button type="button"
+                    className="habit-value"
+                    onClick={event => openCounter('steps', event.currentTarget)}
+                    title={habitCopy.editSteps}
+                    aria-label={habitCopy.editStepTotal}
+                    aria-description={translatePlural(language, habit.steps, habitCopy.stepCount)}
+                  >
+                    {displayNumber(habit.steps)}
+                  </button>
                 </div>
               </div>
               <div className="habit-controls">
-                <button type="button" onClick={() => handleAddSteps(-500)} aria-label={habitCopy.decreaseSteps}>−500</button>
-                <button type="button" onClick={() => handleAddSteps(500)} aria-label={habitCopy.increaseSteps}>+500</button>
+                <button type="button" onClick={() => adjust('steps', -500)} aria-label={habitCopy.decreaseSteps}>−500</button>
+                <button type="button" onClick={() => adjust('steps', 500)} disabled={!validCounter(habit.steps + 500)} aria-label={habitCopy.increaseSteps}>+500</button>
               </div>
             </div>
 
@@ -1582,16 +1559,19 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   <span className="habit-unit">kg</span>
                 </div>
               </div>
-              <button type="button" className="habit-edit"
-                onClick={() => {
+              <button type="button" className="habit-edit" disabled={habit.status === 'conflict' || habit.status === 'unconfirmed'}
+                onClick={event => {
+                  setEntryReceipt(null);
+                  habitOpener.current = event.currentTarget;
                   entryChanged.current = false;
                   setWeightInvalid(false);
                   setEditWeightVal(currentRecord.weight ? formatDecimalInput(language, currentRecord.weight) : '');
                   weightDraftBaseRef.current = snapshotEntryRecord(currentRecord, profile.recordGeneration);
-                  setIsEditingWeight(true);
+                  setWeightDate(dateStr);
                 }} aria-label={currentRecord.weight ? habitCopy.editWeight : undefined}>{currentRecord.weight ? recordCopy.edit : habitCopy.logWeight}</button>
             </div>
           </div>
+            {habit.undoConflict && <p className="habit-feedback" role="alert">{habitCopy.undoConflict}</p>}
             {(habit.status === 'conflict' || habit.status === 'unconfirmed') && <div className="habit-feedback flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-gray-300"
               role="alert" aria-atomic="true">
               <span>{habit.status === 'conflict' ? habitCopy.conflict : habitCopy.unconfirmed}</span>
@@ -1750,17 +1730,69 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         </EntryFormShell>
       )}
 
+      {habit.undo && !entryActive && !detail && !habitReview && !entryReceipt &&
+        <HabitUndo key={habit.undo.receipt?.expires} change={habit.undo} controller={habitController} language={language} />}
+      {counter && counter.date === dateStr && (
+        <EntryFormShell language={language} fitness liquidGlass dailyEditor dateContext={entryDate}
+          title={habitCopy[counter.field]} onClose={closeCounter} restoreFocusTo={habitOpener}>
+          <form className="entry-form entry-weight-form habit-form" onSubmit={event => {
+            event.preventDefault();
+            if (!validQuantity) return;
+            habitController.set(dateStr, counter.field, result);
+            closeCounter();
+          }}>
+            <div className="entry-form-content">
+              <CaloriGlassSelector<CounterDraft['mode']> label={habitCopy.operation} className="quick-tabs"
+                options={(['add','replace'] as const).map(value => ({ value, label: habitCopy[value] }))}
+                value={counter.mode} onChange={mode => mode !== counter.mode && setCounter({ ...counter, mode,
+                  input: mode === 'replace' ? String(counter.initial) : '' })} />
+              {counter.mode === 'add' && <div className="habit-presets">
+                {(counter.field === 'water' ? [100, 250, 500, 750] : [500, 1000, 2000]).map(amount =>
+                  <button key={amount} type="button" aria-pressed={quantity === amount}
+                    onClick={() => setCounter({ ...counter, input: String(amount) })}>
+                    +{displayNumber(amount)}
+                  </button>)}
+              </div>}
+              <div className="entry-field">
+                <label className="entry-field-label" htmlFor={dayContextId + '-amount'}>
+                  {counter.mode === 'add' ? habitCopy.quantity : habitCopy.total} ({counter.field === 'water' ? 'ml' : habitCopy.steps.toLowerCase()})
+                </label>
+                <input id={dayContextId + '-amount'} type="text" inputMode="numeric" value={counter.input}
+                  aria-invalid={!!counter.input && !validQuantity} aria-describedby={dayContextId + '-preview'}
+                  onFocus={event => event.target.select()}
+                  onChange={event => setCounter({ ...counter, input: event.target.value })} />
+              </div>
+              <output id={dayContextId + '-preview'} aria-live="polite">
+                {counter.input && !validQuantity ? habitCopy.whole : <>
+                  {habitCopy.total} · {displayNumber(counter.initial)}
+                  {validQuantity && <> → <strong>{displayNumber(result)}</strong></>}
+                  {counter.field === 'water' ? ' ml' : ''}
+                </>}
+              </output>
+            </div>
+            <div className="entry-form-footer">
+              <button type="button" className="entry-cancel" onClick={closeCounter}>{recordCopy.cancel}</button>
+              <button type="submit" className="entry-save entry-weight-save" disabled={!validQuantity || result === counter.initial}>
+                <Check size={18} weight="bold" aria-hidden="true" /> {counter.mode === 'add' ? habitCopy.add : habitCopy.saveTotal}
+              </button>
+            </div>
+          </form>
+        </EntryFormShell>
+      )}
+
       {/* Weight uses the same accessible shell and selected-day context as other records. */}
       {isEditingWeight && (
-        <EntryFormShell language={language} fitness liquidGlass dateContext={entryDate} title={currentRecord.weight ? habitCopy.editWeight : habitCopy.logWeight} dailyEditor onClose={closeWeight}>
-          <form className="entry-form entry-weight-form" aria-busy={savingWeight} onChangeCapture={markEntryChanged} onSubmit={async event => {
+        <EntryFormShell language={language} fitness liquidGlass dateContext={entryDate} title={currentRecord.weight ? habitCopy.editWeight : habitCopy.logWeight} dailyEditor onClose={closeWeight} restoreFocusTo={habitOpener}>
+          <form className="entry-form entry-weight-form habit-form" aria-busy={savingWeight} onSubmit={async event => {
             event.preventDefault();
             const weight = editWeightVal.trim() === '' ? 0 : parseDecimalInput(editWeightVal);
-            setWeightInvalid(!Number.isFinite(weight));
-            if (Number.isFinite(weight)) await handleSetWeight(weight);
+            const valid = Number.isFinite(weight) && weight > 0;
+            setWeightInvalid(!valid);
+            if (valid) await handleSetWeight(weight);
           }}>
             <div className="entry-form-content">
 
+              {habit.hasPendingChanges && <p role="status">{habit.failure ? recordFailureLabel(language, habit.failure) : habitCopy.saving}</p>}
               <div className="entry-field">
                 <label className="entry-field-label" htmlFor={dayContextId + '-weight'}>{habitCopy.weight} <span>(kg)</span></label>
                 <input id={dayContextId + '-weight'} name="weight" type="text" inputMode="decimal"
@@ -1768,12 +1800,16 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   aria-invalid={weightInvalid || undefined} aria-describedby={weightInvalid ? dayContextId + '-weight-error' : undefined}
                   onChange={event => { setWeightInvalid(false); setEditWeightVal(event.target.value); }}
                 />
+                {previousWeight && <p className="habit-previous">
+                  {habitCopy.previous} · {formatDecimalInput(language, previousWeight.weight)} kg · <time dateTime={previousWeight.dateStr}>
+                    {formatHomeDate(language, previousWeight.dateStr, 'short')}</time>
+                </p>}
                 {weightInvalid && <p id={dayContextId + '-weight-error'} role="alert" className="entry-error">{habitCopy.invalidWeight}</p>}
               </div>
             </div>
             <div className="entry-form-footer">
               <button type="button" className="entry-cancel" disabled={savingWeight} onClick={closeWeight}>{recordCopy.cancel}</button>
-              <button type="submit" className="entry-save entry-weight-save" disabled={savingWeight}><Check size={18} weight="bold" aria-hidden="true" /> {savingWeight ? habitCopy.saving : habitCopy.saveWeight}</button>
+              <button type="submit" className="entry-save entry-weight-save" disabled={savingWeight || habit.hasPendingChanges}><Check size={18} weight="bold" aria-hidden="true" /> {savingWeight ? habitCopy.saving : habitCopy.saveWeight}</button>
             </div>
           </form>
         </EntryFormShell>

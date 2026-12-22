@@ -1,8 +1,12 @@
 # Estado actual de Calori
 
-## UX.2C · Ejercicios en revisión local
+## UX.2D · Hábitos en revisión local
 
-Continuar en `codex/ux2c-quick-exercises` sobre [#179](https://github.com/MateoLitrenta/calori-tracker/pull/179) en `cb1b92b1a88945231c98af10a790c7dadad21b8a`. La Preview privada y Staging permanecen en UX.2B.1, con favoritas de comidas ya instaladas. UX.2C requiere [SQL independiente todavía pendiente](../supabase/proposals/ux2c/001_quick_exercises.sql) antes de distribuir el cliente. [Flujo, gasto energético, pruebas y reversión](ux2c.md). Sin despliegue automático de la rama.
+Continuar desde `codex/ux2d-habits` sobre el [Draft #180](https://github.com/MateoLitrenta/calori-tracker/pull/180) aprobado en `d33d3d57a6f53081f3d97ab8ba45a05467b4a335`. [Operaciones de agua y pasos, peso, Deshacer y continuidad Mac/Windows](ux2d.md). Sin SQL pendiente para esta etapa. Verificar el HEAD del Draft en GitHub antes de continuar. Sin despliegue automático ni autorización para cambiar la Preview o Staging.
+
+## UX.2C.1 · Estado de la Preview y Staging
+
+La instalación de UX.2C se completó en calori-staging con la migración `20261222012415 ux2c_quick_exercises_180`. [Preview privada](https://calori-int2-evaluacion.vercel.app/app) en calori-int2 con el SHA de #180. IA simulada, autenticación de Vercel y ventas desactivadas. La instalación descrita en [UX.2C](ux2c.md) es histórica. No repetirla. No hay merge ni despliegue de UX.2D.
 
 ## UX.2B · Registro rápido de comidas (histórico)
 

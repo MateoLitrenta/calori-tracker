@@ -410,7 +410,7 @@ test('habit taps during an outstanding save wait instead of dispatching a stale 
   await Promise.resolve();
 });
 
-test('quick actions open forms and values retain inline editing', () => {
+test('quick actions open forms and each habit has one compact editor', () => {
   const view = mount({ profile, record: base, dateStr, records: {}, onUpdateRecord: async () => true });
   for (const [label, content] of [['Agregar comida', 'Agregar comida'], ['Agregar ejercicio', 'Agregar ejercicio']]) {
     const button = () => node(view(), e => e.type === 'button' && e.props.children?.trim?.() === label);
@@ -422,14 +422,17 @@ test('quick actions open forms and values retain inline editing', () => {
     shell(view).props.onClose();
     assert.equal(button().props['aria-pressed'], false);
   }
-  node(view(), e => e.props.title === 'Editar cantidad').props.onClick();
-  assert.ok(nodes(view(), e => e.type === 'input' && e.props.autoFocus).length);
-  assert.equal(node(view(), e => e.type === 'input' && e.props['aria-label'] === 'Cantidad de agua (ml)').props.inputMode, 'numeric');
-  node(view(), e => e.props.title === 'Editar pasos').props.onClick();
-  assert.equal(nodes(view(), e => e.type === 'input' && e.props.autoFocus).length, 2);
-  assert.equal(node(view(), e => e.type === 'input' && e.props['aria-label'] === 'Total de pasos').props.inputMode, 'numeric');
+  node(view(), e => e.props.title === 'Editar cantidad').props.onClick({currentTarget: null});
+  assert.equal(shell(view).props.title, 'Agua');
+  assert.equal(node(view(), e => e.type === 'input').props.inputMode, 'numeric');
+  shell(view).props.onClose();
+  node(view(), e => e.props.title === 'Editar pasos').props.onClick({currentTarget: null});
+  assert.equal(shell(view).props.title, 'Pasos');
+  assert.equal(nodes(view(), e => e.type === 'input').length, 1);
+  assert.equal(node(view(), e => e.type === 'input').props.inputMode, 'numeric');
+  shell(view).props.onClose();
   const weight = node(view(), e => e.props.className === 'habit-edit');
-  weight.props.onClick();
+  weight.props.onClick({currentTarget:null});
   assert.equal(shell(view).props.title, base.weight ? 'Editar peso' : 'Registrar peso');
 });
 
@@ -464,7 +467,7 @@ const field = (view, placeholder) => node(view(), element => element.props.place
 const fill = (view, placeholder, value) => field(view, placeholder).props.onChange({ target: { value } });
 const submit = view => node(view(), element => element.type === 'form').props.onSubmit({ preventDefault() {} });
 
-test('mobile meal and workout actions open a named modal dialog; steps and water stay inline', t => {
+test('mobile meal and workout actions open a named modal dialog; steps and water share the accessible shell', t => {
   mobileEnvironment(t);
   const view = entryView();
   for (const [action, title] of [['Agregar comida', 'Agregar comida'], ['Agregar ejercicio', 'Agregar ejercicio']]) {
@@ -477,9 +480,9 @@ test('mobile meal and workout actions open a named modal dialog; steps and water
     assert.ok(node(dialog, element => element.props.className?.includes('entry-form-footer')));
     shell(view).props.onClose();
   }
-  node(view(), e => e.props.title === 'Editar pasos').props.onClick();
-  assert.equal(nodes(view(), element => element.type.name === 'EntryFormShell').length, 0);
-  assert.ok(node(view(), element => element.type === 'input' && element.props.autoFocus));
+  node(view(), e => e.props.title === 'Editar pasos').props.onClick({currentTarget: null});
+  assert.equal(shell(view).props.title, 'Pasos');
+  assert.equal(node(view(), element => element.type === 'input').props.inputMode, 'numeric');
 });
 
 test('explicit close asks before discarding text and a temporary photo', t => {
@@ -506,7 +509,7 @@ test('explicit close asks before discarding text and a temporary photo', t => {
   assert.equal(node(view(), element => element.type.name === 'MealPhotoPicker').props.blob, null);
 });
 
-test('desktop actions use one named dialog while water editing stays inline', t => {
+test('desktop actions use one named dialog including water editing', t => {
   mobileEnvironment(t, false);
   const view = entryView();
   for (const action of ['Agregar comida', 'Agregar ejercicio']) {
@@ -517,8 +520,9 @@ test('desktop actions use one named dialog while water editing stays inline', t 
     assert.equal(nodes(dialog, element => element.type === 'form').length, 1);
     shell(view).props.onClose();
   }
-  node(view(), e => e.props.title === 'Editar cantidad').props.onClick();
-  assert.equal(nodes(view(), element => element.type === 'form').length, 0);
+  node(view(), e => e.props.title === 'Editar cantidad').props.onClick({currentTarget: null});
+  assert.equal(shell(view).props.title, 'Agua');
+  assert.equal(nodes(view(), element => element.type === 'form').length, 1);
 });
 
 test('steps cards keep one visible label and complete localized large values',()=>{
@@ -531,7 +535,7 @@ test('steps cards keep one visible label and complete localized large values',()
   }
 });
 
-test('upper cards retain manual totals and the former double increments without another panel',async t=>{
+test('upper cards retain manual totals and the former double increments with explicit confirmation',async t=>{
   const timers=new Map();let next=0;
   t.mock.method(globalThis,'setTimeout',callback=>{timers.set(++next,callback);return next;});
   t.mock.method(globalThis,'clearTimeout',id=>timers.delete(id));
@@ -548,10 +552,13 @@ test('upper cards retain manual totals and the former double increments without 
   assert.equal(saves.length,1);
   assert.equal(saves.at(-1).record.steps,1000);assert.equal(saves.at(-1).record.water,500);
   for(const [title,value,field] of [['Editar pasos','25000','steps'],['Editar cantidad','3000','water']]) {
-    node(view(),e=>e.props.title===title).props.onClick();
-    const input=node(view(),e=>e.type==='input'&&e.props.autoFocus);
+    node(view(),e=>e.props.title===title).props.onClick({currentTarget:null});
+    node(view(),e=>e.props.label==='Operación').props.onChange('replace');
+    const input=node(view(),e=>e.type==='input' && e.props.inputMode==='numeric');
+    const pending=saves.length;
     input.props.onChange({target:{value}});
-    node(view(),e=>e.type==='input'&&e.props.autoFocus).props.onBlur();
+    assert.equal(saves.length,pending);
+    node(view(),e=>e.type==='form').props.onSubmit({preventDefault(){}});
     await flush();
     assert.equal(saves.at(-1).record[field],Number(value));
   }
@@ -1137,6 +1144,8 @@ test('habit success follows its date and owner and uses the original deadline af
   await press('Editar cantidad de agua');
   assert.equal(status().textContent, 'Editando');
   await act(() => document.activeElement.blur());
+  assert.equal(status().textContent, 'Editando');
+  await act(() => document.querySelector('.habit-form .entry-cancel').click());
   assert.equal(status().textContent, '');
   await press(); await tick(400); await settle();
   assert.equal(status().textContent, '✓ Guardado');
