@@ -14,7 +14,8 @@ export type Preferences = {
 };
 export type PreferenceCommand = { op: 'read' } |
   { op: 'save'; category: Category; value: Preferences; revision: number };
-type Result = 'saved' | 'conflict' | 'error';
+type Verification = { verified: EditBase } | 'conflict' | 'error';
+type Result = 'saved' | Verification;
 type CategoryRevisions = Partial<Record<Category, number>>;
 type SharedState = { values: Preferences; revision: number; pausedSports?: string[] };
 type PreferenceState = SharedState & { categoryRevisions: CategoryRevisions };
@@ -23,6 +24,7 @@ export type PreferenceResource = {
   session: symbol;
   status: 'loading' | 'ready' | 'error';
   reload: () => Promise<void>;
+  verify: (base: EditBase) => Promise<Verification>;
   save: (category: Category, value: Preferences, origin: number | EditBase) => Promise<Result>;
 } & PreferenceState;
 
@@ -128,7 +130,7 @@ export function preferenceSession(owner: string, request: Request) {
   // A different draft (or session) must never reuse this receipt.
   const pending = new WeakMap<EditBase, { part: Preferences; revision: number }>();
   let notify = () => {};
-  let state: PreferenceResource = { session: Symbol(), values: {}, revision: 0, categoryRevisions: {}, status: 'loading', reload, save };
+  let state: PreferenceResource = { session: Symbol(), values: {}, revision: 0, categoryRevisions: {}, status: 'loading', reload, verify, save };
 
   function publish(patch: Partial<PreferenceResource>) {
     state = { ...state, ...patch };
@@ -160,20 +162,52 @@ export function preferenceSession(owner: string, request: Request) {
     return reading;
   }
 
-  async function save(category: Category, value: Preferences, origin: number | EditBase): Promise<Result> {
-    if (!owner || !active || saving || state.status !== 'ready') return 'error';
+  // A failed background reload deliberately leaves the cache intact. It cannot
+  // answer a user's explicit check of a write whose acknowledgement was lost.
+  async function verify(base: EditBase): Promise<Verification> {
+    const prior = pending.get(base);
+    if (!prior || !owner || !active || saving || base.session !== state.session) return 'error';
     const ticket = ++generation;
     saving = true;
     reading = undefined;
     try {
-      const base = typeof origin === 'number' ? undefined : origin;
-      if (base && (base.category !== category || base.session !== state.session)) return 'error';
-      let revision = typeof origin === 'number' ? origin : origin.revision;
-      const part = categoryValue(category, value);
-      const prior = base && pending.get(base);
-      if (prior && samePreferences(part, prior.part)) revision = prior.revision;
+      const next = preferenceSnapshot(owner, await request(owner, { op: 'read' }));
+      if (ticket !== generation) return 'error';
+      check(!next.conflict && next.revision >= state.revision && next.revision >= prior.revision);
+      const category = base.category;
+      const matchesReceipt = next.categoryRevisions[category] === prior.revision + 1 &&
+        samePreferences(prior.part, categoryValue(category, next.values));
+      const unchanged = categoryUnchanged(base, next);
+      // A different category may advance independently. Neither matching text
+      // alone nor a later reversal of this category establishes our receipt.
+      pending.delete(base);
+      applySnapshot(next);
+      if (!matchesReceipt && !unchanged) return 'conflict';
+      return { verified: editBase(category, state) };
+    } catch {
+      return 'error';
+    } finally {
+      if (ticket === generation) saving = false;
+    }
+  }
+
+  async function save(category: Category, value: Preferences, origin: number | EditBase): Promise<Result> {
+    if (!owner || !active || saving || state.status !== 'ready') return 'error';
+    const base = typeof origin === 'number' ? undefined : origin;
+    if (base && (base.category !== category || base.session !== state.session)) return 'error';
+    const prior = base && pending.get(base);
+    let part: Preferences;
+    try { part = categoryValue(category, value); } catch { return 'error'; }
+    // A different intention needs a fresh read and a separate, explicit save.
+    // In particular, the original value in the cache may already be obsolete.
+    if (base && prior && !samePreferences(part, prior.part)) return verify(base);
+    const ticket = ++generation;
+    saving = true;
+    reading = undefined;
+    try {
+      let revision = prior?.revision ?? (typeof origin === 'number' ? origin : origin.revision);
       const unchanged = samePreferences(part, categoryValue(category, state.values));
-      if (revision === state.revision && unchanged) return 'saved';
+      if (!prior && revision === state.revision && unchanged) return 'saved';
       // Let the server confirm an exact replay after a lost acknowledgement.
       if (revision !== state.revision && !(unchanged && revision + 1 === state.categoryRevisions[category])) {
         if (!base || revision > state.revision || !categoryUnchanged(base, state)) return 'conflict';

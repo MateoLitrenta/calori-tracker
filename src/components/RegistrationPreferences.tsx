@@ -5,9 +5,12 @@ import type { Language } from '../i18n/language.ts';
 import { registrationCopy } from '../i18n/registration.ts';
 import { choices } from '../lib/onbDraft.ts';
 import { categoryUnchanged, categoryValue, editBase, fields, samePreferences, type Category, type PreferenceResource, type Preferences } from '../lib/personalPreferences.ts';
+import ConfirmationDialog from './ConfirmationDialog';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import EntryFormShell from './EntryFormShell';
 import './RegistrationPreferences.css';
+
+const savedNotice = 'profile-preferences-saved';
 
 type Props = {
   language: Language;
@@ -96,16 +99,18 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
   const category = section.key;
   const [base, setBase] = useState(() => editBase(category, resource));
   const [draft, setDraft] = useState(base.values);
-  const [result, setResult] = useState<'saving' | 'conflict' | 'error'>();
+  const [result, setResult] = useState<'saving' | 'checking' | 'conflict' | 'verified' | { pending: Preferences }>();
   const [discard, setDiscard] = useState<(() => void) | 'recover'>();
   const content = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const mounted = useRef(false);
   // The server keeps the last confirmed sports separate from active answers.
   const value = categoryValue(category, draft);
-  const dirty = !samePreferences(base.values, value);
-  const saving = result === 'saving';
-  const conflict = result === 'conflict' && !categoryUnchanged(base, resource);
+  const pending = typeof result === 'object' ? result.pending : undefined;
+  const verifyFirst = !!pending && !samePreferences(pending, value);
+  const saving = result === 'saving' || result === 'checking';
+  const conflict = (result === 'conflict' || result === 'verified') && !categoryUnchanged(base, resource);
+  const dirty = !!pending || saving || conflict || !samePreferences(base.values, value);
   const canRestore = !!base.pausedSports?.length && draft.frequency !== 'none' && !draft.sports?.length;
 
   useLayoutEffect(() => {
@@ -135,21 +140,28 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
     content.current?.focus();
   }
 
-  async function save() {
+  async function submit(checkOnly: boolean) {
     if (!dirty || busy.current || conflict) return;
     busy.current = true;
-    setResult('saving');
+    setResult(checkOnly ? 'checking' : 'saving');
+    const uncertain = { pending: pending ?? value };
     try {
-      const outcome = await resource.save(category, value, base);
+      const outcome = checkOnly ? await resource.verify(base) : await resource.save(category, value, base);
       if (!mounted.current) return;
       if (outcome === 'saved') {
-        toast.success(t('Preferencias guardadas', 'Preferences saved'));
+        // A profile row can scroll under this passive notice before the next click.
+        toast.success(t('Preferencias guardadas', 'Preferences saved'), {
+          id: savedNotice, style: { pointerEvents: 'none' },
+        });
         close();
         return;
       }
-      setResult(outcome);
+      if (typeof outcome === 'object') {
+        setBase(outcome.verified);
+        setResult('verified');
+      } else setResult(outcome === 'error' ? uncertain : outcome);
     } catch {
-      if (mounted.current) setResult('error');
+      if (mounted.current) setResult(uncertain);
     } finally {
       busy.current = false;
       if (content.current) content.current.scrollTop = 0;
@@ -186,10 +198,18 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
           {t('Hubo otros cambios. Conservamos tu borrador. Volvé a guardar.',
             'Other preferences changed. Your draft is still here. Please save again.')}
         </p>}
-        {result === 'error' && <p className="preference-alert" role="alert">
-          {t('No pudimos confirmar el guardado. Revisá tu conexión y volvé a intentarlo.',
-            'We couldn’t confirm the save. Check your connection and try again.')}
-        </p>}
+        {pending && <div className="preference-alert" role="alert">
+          <p>{t('No pudimos confirmar el guardado.', 'We couldn’t confirm the save.')} {verifyFirst &&
+            t('Verificá qué se guardó antes de aplicar tu borrador.', 'Check what was saved before applying your draft.')}</p>
+          {!verifyFirst && <button type="button" className="profile-button profile-button-neutral"
+            onClick={() => submit(true)}>{t('Consultar versión vigente', 'Check current version')}</button>}
+        </div>}
+        {result === 'verified' && !conflict && <div className="preference-alert" role="status">
+          <p><strong>{t('Versión actual', 'Current version')}</strong>{' · '}
+            {describe(category, base.values) || t('Sin configurar', 'Not set')}</p>
+          <p>{dirty ? t('Revisá tu borrador y elegí Guardar para aplicarlo.', 'Review your draft and choose Save to apply it.')
+            : t('Tu selección coincide con lo guardado.', 'Your selection matches what’s saved.')}</p>
+        </div>}
         <p className="profile-muted">{hints[category]}</p>
         {fields[section.key].map(field => field === 'sports' && draft.frequency === 'none'
           ? <p className="profile-muted" key={field}>
@@ -220,12 +240,19 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
       </div>
       <div className="entry-form-footer">
         <button className="entry-cancel" type="button" disabled={saving} onClick={cancel}>{t('Cancelar', 'Cancel')}</button>
-        <button className="entry-save" type="button" disabled={!dirty || saving || conflict} onClick={save}>
-          {saving ? t('Guardando…', 'Saving…') : result === 'error' ? t('Reintentar', 'Retry') : t('Guardar', 'Save')}
+        <button className="entry-save" type="button" disabled={!dirty || saving || conflict} onClick={() => submit(verifyFirst)}>
+          {result === 'checking' ? t('Verificando…', 'Checking…') : saving ? t('Guardando…', 'Saving…')
+            : verifyFirst ? t('Verificar', 'Check') : pending ? t('Reintentar', 'Retry') : t('Guardar', 'Save')}
         </button>
       </div>
     </div>
-    {discard && <DiscardDraftDialog context="home" language={language} onKeep={() => setDiscard(undefined)}
+    {pending && typeof discard === 'function' ? <ConfirmationDialog kind="discard" context="home"
+      title={t('¿Cerrar sin verificar?', 'Close without checking?')}
+      description={t('El cambio pudo guardarse. Perdés el borrador.',
+        'Your change may be saved. You’ll lose this draft.')}
+      cancelLabel={t('Volver', 'Back')} confirmLabel={t('Cerrar', 'Close')}
+      onCancel={() => setDiscard(undefined)} onConfirm={() => { void resource.reload(); discard(); }} />
+      : discard && <DiscardDraftDialog context="home" language={language} onKeep={() => setDiscard(undefined)}
       onDiscard={() => {
         setDiscard(undefined);
         // A focus refresh may have completed while the confirmation was open.
@@ -267,7 +294,12 @@ export default function RegistrationSummary({ language, resource, beforeLeave }:
         const action = summary ? t('Editar', 'Edit') : t('Configurar', 'Set up');
         return <button type="button" className="preference-row" key={section.key} ref={index === 0 ? first : undefined}
           aria-haspopup="dialog" aria-label={action + ' ' + title} aria-describedby={'summary-' + section.key}
-          onClick={event => { opener.current = event.currentTarget; setEditing(section); }}>
+          onClick={event => {
+            // Dismissal animates over the editor. Remove only our own notice before opening.
+            toast.remove(savedNotice);
+            opener.current = event.currentTarget;
+            setEditing(section);
+          }}>
           <section.icon aria-hidden="true" size={22} />
           <strong>{title}</strong>
           <span className="profile-muted" id={'summary-' + section.key}>{summary || t('Sin configurar', 'Not set')}</span>

@@ -395,6 +395,53 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
     }
   });
 
+  await t.test('UX.4B.1A · verification reads the committed row without writing before an explicit, revision-checked restoration', async () => {
+    const who = randomUUID();
+    sql(`insert into auth.users(id) values ('${who}');`);
+    const first = { diet: 'omnivore' };
+    const change = { diet: 'vegetarian' };
+    await ok(who, save(0, 'food', first));
+    const version = () => sql(`select xmin::text from ux4b_private.preferences where owner='${who}';`);
+    let interrupt = 'before';
+    const session = preferenceSession(who, async (owner, command) => {
+      if (command.op === 'save' && interrupt === 'before') throw Error('Disconnected');
+      const reply = await ok(owner, command);
+      if (command.op === 'save' && interrupt === 'after') throw Error('Lost reply');
+      return reply;
+    });
+    t.after(session.subscribe(() => {}));
+    const state = session.snapshot;
+    await state().reload();
+    const stamp = version();
+    const draft = editBase('food', state());
+    assert.equal(await state().save('food', change, draft), 'error');
+    const checked = await state().verify(draft);
+    assert.deepEqual(checked.verified.values, first);
+    assert.equal(version(), stamp);
+
+    interrupt = 'after';
+    assert.equal(await state().save('food', change, checked.verified), 'error');
+    const committed = version();
+    assert.notEqual(committed, stamp);
+    const result = await state().save('food', first, checked.verified);
+    assert.equal(version(), committed);
+    assert.deepEqual(result.verified.values, change);
+    assert.equal(result.verified.revision, 2);
+    interrupt = null;
+    assert.equal(await state().save('food', first, result.verified), 'saved');
+    const restored = await ok(who);
+    assert.equal(restored.revision, 3);
+    assert.deepEqual(restored.overrides.food, first);
+
+    const another = editBase('food', state());
+    interrupt = 'after';
+    assert.equal(await state().save('food', change, another), 'error');
+    const remote = await ok(who, save(4, 'food', first));
+    assert.equal(await state().verify(another), 'conflict');
+    assert.deepEqual(await ok(who), remote);
+    sql(`delete from auth.users where id='${who}';`);
+  });
+
   await t.test('Simultaneous first saves serialize, a conflicting tab can recover, double click commits once', async () => {
     const who = randomUUID();
     sql(`insert into auth.users(id) values ('${who}');`);

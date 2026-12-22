@@ -2,6 +2,12 @@
 
 [Propuesta incremental](../supabase/proposals/ux4b/001_preferences.sql) y [ensayo reproducible](../tests/ux4b-preferences-postgres.test.mjs). UX.4B.1 se validó en dos instalaciones locales descartables sin una instalación previa de UX.4B. La propuesta queda fuera de `supabase/migrations` y requiere autorización independiente antes de instalarla en cualquier servicio remoto.
 
+## UX.4B.1A · Integridad del contrato
+
+El cliente utiliza las operaciones de lectura y guardado ya disponibles. El archivo de la propuesta conserva la huella SHA-256 `36330d68dc479cc652f0f53cf3f17d2db463360614cfd456f877e43e30748c24` de UX.4B.1. En macOS usar `shasum -a 256 supabase/proposals/ux4b/001_preferences.sql`. En PowerShell usar `Get-FileHash supabase/proposals/ux4b/001_preferences.sql -Algorithm SHA256`.
+
+El nuevo ensayo compara la versión física de una fila mediante `xmin` en el clúster descartable. Simula un fallo antes del envío y otro después de confirmar la transacción. Verificar conserva la fila en ambos casos. Solo la restauración explícita avanza la revisión. Si otra sesión ya revirtió el cambio, la lectura informa conflicto. El conjunto específico pasa de 14 a 15 resultados, incluidos los dos grupos. La instalación remota sigue pendiente.
+
 ## Contrato y privacidad
 
 La RPC `public.calori_preferences_v1(p_owner uuid, p_command jsonb)` es la única entrada por PostgREST. El titular procede de `auth.uid()`. El parámetro `p_owner` sirve para rechazar un cambio de sesión, incluso cuando quedó un borrador abierto. La RPC pública usa los permisos del invocador. El acceso privilegiado se limita a `ux4b_private.exchange` con `search_path` vacío, comparación obligatoria de identidad y permisos de ejecución explícitos. Se rechazan el rol anónimo, las sesiones anónimas, la identidad ajena y los tokens de titulares ya eliminados.

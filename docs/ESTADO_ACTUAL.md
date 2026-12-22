@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## UX.4B.1A · Verificación de guardado y aviso de preferencias
+
+Continuar en el [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187), rama `codex/ux4b-preferences`. Referencia aprobada de UX.4B.1 en `a05df923f61660966d3d7cc49e07f76d205470d3`. El editor distingue un envío incierto de un borrador sin cambios. Verificar consulta el estado de la cuenta y Guardar permite confirmar una nueva elección. Al entrar en un editor se retira solo el aviso de éxito de preferencias. [Recorridos Mac y Windows](ux4b.md) · [Propuesta SQL intacta](ux4b-sql.md). Pendiente de revisión personal. La Preview sigue en UX.4A.2. Sin instalación remota.
+
 ## UX.4B.1 · Borradores y pausas deportivas
 
 Continuar en el [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187), rama `codex/ux4b-preferences`. La versión visual aprobada de UX.4B se conserva en `3d1fe34ec49a62df473ef5df6017772644271854`. UX.4B.1 permite conciliar ediciones de categorías diferentes y revisar conflictos. Durante una pausa conserva únicamente deportes confirmados. [Guía y laboratorio Mac/Windows](ux4b.md) · [Contrato y recuperación de la propuesta SQL](ux4b-sql.md). Pasaron los ensayos descartables y las regresiones locales. Verificar Actions en el SHA de la rama. Pendiente de revisión personal. Sin instalación remota. La Preview continúa en UX.4A.2.

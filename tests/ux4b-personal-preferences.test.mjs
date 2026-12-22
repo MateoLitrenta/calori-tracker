@@ -343,3 +343,115 @@ test('UX.4B.1 · never accept an edit handle from a different account or a previ
     stop();
   }
 });
+
+test('UX.4B.1A · a changed draft checks the uncertain write before any further save in every category', async () => {
+  const values = { food:{diet:'omnivore'}, training:{frequency:'none'}, pace:{pace:'gentle'},
+    coach:{coach:['training']}, reminders:{reminders:true} };
+  for (const [category, part] of Object.entries(values)) {
+    for (const committed of [false, true]) {
+      let current = server();
+      const commands = [];
+      const {state,stop} = await start(async (_,cmd) => {
+        commands.push(cmd);
+        if (cmd.op === 'read') return current;
+        assert.equal(cmd.revision,current.revision);
+        if (cmd.revision === 0) {
+          if (committed) current = server({overrides:{[category]:part},
+            ...(category==='training'?{pausedSports:initial.sports}:{})});
+          throw Error('transport failed');
+        }
+        current = server({overrides:{[category]:cmd.value},revision:2});
+        return current;
+      });
+      const base = editBase(category,state());
+      assert.equal(await state().save(category,part,base),'error');
+      const {verified} = await state().save(category,base.values,base);
+      assert.deepEqual(commands.map(c=>c.op),['read','save','read']);
+      assert.deepEqual(verified.values, committed ? part : base.values);
+      assert.equal(verified.revision,committed ? 1 : 0);
+      if (committed && category==='training') assert.deepEqual(verified.pausedSports,initial.sports);
+      assert.equal(await state().save(category,base.values,verified),'saved');
+      assert.deepEqual(commands.filter(c=>c.op==='save').map(c=>c.revision),committed ? [0,1] : [0]);
+      assert.deepEqual(state().values,initial);
+      stop();
+    }
+  }
+});
+
+test('UX.4B.1A · failed, stale, conflicted and foreign reads never verify a pending write', async () => {
+  const current = server({overrides:{reminders:{}}});
+  const next = server({overrides:{reminders:{}, food:{diet:'omnivore'}}});
+  let answer=current, sends=0;
+  const {state}=await start(async (_,cmd)=>{
+    if (cmd.op==='save') { sends++; throw Error('no acknowledgement'); }
+    if (!answer) throw Error('offline');
+    return answer;
+  });
+  const draft=editBase('food',state());
+  assert.equal(await state().save('food',{diet:'omnivore'},draft),'error');
+  for (answer of [null, server(), {...next,owner:'B'}, {...next,conflict:true}, {...next,categoryRevisions:{}}]) {
+    assert.equal(await state().verify(draft),'error');
+    assert.equal(state().revision,1);
+    assert.equal(state().values.diet,initial.diet);
+  }
+  answer=next;
+  assert.equal((await state().verify(draft)).verified.values.diet,'omnivore');
+  assert.equal(sends,1);
+});
+
+test('UX.4B.1A · checking reads the actual retry receipt, catches later changes and cannot overwrite a reversal',async()=>{
+  for (const later of ['unrelated','same','reversed','same-text']) {
+    const food={diet:'omnivore'};
+    const current=server({overrides:{reminders:{}}});
+    const saved=server({overrides:{reminders:{},food}});
+    let remote=server();
+    const sends=[];
+    const {state}=await start(async (_,cmd)=>{
+      if(cmd.op==='read') return remote;
+      sends.push(cmd.revision);
+      if (sends.length===1) return {...current,conflict:true};
+      remote=saved;
+      throw Error('ack lost');
+    });
+    const base=editBase('food',state());
+    assert.equal(await state().save('food',food,base),'error');
+    remote=later==='unrelated'
+      ?server({overrides:{...saved.overrides,coach:{}}})
+      :server({overrides:{reminders:{},food:later==='same'?{diet:'vegan'}:later==='same-text'?food:base.values},
+        revision:later==='same-text'?4:3,categoryRevisions:{reminders:1,food:later==='same-text'?4:3}});
+    const check=await state().verify(base);
+    assert.deepEqual(sends,[0,1]);
+    if(later==='unrelated'){
+      assert.equal(check.verified.categoryRevision,2);
+      assert.equal(check.verified.revision,3);
+      remote=server({overrides:{...remote.overrides,food:{diet:'vegan'}},revision:4,categoryRevisions:{food:4,coach:3,reminders:1}});
+      await state().reload();
+      assert.equal(await state().save('food',base.values,check.verified),'conflict');
+      assert.deepEqual(sends,[0,1]);
+    } else assert.equal(check,'conflict');
+    assert.equal(state().revision,remote.revision);
+  }
+});
+
+test('UX.4B.1A · an active verification excludes a second check, save, focus reload or transfer to a new session',async()=>{
+  const late=Promise.withResolvers();
+  let reads=0,writes=0;
+  const {state,stop}=await start(async(_,cmd)=>{
+    if(cmd.op==='read')return ++reads===1 ? server() : late.promise;
+    writes++;
+    throw Error('lost');
+  });
+  const base=editBase('coach',state());
+  assert.equal(await state().save('coach',{},base),'error');
+  const checking=state().verify(base);
+  assert.equal(await state().verify(base),'error');
+  assert.equal(await state().save('coach',{},base),'error');
+  await state().reload();
+  stop();
+  late.resolve(server({overrides:{coach:{}}}));
+  assert.equal(await checking,'error');
+  assert.equal(state().revision,0);
+  const other=await start(async()=>server());
+  assert.equal(await other.state().verify(base),'error');
+  assert.deepEqual([reads,writes],[2,1]);
+});

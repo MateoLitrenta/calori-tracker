@@ -132,6 +132,7 @@ imports['./MemoryPanel'] = stub('export default () => null;');
 imports['./usePreferences.ts'] = stub('export const usePreferences = () => ({ status: "loading", values: {}, revision: 0 });');
 const preferenceImports = {
   ...imports,
+  './ConfirmationDialog': dialogURL,
   './EntryFormShell': stub('export default ({ children }) => children;'),
   '../lib/personalPreferences.ts': new URL('../src/lib/personalPreferences.ts', import.meta.url).href,
   '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
@@ -2425,4 +2426,112 @@ test('UX.4A.1 uses entitlement and catalog for one comparison, leaving prior goa
     }
     assert.equal(opened, 1);
   } finally { delete harness.profileCommercial; delete harness.sports; }
+});
+
+async function preferenceDialog(t, request, language = 'es') {
+  const { preferenceSession } = await import('../src/lib/personalPreferences.ts');
+  const { default: Summary } = await import(imports['./RegistrationPreferences']);
+  const session = preferenceSession('A', request);
+  const beforeLeave = { current: null };
+  function Host() {
+    const resource = React.useSyncExternalStore(session.subscribe, session.snapshot);
+    return React.createElement(Summary, { resource, language, beforeLeave });
+  }
+  const api = await renderSignOut(t, React.createElement(Host));
+  await act(async () => session.snapshot().reload());
+  const toast = globalThis.__entryHarness.toast;
+  const previous = { remove: toast.remove, success: toast.success };
+  const active = new Map([['undo','Undo'],['failure','Error'],['other','Success']]);
+  const removed = [], notices = [];
+  toast.remove = id => { removed.push(id); active.delete(id); };
+  toast.success = (message, options) => { notices.push(options); active.set(options?.id, message); };
+  t.after(() => Object.assign(toast, previous));
+  const click = (selector, index=0) => api.click(document.querySelectorAll(selector)[index]);
+  await click('summary');
+  await click('.preference-row');
+  return { ...api, select:click, active, removed, notices, beforeLeave };
+}
+
+test('UX.4B.1A · returning to the initial choice after a lost reply guards exit and requires a checked second save',async t=>{
+  let response={owner:'A',conflict:false,initial:{diet:'omnivore'},overrides:{},revision:0,categoryRevisions:{}};
+  let offline=false;
+  const writes=[];
+  const view=await preferenceDialog(t,async (_,cmd)=>{
+    if(offline)throw Error('disconnected');
+    if(cmd.op==='read')return response;
+    writes.push(cmd);
+    response={...response,overrides:{food:cmd.value},revision:cmd.revision+1,categoryRevisions:{food:cmd.revision+1}};
+    if(writes.length===1)throw Error('lost reply');
+    return response;
+  });
+  await view.select('[data-field=diet] button',1);
+  await view.select('.entry-save');
+  await view.select('[data-field=diet] button',0);
+  const confirm=()=>document.querySelector('.entry-save');
+  assert.equal(confirm().disabled,false);
+  assert.equal(confirm().textContent,'Verificar');
+  const unload=new window.Event('beforeunload',{cancelable:true});
+  assert.equal(window.dispatchEvent(unload),false);
+  await view.select('.entry-cancel');
+  assert.match(view.dialog().textContent,/Cerrar sin verificar/);
+  await view.click(view.buttons()[0]);
+  let left=false;
+  await act(async()=>view.beforeLeave.current(()=>{left=true;}));
+  assert.match(view.dialog().textContent,/Cerrar sin verificar/);
+  await view.escape();
+  assert.equal(left,false);
+  offline=true;
+  await view.select('.entry-save');
+  assert.equal(confirm().textContent,'Verificar');
+  assert.equal(writes.length,1);
+  assert.equal(view.active.size,3);
+  offline=false;
+  await view.select('.entry-save');
+  assert.match(document.querySelector('.preference-alert').textContent,/Vegetariana/);
+  assert.equal(document.querySelector('[data-field=diet] button[aria-pressed=true]').textContent,'Omnívora');
+  assert.equal(confirm().textContent,'Guardar');
+  assert.equal(writes.length,1);
+  await view.select('.entry-save');
+  assert.deepEqual(writes.map(c=>[c.revision,c.value.diet]),[[0,'vegetarian'],[1,'omnivore']]);
+  assert.equal(document.querySelector('.preference-editor'),null);
+});
+
+test('UX.4B.1A · a failed send followed by the original selection checks without posting or declaring success',async t=>{
+  let writes=0;
+  const view=await preferenceDialog(t,async (_,cmd)=>{
+    if(cmd.op==='read')return {owner:'A',conflict:false,initial:{diet:'omnivore'},overrides:{},revision:0,categoryRevisions:{}};
+    writes++;
+    throw Error('offline');
+  },'en');
+  await view.select('[data-field=diet] button',1);
+  await view.select('.entry-save');
+  await view.select('[data-field=diet] button',0);
+  await view.select('.entry-save');
+  assert.equal(document.querySelector('.entry-save').disabled,true);
+  assert.match(document.querySelector('.preference-alert').textContent,/matches what/);
+  assert.equal(writes,1);
+  assert.equal(view.active.size,3);
+  await view.select('.entry-cancel');
+  assert.equal(view.dialog(),null);
+  assert.equal(document.querySelector('.preference-editor'),null);
+});
+
+test('UX.4B.1A · reopening the same or another category removes only the last preferences success immediately', async t=>{
+  let response={owner:'A',conflict:false,initial:{diet:'omnivore'},overrides:{},revision:0,categoryRevisions:{}};
+  const view=await preferenceDialog(t,async (_,cmd)=>{
+    if(cmd.op==='read')return response;
+    response={...response,overrides:{food:cmd.value},revision:cmd.revision+1,categoryRevisions:{food:cmd.revision+1}};
+    return response;
+  });
+  for(const target of [0,1]){
+    await view.select('[data-field=diet] button',1-target);
+    await view.select('.entry-save');
+    const success=[...view.active].find(([,msg])=>msg==='Preferencias guardadas');
+    assert.ok(success?.[0]);
+    assert.equal(view.notices.at(-1).style.pointerEvents,'none');
+    await view.select('.preference-row',target);
+    assert.equal(view.removed.at(-1),success[0]);
+    assert.deepEqual([...view.active.keys()],['undo','failure','other']);
+    assert.ok(document.querySelector('.preference-editor'));
+  }
 });
