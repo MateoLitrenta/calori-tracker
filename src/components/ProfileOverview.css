@@ -78,3 +78,5 @@
 }
 .profile-view .profile-field select { height: 46px; }
 .profile-view .memory-panel label { min-height: 44px; }
+/* Keep the hit target stable when a focus refresh replaces progress text. */
+.profile-sports > * { pointer-events: none; }

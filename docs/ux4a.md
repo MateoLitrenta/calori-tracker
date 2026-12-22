@@ -35,4 +35,4 @@ Las respuestas confirmadas sobreviven al cierre de sesión en el esquema ONB.1. 
 
 ## Evidencia local
 
-1.830 pruebas aprobadas con PostgreSQL 17 y PostgREST descartables. Contratos móviles 73/73 y grupo iOS Beta con entrada pública 78/78, incluidos en la regresión. TypeScript, web, Lab e INT.2 correctos. Lint sin errores, 20 avisos existentes. Chrome y WebKit en macOS con datos simulados, 12 tamaños, ambos idiomas y temas. No se certifican Windows nativo, teclado o áreas seguras de hardware ni una sesión remota. El informe privado conserva las capturas y el detalle de la muestra.
+1.831 pruebas aprobadas con PostgreSQL 17 y PostgREST descartables. Contratos móviles 73/73 y grupo iOS Beta con entrada pública 79/79, incluidos en la regresión. TypeScript, web, Lab e INT.2 correctos. Lint sin errores, 20 avisos existentes. Chrome y WebKit en macOS con datos simulados, 12 tamaños, ambos idiomas y temas. No se certifican Windows nativo, teclado o áreas seguras de hardware ni una sesión remota. El informe privado conserva las capturas y el detalle de la muestra.

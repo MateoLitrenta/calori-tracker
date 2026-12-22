@@ -117,12 +117,12 @@ imports['../utils/personalTargets'] = new URL('../src/utils/personalTargets.ts',
 imports['./ProfileShortcuts'] = await moduleURL('../src/components/ProfileShortcuts.tsx', {
   ...imports,
   '../hooks/useAppStore': stub('export const useAppStore = () => ({habitDrafts:{view:()=>({})},...globalThis.__entryHarness.profileStore});'),
-  '../hooks/useCoachGoals': stub('export const useCoachGoals = () => ({status:"ready",goals:[]});'),
+  '../hooks/useCoachGoals': stub('export const useCoachGoals = () => globalThis.__entryHarness.sports ?? {status:"ready",goals:[]};'),
   '../lib/entrySubmission': new URL('../src/lib/entrySubmission.ts', import.meta.url).href,
   './CoachGoalsPanel': stub('export default () => null;'),
   './WeightEditor': stub('export const HabitUndo = () => null, WeightEditor = () => null;'),
 });
-const { ProfileWeight } = await import(imports['./ProfileShortcuts']);
+const { ProfileWeight, SportsGoals } = await import(imports['./ProfileShortcuts']);
 imports['./MemoryPanel'] = stub('export default () => null;');
 imports['./RegistrationPreferences'] = await moduleURL('../src/components/RegistrationPreferences.tsx', {
   ...imports, '../lib/onbDraft.ts': new URL('../src/lib/onbDraft.ts', import.meta.url).href,
@@ -2351,4 +2351,25 @@ test('UX.4A distinguishes unavailable preferences and confirmed answers in both 
     assert.match(markup(loaded), /75 kg/);
     assert.doesNotMatch(markup(loaded), /<input|<button|<form/);
   }
+});
+
+test('UX.4A sports refresh drops old progress while keeping a single operable trigger', () => {
+  const harness = globalThis.__entryHarness;
+  let reads = 0;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });
+  harness.profileStore = { unsettledDates: [] };
+  harness.sports = { status: 'ready', reload: async () => { reads++; }, goals: [{
+    status: 'active', type: 'workout_sessions', activity: 'gym', id: 'gym', target: 3, startDate: today, endDate: today,
+  }] };
+  try {
+    const view = mount(SportsGoals, { profile: { ...profile, records: {} }, language: 'es' });
+    const trigger = () => node(view.render(), el => el.props.className === 'profile-sports');
+    assert.match(markup(trigger()), /Gimnasio/);
+    harness.sports.status = 'loading';
+    assert.doesNotMatch(markup(trigger()), /Gimnasio/);
+    assert.equal(trigger().props['aria-haspopup'], 'dialog');
+    trigger().props.onClick();
+    assert.equal(reads, 1);
+    assert.equal(node(view.render(), e => e.props.resource === harness.sports).props.userId, profile.user_id);
+  } finally { delete harness.sports; }
 });

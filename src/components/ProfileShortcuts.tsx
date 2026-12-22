@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Barbell, CaretRight, Plus } from '@phosphor-icons/react';
 import { parseISO } from 'date-fns';
 import { coachGoalDateLabel } from '../utils/coachGoalPresentation';
@@ -65,6 +65,24 @@ export function SportsGoals({ profile, language }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const { unsettledDates = [] } = useAppStore();
   const goals = useCoachGoals(profile.user_id);
+  const lastHeight = useRef(0);
+  // Focus refresh clears the cards between pointerdown and click. Reserve only
+  // their space while loading, never a previous owner's progress or permissions.
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    if (!button) return;
+    if (goals.status === 'loading') {
+      if (lastHeight.current) button.style.minHeight = lastHeight.current + 'px';
+      return;
+    }
+    button.style.removeProperty('min-height');
+    const measure = () => { lastHeight.current = button.getBoundingClientRect().height; };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [goals.status]);
   const today = goalEffectiveToday();
   const history = useMemo(() => buildGoalHistory(profile.records, today), [profile.records, today]);
   const copy = goalPresentation[language];
