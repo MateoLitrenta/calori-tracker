@@ -36,7 +36,10 @@ import type { RecordWriter } from '../lib/recordFeedback';
 import { WORKOUT_GOAL_ACTIVITIES } from '../utils/workoutCategories';
 import MealMacroReadout from './MealMacroReadout';
 import { FavoriteNotice, FavoriteStar, MealLibrary, type MealTab } from './QuickMeals';
-import { useFavorites } from '../hooks/useFavorites.ts';
+import { ExerciseNotice, ExerciseStar, ExerciseLibrary } from './QuickExercises';
+import { exerciseCopy } from '../i18n/quickExercises.ts';
+import { exerciseKey, exerciseTemplate, type ExerciseTemplate } from '../lib/quickExercises.ts';
+import { useFavoriteCollection, useFavorites, type LibraryRequest } from '../hooks/useFavorites.ts';
 import CaloriGlassSelector from './CaloriGlassSelector';
 import { quickCopy } from '../i18n/quickMeals.ts';
 import { portions, portionLabels, scalePortion, templateKey, templateOf,
@@ -196,8 +199,8 @@ function ConfirmRecordDeletion({ item, date, deleting, available, error, onCance
     <div className="profile-dialog-body record-delete-dialog">
       <h2 id={titleId} className="profile-section-title">{meal ? copy.removeMeal : copy.removeWorkout}</h2>
       <p id={descriptionId}>
-        <strong>{meal ? item.name : workoutActivityLabel(language, item.activity)}</strong>
-        <span className="block">{date}{item.time && ` · ${formatHomeTime(language, item.time)}`}{!meal && ` · ${formatNumber(language, item.duration)} min`} · {formatNumber(language, item.calories, { maximumFractionDigits: 20 })} kcal</span>
+        <strong>{meal ? item.name : (workoutActivityLabel(language, item.activity) || '—')}</strong>
+        <span className="block">{date}{item.time && ` · ${formatHomeTime(language, item.time)}`}{!meal && ` · ${Number.isFinite(item.duration) ? formatNumber(language, item.duration) : '—'} min`} · {Number.isFinite(item.calories) ? formatNumber(language, item.calories, { maximumFractionDigits: 20 }) : '—'} kcal</span>
       </p>
       {error && <p className="record-delete-error" role="alert">{error}</p>}
       {!available && !deleting && <p className="record-delete-error" role="status">{copy.removedRecord}</p>}
@@ -211,6 +214,7 @@ function ConfirmRecordDeletion({ item, date, deleting, available, error, onCance
 }
 
 interface DailyPanelProps {
+  workoutRequest?: LibraryRequest<ExerciseTemplate>;
   favoriteRequest?: FavoriteRequest;
   onRepeatToday?: () => boolean;
   record: DailyRecord | undefined;
@@ -410,10 +414,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [entryReceipt, setEntryReceipt] = useState<EntryReceipt | null>(null);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
   const quick = quickCopy[language];
-  const mealContent = useRef<HTMLDivElement>(null);
+  const entryContent = useRef<HTMLDivElement>(null);
   const [sourceTab, setSourceTab] = useState<MealTab>('manual');
   useLayoutEffect(() => {
-    if (mealContent.current) mealContent.current.scrollTop = 0;
+    if (entryContent.current) entryContent.current.scrollTop = 0;
   }, [sourceTab]);
   const [portion, setPortion] = useState<PortionBase>();
   const [favoriteSource, setFavoriteSource] = useState<{ id: string; key: string }>();
@@ -515,6 +519,15 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
   const [workDetails, setWorkDetails] = useState('');
   const [workDistance, setWorkDistance] = useState('');
   const [workPace, setWorkPace] = useState('');
+  const exercise = exerciseCopy[language];
+  const library = useFavoriteCollection(profile.user_id, props.workoutRequest,
+    activeTab === 'entrenamiento' || liveDetailItem?._type === 'workout', exerciseKey);
+  const [workIntensity, setWorkIntensity] = useState<ExerciseTemplate['meta']['intensity']>(null);
+  const [workSource, setWorkSource] = useState<ExerciseTemplate['meta']['source']>(null);
+  const [reference, setReference] = useState(false);
+  const [reused, setReused] = useState(false);
+  const [reviewEnergy, setReviewEnergy] = useState(false);
+  const [workFavorite, setWorkFavorite] = useState<{ id: string; key: string }>();
   const [workTime, setWorkTime] = useState('');
   const [savingWorkout, setSavingWorkout] = useState(false);
   const savingWorkoutRef = useRef(false);
@@ -549,9 +562,37 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     }));
   };
 
-  const selectWorkCategory = (category: WorkoutCategory) => {
+  const changeWorkoutInput = (notesOnly = false) => {
     reviseEstimate('workInput');
+    if (workCals !== '' && (workSource === 'estimated' || (!notesOnly && (reused || editingWorkoutId || workSource === 'external')))) {
+      setWorkCals('');
+      setWorkSource(null);
+      setReviewEnergy(true);
+    }
+  };
+  const changeActivity = (value: string) => {
+    changeWorkoutInput();
+    // A selected shortcut may describe a custom routine. Clearing the field
+    // or replacing a copied activity also releases its old category.
+    setWorkCategory(exactWorkoutCategory(value) ?? (!value.trim() || (reused && reference) ? null : workCategory));
+    setWorkActivity(value);
+  };
+  const changeCalories = (value: string) => {
+    reviseEstimate('workCalories');
+    setReference(false);
+    setReviewEnergy(false);
+    setWorkSource(value === '' ? null : 'manual');
+    setWorkCals(value === '' ? '' : Number(value));
+  };
+  const changeDuration = (minutes: number | '') => {
+    if (minutes === workDuration) return;
+    changeWorkoutInput();
+    setWorkDuration(minutes);
+  };
+  const selectWorkCategory = (category: WorkoutCategory) => {
+    if (selectedWorkCategory !== category) changeWorkoutInput();
     setWorkCategory(category);
+    setReference(false);
     // Quick labels can replace other quick labels; a free description is always preserved.
     if (!workActivity.trim() || exactWorkoutCategory(workActivity)) setWorkActivity(category);
   };
@@ -579,6 +620,12 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     setPhotoProcessing(false);
     setMealPhotoRemoved(false);
     setWorkCategory(null);
+    setWorkIntensity(null);
+    setWorkSource(null);
+    setReused(false);
+    setReference(false);
+    setReviewEnergy(false);
+    setWorkFavorite(undefined);
 
     setEditingWorkoutId(null);
     setWorkActivity('');
@@ -633,6 +680,30 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     if (favoriteId) setFavoriteSource({ id: favoriteId, key: templateKey(meal) });
     applyNutrition(meal);
     setActiveTab('comida');
+  };
+
+  const reuseExercise = (template: ExerciseTemplate, favoriteId?: string, repeat = false) => {
+    if (savingWorkoutRef.current || estimating) return;
+    if (repeat) {
+      if (dateStr !== today && !props.onRepeatToday?.()) return;
+      closeDetail();
+    } else if (entryChanged.current && !window.confirm(exercise.replace)) return;
+    resetForms();
+    workoutDraftRef.current = { id: generateUUID(), base: habitRecord(props, repeat ? today : dateStr) };
+    setReused(true);
+    setReference(true);
+    setWorkTime(format(new Date(), 'HH:mm'));
+    setWorkActivity(template.activity);
+    setWorkCategory(template.meta.category);
+    setWorkDuration(template.duration ?? '');
+    setWorkIntensity(template.meta.intensity);
+    setWorkCals(template.calories ?? '');
+    setWorkSource(template.meta.source);
+    setWorkDistance(template.distance == null ? '' : formatDecimalInput(language,template.distance));
+    setWorkPace(template.pace ?? '');
+    if (favoriteId) setWorkFavorite({ id: favoriteId, key: exerciseKey(template) });
+    setActiveTab('entrenamiento');
+    markEntryChanged();
   };
 
   const currentTemplate = () => {
@@ -795,16 +866,23 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     const inputVersion = workInputVersion.current;
     const calorieVersion = workCalorieVersion.current;
     const context: EstimateContext = { kind: 'workout', activity: selectedWorkCategory ?? workActivity, duration: workDuration };
-    const details = workCategory && exactWorkoutCategory(workActivity) !== workCategory
-      ? 'Tipo de actividad: ' + workCategory + '. ' + workDetails : workDetails;
+    const details = [
+      workCategory && exactWorkoutCategory(workActivity) !== workCategory && 'Tipo de actividad: ' + workCategory + '.',
+      workIntensity && exercise.intensity + ': ' + exercise[workIntensity] + '.',
+      workDistance && workDistance + ' km.', workPace && entryText.pace + ': ' + workPace + '.', workDetails,
+    ].filter(Boolean).join(' ');
     setEstimating(true);
     try {
       const result = await estimateWorkout({ activity: workActivity, duration: Number(workDuration), details,
         profile: { sex: profile.sex, age: profile.age, weight: dayWeight, height: profile.height } }, language);
       if (session !== estimateSessionRef.current) return;
-        markEntryChanged();
+      markEntryChanged();
       setWorkEstimate({ calories: result.calories, assumptions: result.assumptions, context, inputVersion, calorieVersion, contextKey: estimateContextKey });
-      if (inputVersion === workInputVersion.current && calorieVersion === workCalorieVersion.current) setWorkCals(result.calories);
+      if (inputVersion === workInputVersion.current && calorieVersion === workCalorieVersion.current) {
+        setWorkCals(result.calories);
+        setWorkSource('estimated');
+        setReviewEnergy(false);
+      }
     } catch (error) {
       if (session === estimateSessionRef.current) estimationFailed(error, 'workoutEstimate', 'text');
     } finally { estimateBusyRef.current = false; setEstimating(false); }
@@ -885,7 +963,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
   const handleAddWorkout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!workActivity || !workDuration || !workCals || savingWorkoutRef.current) return;
+    if (sourceTab !== 'manual' || !workActivity.trim() || !workDuration || workDuration < 1 || !Number.isInteger(workDuration)
+      || workCals === '' || !Number.isInteger(workCals) || workCals < 0 || savingWorkoutRef.current) return;
     const distance = workDistance ? parseDecimalInput(workDistance) : undefined;
     if (distance !== undefined && (!Number.isFinite(distance) || distance < 0)) {
       toast.error(entryText.distanceError, recordErrorAppearance);
@@ -900,14 +979,16 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       draft.base = base;
       const previous = base.workouts.find(w => w.id === draft.id);
       if (editingWorkoutId && !previous) { toast.error(entryText.workoutGone, recordErrorAppearance); return; }
-      const workout: WorkoutEntry = { ...previous, id: draft.id, activity: workActivity, duration: Number(workDuration), calories: Number(workCals), muscles: previous?.muscles ?? [], details: workDetails, distance, pace: workPace || undefined, time: workTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')) };
+      const workout: WorkoutEntry = { ...previous, id: draft.id, activity: workActivity, duration: workDuration, calories: workCals,
+        ...(workSource || workIntensity || selectedWorkCategory || previous?.workoutMeta ?
+          { workoutMeta: { intensity: workIntensity, source: workSource, category: selectedWorkCategory } } : {}),
+        muscles: previous?.muscles ?? [], details: workDetails, distance, pace: workPace || undefined, time: workTime || (draft.fallbackTime ??= format(new Date(), 'HH:mm')) };
       const workouts = previous ? base.workouts.map(w => w.id === draft.id ? workout : w) : [...base.workouts, workout];
       if (!await onUpdateRecord(dateStr, { ...base, workouts }, { feedback: 'contextual' })) throw new Error('Guardado no confirmado');
       resetForms(); setActiveTab(null);
       setEntryReceipt({ kind: 'workout', id: workout.id, date: dateStr, name: workout.activity,
         duration: workout.duration, calories: workout.calories,
-        estimated: workEstimate?.contextKey === estimateContextKey && workEstimate.calories === workout.calories
-          && workEstimate.inputVersion === workInputVersion.current && workEstimate.calorieVersion === workCalorieVersion.current });
+        estimated: workSource === 'estimated' });
     } catch {
       toast.error(entryText.workoutSaveError, recordErrorAppearance);
     } finally {
@@ -920,19 +1001,21 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
     entryChanged.current = false;
     workoutDraftRef.current = { id: w.id, base: snapshotEntryRecord(currentRecord, profile.recordGeneration) };
     clearEstimates();
-    setWorkCategory(exactWorkoutCategory(w.activity));
+    setWorkCategory(w.workoutMeta?.category ?? exactWorkoutCategory(w.activity ?? ''));
+    setWorkIntensity(w.workoutMeta?.intensity ?? null);
+    setWorkSource(w.workoutMeta?.source ?? null);
     setActiveTab(null);
     setEditingWorkoutId(w.id);
-    setWorkActivity(w.activity);
-    setWorkDuration(w.duration);
-    setWorkCals(w.calories);
+    setWorkActivity(w.activity ?? '');
+    setWorkDuration(w.duration ?? '');
+    setWorkCals(w.calories ?? '');
     setWorkDetails(w.details || '');
-    setWorkDistance(w.distance === undefined ? '' : formatDecimalInput(language, w.distance));
+    setWorkDistance(w.distance == null ? '' : formatDecimalInput(language, w.distance));
     setWorkPace(w.pace || '');
     setWorkTime(w.time || format(new Date(), 'HH:mm'));
   };
 
-  const entryDate = <p className="entry-date-context">{entryText.date} <time dateTime={dateStr}>{portion && dateStr === today ? quick.today + ' · ' : ''}{panelSubtitle}</time></p>;
+  const entryDate = <p className="entry-date-context">{entryText.date} <time dateTime={dateStr}>{(portion || reused) && dateStr === today ? quick.today + ' · ' : ''}{panelSubtitle}</time></p>;
   const mealPhotoPath = mealPhotoRemoved ? null : currentRecord.meals.find(m => m.id === editingMealId)?.photo_path;
   const mealPhotoControls = <MealPhotoPicker language={language} blob={mealPhoto}
     path={mealPhotoPath}
@@ -971,6 +1054,45 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
       outdated={mealEstimate.inputVersion !== estimateVersions.mealInput}
       reclassifiedFrom={mealEstimate.category !== mealType ? mealEstimate.category : undefined} />}
   </div>;
+  const favoriteChanged = workFavorite && library.index.get(workFavorite.key)?.id !== workFavorite.id;
+  const updateExercise = async (form: HTMLFormElement | null) => {
+    if (!workFavorite || favoriteChanged || !form?.reportValidity() || !workActivity.trim() || !workDuration || workCals === '') return;
+    const distance = workDistance ? parseDecimalInput(workDistance) : null;
+    if (distance !== null && (!Number.isFinite(distance) || distance < 0)) {
+      toast.error(entryText.distanceError, recordErrorAppearance);
+      return;
+    }
+    const template = { activity: workActivity.trim(), duration: workDuration, calories: workCals, distance,
+      pace: workPace.trim() || null, meta: { intensity: workIntensity, source: workSource, category: selectedWorkCategory } };
+    const { id } = workFavorite;
+    if (window.confirm(exercise.confirm) && await library.change(id, template)) {
+      setWorkFavorite(previous => previous?.id === id ? { id, key: exerciseKey(template) } : previous);
+    }
+  };
+  const workOptions = <div className="quick-work-options">
+    <div role="group" aria-label={exercise.duration}>
+      {[15,30,45,60].map(value => <button type="button" key={value} aria-pressed={workDuration === value}
+        onClick={() => changeDuration(value)}>{value} min</button>)}
+    </div>
+    <span className="entry-field-label">{exercise.intensity} <span>· {exercise.optional}</span></span>
+    <div role="group" aria-label={exercise.intensity}>
+      {(['low','moderate','high'] as const).map(value => <button type="button" key={value} aria-pressed={workIntensity === value}
+        onClick={() => { changeWorkoutInput(); setWorkIntensity(workIntensity === value ? null : value); }}>{exercise[value]}</button>)}
+    </div>
+    <div className="quick-energy" aria-live="polite">
+      {reviewEnergy ? exercise.review : workCals === '' ? (reused || editingWorkoutId ? exercise.noEnergy : null) : <>
+        {reused && reference && !workEstimate && exercise.reference + ' · '}
+        {workSource === 'manual' || workSource === 'external' ?
+          <button type="button" title={exercise.external} aria-label={exercise.manualValue + ' ⇄ ' + exercise.external} aria-pressed={workSource === 'external'} onClick={() => {
+            reviseEstimate('workCalories');
+            setReference(false);
+            setWorkSource(workSource === 'external' ? 'manual' : 'external');
+          }}>{workSource === 'external' ? exercise.external : exercise.manualValue} ⇄</button> :
+          workSource === 'estimated' ? exercise.estimated : exercise.unknown}
+      </>}
+    </div>
+  </div>;
+
   const workEstimateControls = <div className="entry-ai-controls flex flex-col gap-1">
     <button type="button" disabled={estimating || estimationBlocked} onClick={() => void handleEstimateWorkout()}
       className="entry-ai-action min-h-11 self-start px-4 rounded-[var(--radius-control)] border border-[#f5a064]/50 text-[#b85b22] dark:text-[#f5a064] disabled:opacity-50">
@@ -1111,7 +1233,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
               {lookingUpBarcode ? <BarcodeMealEntry key={estimateContextKey} language={language} owner={profile.user_id || profile.id}
                 initialReview={barcodeReview} onBack={backFromBarcode} onReview={applyBarcodeReview} /> :
               <form onChangeCapture={() => { if (sourceTab === 'manual') markEntryChanged(); }} onSubmit={handleAddMeal} aria-busy={savingMeal || photoProcessing} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
-                <div ref={mealContent} className="entry-form-content entry-fields-grid entry-meal-fields">
+                <div ref={entryContent} className="entry-form-content entry-fields-grid entry-meal-fields">
                   <CaloriGlassSelector<MealTab> label={quick.source} className="quick-tabs"
                     options={(['manual','recent','favorites'] as const).map(value => ({ value, label: quick[value] }))}
                     value={sourceTab} onChange={value => {
@@ -1230,15 +1352,21 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
 
         {activeTab === 'entrenamiento' && (
             <EntryFormShell language={language} fitness dailyEditor liquidGlass dateContext={entryDate} title={entryText.addWorkout} onClose={closeEntry}>
-              <form onChangeCapture={markEntryChanged} onSubmit={handleAddWorkout} aria-busy={savingWorkout} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
-                <div className="entry-form-content entry-fields-grid entry-workout-fields">
+              <form onChangeCapture={() => { if (sourceTab === 'manual') markEntryChanged(); }} onSubmit={handleAddWorkout} aria-busy={savingWorkout} className="entry-form bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 p-4 rounded-xl flex flex-col gap-4 animate-in fade-in slide-in-from-top-2">
+                <div ref={entryContent} className="entry-form-content entry-fields-grid entry-workout-fields">
+                  <CaloriGlassSelector<MealTab> label={exercise.selector} className="quick-tabs"
+                    options={(['manual','recent','favorites'] as const).map(value => ({ value, label: exercise[value] }))}
+                    value={sourceTab} onChange={value => { if (!savingWorkout && !estimating) setSourceTab(value); }} />
+                  {sourceTab !== 'manual' ? <ExerciseLibrary key={sourceTab} language={language} tab={sourceTab}
+                    records={records ?? profile.records} today={today} favorites={library} pick={reuseExercise}
+                    manual={() => setSourceTab('manual')} /> : <>
                   <div className="entry-field entry-description entry-activity">
                     <label className="entry-field-label" htmlFor="add-workout-activity">{entryText.activity}</label>
                     <AutoResizeTextarea id="add-workout-activity"
                       required
                       inputMode="text"
                       placeholder={entryText.activityHint}
-                      value={workCategory && workActivity === workCategory ? workoutActivityLabel(language, workActivity) : workActivity} onChange={e => { reviseEstimate('workInput'); setWorkActivity(e.target.value); }}
+                      value={workCategory && workActivity === workCategory ? workoutActivityLabel(language, workActivity) : workActivity} onChange={e => { changeActivity(e.target.value); }}
                       className="flex-1 min-w-[150px] bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                     />
                   </div>
@@ -1250,7 +1378,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                         <input id="add-workout-duration"
                           required
                           type="number" inputMode="numeric" pattern="[0-9]*" min="1" placeholder={entryText.minutes}
-                          value={workDuration} onChange={e => { reviseEstimate('workInput'); setWorkDuration(Number(e.target.value)); }}
+                          value={workDuration} onChange={e => { changeDuration(e.target.value === '' ? '' : Number(e.target.value)); }}
                           className="w-24 flex-shrink-0 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                         />
                         <span className="entry-unit" aria-hidden="true">min</span></div>
@@ -1261,22 +1389,23 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                         <input id="add-workout-calories"
                           aria-describedby="add-workout-kcal" required
                           type="number" inputMode="numeric" pattern="[0-9]*" min="0" placeholder="Kcal"
-                          value={workCals} onChange={e => { reviseEstimate('workCalories'); setWorkCals(e.target.value === '' ? '' : Number(e.target.value)); }}
+                          value={workCals} onChange={e => { changeCalories(e.target.value); }}
                           className="w-24 flex-shrink-0 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                         />
                         <span id="add-workout-kcal" className="entry-unit">kcal</span>
                       </div>
                     </div>
                   </div>
+                  {workOptions}
                   {renderTimeField("add-workout-time", workTime, setWorkTime, true)}
                   {workEstimateControls}
-                  {selectedWorkCategory !== null && ['Correr', 'Natación', 'Caminata'].includes(selectedWorkCategory) && (<div className="entry-workout-metrics flex gap-4">
+                  {(workDistance || workPace || (selectedWorkCategory !== null && ['Correr', 'Natación', 'Caminata'].includes(selectedWorkCategory))) && (<div className="entry-workout-metrics flex gap-4">
                     <div className="entry-field entry-distance">
                       <label className="entry-field-label" htmlFor="add-workout-distance">{entryText.distance} <span className="sr-only">(km)</span></label>
                       <div className="entry-unit-control">
                         <input id="add-workout-distance"
                           type="text" inputMode="decimal" placeholder={entryText.optional}
-                          value={workDistance} onChange={e => setWorkDistance(e.target.value)}
+                          value={workDistance} onChange={e => { changeWorkoutInput(); setWorkDistance(e.target.value); }}
                           className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500 min-w-0"
                         />
                         <span className="entry-unit" aria-hidden="true">km</span>
@@ -1286,7 +1415,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                       <label className="entry-field-label" htmlFor="add-workout-pace">{entryText.pace}</label>
                       <input id="add-workout-pace"
                         type="text" placeholder={entryText.paceHint}
-                        value={workPace} onChange={e => setWorkPace(e.target.value)}
+                        value={workPace} onChange={e => { changeWorkoutInput(); setWorkPace(e.target.value); }}
                         className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500 min-w-0"
                       />
                     </div>
@@ -1296,17 +1425,24 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     <AutoResizeTextarea id="add-workout-notes"
                       placeholder={selectedWorkCategory === 'Gimnasio' ? entryText.routineHint : entryText.notesHint}
                       value={workDetails}
-                      onChange={e => { reviseEstimate('workInput'); setWorkDetails(e.target.value); }}
+                      onChange={e => { changeWorkoutInput(true); setWorkDetails(e.target.value); }}
                       className="flex-1 w-full bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500 min-w-[200px]"
                     />
                   </div>
 
+                  {workFavorite && <div className="quick-update">
+                    <button type="button" disabled={library.busy || savingWorkout || estimating || favoriteChanged}
+                      onClick={event => void updateExercise(event.currentTarget.form)}>{exercise.edit}</button>
+                    {favoriteChanged && !library.busy && <p role="alert">{exercise.stale}</p>}
+                    <ExerciseNotice favorites={library} language={language} />
+                  </div>}
+                  </>}
                 </div>
                 <div className="entry-form-footer">
                   <button type="button" className="entry-cancel" disabled={savingWorkout} onClick={closeEntry}>{entryText.cancel}</button>
-                  <button type="submit" disabled={savingWorkout} className="entry-save">
+                  {sourceTab === 'manual' && <button type="submit" disabled={savingWorkout} className="entry-save">
                     <Check weight="bold" /> {savingWorkout ? entryText.saving : entryText.saveWorkout}
-                  </button>
+                  </button>}
                 </div>
               </form>
             </EntryFormShell>
@@ -1513,8 +1649,8 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                         ? <ForkKnife size={17} aria-hidden="true" /> : <Barbell size={17} aria-hidden="true" />}
                     </span>
                     <span className="fitness-record-copy">
-                      <span className="daily-record-title">{meal ? item.name : workoutActivityLabel(language, item.activity)}</span>
-                      <span className="daily-record-meta">{item.time && `${formatHomeTime(language, item.time)} · `}{meal ? mealTypeLabel(language, item.type) : interpolate(recordCopy.workout, { duration: displayNumber(item.duration) })}</span>
+                      <span className="daily-record-title">{meal ? item.name : (workoutActivityLabel(language, item.activity) || '—')}</span>
+                      <span className="daily-record-meta">{item.time && `${formatHomeTime(language, item.time)} · `}{meal ? mealTypeLabel(language, item.type) : interpolate(recordCopy.workout, { duration: Number.isFinite(item.duration) ? displayNumber(item.duration) : '—' })}</span>
                     </span>
                     <span className="fitness-record-kcal">{meal ? '+' : '-'}{displayCalories(item.calories)} <small>kcal</small></span>
                     <CaretRight size={14} aria-hidden="true" />
@@ -1535,10 +1671,10 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
             <div className="record-detail-content entry-form-content">
               <div className="record-detail-heading">
                 <h4 className="record-detail-main">
-                  {detailModalItem._type === 'meal' ? detailModalItem.name : workoutActivityLabel(language, detailModalItem.activity)}
+                  {detailModalItem._type === 'meal' ? detailModalItem.name : (workoutActivityLabel(language, detailModalItem.activity) || '—')}
                 </h4>
                 <p className="record-detail-secondary">
-                  {detailModalItem._type === 'meal' ? mealTypeLabel(language, detailModalItem.type) : interpolate(recordCopy.workout, { duration: displayNumber(detailModalItem.duration) })}
+                  {detailModalItem._type === 'meal' ? mealTypeLabel(language, detailModalItem.type) : interpolate(recordCopy.workout, { duration: Number.isFinite(detailModalItem.duration) ? displayNumber(detailModalItem.duration) : '—' })}
                   {detailModalItem.time && ` · ${interpolate(recordCopy.detailTime, { time: formatHomeTime(language, detailModalItem.time) })}`}
                 </p>
               </div>
@@ -1560,6 +1696,20 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 <FavoriteStar language={language} favorites={favorites} template={templateOf(liveDetailItem)} />
                 <FavoriteNotice language={language} favorites={favorites} />
               </div>}
+              {liveDetailItem?._type === 'workout' && <>
+                <p className="quick-notice">
+                  {liveDetailItem.workoutMeta?.intensity && exercise[liveDetailItem.workoutMeta.intensity] + ' · '}
+                  {liveDetailItem.calories == null ? exercise.noEnergy : !liveDetailItem.workoutMeta?.source ? exercise.unknown :
+                    liveDetailItem.workoutMeta.source === 'manual' ? exercise.manualValue : exercise[liveDetailItem.workoutMeta.source]}
+                </p>
+                <div className="quick-detail">
+                  <button type="button" disabled={deleting} onClick={() => reuseExercise(exerciseTemplate(liveDetailItem), undefined, true)}>
+                    {exercise.repeat}
+                  </button>
+                  <ExerciseStar language={language} favorites={library} template={exerciseTemplate(liveDetailItem)} />
+                  <ExerciseNotice language={language} favorites={library} />
+                </div>
+              </>}
               {detailModalItem.details && <p className="record-detail-details">{detailModalItem.details}</p>}
 
               {detailModalItem._type === 'workout' && (detailModalItem.distance || detailModalItem.pace) &&
@@ -1712,7 +1862,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 <AutoResizeTextarea id="edit-workout-activity"
                   required
                   placeholder={entryText.activityHint}
-                  value={workCategory && workActivity === workCategory ? workoutActivityLabel(language, workActivity) : workActivity} onChange={e => { reviseEstimate('workInput'); setWorkActivity(e.target.value); }}
+                  value={workCategory && workActivity === workCategory ? workoutActivityLabel(language, workActivity) : workActivity} onChange={e => { changeActivity(e.target.value); }}
                   className="flex-1 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                 />
               </div>
@@ -1724,7 +1874,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     <input id="edit-workout-duration"
                       required
                       type="number" inputMode="numeric" pattern="[0-9]*" min="0" placeholder={entryText.minutes}
-                      value={workDuration} onChange={e => { reviseEstimate('workInput'); setWorkDuration(Number(e.target.value)); }}
+                      value={workDuration} onChange={e => { changeDuration(e.target.value === '' ? '' : Number(e.target.value)); }}
                       className="w-24 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                     />
                     <span className="entry-unit" aria-hidden="true">min</span></div>
@@ -1735,13 +1885,14 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                     <input id="edit-workout-calories"
                       aria-describedby="edit-workout-kcal" required
                       type="number" inputMode="numeric" pattern="[0-9]*" min="0" placeholder="Kcal"
-                      value={workCals} onChange={e => { reviseEstimate('workCalories'); setWorkCals(e.target.value === '' ? '' : Number(e.target.value)); }}
+                      value={workCals} onChange={e => { changeCalories(e.target.value); }}
                       className="w-24 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                     />
                     <span id="edit-workout-kcal" className="entry-unit">kcal</span>
                   </div>
                 </div>
               </div>
+              {workOptions}
               {renderTimeField("edit-workout-time", workTime, setWorkTime)}
               {workEstimateControls}
               <div className="entry-workout-metrics flex gap-4">
@@ -1750,7 +1901,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   <div className="entry-unit-control">
                     <input id="edit-workout-distance"
                       type="text" inputMode="decimal" placeholder={entryText.optional}
-                      value={workDistance} onChange={e => setWorkDistance(e.target.value)}
+                      value={workDistance} onChange={e => { changeWorkoutInput(); setWorkDistance(e.target.value); }}
                       className="flex-1 max-md:min-w-0 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                     />
                     <span className="entry-unit" aria-hidden="true">km</span>
@@ -1760,7 +1911,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                   <label className="entry-field-label" htmlFor="edit-workout-pace">{entryText.pace}</label>
                   <input id="edit-workout-pace"
                     type="text" placeholder={entryText.paceEditHint}
-                    value={workPace} onChange={e => setWorkPace(e.target.value)}
+                    value={workPace} onChange={e => { changeWorkoutInput(); setWorkPace(e.target.value); }}
                     className="flex-1 max-md:min-w-0 bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                   />
                 </div>
@@ -1769,7 +1920,7 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
                 <label className="entry-field-label" htmlFor="edit-workout-notes">{selectedWorkCategory === 'Gimnasio' ? entryText.routine : entryText.notes} <span>· {entryText.optional}</span></label>
                 <AutoResizeTextarea id="edit-workout-notes"
                   placeholder={selectedWorkCategory === 'Gimnasio' ? entryText.routineHint : entryText.notesHint}
-                  value={workDetails} onChange={e => { reviseEstimate('workInput'); setWorkDetails(e.target.value); }}
+                  value={workDetails} onChange={e => { changeWorkoutInput(true); setWorkDetails(e.target.value); }}
                   className="flex-[2] bg-slate-100 text-slate-900 dark:bg-[#0d1117] dark:text-white border border-slate-200 dark:border-gray-800 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-orange-500"
                 />
               </div>

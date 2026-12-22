@@ -1,0 +1,18 @@
+.quick-work-options { grid-column: 1 / -1; min-width: 0; display: grid; gap: 5px; color: var(--fit-ink); }
+.quick-work-options [role=group] { display: flex; gap: 4px; }
+.quick-work-options button {
+  min-width: 44px;
+  min-height: 44px;
+  flex: 1;
+  font-size: clamp(12px, 3.4vw, 14px);
+  border-radius: var(--shape-capsule);
+  border: 1px solid var(--home-glass-control-edge, var(--fit-control-line));
+  box-shadow: var(--entry-glass-control-shadow);
+  background: var(--fit-surface);
+  font-weight: 600;
+}
+.quick-work-options button[aria-pressed=true] { background: var(--fit-orange); color: var(--fit-on-orange); border-color: var(--fit-accent); }
+.quick-energy { font-size: .8125rem; line-height: 1.35; color: var(--fit-quiet); }
+.quick-energy:empty { display: none; }
+.quick-energy button { padding-inline: 12px; }
+.quick-work-options button:focus-visible { outline: 2px solid var(--fit-accent); outline-offset: 1px; }

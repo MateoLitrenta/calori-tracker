@@ -1,6 +1,10 @@
 # Estado actual de Calori
 
-## UX.2B · Registro rápido en revisión local
+## UX.2C · Ejercicios en revisión local
+
+Continuar en `codex/ux2c-quick-exercises` sobre [#179](https://github.com/MateoLitrenta/calori-tracker/pull/179) en `cb1b92b1a88945231c98af10a790c7dadad21b8a`. La Preview privada y Staging permanecen en UX.2B.1, con favoritas de comidas ya instaladas. UX.2C requiere [SQL independiente todavía pendiente](../supabase/proposals/ux2c/001_quick_exercises.sql) antes de distribuir el cliente. [Flujo, gasto energético, pruebas y reversión](ux2c.md). Sin despliegue automático de la rama.
+
+## UX.2B · Registro rápido de comidas (histórico)
 
 Continuar en `codex/ux2b-quick-meals`, sobre [#178](https://github.com/MateoLitrenta/calori-tracker/pull/178) aprobado en `95835922eef10d5ff518f7a429c0ecd1a81620e3`. [Flujos, aislamiento, validación, recuperación y continuidad Mac/Windows](ux2b.md). Favoritas requiere autorización independiente para instalar la propuesta SQL en Staging. Conservar la Preview privada en UX.2A. Sin merge ni inicio de UX.2C.
 

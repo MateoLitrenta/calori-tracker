@@ -15,7 +15,14 @@ export interface MealEntry extends MealMacros {
   photo_path?: string | null;
 }
 
+export interface WorkoutMeta {
+  intensity: 'low' | 'moderate' | 'high' | null;
+  source: 'manual' | 'external' | 'estimated' | null;
+  category: 'Gimnasio' | 'Fútbol' | 'Correr' | 'Natación' | 'Caminata' | null;
+}
+
 export interface WorkoutEntry {
+  workoutMeta?: WorkoutMeta;
   /** Confirmed subset of this day's step counter. Never inferred from activity or duration. */
   includedSteps?: number;
   id: string;

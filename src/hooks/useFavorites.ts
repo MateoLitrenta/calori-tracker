@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { templateKey, type FavoriteRequest, type Favorites, type Template } from '../lib/quickMeals.ts';
+import { templateKey, type FavoriteRequest } from '../lib/quickMeals.ts';
 
 // DailyPanel is keyed by authenticated owner. Ignore late responses even on
 // close/reopen. A failed mutation is reconciled by reading, never replayed.
 export function useFavorites(owner: string | undefined, request: FavoriteRequest | undefined, open: boolean) {
+  return useFavoriteCollection(owner, request, open, templateKey);
+}
+
+type Library<T> = { revision: number; items: { id: string; template: T }[] };
+export type LibraryRequest<T> = (owner: string, change?: { expected: number; id?: string; template?: T }) => Promise<Library<T>>;
+
+export function useFavoriteCollection<T>(owner: string | undefined, request: LibraryRequest<T> | undefined,
+  open: boolean, key: (template: T) => string) {
   const gate = useRef({ sequence: 0, pending: false });
-  const [state, setState] = useState<{ data?: Favorites; status: 'loading' | 'error' | 'ready' | 'saving' | 'saved' }>({ status: 'loading' });
+  const [state, setState] = useState<{ data?: Library<T>; status: 'loading' | 'error' | 'ready' | 'saving' | 'saved' }>({ status: 'loading' });
   const refresh = useCallback(async () => {
     if (!owner || !request || gate.current.pending) return;
     const token = ++gate.current.sequence;
@@ -31,8 +39,8 @@ export function useFavorites(owner: string | undefined, request: FavoriteRequest
       active.pending = false;
     };
   }, [open, owner, request, refresh, gate]);
-  const index = useMemo(() => new Map(state.data?.items.map(item => [templateKey(item.template), item])), [state.data]);
-  const change = async (id?: string, template?: Template) => {
+  const index = useMemo(() => new Map(state.data?.items.map(item => [key(item.template), item])), [key, state.data]);
+  const change = async (id?: string, template?: T) => {
     if (!request || !owner || !state.data || gate.current.pending) return;
     gate.current.pending = true;
     const token = ++gate.current.sequence;

@@ -196,6 +196,8 @@ test('workout choices and distance drafts survive locale changes without transla
   await view.language('en');
   await view.fill('edit-workout-activity', 'Sendero de la sierra / Trail');
   await view.fill('edit-workout-distance', '8.75');
+  assert.equal(document.getElementById('edit-workout-calories').value, '');
+  await view.fill('edit-workout-calories', '430');
   await view.submit();
   assert.deepEqual(view.record().workouts.map(w => [w.id, w.activity, w.distance]), [[saved.id, 'Sendero de la sierra / Trail', 8.75]]);
 });
@@ -413,6 +415,8 @@ test('add workout uses the shared multiline textarea, preserves long activity/no
   const edit = document.getElementById('edit-workout-activity');
   assert.equal(edit.tagName, 'TEXTAREA'); assert.equal(edit.value, content);
   await view.fill('edit-workout-activity', 'Corto'); assert.equal(edit.value, 'Corto');
+  assert.equal(document.getElementById('edit-workout-calories').value, '');
+  await view.fill('edit-workout-calories', '485');
   await view.submit();
   assert.equal(view.saves.length, 2); assert.equal(view.record().workouts.length, 1);
   assert.equal(view.record().workouts[0].id, saved.id); assert.equal(view.record().workouts[0].activity, 'Corto');
@@ -815,3 +819,82 @@ for (const change of ['description', 'photo', 'draft', 'date', 'account']) {
     assert.equal(view.requests.length, 1);
   });
 }
+
+test('quick exercises · manual zero, external source, draft and optional intensity', async t => {
+  const view = await mount(t);
+  await view.open();
+  await view.fill('add-workout-activity','Yoga');
+  for (const minutes of [15,30,45,60]) {
+    await view.click(view.button(minutes + ' min'));
+    assert.equal(document.querySelector('#add-workout-duration').value, String(minutes));
+  }
+  await view.fill('add-workout-duration','37');
+  await view.click(view.button('Moderada'));
+  await view.click(view.button('Moderada'));
+  await view.fill('add-workout-calories','0');
+  await view.click(document.querySelector('.quick-energy button'));
+  for (const index of [1,2,0]) await view.click(document.querySelectorAll('.quick-tabs button')[index]);
+  assert.equal(document.querySelector('#add-workout-duration').value,'37');
+  await view.submit();
+  const [w] = view.record().workouts;
+  assert.equal(w.calories,0);
+  assert.deepEqual(w.workoutMeta,{category:null,source:'external',intensity:null});
+  assert.equal(view.requests.length,0);
+});
+
+test('quick exercises · simulated estimate invalidated and explicit manual override tracked', async t => {
+  const view = await mount(t);
+  await view.open();
+  await view.click(view.button('Fútbol'));
+  await view.click(view.button('45 min'));
+  await view.click(view.button('Suave'));
+  await view.estimate();
+  assert.match(view.requests[0].input.details,/Suave/);
+  await view.click(view.button('Alta'));
+  assert.equal(document.querySelector('#add-workout-calories').value,'');
+  await view.submit();
+  assert.equal(view.saves.length,0);
+  await view.estimate();
+  await view.submit();
+  assert.equal(view.record().workouts[0].workoutMeta.source,'estimated');
+  await view.edit();
+  await view.fill('edit-workout-notes','Cambió la rutina');
+  assert.equal(document.querySelector('#edit-workout-calories').value,'');
+  await view.fill('edit-workout-calories','243');
+  await view.submit();
+  assert.equal(view.record().workouts[0].workoutMeta.source,'manual');
+  assert.equal(view.requests.length,2);
+});
+
+test('quick exercises · a repeat proposes a new identity, without notes, steps, automatic write or AI', async t => {
+  const source = { id:'historical', activity:'Remo', duration:40, calories:245, time:'09:24', includedSteps:500,
+    muscles:[], details:'private', workoutMeta:{category:null,source:'estimated',intensity:'moderate'} };
+  const view = await mount(t, { record:{ ...emptyRecord(), workouts:[source] } });
+  await view.click(document.querySelector('.daily-record-open'));
+  await view.click(view.button('Repetir ejercicio'));
+  assert.equal(view.saves.length,0);
+  assert.equal(document.querySelector('#add-workout-calories').value,'245');
+  assert.equal(document.querySelector('#add-workout-notes').value,'');
+  await view.click(view.button('60 min'));
+  assert.equal(document.querySelector('#add-workout-calories').value,'');
+  await view.fill('add-workout-calories','270');
+  await view.submit();
+  const [original,copy] = view.record().workouts;
+  assert.deepEqual(original,source);
+  assert.notEqual(copy.id,source.id);
+  assert.equal(copy.includedSteps,undefined);
+  assert.equal(copy.duration,60);
+  assert.deepEqual(copy.workoutMeta,{...source.workoutMeta,source:'manual'});
+  assert.equal(view.requests.length,0);
+  assert.equal(view.saves.length,1);
+});
+
+test('quick exercises · incomplete legacy row needs review and keeps unknown values blank', async t => {
+  const view = await mount(t,{record:{...emptyRecord(),workouts:[{id:'legacy',activity:null,duration:null,calories:null}]}});
+  await view.click(document.querySelector('.daily-record-open'));
+  assert.equal(document.querySelector('.quick-star').disabled,true);
+  await view.click(document.querySelector('.record-detail-edit'));
+  for (const key of ['activity','duration','calories']) assert.equal(document.getElementById('edit-workout-'+key).value,'');
+  await view.submit();
+  assert.equal(view.saves.length,0);
+});

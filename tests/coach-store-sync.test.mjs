@@ -60,7 +60,7 @@ const boundaries = {
   } };`,
   'lib/db.ts': [
     `export { intentHasMealMacros, mealMacrosUnavailableMessage, RecordPersistenceError } from ${JSON.stringify(recordIntentDbUrl)};`,
-    ...['mealFavorites', 'fetchUserData', 'ensureDailyLog', 'syncAddMeal', 'syncAddWorkout', 'fetchDailyLog',
+    ...['mealFavorites', 'workoutFavorites', 'fetchUserData', 'ensureDailyLog', 'syncAddMeal', 'syncAddWorkout', 'fetchDailyLog',
       'syncDeleteMeal', 'syncDeleteWorkout', 'syncUpdateMeal', 'syncUpdateWorkout', 'syncProfile',
       'syncAvatarPath', 'completeOnboarding', 'deleteUserRecords', 'createRecordIntent', 'createResetIntent',
       'commitRecordIntent', 'fetchRecordSnapshot'].map(name =>
@@ -1773,6 +1773,8 @@ test('goals follow shared Home workout add/edit/delete and step changes across n
   await act(() => state.document.querySelector('.daily-record-open').click());
   await act(() => state.document.querySelector('.record-detail-edit').click());
   await inputValue(state, '#edit-workout-duration', '40');
+  assert.equal(state.document.querySelector('#edit-workout-calories').value, '');
+  await inputValue(state, '#edit-workout-calories', '315');
   await act(async () => { state.document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await turn(); });
   assert.equal(state.persisted.workouts[0].duration, 40);
   await click(state, 'Coach'); assert.match(state.document.querySelector('.coach-goal-card').textContent, /1\/3/);
