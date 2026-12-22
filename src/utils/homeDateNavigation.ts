@@ -10,9 +10,9 @@ export interface HomePresentationState {
 // Match the existing Historial 2.1 range. Dates remain local calendar dates,
 // never instants parsed through Date's UTC-only YYYY-MM-DD constructor.
 export const homeDateBounds = (today: string) => ({ min: `${parseISO(today).getFullYear() - 1}-01-01`, max: today });
-export function isHomeDate(value: unknown, today: string): value is string {
+export function isHomeDate(value: unknown, today: string, min = homeDateBounds(today).min): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = parseISO(value), { min, max } = homeDateBounds(today);
+  const date = parseISO(value), max = today;
   return isValid(date) && formatDateStr(date) === value && value >= min && value <= max;
 }
 export const homeWeek = (date: string) => {
@@ -30,8 +30,8 @@ export function homeMonth(date: string): string[][] {
     weeks.push(Array.from({ length: 7 }, (_, index) => formatDateStr(addDays(current, index))));
   return weeks;
 }
-export function moveHomeMonth(date: string, months: number, today: string): string {
-  const next = formatDateStr(addMonths(parseISO(date), months)), { min, max } = homeDateBounds(today);
+export function moveHomeMonth(date: string, months: number, today: string, min = homeDateBounds(today).min): string {
+  const next = formatDateStr(addMonths(parseISO(date), months)), max = today;
   return next < min ? min : next > max ? max : next;
 }
 export function normalizeHomePresentation(value: unknown, today: string): HomePresentationState {

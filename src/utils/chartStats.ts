@@ -1,6 +1,7 @@
 import type { DailyRecordsMap, UserProfile } from '../types/index.ts';
-import { effectiveWorkouts, aggregateEnergy, createWeightResolver, formatDateStr, getWorkoutCalories, hasEnergyData } from './helpers.ts';
-import { calculateDailyExpenditure, getCaloriesIngested } from './helpers.ts';
+import { effectiveWorkouts, aggregateEnergy, createWeightResolver, formatDateStr, hasEnergyData } from './helpers.ts';
+import { dailyEnergy, getCaloriesIngested } from './helpers.ts';
+import { hasChartRecord } from './chartDates.ts';
 import { periodMetrics, targetsOn } from './personalTargets.ts';
 import { calculateMealStats } from './mealStats.ts';
 import { summarizeMealMacroDays } from '../lib/mealMacros.ts';
@@ -66,27 +67,31 @@ function summarize(records: DailyRecordsMap, dates: string[], profile: UserProfi
   const mealDates = energyDates.filter(date => records[date].meals.length > 0);
   const stepDates = energyDates.filter(date => records[date].steps > 0);
   const meals = aggregateEnergy(records, mealDates, profile, today, weightAt);
-  const allExpenditure = energyDates.reduce((total,date) =>
-    total + calculateDailyExpenditure(profile, records[date], weightAt(date)), 0);
+  const energy = energyDates.map(date => dailyEnergy(profile, records[date], date, weightAt(date)));
+  const valid = energy.every(day => day.activityValid && Number.isFinite(day.expenditure));
   const workoutCount = energyDates.reduce((sum, date) => sum + effectiveWorkouts(records[date]).length, 0);
   return {
     consumed: meals.days ? Math.round(meals.consumed / meals.days) : null,
     expenditure: meals.days ? Math.round(meals.expenditure / meals.days) : null,
-    energyExpenditure: energyDates.length ? Math.round(allExpenditure / energyDates.length) : null,
+    energyExpenditure: valid && energy.length
+      ? Math.round(energy.reduce((sum, day) => sum + day.expenditure, 0) / energy.length) : null,
     balance: meals.averageBalance,
     mealDays: meals.days,
     energyDays: energyDates.length,
     stepDays: stepDates.length,
     steps: stepDates.length
       ? Math.round(stepDates.reduce((sum, date) => sum + records[date].steps, 0) / stepDates.length) : null,
-    workoutCalories: workoutCount
-      ? Math.round(energyDates.reduce((sum, date) => sum + getWorkoutCalories(records[date]), 0)) : null,
+    workoutCalories: valid && workoutCount
+      ? Math.round(energy.reduce((sum, day) => sum + day.workouts, 0)) : null,
     workoutCount,
   };
 }
 
-export function buildChartStats(profile: UserProfile, period: ChartPeriod, today = formatDateStr(new Date())) {
-  const reference = new Date(`${today}T00:00:00Z`);
+export function buildChartStats(profile: UserProfile, period: ChartPeriod, today = formatDateStr(new Date()),
+  selected = today) {
+  // The cursor chooses the calendar page. Only the local clock can cut a page short.
+  const referenceDate = selected > today ? today : selected;
+  const reference = new Date(`${referenceDate}T00:00:00Z`);
   const { start, end } = periodRange(period, reference);
   const dates = rangeDates(start, end);
   const weightAt = createWeightResolver(profile);
@@ -126,14 +131,18 @@ export function buildChartStats(profile: UserProfile, period: ChartPeriod, today
   const periodRecords = Object.fromEntries(dates.filter(date => date <= today && profile.records[date])
     .map(date => [date, profile.records[date]]));
   const elapsed = dates.filter(d => d <= today);
-  const observations = periodMetrics(elapsed.map(date => {
+  const cutoff = elapsed.at(-1)!;
+  const observed = elapsed.filter(day => hasChartRecord(profile.records[day]));
+  const measurements = observed.filter(day => (profile.records[day]?.weight ?? 0) > 0);
+  const observations = periodMetrics(observed.map(date => {
     const row = profile.records[date];
     return {date, weight:row?.weight ?? null, water:row?.water ?? 0, steps:row?.steps ?? 0,
       calories:row?.meals.length ? getCaloriesIngested(row) : null,
       mealCount:row?.meals.length ?? 0, workoutCount:effectiveWorkouts(row).length};
   }),elapsed);
-  return { start: dateStr(start), end: dateStr(end), buckets, summary, comparison, observations,
-    targets:profile.targetStatus && profile.targetStatus !== 'ready' ? {} : targetsOn(profile.targetHistory,today),
+  return { start: dateStr(start), end: dateStr(end), today, referenceDate, cutoff,
+    lastRecorded: observed.at(-1), lastMeasurement: measurements.at(-1), buckets, summary, comparison, observations,
+    targets:profile.targetStatus && profile.targetStatus !== 'ready' ? {} : targetsOn(profile.targetHistory, cutoff),
     previousStart: dateStr(previousRange.start), previousEnd: dateStr(previousRange.end), previousSummary: previous,
-    currentStreak: calculateMealStats(periodRecords, today).currentStreak };
+    currentStreak: calculateMealStats(periodRecords, cutoff).currentStreak };
 }

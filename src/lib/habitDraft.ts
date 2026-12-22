@@ -70,6 +70,17 @@ export class HabitDraftController {
       failure: draft?.failure, confirmation: draft?.confirmation };
   }
 
+  // A read-only snapshot for Insights, including drafts for days with no saved row.
+  rangeState(start: string, end: string) {
+    let pending = false;
+    for (const [day, draft] of this.drafts) {
+      if (day < start || day > end || !draft.dirty.size) continue;
+      if (draft.status === 'conflict' || draft.status === 'unconfirmed') return 'review';
+      pending = true;
+    }
+    return pending ? 'pending' : 'confirmed';
+  }
+
   begin(date: string) {
     const previous = this.drafts.get(date);
     if (this.disposed || (previous && previous.status !== 'saved')) return;

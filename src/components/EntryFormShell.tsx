@@ -9,6 +9,7 @@ interface EntryFormShellProps {
   onClose: () => void;
   children: ReactNode;
   desktopModal?: boolean;
+  dismissOnBackdrop?: boolean;
   dailyEditor?: boolean;
   closeLabel?: string;
   language?: Language;
@@ -46,7 +47,7 @@ function focusedBounds(field: HTMLElement) {
   return { top, bottom: top + height };
 }
 
-export default function EntryFormShell({ title, onClose, children, dailyEditor = false, desktopModal = dailyEditor, language = 'es', closeLabel = recordsCopy[language].entry.close, fitness = false, liquidGlass = false, dateContext, restoreFocusTo }: EntryFormShellProps) {
+export default function EntryFormShell({ title, onClose, children, dismissOnBackdrop, dailyEditor = false, desktopModal = dailyEditor, language = 'es', closeLabel = recordsCopy[language].entry.close, fitness = false, liquidGlass = false, dateContext, restoreFocusTo }: EntryFormShellProps) {
   const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -208,7 +209,8 @@ export default function EntryFormShell({ title, onClose, children, dailyEditor =
 
   const desktopBackdrop = 'fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in';
   const desktopPanel = 'entry-desktop-modal bg-white dark:bg-[#161b22] border border-slate-200 dark:border-gray-800 w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl shadow-xl flex flex-col animate-in zoom-in-95 duration-200';
-  const dialog = <div className={mobile ? 'entry-sheet-backdrop' : desktopBackdrop}>
+  const dialog = <div className={mobile ? 'entry-sheet-backdrop' : desktopBackdrop}
+    onClick={dismissOnBackdrop ? event => { if (event.target === event.currentTarget) onClose(); } : undefined}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
       data-fitness={(!mobile && fitness) || undefined} data-entry-glass={liquidGlass || undefined} className={mobile ? 'entry-bottom-sheet' : desktopPanel}>
       {mobile && <span className="entry-sheet-handle" aria-hidden="true" />}

@@ -8,18 +8,20 @@ import ts from 'typescript';
 const stub = code => `data:text/javascript,${encodeURIComponent(code)}`;
 globalThis.__chartsHarness = { profile: null, period: 'Semana' };
 const imports = {
-  react: stub(`import { useCallback, useEffect, useId, useMemo, useRef, useLayoutEffect } from ${JSON.stringify(import.meta.resolve('react'))};
+  react: stub(`import { useCallback, useEffect, useId, useMemo, useRef, useLayoutEffect, useSyncExternalStore } from ${JSON.stringify(import.meta.resolve('react'))};
     export const useState = initial => {
       const harness = globalThis.__chartsHarness;
       const value = typeof initial === 'function' ? initial() : initial;
       if (value && typeof value === 'object' && 'period' in value) return [{
+        reference: value.reference,
         period: harness.period ?? value.period,
         bucket: harness.selectedBucket === undefined ? value.bucket : harness.selectedBucket,
       }, next => { harness.period = next.period; harness.selectedBucket = next.bucket; }];
+      if (initial === null) return [null, () => {}];
       const field = initial === false ? 'plotOverflows' : 'period';
       return [harness[field] ?? initial, next => { harness[field] = typeof next === 'function' ? next(harness[field]) : next; }];
     };
-    export { useCallback, useEffect, useId, useMemo, useRef, useLayoutEffect };`),
+    export { useCallback, useEffect, useId, useMemo, useRef, useLayoutEffect, useSyncExternalStore };`),
   '../lib/bottomNavDrag': new URL('../src/lib/bottomNavDrag.ts', import.meta.url).href,
   '../i18n/languageContext.ts': stub('export const useLanguage = () => ({ language: globalThis.__chartsHarness.language ?? "es" });'),
   '../hooks/useAppStore': stub(`export const useAppStore = () => ({
@@ -52,6 +54,9 @@ const loadModule = async path => import(await moduleURL(path));
 imports['./SelectionIndicator'] = await moduleURL('../src/components/SelectionIndicator.tsx');
 imports['./CaloriGlassLens'] = stub('export default () => null;');
 imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlassSelector.tsx');
+imports['./EntryFormShell'] = stub('export default ({children}) => children;');
+imports['./HomeDatePicker'] = stub('export default () => null;');
+imports['./ChartNavigator'] = await moduleURL('../src/components/ChartNavigator.tsx');
 imports['./MealMacroTrend'] = await moduleURL('../src/components/MealMacroTrend.tsx');
 const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 
@@ -171,7 +176,7 @@ test('visible KPIs share meal coverage in each period and broad expenditure is s
   ]);
   assert.match(text(month.tree), /Gasto en todos los días con datos1\.945 kcal\/día · 4 días con datos energéticos/);
   assert.equal(nodes(month.tree, element => element.props.role === 'listitem').length, 5);
-  assert.match(month.html, /1 sep – 30 sep 2026/);
+  assert.match(month.html, /Elegir mes · Septiembre (?:de )?2026/);
 
   const year = render(records, 'Año');
   assert.equal(nodes(year.tree, element => element.props.role === 'listitem').length, 12);
@@ -313,7 +318,7 @@ test('only activation opens the detail while each focusable bar names its exact 
   assert.equal(nodes(active[0], element => 'data-glass-highlight' in element.props).length, 1);
   const energy = nodes(year.tree, element => element.props.className === 'charts-panel charts-energy')[0];
   assert.equal(energy.key, null);
-  assert.equal(nodes(energy, element => element.props.className === 'charts-plot-scroll')[0].key, 'plot-Año');
+  assert.equal(nodes(energy, element => element.props.className === 'charts-plot-scroll')[0].key, 'plot-Año-2026-01-01');
   const summary = nodes(year.tree, element => element.props.className === 'charts-panel charts-summary')[0];
   assert.equal(summary.key, null); // Keep native methodology disclosure mounted across periods.
   assert.equal(nodes(summary, element => element.type === 'details').length, 1);
@@ -483,8 +488,8 @@ for (const [calories, balance, label, tone] of [
   });
 }
 
-test('no meals yields an honest insight for empty, steps-only and workout-only periods', () => {
-  for (const records of [{}, { '2026-09-30': record('2026-09-30', { steps: 7000 }) },
+test('no meals yields an honest insight for water-only, steps-only and workout-only periods', () => {
+  for (const records of [{ '2026-09-30': record('2026-09-30', { water: 300 }) }, { '2026-09-30': record('2026-09-30', { steps: 7000 }) },
     { '2026-09-30': record('2026-09-30', { workouts: [workout(300)] }) }]) {
     const { tree } = render(records);
     const insight = nodes(tree, element => element.props.className === 'charts-insight')[0];
@@ -811,4 +816,30 @@ test('chart selection adjusts only clipped edges relative to the viewport, inclu
   plot.clientWidth = 700;
   revealChartBar(plot, { getBoundingClientRect: () => ({ left: 61.5, right: 113.5 }) });
   assert.equal(plot.scrollLeft, 398);
+});
+
+test('empty current week skips technical rows, offers a dated jump and restores that reference', () => {
+  let value;
+  const selection = { read: () => value, save: next => { value = next; } };
+  const open = records => render(records, undefined, null, today, 'es', selection);
+  const rows = { [today]: record(today), '2026-08-18': record('2026-08-18', { weight: 72 }) };
+  const current = open(rows);
+  assert.match(current.html, /Esta semana todavía no tenés registros/);
+  assert.doesNotMatch(current.html, /charts-summary-balance/);
+  const jump = nodes(current.tree, node => node.type === 'button' && text(node).includes('Ver último registro'))[0];
+  assert.match(text(jump), /18 ago 2026/);
+  jump.props.onClick();
+  assert.deepEqual(value, { period: 'Semana', bucket: null, reference: '2026-08-18' });
+  const past = open(rows);
+  assert.match(past.html, /17 ago – 23 ago 2026/);
+  assert.match(past.html, /Peso · 72 kg/);
+  assert.ok(past.html.indexOf('charts-observations') < past.html.indexOf('charts-summary-balance'));
+  value.reference = '2026-08-26';
+  assert.match(open(rows).html, /No hay registros para este período/);
+});
+
+test('empty states separate a new owner from a week with recent records', () => {
+  assert.match(render({}).html, /Cuando registres tus comidas y actividad/);
+  assert.match(render({ '2026-09-27': record('2026-09-27', { steps: 1 }) }).html, /Ver semana anterior/);
+  assert.match(render({}, 'Semana', null, today, 'en').html, /Log meals and activity/);
 });
