@@ -1,8 +1,12 @@
 # Estado actual de Calori
 
+## UX.4B.1 · Borradores y pausas deportivas
+
+Continuar en el [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187), rama `codex/ux4b-preferences`. La versión visual aprobada de UX.4B se conserva en `3d1fe34ec49a62df473ef5df6017772644271854`. UX.4B.1 permite conciliar ediciones de categorías diferentes y revisar conflictos. Durante una pausa conserva únicamente deportes confirmados. [Guía y laboratorio Mac/Windows](ux4b.md) · [Contrato y recuperación de la propuesta SQL](ux4b-sql.md). Pasaron los ensayos descartables y las regresiones locales. Verificar Actions en el SHA de la rama. Pendiente de revisión personal. Sin instalación remota. La Preview continúa en UX.4A.2.
+
 ## UX.4B · Preferencias editables en laboratorio
 
-Rama `codex/ux4b-preferences` sobre el [Draft #186](https://github.com/MateoLitrenta/calori-tracker/pull/186) aprobado en `b9979b7ce0f41999309fc6e0a4b263b5ea71c707`. [Arquitectura, pruebas y continuidad Mac/Windows](ux4b.md) y [propuesta SQL incremental con reversión](ux4b-sql.md). Lectura y guardado por categoría para cuentas nuevas y anteriores al onboarding. El candidato requiere revisión personal. No hay instalación remota ni despliegue de UX.4B.
+Base del [Draft #186](https://github.com/MateoLitrenta/calori-tracker/pull/186) en `b9979b7ce0f41999309fc6e0a4b263b5ea71c707`. UX.4B incorporó la consulta y edición de cinco categorías para cuentas nuevas y anteriores al onboarding. Aprobada visualmente. Para trabajar sobre preferencias usar la revisión UX.4B.1 indicada arriba.
 
 ## UX.4A.2 · Preview privada vigente
 

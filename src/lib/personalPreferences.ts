@@ -15,13 +15,16 @@ export type Preferences = {
 export type PreferenceCommand = { op: 'read' } |
   { op: 'save'; category: Category; value: Preferences; revision: number };
 type Result = 'saved' | 'conflict' | 'error';
+type CategoryRevisions = Partial<Record<Category, number>>;
+type SharedState = { values: Preferences; revision: number; pausedSports?: string[] };
+type PreferenceState = SharedState & { categoryRevisions: CategoryRevisions };
+type EditBase = SharedState & { category: Category; categoryRevision: number; session: symbol };
 export type PreferenceResource = {
-  values: Preferences;
-  revision: number;
+  session: symbol;
   status: 'loading' | 'ready' | 'error';
   reload: () => Promise<void>;
-  save: (category: Category, value: Preferences, revision: number) => Promise<Result>;
-};
+  save: (category: Category, value: Preferences, origin: number | EditBase) => Promise<Result>;
+} & PreferenceState;
 
 const categories = Object.keys(fields) as Category[];
 const multi = new Set(['sports', 'extras', 'barriers', 'coach']);
@@ -55,12 +58,30 @@ export function samePreferences(a: Preferences, b: Preferences) {
   return categories.every(k => JSON.stringify(categoryValue(k, a)) === JSON.stringify(categoryValue(k, b)));
 }
 
-type Snapshot = { revision: number; values: Preferences; conflict: boolean };
+// Keep the editor's original category independent of subsequent focus/online reads.
+export function editBase(category: Category, state: PreferenceResource): EditBase {
+  return {
+    category, session: state.session, revision: state.revision, categoryRevision: state.categoryRevisions[category] ?? 0,
+    values: categoryValue(category, state.values),
+    pausedSports: category === 'training' ? state.pausedSports?.slice() : undefined,
+  };
+}
+
+export function categoryUnchanged(base: EditBase, state: PreferenceState) {
+  // Even a change followed by an explicit return to the initial value needs review.
+  return base.categoryRevision === (state.categoryRevisions[base.category] ?? 0) &&
+    samePreferences(base.values, categoryValue(base.category, state.values)) &&
+    (base.category !== 'training' || JSON.stringify(base.pausedSports) === JSON.stringify(state.pausedSports));
+}
+
+type Snapshot = PreferenceState & { conflict: boolean };
 export function preferenceSnapshot(owner: string, raw: unknown): Snapshot {
   check(owner && object(raw) && raw.owner === owner && typeof raw.conflict === 'boolean');
-  const { initial, overrides, revision } = raw;
+  const { initial, overrides, revision, categoryRevisions: stamps } = raw;
   check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0);
   check(object(initial) && object(overrides) && Object.keys(overrides).every(k => Object.hasOwn(fields, k)));
+  check(object(stamps) && Object.keys(stamps).length === Object.keys(overrides).length);
+  const categoryRevisions: CategoryRevisions = {};
   const values: Preferences = {};
   for (const category of categories) {
     // Presence is the marker, including {}. A cleared category never falls back to ONB.1.
@@ -69,6 +90,10 @@ export function preferenceSnapshot(owner: string, raw: unknown): Snapshot {
     check(object(source));
     const part = categoryValue(category, source);
     if (explicit) {
+      const stamp = stamps[category];
+      check(Object.hasOwn(stamps, category) && typeof stamp === 'number' &&
+        Number.isSafeInteger(stamp) && stamp > 0 && stamp <= revision);
+      categoryRevisions[category] = stamp;
       check(Object.keys(source).length === Object.keys(part).length);
       for (const field of Object.keys(source)) {
         check(Object.hasOwn(part, field));
@@ -77,7 +102,17 @@ export function preferenceSnapshot(owner: string, raw: unknown): Snapshot {
     }
     Object.assign(values, part);
   }
-  return { values, revision, conflict: raw.conflict };
+  const revisions = Object.values(categoryRevisions);
+  check(new Set(revisions).size === revisions.length && Math.max(0, ...revisions) === revision);
+  // Paused sports are only a recovery option, never an active preference.
+  let pausedSports: string[] | undefined;
+  if (Object.hasOwn(raw, 'pausedSports')) {
+    check(object(overrides.training) && overrides.training.frequency === 'none');
+    check(Array.isArray(raw.pausedSports));
+    pausedSports = categoryValue('training', { sports: raw.pausedSports }).sports;
+    check(pausedSports && pausedSports.length === raw.pausedSports.length);
+  }
+  return { values, revision, categoryRevisions, pausedSports, conflict: raw.conflict };
 }
 
 type Request = (owner: string, command: PreferenceCommand) => Promise<unknown>;
@@ -89,13 +124,21 @@ export function preferenceSession(owner: string, request: Request) {
   let generation = 0;
   let reading: Promise<void> | undefined;
   let saving = false;
+  // Retain the actual revision used by this draft if the retry loses its reply.
+  // A different draft (or session) must never reuse this receipt.
+  const pending = new WeakMap<EditBase, { part: Preferences; revision: number }>();
   let notify = () => {};
-  let state: PreferenceResource = { values: {}, revision: 0, status: 'loading', reload, save };
+  let state: PreferenceResource = { session: Symbol(), values: {}, revision: 0, categoryRevisions: {}, status: 'loading', reload, save };
 
   function publish(patch: Partial<PreferenceResource>) {
     state = { ...state, ...patch };
     notify();
   }
+  function applySnapshot(next: Snapshot) {
+    const { values, revision, categoryRevisions, pausedSports } = next;
+    publish({ values, revision, categoryRevisions, pausedSports, status: 'ready' });
+  }
+
   function reload(): Promise<void> {
     if (!active || !owner || saving) return Promise.resolve();
     if (reading) return reading;
@@ -106,7 +149,7 @@ export function preferenceSession(owner: string, request: Request) {
         const next = preferenceSnapshot(owner, await request(owner, { op: 'read' }));
         if (ticket !== generation) return;
         check(!next.conflict && next.revision >= state.revision);
-        publish({ values: next.values, revision: next.revision, status: 'ready' });
+        applySnapshot(next);
       } catch {
         // A transient failure must not remove an open editor or resurrect original answers.
         if (ticket === generation && state.status !== 'ready') publish({ status: 'error' });
@@ -117,28 +160,46 @@ export function preferenceSession(owner: string, request: Request) {
     return reading;
   }
 
-  async function save(category: Category, value: Preferences, revision: number): Promise<Result> {
+  async function save(category: Category, value: Preferences, origin: number | EditBase): Promise<Result> {
     if (!owner || !active || saving || state.status !== 'ready') return 'error';
     const ticket = ++generation;
     saving = true;
     reading = undefined;
     try {
+      const base = typeof origin === 'number' ? undefined : origin;
+      if (base && (base.category !== category || base.session !== state.session)) return 'error';
+      let revision = typeof origin === 'number' ? origin : origin.revision;
       const part = categoryValue(category, value);
+      const prior = base && pending.get(base);
+      if (prior && samePreferences(part, prior.part)) revision = prior.revision;
       const unchanged = samePreferences(part, categoryValue(category, state.values));
       if (revision === state.revision && unchanged) return 'saved';
-      // A reconnect can observe a write whose acknowledgement was lost. Only the
-      // server may confirm this exact replay. Never rebase a draft automatically.
-      if (revision !== state.revision && !(unchanged && revision + 1 === state.revision)) return 'conflict';
-      const reply = await request(owner, { op: 'save', category, value: part, revision });
-      if (ticket !== generation) return 'error';
-      const next = preferenceSnapshot(owner, reply);
-      check(next.revision >= state.revision);
-      if (!next.conflict) {
-        check(next.revision === revision + 1 && object(reply) && object(reply.overrides) &&
-          Object.hasOwn(reply.overrides, category) && samePreferences(part, categoryValue(category, next.values)));
+      // Let the server confirm an exact replay after a lost acknowledgement.
+      if (revision !== state.revision && !(unchanged && revision + 1 === state.categoryRevisions[category])) {
+        if (!base || revision > state.revision || !categoryUnchanged(base, state)) return 'conflict';
+        revision = state.revision;
       }
-      publish({ values: next.values, revision: next.revision, status: 'ready' });
-      return next.conflict ? 'conflict' : 'saved';
+      // Only one bounded retry, still protected by the server's revision check.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (base) pending.set(base, { part, revision });
+        const reply = await request(owner, { op: 'save', category, value: part, revision });
+        if (ticket !== generation) return 'error';
+        const next = preferenceSnapshot(owner, reply);
+        check(next.revision >= state.revision);
+        if (next.conflict) check(next.revision > revision);
+        else {
+          // An unrelated save may have advanced the global revision after our lost reply.
+          check(next.categoryRevisions[category] === revision + 1 &&
+            samePreferences(part, categoryValue(category, next.values)));
+        }
+        if (base) pending.delete(base);
+        applySnapshot(next);
+        if (!next.conflict) return 'saved';
+        if (!base || !categoryUnchanged(base, next)) return 'conflict';
+        if (ticket !== generation) return 'error';
+        revision = next.revision;
+      }
+      return 'conflict';
     } catch {
       return 'error';
     } finally {

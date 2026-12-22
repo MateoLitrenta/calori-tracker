@@ -1,4 +1,4 @@
--- UX.4B / local proposal only. Apply once, after ONB.1. No backfill.
+-- UX.4B.1 / local proposal only. Apply once, after ONB.1. No backfill.
 begin;
 set local lock_timeout = '5s';
 
@@ -12,6 +12,21 @@ end $$;
 create schema ux4b_private;
 revoke all on schema ux4b_private from public, anon, authenticated, service_role;
 
+-- A commit touches exactly one category. Clears keep their revision too.
+-- The last revisions are distinct, cover exactly the overrides and include
+-- the current global revision. The empty state has no stored row.
+create function ux4b_private.valid_revisions(versions jsonb, prefs jsonb, rev bigint)
+returns boolean language sql immutable strict set search_path = '' as $$
+  select case when jsonb_typeof(versions) <> 'object' then false else (
+    select count(*) > 0 and count(distinct value) = count(*)
+      and prefs - array_agg(key) = '{}'::jsonb
+      and bool_and(prefs ? key and jsonb_typeof(value) = 'number'
+                   and value::text ~ '^[1-9][0-9]{0,15}$' and value <= to_jsonb(rev))
+      and bool_or(value = to_jsonb(rev))
+    from jsonb_each(versions)
+  ) end
+$$;
+
 -- An absent key inherits the initial category. An explicit {} clears it.
 create table ux4b_private.preferences (
   owner uuid primary key references auth.users(id) on delete cascade,
@@ -19,6 +34,15 @@ create table ux4b_private.preferences (
   overrides jsonb not null check (
     jsonb_typeof(overrides) = 'object'
     and overrides - array['food','training','pace','coach','reminders'] = '{}'::jsonb
+  ),
+  category_revisions jsonb not null,
+  check (ux4b_private.valid_revisions(category_revisions, overrides, revision)),
+  -- Kept outside the active category so v1 readers still see only the pause.
+  paused_sports jsonb check (
+    paused_sports is null or (
+      (overrides->'training' = '{"frequency":"none"}'::jsonb) is true
+      and jsonb_typeof(paused_sports) = 'array' and paused_sports <> '[]'::jsonb
+    )
   )
 );
 alter table ux4b_private.preferences enable row level security;
@@ -65,7 +89,10 @@ declare
   expected bigint;
   rev bigint;
   prefs jsonb;
+  versions jsonb;
   initial jsonb;
+  paused jsonb;
+  previous_training jsonb;
   conflict boolean := false;
 begin
   -- p_owner is a stale-session guard, never the source of authority.
@@ -103,33 +130,51 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('ux4b:' || u::text, 0));
   end if;
   -- Read the two sources in one snapshot, even for a legacy account.
-  -- Only confirmed answers and only the eight preference fields leave SQL.
+  -- Only confirmed answers can supply initial preferences.
   select coalesce(p.revision, 0), coalesce(p.overrides, '{}'::jsonb),
+         coalesce(p.category_revisions, '{}'::jsonb), p.paused_sports,
          jsonb_strip_nulls(jsonb_build_object(
            'diet',r.preferences->'diet', 'extras',r.preferences->'extras',
            'frequency',r.preferences->'frequency', 'sports',r.preferences->'sports',
            'pace',r.preferences->'pace', 'barriers',r.preferences->'barriers',
            'coach',r.preferences->'coach', 'reminders',r.preferences->'reminders'
          ))
-  into rev, prefs, initial
+  into rev, prefs, versions, paused, initial
   from (values (u)) as actor(id)
   left join ux4b_private.preferences p on p.owner = actor.id
   left join onb1_private.registrations r on r.owner = actor.id and r.accepted_at is not null;
 
   if expected is not null then
     if expected <> rev then
-      -- Immediate replay after a lost response succeeds only if the exact
-      -- category is already durable. Never write through a stale snapshot.
-      conflict := expected <> rev - 1 or prefs->k is distinct from v;
+      -- A retry may acknowledge only this exact category commit, even when
+      -- other categories advanced. A later A -> B -> A is not a replay.
+      conflict := versions->k is distinct from to_jsonb(expected + 1)
+                  or prefs->k is distinct from v;
     elsif prefs->k is distinct from v then
+      if k = 'training' then
+        -- Only a real transition can save a pause. A clear or resumption
+        -- removes the reserve. An explicit {} never inherits ONB.1 sports.
+        paused := null;
+        if v->>'frequency' = 'none' then
+          previous_training := coalesce(prefs->'training', jsonb_strip_nulls(jsonb_build_object(
+            'frequency', initial->'frequency', 'sports', initial->'sports')));
+          if ux4b_private.valid_category('training', previous_training) then
+            paused := previous_training->'sports';
+          end if;
+        end if;
+      end if;
       rev := rev + 1;
       prefs := prefs || jsonb_build_object(k, v);
-      insert into ux4b_private.preferences(owner, revision, overrides)
-      values (u, rev, prefs)
-      on conflict (owner) do update set revision = excluded.revision, overrides = excluded.overrides;
+      versions := versions || jsonb_build_object(k, rev);
+      insert into ux4b_private.preferences(owner, revision, overrides, category_revisions, paused_sports)
+      values (u, rev, prefs, versions, paused)
+      on conflict (owner) do update set revision = excluded.revision, overrides = excluded.overrides,
+        category_revisions = excluded.category_revisions, paused_sports = excluded.paused_sports;
     end if;
   end if;
-  return jsonb_build_object('owner',u,'revision',rev,'initial',initial,'overrides',prefs,'conflict',conflict);
+  return jsonb_build_object('owner',u,'revision',rev,'categoryRevisions',versions,
+                            'initial',initial,'overrides',prefs,'conflict',conflict)
+    || case when paused is null then '{}'::jsonb else jsonb_build_object('pausedSports', paused) end;
 end $$;
 
 revoke all on all functions in schema ux4b_private from public, anon, authenticated, service_role;

@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
-import { preferenceSession } from '../src/lib/personalPreferences.ts';
+import { editBase, preferenceSession } from '../src/lib/personalPreferences.ts';
 import { orderCoachStarters } from '../src/utils/coachStarters.ts';
 import { delta } from '../scripts/int2/delta.mjs';
 import { installInt1, stagingBaseline } from './helpers/int1-schema.mjs';
@@ -26,8 +26,8 @@ const registration = {
 };
 
 // Only used to prepare a genuine synthetic ONB.1 history before the UX.4B exercises.
-function onboarding(sql, id, nonce, action) {
-  const all = { ...registration, goal: 'lose', name: 'Ada', sex: 'Femenino', birth: '1995-05-06',
+function onboarding(sql, id, nonce, action, answers = registration) {
+  const all = { ...answers, goal: 'lose', name: 'Ada', sex: 'Femenino', birth: '1995-05-06',
     height: 167, weight: 72.4, target: 68.5, activity: 'light', consent: true };
   return JSON.parse(sql(auth(id) +
     `select public.calori_onboarding_v1('${action}','${nonce}', $a$${JSON.stringify(all)}$a$);`));
@@ -76,9 +76,10 @@ test('UX.4B · clean install, original RPC grants, deletion fence and Auth casca
     insert into auth.sessions(id,user_id) values ('${session}','${owner}');`);
   const { ok, request } = await http(t, pg);
   assert.deepEqual((await ok(owner)).initial, {});
-  assert.equal(onboarding(sql, owner, nonce, 'complete').status, 'paywall');
-  assert.equal(onboarding(sql, owner, nonce, 'dismiss').status, 'done');
-  assert.deepEqual((await ok(owner)).initial, registration);
+  const active = { ...registration, frequency: 'regular', sports: ['running', 'football'] };
+  assert.equal(onboarding(sql, owner, nonce, 'complete', active).status, 'paywall');
+  assert.equal(onboarding(sql, owner, nonce, 'dismiss', active).status, 'done');
+  assert.deepEqual((await ok(owner)).initial, active);
   const first = save(0, 'food', { diet: 'vegan' });
   await t.test('Only the authenticated owner can use the entry point', async () => {
     for (const role of ['anon', 'service_role', 'authenticated']) {
@@ -95,12 +96,53 @@ test('UX.4B · clean install, original RPC grants, deletion fence and Auth casca
       assert.equal((await request(owner, cmd, owner, { is_anonymous: true })).status, 403);
     }
     assert.equal(sql('select count(*) from ux4b_private.preferences'), '0');
-    assert.equal((await ok(owner, first)).revision, 1);
+    const committed = await ok(owner, first);
+    assert.equal(committed.revision, 1);
+    assert.deepEqual(committed.categoryRevisions, { food: 1 });
     assert.deepEqual((await ok(other)).overrides, {});
+    assert.deepEqual((await ok(other)).categoryRevisions, {});
     // Even a mistaken SELECT grant cannot expose rows through RLS.
     assert.equal(sql(`begin; grant select on ux4b_private.preferences to authenticated;
       ${auth(other)} select count(*) from ux4b_private.preferences; rollback;`), '0');
     assert.throws(() => sql(`${auth(other)} select ux4b_private.exchange('${owner}', '{"op":"read"}')`), /42501/);
+  });
+  await t.test('A pause remembers only the last saved sports and never resurrects a cleared category', async () => {
+    const pause = { frequency: 'none' };
+    const training = (rev, value) => ok(owner, save(rev, 'training', value));
+    const saved = await training(1, pause);
+    assert.deepEqual(saved, { owner, revision: 2, initial: active, conflict: false,
+      categoryRevisions: { food: 1, training: 2 },
+      overrides: { food: first.value, training: pause }, pausedSports: active.sports });
+    assert.deepEqual(await training(1, pause), saved); // Lost acknowledgement.
+    assert.deepEqual(await training(2, pause), saved); // No-op cannot erase the reserve.
+    assert.deepEqual(await ok(owner), saved);
+    assert.equal(Object.hasOwn(await ok(other), 'pausedSports'), false);
+    assert.equal((await request(other, read, owner)).status, 403);
+    const latest = await ok(owner, save(2, 'reminders', { reminders: false }));
+    assert.deepEqual(latest.pausedSports, active.sports);
+    assert.deepEqual(latest.categoryRevisions, { food: 1, training: 2, reminders: 3 });
+    assert.deepEqual(await training(1, pause), latest);
+    assert.deepEqual(await training(2, pause), { ...latest, conflict: true }); // r3 was not training.
+    assert.deepEqual(await training(2, {}), { ...latest, conflict: true });
+    assert.deepEqual(await ok(owner), latest);
+
+    const resumed = await training(3, { frequency: 'few', sports: ['cycling'] });
+    assert.equal(Object.hasOwn(resumed, 'pausedSports'), false);
+    const pausedAgain = await training(4, pause);
+    assert.deepEqual(pausedAgain.pausedSports, ['cycling']);
+    assert.deepEqual(await training(1, pause), { ...pausedAgain, conflict: true });
+    const cleared = await training(5, {});
+    assert.equal(Object.hasOwn(cleared, 'pausedSports'), false);
+    assert.deepEqual(cleared.overrides.training, {});
+    assert.equal(cleared.categoryRevisions.training, 6);
+    assert.deepEqual(await ok(owner), cleared);
+    assert.equal(Object.hasOwn(await training(6, pause), 'pausedSports'), false);
+    await training(7, { frequency: 'often' });
+    assert.equal(Object.hasOwn(await training(8, pause), 'pausedSports'), false);
+    await training(9, { sports: ['gym'] });
+    const final = await training(10, pause);
+    assert.deepEqual(final.pausedSports, ['gym']);
+    assert.deepEqual(final.initial, active);
   });
   await t.test('8C denies reads and writes after fencing, deletion purges preferences', async () => {
     const operation = randomUUID(), proof = randomBytes(32).toString('hex');
@@ -161,8 +203,9 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
   sql(proposal);
   const { ok, request, client } = await http(t, pg);
   await t.test('Read does not provision preferences. ONB.1 exposes only eight permitted fields', async () => {
-    assert.deepEqual(await ok(old), { owner: old, revision: 0, initial: {}, overrides: {}, conflict: false });
-    assert.deepEqual(await ok(id), { owner: id, revision: 0, initial: registration, overrides: {}, conflict: false });
+    const blank = { revision: 0, overrides: {}, categoryRevisions: {}, conflict: false };
+    assert.deepEqual(await ok(old), { ...blank, owner: old, initial: {} });
+    assert.deepEqual(await ok(id), { ...blank, owner: id, initial: registration });
     assert.equal(sql('select count(*) from ux4b_private.preferences'), '0');
   });
   await t.test('Invalid input never creates a row or advances the revision', async () => {
@@ -176,6 +219,10 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
       save(0, 'food', { diet: null }), save(0, 'food', { diet: 'vegan', owner: old }),
       save(0, 'food', { extras: [['plant']] }), save(0, 'food', { diet: 'x'.repeat(2050) }),
       save(0, 'training', { frequency: 'none', sports: ['gym'] }), save(0, 'training', { sports: ['none'] }),
+      { ...read, pausedSports: ['gym'] }, { ...valid, pausedSports: ['gym'] },
+      { ...read, categoryRevisions: {} }, { ...valid, categoryRevisions: { food: 1 } },
+      { ...valid, category_revisions: { food: 1 } }, save(0, 'food', { categoryRevisions: { food: 1 } }),
+      save(0, 'training', { frequency: 'none', pausedSports: ['gym'] }),
       save(0, 'training', { frequency: null }), save(0, 'training', { sports: ['tennis', 'tennis'] }),
       save(0, 'pace', { pace: 'extreme' }), save(0, 'pace', { barriers: ['medical'] }),
       save(0, 'reminders', { reminders: 'true' }), save(0, 'coach', { coach: [] }),
@@ -188,17 +235,19 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
     for (const owner of [old, account.free, account.pro, account.ultra, account.history]) {
       const data = await ok(owner, save(0, 'food', { extras: ['plant', 'quick', 'budget'] }));
       assert.deepEqual(data.overrides, { food: { extras: ['plant', 'quick', 'budget'] } });
+      assert.deepEqual(data.categoryRevisions, { food: 1 });
       assert.equal(data.revision, 1);
       assert.equal((await request(owner, read, id)).status, 403);
     }
     assert.equal((await ok(id)).revision, 0);
   });
   await t.test('Five sections, explicit clears and lost-response retries after a new session', async () => {
-    const overrides = {};
+    const overrides = {}, categoryRevisions = {};
     let revision = 0;
     for (const [category, value] of [
       ['coach', { coach: ['motivate', 'training'] }], ['food', { diet: 'vegan', extras: ['homemade'] }],
       ['pace', { pace: 'gentle', barriers: ['progress', 'goals'] }], ['reminders', { reminders: true }],
+      ['training', { frequency: 'none' }], // ONB.1's ['none'] is never a recoverable sport.
       ['training', { frequency: 'regular', sports: ['football', 'gym'] }], ['training', { frequency: 'none' }],
       ['training', { sports: ['running'] }], ['reminders', { reminders: false }], ['food', {}], ['coach', {}],
     ]) {
@@ -206,9 +255,12 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
       await ok(id, cmd); // Discard the reply, then retry with a new Supabase client.
       const again = await client(id).rpc(rpc, { p_owner: id, p_command: cmd });
       assert.ifError(again.error);
+      const pausedSports = value.frequency === 'none' ? overrides.training?.sports : undefined;
       overrides[category] = value;
       ++revision;
-      const expected = { owner: id, initial: registration, overrides, revision, conflict: false };
+      categoryRevisions[category] = revision;
+      const expected = { owner: id, initial: registration, overrides, categoryRevisions, revision, conflict: false };
+      if (pausedSports) expected.pausedSports = pausedSports;
       assert.deepEqual(again.data, expected);
       assert.deepEqual(await ok(id, save(revision, category, value)), expected);
       assert.deepEqual(await ok(id), expected);
@@ -220,6 +272,46 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
     assert.deepEqual(await ok(id), latest);
   });
 
+  await t.test('Category receipts tolerate unrelated saves but reject stale matches, ABA and cross-owner replays', async () => {
+    const who = account.pro;
+    const other = account.free;
+    const x = await ok(who);
+    const lost = save(x.revision, 'food', { diet: 'vegan' });
+    await ok(who, lost); // Pretend the first session never saw the reply.
+    const otherBefore = await ok(other);
+    const current = await ok(who, save(2, 'coach', { coach: ['food'] }));
+    assert.deepEqual(current.categoryRevisions, { food: 2, coach: 3 });
+    const rowVersion = () => sql(`select xmin::text from ux4b_private.preferences where owner='${who}';`);
+    const beforeRetry = rowVersion();
+    assert.deepEqual(await ok(who, lost), current);
+    assert.deepEqual(await ok(who, save(2, 'food', lost.value)), { ...current, conflict: true });
+    assert.deepEqual(await ok(who, save(1, 'food', {})), { ...current, conflict: true });
+    assert.deepEqual(await ok(who, save(4, 'food', lost.value)), { ...current, conflict: true });
+    assert.equal((await request(other, lost, who)).status, 403);
+    assert.deepEqual(await ok(other), otherBefore);
+    assert.equal(rowVersion(), beforeRetry); // No UPDATE on replay, no-op or conflict.
+    const reverted = await ok(who, save(3, 'food', x.overrides.food));
+    assert.deepEqual(reverted.overrides.food, x.overrides.food);
+    assert.equal(reverted.categoryRevisions.food, 4);
+    assert.deepEqual(await ok(who, lost), { ...reverted, conflict: true });
+    const later = await ok(who, save(4, 'food', lost.value));
+    assert.deepEqual(later.overrides, current.overrides);
+    assert.deepEqual(later.categoryRevisions, { food: 5, coach: 3 });
+    assert.deepEqual(await ok(who, lost), { ...later, conflict: true });
+    assert.deepEqual(await ok(who), later);
+  });
+  await t.test('Private storage requires one distinct positive commit per override and the latest revision', async () => {
+    const who = account.pro;
+    const original = await ok(who);
+    for (const invalid of [null, [], {}, { food: 5 }, { food: 5, coach: 3, pace: 1 },
+      { food: 5, coach: 5 }, { food: 5, coach: -1 }, { food: 5, coach: 0 }, { food: 5, coach: 6 },
+      { food: 5, coach: 1.5 }, { food: 5, coach: '3' }, { food: 5, coach: null }, { food: 4, coach: 3 }]) {
+      assert.throws(() => sql(`update ux4b_private.preferences
+        set category_revisions = '${JSON.stringify(invalid)}'::jsonb where owner='${who}'`), /23514/);
+    }
+    assert.deepEqual(await ok(who), original);
+  });
+
   await t.test('Actual client session retries a lost reply and refreshes Coach priorities without changing eligibility', async () => {
     const sessionFor = owner => {
       const api = client(owner);
@@ -227,7 +319,7 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
       const session = preferenceSession(owner, async (user, command) => {
         const { error, data } = await api.rpc(rpc, { p_owner: user, p_command: command });
         if (error) throw error;
-        if (loseReply) {
+        if (loseReply && command.op === 'save' && !data.conflict) {
           loseReply = false;
           throw Error('Lost response after commit');
         }
@@ -258,7 +350,49 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
     assert.equal(await reopened.state().save('coach', {}, base + 1), 'saved');
     await b.state().reload();
     assert.equal(b.state().values.coach, undefined);
+    const food = editBase('food', b.state());
+    const alerts = editBase('reminders', reopened.state());
+    assert.equal(await reopened.state().save('reminders', {reminders:true}, alerts), 'saved');
+    assert.equal(await b.state().save('food', {diet:'vegetarian'}, food), 'saved');
+    await reopened.state().reload();
+    assert.equal(reopened.state().values.reminders, true);
+    assert.equal(reopened.state().values.diet, 'vegetarian');
+    assert.equal(reopened.state().revision, food.revision + 2);
+    const conflict = editBase('training', b.state());
+    const pause = editBase('training', reopened.state());
+    assert.equal(await reopened.state().save('training', {frequency:'none'}, pause), 'saved');
+    assert.equal(await b.state().save('training', {}, conflict), 'conflict');
+    assert.deepEqual(b.state().pausedSports, ['running']);
+    assert.equal(b.state().values.sports, undefined);
     assert.deepEqual(onb('read'), original);
+
+    const draft = editBase('food', reopened.state());
+    const vegan = { diet: 'vegan' };
+    // Force one conflict on a different category. Lose the reply to the
+    // bounded retry, then advance another category before reconnecting.
+    await ok(id, save(draft.revision, 'pace', {}));
+    reopened.loseNext();
+    assert.equal(await reopened.state().save('food', vegan, draft), 'error');
+    assert.equal(reopened.state().revision, draft.revision + 1);
+    const afterOtherCategory = await ok(id, save(draft.revision + 2, 'reminders', { reminders: false }));
+    assert.equal(afterOtherCategory.categoryRevisions.food, draft.revision + 2);
+    assert.equal(afterOtherCategory.revision, draft.revision + 3);
+    await reopened.state().reload();
+    assert.equal(await reopened.state().save('food', vegan, draft), 'saved');
+    assert.deepEqual(await ok(id), afterOtherCategory);
+    assert.equal(reopened.state().values.reminders, false);
+
+    for (const refresh of [false, true]) {
+      const base = editBase('food', reopened.state());
+      const replacement = { diet: 'other' };
+      reopened.loseNext();
+      assert.equal(await reopened.state().save('food', replacement, base), 'error');
+      const reverted = await ok(id, save(base.revision + 1, 'food', vegan));
+      if (refresh) await reopened.state().reload();
+      assert.equal(await reopened.state().save('food', replacement, base), 'conflict');
+      assert.deepEqual(await ok(id), reverted);
+      assert.equal(reopened.state().revision, reverted.revision);
+    }
   });
 
   await t.test('Simultaneous first saves serialize, a conflicting tab can recover, double click commits once', async () => {
@@ -281,11 +415,13 @@ test('UX.4B · INT.2 upgrade with historical data and authenticated PostgREST', 
     assert.deepEqual(results.map(row => row.conflict).sort(), [false, true]);
     const winner = await ok(who);
     assert.equal(winner.revision, 1);
+    assert.deepEqual(winner.categoryRevisions, { food: 1 });
     assert.deepEqual(results.find(row => row.conflict), { ...winner, conflict: true });
     const cmd = save(winner.revision, 'pace', { pace: 'structured' });
     const both = await Promise.all([ok(who, cmd), ok(who, cmd)]);
     assert.deepEqual(both[0], both[1]);
     assert.equal(both[0].revision, 2);
+    assert.deepEqual(both[0].categoryRevisions, { food: 1, pace: 2 });
     assert.deepEqual(both[0].overrides.food, winner.overrides.food);
     // No 8C in the INT.2 baseline. Old tokens must still fail after Auth deletion.
     sql(`delete from auth.users where id='${who}';`);

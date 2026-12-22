@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import type { Language } from '../i18n/language.ts';
 import { registrationCopy } from '../i18n/registration.ts';
 import { choices } from '../lib/onbDraft.ts';
-import { categoryValue, fields, samePreferences, type Category, type PreferenceResource, type Preferences } from '../lib/personalPreferences.ts';
+import { categoryUnchanged, categoryValue, editBase, fields, samePreferences, type Category, type PreferenceResource, type Preferences } from '../lib/personalPreferences.ts';
 import DiscardDraftDialog from './DiscardDraftDialog';
 import EntryFormShell from './EntryFormShell';
 import './RegistrationPreferences.css';
@@ -61,7 +61,11 @@ function preferenceCopy(language: Language) {
     return choices[field].map((value, index) => ({ value, label: labels[field][index] }))
       .filter(option => field !== 'sports' || option.value !== 'none');
   }
-  return { t, names, hints, questions, options };
+  function describe(category: Category, values: Preferences) {
+    return fields[category].flatMap(field => options(field)
+      .filter(item => selected(values, field, item.value)).map(item => item.label)).join(' · ');
+  }
+  return { t, names, hints, questions, options, describe };
 }
 
 function selected(values: Preferences, field: Field, value: boolean | string) {
@@ -88,20 +92,21 @@ function toggle(values: Preferences, field: Field, value: string | boolean): Pre
 function PreferenceEditor({ language, resource, beforeLeave, section, opener, close }: Props & {
   section: Section; opener: RefObject<HTMLButtonElement | null>; close: () => void;
 }) {
-  const { names, hints, questions, options, t } = preferenceCopy(language);
+  const { names, hints, questions, options, describe, t } = preferenceCopy(language);
   const category = section.key;
-  const [base, setBase] = useState(() => ({ revision: resource.revision, values: categoryValue(category, resource.values) }));
+  const [base, setBase] = useState(() => editBase(category, resource));
   const [draft, setDraft] = useState(base.values);
   const [result, setResult] = useState<'saving' | 'conflict' | 'error'>();
-  const [discard, setDiscard] = useState<() => void>();
+  const [discard, setDiscard] = useState<(() => void) | 'recover'>();
   const content = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const mounted = useRef(false);
-  // Keep sports only in this draft during a temporary pause. Never save them for frequency "none".
+  // The server keeps the last confirmed sports separate from active answers.
   const value = categoryValue(category, draft);
   const dirty = !samePreferences(base.values, value);
   const saving = result === 'saving';
-  const conflict = result === 'conflict';
+  const conflict = result === 'conflict' && !categoryUnchanged(base, resource);
+  const canRestore = !!base.pausedSports?.length && draft.frequency !== 'none' && !draft.sports?.length;
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -121,11 +126,12 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  function recover() {
-    const values = categoryValue(category, resource.values);
-    setBase({ values, revision: resource.revision });
-    setDraft(values);
+  function review(keepDraft: boolean) {
+    const current = editBase(category, resource);
+    setBase(current);
+    if (!keepDraft) setDraft(current.values);
     setResult(undefined);
+    if (content.current) content.current.scrollTop = 0;
     content.current?.focus();
   }
 
@@ -134,7 +140,7 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
     busy.current = true;
     setResult('saving');
     try {
-      const outcome = await resource.save(category, value, base.revision);
+      const outcome = await resource.save(category, value, base);
       if (!mounted.current) return;
       if (outcome === 'saved') {
         toast.success(t('Preferencias guardadas', 'Preferences saved'));
@@ -159,25 +165,47 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
     <div className="entry-form preference-editor" aria-busy={saving}>
       <div className="preference-content" ref={content} tabIndex={-1}>
         {conflict && <div role="alert" className="preference-alert">
-          <p>{t('Tus preferencias cambiaron en otra sesión. Conservamos tu borrador.',
-            'Your preferences changed in another session. Your draft is still here.')}</p>
+          <p>{t('Otra sesión cambió esta categoría. Abajo está tu borrador. Si lo revisás, elegí Guardar para reemplazar la versión actual.',
+            'Another session changed this category. Your draft is below. After reviewing it, choose Save to replace the current version.')}</p>
+          <p><strong>{t('Versión actual', 'Current version')}</strong>{' · '}
+            {describe(category, resource.values) || t('Sin configurar', 'Not set')}</p>
+          {category === 'training' && resource.pausedSports && <p>
+            <strong>{t('Deportes en pausa', 'Paused sports')}</strong>{' · '}
+            {describe('training', { sports: resource.pausedSports })}
+          </p>}
           <button type="button" className="profile-button profile-button-neutral"
-            onClick={() => guard(recover)}>
+            onClick={() => review(true)}>
+            {t('Revisar mi borrador', 'Review my draft')}
+          </button>{' '}
+          <button type="button" className="profile-button profile-button-neutral"
+            onClick={() => setDiscard('recover')}>
             {t('Recuperar versión vigente', 'Load latest preferences')}
           </button>
         </div>}
+        {result === 'conflict' && !conflict && <p role="status" className="preference-alert">
+          {t('Hubo otros cambios. Conservamos tu borrador. Volvé a guardar.',
+            'Other preferences changed. Your draft is still here. Please save again.')}
+        </p>}
         {result === 'error' && <p className="preference-alert" role="alert">
           {t('No pudimos confirmar el guardado. Revisá tu conexión y volvé a intentarlo.',
             'We couldn’t confirm the save. Check your connection and try again.')}
         </p>}
         <p className="profile-muted">{hints[category]}</p>
         {fields[section.key].map(field => field === 'sports' && draft.frequency === 'none'
-          ? <p className="profile-muted" key={field}>{t('Si guardás, tus deportes quedarán sin configurar.',
-            'Saving will clear your sports preferences.')}</p>
+          ? <p className="profile-muted" key={field}>
+            {base.values.sports?.length || base.pausedSports?.length
+              ? t('Al retomar, vas a poder recuperar tus últimos deportes guardados.',
+                'You can restore your last saved sports when you resume training.')
+              : t('Podés elegir deportes cuando vuelvas a entrenar.', 'You can choose sports when you resume training.')}
+          </p>
           : <fieldset key={field} disabled={saving || conflict}>
             <legend>{questions[field]}{multiple(field) && <span className="profile-muted">
               {t(' · Varias opciones', ' · Select any')}
             </span>}</legend>
+            {field === 'sports' && canRestore && <button type="button" className="preference-clear"
+              onClick={() => setDraft(current => ({ ...current, sports: base.pausedSports?.slice() }))}>
+              {t('Recuperar mis deportes', 'Restore my sports')}
+            </button>}
             <div className="preference-choices" data-field={field}>
               {options(field).map(({ label, value: option }) => <button key={String(option)} type="button"
                 aria-pressed={selected(draft, field, option)}
@@ -198,12 +226,17 @@ function PreferenceEditor({ language, resource, beforeLeave, section, opener, cl
       </div>
     </div>
     {discard && <DiscardDraftDialog context="home" language={language} onKeep={() => setDiscard(undefined)}
-      onDiscard={() => { setDiscard(undefined); discard(); }} />}
+      onDiscard={() => {
+        setDiscard(undefined);
+        // A focus refresh may have completed while the confirmation was open.
+        if (discard === 'recover') review(false);
+        else discard();
+      }} />}
   </EntryFormShell>;
 }
 
 export default function RegistrationSummary({ language, resource, beforeLeave }: Props) {
-  const { names, options, t } = preferenceCopy(language);
+  const { names, describe, t } = preferenceCopy(language);
   const [setup, setSetup] = useState(false);
   const [editing, setEditing] = useState<Section>();
   const opener = useRef<HTMLButtonElement>(null);
@@ -229,8 +262,7 @@ export default function RegistrationSummary({ language, resource, beforeLeave }:
       </button>
     </div> : <div className="preference-list">
       {sections.map((section, index) => {
-        const summary = fields[section.key].flatMap(field => options(field)
-          .filter(item => selected(resource.values, field, item.value)).map(item => item.label)).join(' · ');
+        const summary = describe(section.key, resource.values);
         const title = names[section.key];
         const action = summary ? t('Editar', 'Edit') : t('Configurar', 'Set up');
         return <button type="button" className="preference-row" key={section.key} ref={index === 0 ? first : undefined}

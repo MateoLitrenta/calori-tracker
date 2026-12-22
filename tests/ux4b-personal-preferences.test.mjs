@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { categoryValue, preferenceSession, preferenceSnapshot } from '../src/lib/personalPreferences.ts';
+import { categoryValue, editBase, preferenceSession, preferenceSnapshot } from '../src/lib/personalPreferences.ts';
 import { orderCoachStarters } from '../src/utils/coachStarters.ts';
 
 const initial = { diet:'vegetarian', extras:['quick'], frequency:'regular', sports:['gym','football'],
   pace:'steady', barriers:['time'], coach:['food'], reminders:false };
-const server = (patch = {}) => ({ owner:'A', revision:0, initial, overrides:{}, conflict:false, ...patch });
+function server(patch = {}) {
+  const keys = Object.keys(patch.overrides ?? {});
+  const revision = patch.revision ?? keys.length;
+  const categoryRevisions = Object.fromEntries(keys.map((k, i) => [k, revision - keys.length + i + 1]));
+  return { owner:'A', revision, categoryRevisions, initial, overrides:{}, conflict:false, ...patch };
+}
 async function start(request) {
   const session = preferenceSession('A', request);
   const stop = session.subscribe(() => {});
@@ -130,4 +135,211 @@ test('UX.4B · invalidated session cannot confirm a late response or issue furth
   other.subscribe(()=>{});
   await other.snapshot().reload();
   assert.deepEqual(other.snapshot().values,{});
+});
+
+test('UX.4B.1 · two sessions can save different categories, with or without a focus refresh', async () => {
+  for (const refresh of [false, true]) {
+    let current = server({initial:{}});
+    const requests = [];
+    async function rpc(_, command) {
+      if (command.op === 'read') return current;
+      const { category, value, revision } = command;
+      requests.push([category, revision]);
+      if (current.revision !== revision) return {...current, conflict:true};
+      return current = {...current, revision:revision + 1,
+        categoryRevisions:{...current.categoryRevisions, [category]:revision+1}, overrides:{...current.overrides, [category]:value}};
+    }
+    const a = await start(rpc), b = await start(rpc);
+    const draft = editBase('food', a.state());
+    assert.equal(await b.state().save('reminders', {reminders:false}, editBase('reminders', b.state())), 'saved');
+    if (refresh) await a.state().reload();
+    assert.equal(await a.state().save('food', {diet:'vegetarian'}, draft), 'saved');
+    assert.deepEqual(requests, refresh ? [['reminders',0],['food',1]] : [['reminders',0],['food',0],['food',1]]);
+    await b.state().reload();
+    assert.deepEqual(a.state().values, {reminders:false, diet:'vegetarian'});
+    assert.deepEqual(a.state().values, b.state().values);
+    assert.equal(current.revision, 2);
+  }
+});
+
+test('UX.4B.1 · same category waits for review and detects another change during review', async () => {
+  let rev = 0;
+  const {state} = await start(async (_,cmd)=>{
+    if (cmd.op === 'read') return server();
+    assert.equal(cmd.revision, rev);
+    ++rev;
+    return server({revision:rev, conflict:rev < 3, overrides:{
+      food:rev === 1 ? {} : rev === 2 ? {diet:'other'} : cmd.value,
+    }});
+  });
+  const draft = {diet:'vegan'};
+  const base = editBase('food', state());
+  assert.equal(await state().save('food',draft,base),'conflict');
+  assert.equal(rev,1);
+  assert.equal(await state().save('food',draft,base),'conflict');
+  assert.equal(rev,1);
+  assert.equal(await state().save('food',draft,editBase('food',state())),'conflict');
+  assert.equal(state().values.diet,'other');
+  assert.equal(await state().save('food',draft,editBase('food',state())),'saved');
+  assert.equal(state().values.diet,'vegan');
+});
+
+test('UX.4B.1 · a race on every request stops after one extra attempt', async () => {
+  let saves = 0;
+  const {state} = await start(async (_,cmd) => cmd.op === 'read' ? server() :
+    server({ revision:++saves, conflict:true, overrides:{ reminders:{ reminders:saves === 1 } } }));
+  assert.equal(await state().save('food',{},editBase('food',state())), 'conflict');
+  assert.equal(saves,2);
+  assert.equal(state().revision,2);
+  assert.equal(state().values.diet,'vegetarian');
+});
+
+test('UX.4B.1 · the retry cannot overwrite a change to the edited category', async () => {
+  let saves = 0;
+  const {state} = await start(async (_,cmd)=>{
+    if (cmd.op === 'read') return server();
+    return server({revision:++saves,conflict:true,overrides:saves === 1 ?
+      {pace:{}} : {pace:{},reminders:{}}});
+  });
+  assert.equal(await state().save('reminders',{reminders:true},editBase('reminders',state())), 'conflict');
+  assert.equal(saves,2);
+  assert.equal(state().values.reminders,undefined);
+});
+
+test('UX.4B.1 · a pause survives reopening, stays inactive and is removed on clear or resume', async () => {
+  const paused = server({revision:1, overrides:{training:{frequency:'none'}}, pausedSports:['football','gym']});
+  for (const answer of [{},{frequency:'few',sports:['gym']}]) {
+    let writes = 0;
+    const {state} = await start(async (_,cmd)=>{
+      if (cmd.op === 'read') return paused;
+      ++writes;
+      assert.deepEqual(cmd,{op:'save',revision:1,category:'training',value:answer});
+      return server({revision:2,overrides:{training:answer}});
+    });
+    assert.equal(state().values.sports,undefined);
+    assert.deepEqual(editBase('training',state()).pausedSports,['gym','football']);
+    assert.equal(editBase('food',state()).pausedSports,undefined);
+    assert.equal(await state().save('training',answer,editBase('training',state())),'saved');
+    assert.equal(state().pausedSports,undefined);
+    assert.deepEqual(categoryValue('training',state().values),answer);
+    assert.equal(writes,1);
+  }
+});
+
+test('UX.4B.1 · a change of paused sports is a real training conflict', async () => {
+  let writes = 0;
+  const paused = server({revision:1,overrides:{training:{frequency:'none'}},pausedSports:['running']});
+  const {state} = await start(async (_,cmd)=>{
+    if (cmd.op === 'read') return paused;
+    ++writes;
+    return {...paused,revision:3,categoryRevisions:{training:3},conflict:true,pausedSports:['cycling']};
+  });
+  const base = editBase('training',state());
+  assert.equal(await state().save('training',{frequency:'regular',sports:base.pausedSports},base),'conflict');
+  assert.deepEqual(state().pausedSports,['cycling']);
+  assert.equal(writes,1);
+});
+
+test('UX.4B.1 · rejects inconsistent recovery data and never restores an explicit deletion', () => {
+  const paused = server({revision:1,overrides:{training:{frequency:'none'}}});
+  for (const pausedSports of [null, [], ['none'], ['other','other'], ['unknown'], 'gym', [1]]) {
+    assert.throws(()=>preferenceSnapshot('A',{...paused,pausedSports}));
+  }
+  for (const overrides of [{},{training:{}},{training:{frequency:'few'}}]) {
+    assert.throws(()=>preferenceSnapshot('A',{...paused,overrides,pausedSports:['gym']}));
+  }
+  assert.equal(preferenceSnapshot('A',paused).pausedSports,undefined);
+  assert.equal(preferenceSnapshot('A',server({overrides:{training:{}}})).values.sports,undefined);
+});
+
+test('UX.4B.1 · lost reply on the bounded retry replays the exact request after reconnect', async () => {
+  const remote = server({ revision:1, overrides:{reminders:{}} });
+  const revisions = [];
+  let latest = server();
+  const {state} = await start(async (_,cmd)=>{
+    if (cmd.op === 'read') return latest;
+    revisions.push(cmd.revision);
+    if (revisions.length === 1) return {...remote, conflict:true};
+    if (revisions.length === 2) {
+      latest = server({revision:2,overrides:{...remote.overrides,food:cmd.value}});
+      throw Error('ack lost');
+    }
+    return latest;
+  });
+  const base = editBase('food',state());
+  assert.equal(await state().save('food',{},base),'error');
+  await state().reload();
+  assert.equal(await state().save('food',{},base),'saved');
+  assert.deepEqual(revisions,[0,1,1]);
+  assert.equal(state().revision,2);
+  assert.equal(state().values.reminders,undefined);
+  assert.equal(state().values.diet,undefined);
+});
+
+test('UX.4B.1 · do not reapply a lost write after another device explicitly restored the prior value', async () => {
+  for (const refreshed of [true, false]) {
+    let calls = 0;
+    const original = {diet:'vegetarian',extras:['quick']};
+    const reverted = server({revision:2, overrides:{food:original}});
+    const {state} = await start(async (_,cmd) => {
+      if (cmd.op === 'read') return calls ? reverted : server();
+      assert.equal(cmd.revision,0);
+      if (++calls === 1) throw Error('lost acknowledgement');
+      return {...reverted,conflict:true};
+    });
+    const base = editBase('food',state());
+    assert.equal(await state().save('food',{diet:'vegan'},base),'error');
+    if (refreshed) await state().reload();
+    assert.equal(await state().save('food',{diet:'vegan'},base),'conflict');
+    assert.equal(calls,refreshed ? 1 : 2);
+    assert.equal(state().revision,2);
+    assert.equal(state().values.diet,'vegetarian');
+  }
+});
+
+test('UX.4B.1 · unrelated saves after a lost acknowledgement leave its category receipt valid', async () => {
+  const writes = [];
+  const food = {diet:'vegan'};
+  const later = server({revision:3,categoryRevisions:{food:1,coach:3},overrides:{food,coach:{coach:['goals']}}});
+  const {state} = await start(async (_,cmd) => {
+    if (cmd.op === 'read') return writes.length ? later : server();
+    writes.push(cmd);
+    if (writes.length === 1) throw Error('lost acknowledgement');
+    return later;
+  });
+  const base = editBase('food',state());
+  assert.equal(await state().save('food',food,base),'error');
+  await state().reload();
+  assert.equal(await state().save('food',food,base),'saved');
+  assert.deepEqual(writes.map(x=>x.revision),[0,0]);
+  assert.deepEqual(state().values.coach,['goals']);
+  assert.equal(state().revision,3);
+});
+
+test('UX.4B.1 · reject a malformed category revision map even if the editable data looks correct', () => {
+  const valid = server({revision:2,overrides:{training:{frequency:'none'}},pausedSports:['gym']});
+  assert.throws(()=>preferenceSnapshot('A',{...valid,overrides:{...valid.overrides,coach:{}},
+    categoryRevisions:{training:2,coach:2}}));
+  for (const categoryRevisions of [undefined, null, [], {}, {food:2}, {training:0}, {training:1},
+    {training:'2'}, {training:2.5}, {training:3}, {training:2,other:1}]) {
+    assert.throws(()=>preferenceSnapshot('A',{...valid,categoryRevisions}));
+  }
+});
+
+test('UX.4B.1 · never accept an edit handle from a different account or a previous session', async () => {
+  const a = await start(async()=>server());
+  const base = editBase('training',a.state());
+  a.stop();
+  for (const owner of ['A','B']) {
+    let writes = 0;
+    const other = preferenceSession(owner, async (_,cmd)=>{
+      if (cmd.op === 'save') writes++;
+      return server({owner});
+    });
+    const stop = other.subscribe(()=>{});
+    await other.snapshot().reload();
+    assert.equal(await other.snapshot().save('training',{sports:['running']},base),'error');
+    assert.equal(writes,0);
+    stop();
+  }
 });
