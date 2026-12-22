@@ -3,6 +3,7 @@ import type { DailyRecordsMap, UserProfile } from '../types/index.ts';
 import { effectiveWorkouts, aggregateEnergy, createWeightResolver, formatDateStr, hasEnergyData } from './helpers.ts';
 import { dailyEnergy, getCaloriesIngested } from './helpers.ts';
 import { hasChartRecord } from './chartDates.ts';
+import { weightProgress } from './weightProgress.ts';
 import { periodMetrics, targetsOn } from './personalTargets.ts';
 import { calculateMealStats } from './mealStats.ts';
 import { summarizeMealMacroDays } from '../lib/mealMacros.ts';
@@ -162,6 +163,7 @@ export function buildChartStats(profile: UserProfile, period: ChartPeriod, today
       mealCount:row?.meals.length ?? 0, workoutCount:effectiveWorkouts(row).length};
   }),elapsed);
   return { start: dateStr(start), end: dateStr(end), today, referenceDate, cutoff,
+    weight: weightProgress(profile, elapsed, pending),
     lastRecorded: observed.at(-1), lastMeasurement: measurements.at(-1), buckets, summary, insight, comparison, previousInsight, clipped, observations,
     targets:profile.targetStatus && profile.targetStatus !== 'ready' ? {} : targetsOn(profile.targetHistory, cutoff),
     previousStart: dateStr(previousRange.start), previousEnd: dateStr(previousEnd), previousSummary: previous,

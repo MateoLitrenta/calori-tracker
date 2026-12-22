@@ -57,6 +57,7 @@ imports['./CaloriGlassSelector'] = await moduleURL('../src/components/CaloriGlas
 imports['./EntryFormShell'] = stub('export default ({children}) => children;');
 imports['./HomeDatePicker'] = stub('export default () => null;');
 imports['./ChartNavigator'] = await moduleURL('../src/components/ChartNavigator.tsx');
+imports['./WeightProgress'] = await moduleURL('../src/components/WeightProgress.tsx');
 imports['./MealMacroTrend'] = await moduleURL('../src/components/MealMacroTrend.tsx');
 const { default: CaloriGlassSelector } = await import(imports['./CaloriGlassSelector']);
 
@@ -833,8 +834,9 @@ test('empty current week skips technical rows, offers a dated jump and restores 
   assert.deepEqual(value, { period: 'Semana', bucket: null, reference: '2026-08-18' });
   const past = open(rows);
   assert.match(past.html, /17 ago – 23 ago 2026/);
-  assert.match(past.html, /Peso · 72 kg/);
-  assert.ok(past.html.indexOf('charts-observations') < past.html.indexOf('charts-summary-balance'));
+  assert.match(past.html, /Peso · 72\skg/);
+  assert.doesNotMatch(past.html, /charts-observations/);
+  assert.ok(past.html.indexOf('weight-progress') > past.html.indexOf('charts-summary-balance'));
   value.reference = '2026-08-26';
   assert.match(open(rows).html, /No hay registros para este período/);
 });
