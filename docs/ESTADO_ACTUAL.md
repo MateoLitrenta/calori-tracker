@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## V1.0 · IA.1A · Validación contextual del Coach
+
+Actualización del [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) sobre IA.1 `45838968773a2fc701652398114ee92b2bb6c623`. Las confirmaciones dependen del estado de guardado. El servidor y el cliente contrastan acción, cantidad, unidad, intención y fecha, y rechazan los lotes incompatibles. [Resultados, alcance y continuidad Mac/Windows](v1-ia1a-context.md). La [propuesta SQL de IA.1](v1-ia1-sql.md) se conserva sin cambios ni instalación remota. La Preview sigue en UX.4B.3A. Sin inicio de IA.2.
+
 ## V1.0 · IA.1 · Registros del Coach
 
 Candidato de laboratorio en `codex/v1-ia1-record-reliability`, derivado del [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187) en `606c932a2dec050f1bc703449893fc3fd3fe35b2`. El controlador ya no usa un guardado nuevo para reenviar uno incierto. Las propuestas de hábitos permanecen en la conversación de origen. La verificación y el descarte requieren la [propuesta SQL independiente](v1-ia1-sql.md), ensayada sólo en bases locales descartables. No instalar en remoto ni publicar el cliente sin autorización independiente. Ver [recorrido, matriz, Mac y Windows](v1-ia1-record-reliability.md).

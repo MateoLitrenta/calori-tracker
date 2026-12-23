@@ -717,6 +717,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
       i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
       ...(draft?.distance !== undefined && { distanceDrafts: { ...prev.distanceDrafts, [index]: draft.distance } }),
       ...(draft?.macros && { macroDrafts: { ...prev.macroDrafts, [index]: { ...prev.macroDrafts?.[index], ...draft.macros } } }),
+      ...(['duration','calories','distance'].includes(field) && !prev.editedMeasurements?.includes(field) &&
+        { editedMeasurements: [...(prev.editedMeasurements ?? []), field] }),
       editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
@@ -808,7 +810,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
       (!included || included[index]) && mealActionHasMacros(action))) {
       throw new Error(mealMacrosCopy[language].writePaused);
     }
-    if (validActions(actions, currentToday, proposal.requestText).length !== actions.length ||
+    if (validActions(actions, currentToday, proposal.requestText, proposal.editedMeasurements).length !== actions.length ||
       actions.some(action => action.payload.dateStr !== actionDate)) {
       throw new Error(copy.error.required);
     }
@@ -868,7 +870,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
     if (!proposal || proposal !== pending || proposal.uncertain?.discardRequested || conversation.isBusy()) return;
     const included = proposal.uncertain?.included ?? proposal.actions.map((action, index) => !recordedAction(action) || proposal.registerAgain.includes(index));
     if (!included.some(Boolean)) return;
-    if (validActions(proposal.actions, formatDateStr(new Date()), proposal.requestText).length !== proposal.actions.length ||
+    if (validActions(proposal.actions, formatDateStr(new Date()), proposal.requestText, proposal.editedMeasurements).length !== proposal.actions.length ||
       proposal.actions.some(action => action.payload.dateStr !== proposal.dateStr)) {
       conversation.update({ pending: { ...proposal, needsValidation: true }, isEditingProposal: true });
       if (messagesContentRef.current) requestAnimationFrame(() => {

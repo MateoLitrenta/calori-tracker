@@ -1,3 +1,5 @@
+import { foods } from '../src/utils/coachFoods.ts';
+export { mentionsFood } from '../src/utils/coachFoods.ts';
 import { coachDates } from '../src/utils/coachDates.ts';
 import type { DataAction } from '../src/lib/coachActions.ts';
 
@@ -88,19 +90,8 @@ function quantities(text: string) {
     .map(([,n,u]) => Number(n.replace(',','.')) * (/^[kl]/.test(u) ? 1000 : 1) + (/^[ml]/.test(u) ? 'ml' : 'g'));
 }
 
-// Recognize explicit amounts and common food names only as negative evidence:
-// if a known item disappeared, never display a partial meal for confirmation.
-const foodNames = /\b(?:huevos?|tostadas?|milanesas?|pure|empanadas?|cafe|medialunas?|bananas?|manzanas?|nueces|mates?|vacio|aceite|alfajor|pan|licuado|leche|ensalada|tomate|peras?|galletitas?|galletas?|pears?|cookies?|biscuits?|eggs?|toast|coffee|apples?|milk|bread|salad)\b/g;
-function foods(text: string) {
-  return (normalize(text).match(foodNames) ?? []).map(word => word.replace(/s$/, ''));
-}
-
 // Reattach quantities only when the returned name independently covers the same foods.
 // Never use the prompt itself to prove that a missing or swapped meal was recognized.
-export function mentionsFood(text:string) {
-  return foods(text).length>0 || /\b(?:arroz|rice|pollo|chicken|sandwich)\b/.test(normalize(text));
-}
-
 export function sameMealFoods(source:string, label:string) {
   const requested=foods(source),proposed=foods(label);
   return requested.length>0&&requested.every(w=>proposed.includes(w))&&proposed.every(w=>requested.includes(w));

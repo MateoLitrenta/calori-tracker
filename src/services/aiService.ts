@@ -3,7 +3,7 @@ import { aiMessages } from '../i18n/aiMessages.ts';
 import type { CoachContext } from '../utils/coachContext';
 import { coach } from '../i18n/coach.ts';
 import { batchIssue, batchQuestion, isValidDateStr, parseActionBatch } from '../lib/coachActions.ts';
-import { reviewReply } from '../lib/coachReplyReview.ts';
+import { habitFollowupIssue, missingRecordReply, recordRequest, reviewReply } from '../lib/coachReplyReview.ts';
 import { AIRequestError, requestAI, type AIRequestContext } from './aiTransport.ts';
 import { readMealMacros, type MealMacros } from '../lib/mealMacros.ts';
 import { parseGoalProposal, promisesGoalConfirmation, type CoachGoalProposal } from '../utils/coachGoals.ts';
@@ -87,12 +87,19 @@ export async function generateAIResponse(
     if (parsed.length !== actions.length) {
       const copy = coach[language].error;
       const future = actions.some(a => isValidDateStr(a?.payload?.dateStr) && a.payload.dateStr > today);
-      const priorHabit = actions.some(a => isValidDateStr(a?.payload?.dateStr) && a.payload.dateStr < today &&
+      const otherDayHabit = actions.some(a => isValidDateStr(a?.payload?.dateStr) && a.payload.dateStr !== today &&
         ['set_steps','set_weight','add_water'].includes(a.type));
-      return { ...invalid, reply: future ? copy.futureRecord : priorHabit ? copy.habitsToday : copy.invalidRecord };
+      return { ...invalid, reply: otherDayHabit ? batchQuestion('date', language) : future ? copy.futureRecord : copy.invalidRecord };
     }
-    const issue = batchIssue(parsed, messages.at(-1)?.text ?? '');
+    const issue = habitFollowupIssue(messages, parsed, today) ?? batchIssue(parsed, messages.at(-1)?.text ?? '', today);
     if (issue) return { ...invalid, reply:batchQuestion(issue, language) };
+  }
+  // Older servers may return arbitrary provider prose for a write request.
+  // Keep CALORI's own notices and verified flows, never synthesize a receipt.
+  if (!actions.length && !goalFields.length && payload.recordNotice !== true &&
+      recordRequest(messages.at(-1)?.text ?? '')) {
+    if (promisesGoalConfirmation(payload.reply)) return invalid;
+    return { ...invalid, reply: missingRecordReply(messages.at(-1)?.text ?? '', payload.reply, today, language) };
   }
   const presentation = !coachContext || attachment?.kind === 'image' || actions.length
     ? 'none' : normalizeCoachPresentation(payload.presentation);

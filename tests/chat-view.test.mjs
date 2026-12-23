@@ -1157,6 +1157,12 @@ test('proposal presentation separates estimates, pending acknowledgement and rec
   assert.equal(nodes(view.render(), e => hasClass(e, 'chat-saved')).length, 0, 'Model wording is not proof of a save');
   get(e => e.type === 'textarea').props.onChange({ target: { value: 'Registrá el almuerzo.' } });
   await get(e => e.type === 'form').props.onSubmit({ preventDefault() {} });
+  // The original fixture offered a workout in response to lunch. This
+  // mismatch must be rejected before testing the valid workout receipt.
+  assert.equal(get(e => hasClass(e, 'chat-confirmation')), undefined);
+  assert.equal(submitted, undefined);
+  get(e => e.type === 'textarea').props.onChange({ target: { value: 'Registrá el entrenamiento.' } });
+  await get(e => e.type === 'form').props.onSubmit({ preventDefault() {} });
   const proposal = get(e => hasClass(e, 'chat-confirmation'));
   assert.equal(proposal.props.role, 'region'); assert.equal(proposal.props['aria-busy'], false);
   const html = renderToStaticMarkup(proposal);
@@ -1266,18 +1272,21 @@ test('the Coach workout proposal keeps a decimal draft across languages and writ
   harness.updateRecord = async (date, record) => { writes.push({ date, record }); return true; };
   const view = conversation([], 'en');
   const get = predicate => nodes(view.render(), predicate)[0];
-  get(element => element.type === 'textarea').props.onChange({ target: { value: 'Log my afternoon workout.' } });
+  get(element => element.type === 'textarea').props.onChange({ target: { value: 'Log my afternoon workout of 30 minutes.' } });
   get(element => element.type === 'form').props.onSubmit({ preventDefault() {} });
   await new Promise(setImmediate);
   get(element => element.type === 'button' && element.props.children === 'Edit').props.onClick();
   const distance = () => get(element => element.type === 'input' && element.props.inputMode === 'decimal');
   assert.equal(distance().props.value, '2.25');
   distance().props.onChange({ target: { value: '5,25' } });
+  const duration = get(element => element.type === 'input' && element.props.type === 'number' && String(element.props.value) === '30');
+  duration.props.onChange({ target: { value: '45' } });
   view.updateProps({ language: 'es' });
   assert.equal(distance().props.value, '5,25');
   assert.equal(writes.length, 0);
   await get(element => element.type === 'button' && element.props.children === 'Confirmar').props.onClick();
   assert.equal(writes.length, 1);
   assert.equal(writes[0].date, dateStr);
+  assert.equal(writes[0].record.workouts[0].duration, 45);
   assert.deepEqual(writes[0].record.workouts.map(({ activity, distance }) => [activity, distance]), [[name, 5.25]]);
 });

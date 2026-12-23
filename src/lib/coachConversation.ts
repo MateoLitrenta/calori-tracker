@@ -48,6 +48,8 @@ export interface PendingCoachRecord {
   // UI state within this account's pending operation. Only messages are serialized.
   queryPhoto?: Blob;
   editedEntries?: number[];
+  // Local inputs only. Never take overrides from the provider or old chats.
+  editedMeasurements?: string[];
   distanceDrafts?: Partial<Record<number, string>>;
   macroDrafts?: Partial<Record<number, MealMacroDrafts>>;
   failureMessageId?: string;
