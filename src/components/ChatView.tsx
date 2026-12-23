@@ -722,10 +722,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
       editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
-  const appendReply = (text: string, recordedActions: RecordedCoachAction[] = []) => {
+  const appendReply = (text: string, recordedActions: RecordedCoachAction[] = [], recordClosed = false) => {
     const id = generateUUID();
     if (mounted.current) rememberReplyAnchor(id);
     setMessages(prev => [...prev, { id, role: 'bot', text,
+      ...(recordClosed ? { recordClosed:true } : {}),
       ...(recordedActions.length ? { recordedActions } : {}) }]);
     return id;
   };
@@ -762,7 +763,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
     });
     const prefix = day === formatDateStr(new Date()) ? copy.receipt.savedToday
       : interpolate(copy.receipt.savedDate, { date: recordDate(day, language) });
-    appendReply(prefix + actions.filter((_, i) => included[i]).map(describeAction).join('; ') + '.', recorded);
+    appendReply(prefix + actions.filter((_, i) => included[i]).map(describeAction).join('; ') + '.', recorded, true);
   };
 
   const settleProposal = async (mode: 'verify' | 'discard') => {
@@ -778,7 +779,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
       const result = await resolveRecord(uncertain.operationId, mode);
       if (!conversation.isCurrent(token)) return;
       if (result === 'confirmed') appendReceipt(proposal, uncertain.included);
-      else if (result === 'changed') appendReply(copy.proposal.changed);
+      else if (result === 'changed') appendReply(copy.proposal.changed, [], true);
       else if (result === 'conflict') {
         // A different generation prevents this request ever committing, but
         // a read is not permission to discard the user's proposal.
@@ -786,7 +787,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
         setPending({ ...proposal, uncertain: undefined, checking: false, failureMessageId });
         return;
       }
-      else if (result === 'discarded') appendReply(copy.proposal.cancelled);
+      else if (result === 'discarded') appendReply(copy.proposal.cancelled, [], true);
       else return;
       settled = true;
     } finally {
@@ -860,7 +861,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
       },
     });
     if (!conversation.isCurrent(token)) return;
-    if (changed) appendReply(copy.proposal.changed);
+    if (changed) appendReply(copy.proposal.changed, [], true);
     else if (saved) appendReceipt(proposal, included);
     else throw new Error(conversation.getSnapshot().pending?.uncertain ? copy.proposal.unknown : failureMessage || copy.error.write);
   };
@@ -1754,7 +1755,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolve
               <button type="button" disabled={isTyping} onClick={() => {
                 if (conversation.isBusy() || conversation.getSnapshot().pending !== pending) return;
                 if (pending.uncertain) return settleProposal('discard');
-                conversation.update({ pending: null, isEditingProposal: false }); appendReply(copy.proposal.cancelled);
+                conversation.update({ pending: null, isEditingProposal: false }); appendReply(copy.proposal.cancelled, [], true);
               }}
                 className="chat-secondary chat-proposal-discard">{pending.uncertain ? copy.proposal.discard : copy.proposal.cancel}</button>
             </div>

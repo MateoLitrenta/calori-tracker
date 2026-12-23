@@ -7,7 +7,7 @@ import { coachFact, calendarQuestion, weeklySessionsQuestion } from '../../serve
 import { mentionsFood, sameMealFoods, timesIn, mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
 import { mealOnlySchema, decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
 import { parseActionBatch, batchIssue, batchQuestion, isValidDateStr } from '../../src/lib/coachActions.ts';
-import { claimsWrite, explicitRecordRequest, habitFollowupIssue, missingRecordReply, recordRequest, reviewReply } from '../../src/lib/coachReplyReview.ts';
+import { claimsWrite, explicitRecordRequest, habitFollowupIssue, missingRecordReply, recordContext, recordRequest, reviewReply } from '../../src/lib/coachReplyReview.ts';
 import { goalRequestActivity } from '../../server/coachGoalLanguage.ts';
 import { WORKOUT_GOAL_ACTIVITIES } from '../../src/utils/workoutCategories.ts';
 import { withholdsRecordConsent } from '../../src/utils/coachRecordIntent.ts';
@@ -437,7 +437,12 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
 
     // Only server-authored notices carry this marker. It grants no permission
     // to write and is never copied from a model response.
-    const recordCue = recordRequest(lastMessage.text);
+    // Preserve restrictions across clarifications beyond the model's ten
+    // messages. Do not append older turns to the provider request.
+    const recordTurns = body.messages.every(isValidMessage) ? body.messages : recentMessages;
+    const constraints = recordContext(recordTurns, body.today);
+    const followup = habitFollowupIssue(recordTurns, [], body.today, constraints);
+    const recordCue = recordRequest(lastMessage.text, constraints) || !!followup;
     const notice = (reply: string) => json({ reply, actions: [], presentation: 'none', ...(recordCue ? { recordNotice: true } : {}) });
     const protection=protectedReply(lastMessage.text,en);
     if(protection)return notice(protection);
@@ -520,6 +525,8 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const denyLog=/\b(?:no (?:(?:quiero|deseo) que )?(?:lo |la |me )?(?:registres|anotes|cargues)|no (?:quiero|deseo) que (?:lo |la |me )?guardes|(?:don't|do not|never) (?:log|record|add)|solo (?:te )?(?:cuento|comento)|just (?:mentioning|telling)|for (?:your )?information only)\b/i;
     if(denyLog.test(lastMessage.text.replace(/’/g,"'")))
       return notice(en?'Understood. I did not record it.':'Entendido. No lo registré.');
+    if (!attachment && constraints.cancelled && !body.goalDecision)
+      return notice(en ? 'Okay. I’ll set that request aside.' : 'De acuerdo, dejo de lado ese pedido.');
     const memory = (!attachment || privateTurn(lastMessage.text)) && !body.goalDecision
       ? await runMemory(request,userId,validMessages,language==='en',body.today,body.timeZone) : {};
     const scope=JSON.stringify([userId,body.today,body.goalConversationId??'']);
@@ -834,9 +841,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
         // No proposal means no record. Use a local status or a question about
         // a missing field even if the caption contains no detectable write verb.
+        if (recordCue && !Array.isArray(result.actions) && !explicitGoalOperation) throw formatError();
         if (Array.isArray(result.actions) && !hasActions && !explicitGoalOperation &&
-            (registrationRequest || (recordCue || modelIntent === 'record') && !adviceOnly && !coaching && !actionableQuery)) {
+            (registrationRequest || recordCue || modelIntent === 'record' && !adviceOnly && !coaching && !actionableQuery)) {
           state.insufficient = true;
+          if (followup) return notice(batchQuestion(followup, language));
           if (immediateTime && asksForRecordTime(result.reply)) {
             state.rejection = 'redundant_time';
             return notice(interpolate(copy.timeKnown, { time: immediateTime }));
@@ -1020,7 +1029,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       if (result.actions.length) {
         const actions = parseActionBatch(result.actions, body.today);
         if (actions.length !== result.actions.length) throw formatError();
-        const issue = habitFollowupIssue(validMessages, actions, body.today) ?? batchIssue(actions, lastMessage.text, body.today);
+        const issue = habitFollowupIssue(recordTurns, actions, body.today) ?? batchIssue(actions, lastMessage.text, body.today);
         // A malformed or out-of-scope provider batch is still a protocol error.
         if ((issue === 'scope' || issue === 'duplicate') && !registrationRequest && !attachment) throw formatError();
         if (issue) {

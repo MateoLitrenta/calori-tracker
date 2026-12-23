@@ -153,7 +153,7 @@ export function batchIssue(actions: DataAction[], requestText?: string, today?: 
   if (!entries.length && habitDateIssue(request, today ?? target)) return 'date';
   if (entries.length && today && entryDateMismatch(request, target, today)) return 'entryDate';
   // Calendar and clock fields are not quantities. Resolve dates before masking.
-  const text = request.replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}\b/g,' ').replace(/\s+/g,' ');
+  const text = request.replace(/\b\d{4}-\d{2}-\d{2}\b|\b(?:(?:a las?|at) )?\d{1,2}:\d{2}\b/g,' ').replace(/\s+/g,' ');
   if (uncertainAmounts(text)) return 'uncertain';
   if (entries.length && entryMismatch(entries,text,edited)) return 'entry';
 
@@ -163,7 +163,7 @@ export function batchIssue(actions: DataAction[], requestText?: string, today?: 
   if (steps.length > 1 || (steps.length && requestText !== undefined &&
       !matchesSteps(text, steps[0].payload.steps))) return 'steps';
   if (weights.length > 1 || (weights.length && requestText !== undefined &&
-      !matchesWeight(text, weights[0].payload.weight))) {
+      (/(?:^|[^\p{L}])pesó(?!\p{L})/iu.test(requestText.normalize('NFC')) || !matchesWeight(text, weights[0].payload.weight)))) {
     return /\b(?:sentadillas?|prensa|press|entrene|mancuernas?|series|pesas|peso muerto|levante|squats?|squatted|deadlift|lifted|dumbbells?)\b/.test(text)
       ? 'load' : 'weight';
   }

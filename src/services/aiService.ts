@@ -3,7 +3,7 @@ import { aiMessages } from '../i18n/aiMessages.ts';
 import type { CoachContext } from '../utils/coachContext';
 import { coach } from '../i18n/coach.ts';
 import { batchIssue, batchQuestion, isValidDateStr, parseActionBatch } from '../lib/coachActions.ts';
-import { habitFollowupIssue, missingRecordReply, recordRequest, reviewReply } from '../lib/coachReplyReview.ts';
+import { claimsWrite, habitFollowupIssue, missingRecordReply, recordContext, recordRequest, reviewReply } from '../lib/coachReplyReview.ts';
 import { AIRequestError, requestAI, type AIRequestContext } from './aiTransport.ts';
 import { readMealMacros, type MealMacros } from '../lib/mealMacros.ts';
 import { parseGoalProposal, promisesGoalConfirmation, type CoachGoalProposal } from '../utils/coachGoals.ts';
@@ -13,6 +13,8 @@ export interface ChatMessage {
   role: 'user' | 'bot';
   text: string;
   localTime?: string;
+  /** Local terminal record event. Never an authorization or a receipt. */
+  recordClosed?: boolean;
 }
 
 export type MediaAttachment =
@@ -65,7 +67,8 @@ export async function generateAIResponse(
   goalProposals?: CoachGoalProposal[]; goalDecision?: CoachGoalDecision }> {
   const payload = await requestAI({
     ...(mealDraft ? {mealDraft} : {}),
-    messages: messages.map(({ role, text, localTime }) => ({ role, text, localTime })),
+    messages: messages.map(({ role, text, localTime, recordClosed }) => ({ role, text, localTime,
+      ...(role === 'bot' && recordClosed === true ? { recordClosed:true } : {}) })),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, language, ...(dictationId ? { dictationId } : {}),
     today,
     ...(coachContext ? { coachContext } : {}),
@@ -96,8 +99,11 @@ export async function generateAIResponse(
   }
   // Older servers may return arbitrary provider prose for a write request.
   // Keep CALORI's own notices and verified flows, never synthesize a receipt.
-  if (!actions.length && !goalFields.length && payload.recordNotice !== true &&
-      recordRequest(messages.at(-1)?.text ?? '')) {
+  const constraints = recordContext(messages, today);
+  const followup = habitFollowupIssue(messages, [], today, constraints);
+  if (!actions.length && !goalFields.length && (payload.recordNotice !== true || claimsWrite(payload.reply)) &&
+      (followup || recordRequest(messages.at(-1)?.text ?? '', constraints))) {
+    if (followup) return { ...invalid, reply: batchQuestion(followup, language) };
     if (promisesGoalConfirmation(payload.reply)) return invalid;
     return { ...invalid, reply: missingRecordReply(messages.at(-1)?.text ?? '', payload.reply, today, language) };
   }

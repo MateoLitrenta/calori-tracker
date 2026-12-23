@@ -24,10 +24,16 @@ const stepsAfter = /^\s*(?:pasos|steps)\b/;
 const stepsBefore = /\b(?:pasos|steps)(?: de hoy| today)?\s*(?:[:,=]|dos puntos|colon)?\s*(?:(?:son|are|a|en|to|de|is)\s+)?$/;
 const incompatibleUnit = /^\s*(?:kg|kgs|kilos?|kilograms?|kilogramos?|lb|lbs|pounds?|g|gramos?|km|m|ml|l|litros?|litres?|liters?|min|minutes?|minutos?|kcal|calorias?|calories|miles?|pasos|steps|mil|thousand)\b/;
 
+// The diary writer only supports replacing steps. An additive verb,
+// including attached pronouns, is not consent to replace a daily total.
+export function stepIncrement(text: string): boolean {
+  return /\b(?:sum(?:a|e)\w*|agreg(?:a|ue)\w*|anad[ia]\w*|increment\w*|aument\w*|subi\w*|acumula\w*|add|increase|bump|plus|another|otros|extra|additional|more|mas|adicionales)\b[^;!?]*\b(?:pasos|steps)\b/.test(text)
+    || /\b(?:pasos|steps)\b\s*(?:mas|extra|more|adicionales|additional|plus|sum\w*|agreg\w*|anadi\w*|add|increase)\b/.test(text)
+    || /\b(?:pasos|steps)\b.{0,24}\d+ (?:mas|extra|more|adicionales)\b/.test(text);
+}
+
 export function matchesSteps(text: string, value: unknown): boolean {
-  // A step operation replaces the whole day. It cannot represent a delta.
-  if (/\b(?:suma(?:me|le|r)?|agrega(?:me|le|r)?|anadi(?:me|le|r)?|add|increase|incrementa|otros|extra|additional|more|mas|adicionales)\b[^;!?]{0,40}\b(?:pasos|steps)\b|\b(?:pasos|steps)\b\s*(?:mas|extra|more|adicionales|additional|plus)\b/.test(text) ||
-      /\b(?:pasos|steps)\b.{0,24}\d+ (?:mas|extra|more|adicionales)\b/.test(text)) return false;
+  if (stepIncrement(text)) return false;
   if (/\d\s+(?:y|and|plus)\s+(?:otros?|another|an additional)?\s*\d/.test(text)) return false;
   const readings = quantities(text).filter(({before,after}) =>
     stepsAfter.test(after) || (stepsBefore.test(before) && !incompatibleUnit.test(after) && !/^[a-z]/.test(after)));
@@ -36,22 +42,41 @@ export function matchesSteps(text: string, value: unknown): boolean {
 
 // Kg alone is evidence of mass. Require a personal measurement attached to
 // this number, including when a neighbouring clause contains a barbell load.
-const personal = /(?:^|[.!?,;]\s*|\b(?:y|e|and|hoy|ahora|yo|today|i|anota|registra|actualiza|carga|log|record|set)\s+)(?:(?:mi|un|my|current|my current|my body|just)\s+)?(?:peso(?: corporal)?|me pese|pese|estoy pesando|weight|weigh|weighed(?: myself)?)(?: actual| de hoy| today| esta manana| this morning| ahora)?(?: y estoy| and i am)?\s*[:,=]?\s*(?:(?:en|de|es|es de|a|at|is|to|in at|of|was)\s+)?$/;
-const mass = /^\s*(?:kgs?|kilos?|kilograms?|kilogramos?)\b/;
+// A time qualifier belongs to the measurement, on either side of its verb.
+// It cannot start a new subject. Folding accents makes "pesó" look like "peso".
+const moment = '(?:hoy|esta manana|ahora|today|this morning|now)';
+const personal = new RegExp([
+  String.raw`(?:^|[.!?,;]\s*|\b(?:y|e|and|anota|registra|actualiza|carga|log|record|set) )`,
+  `(?:${moment} )?`,
+  '(?:(?:yo )?(?:(?:mi |un )?peso(?: corporal)?|me pese|pese|estoy pesando)',
+  '|(?:my )?(?:current )?(?:body )?weight',
+  "|(?:i )?(?:just |currently |now )?weigh(?:ed(?: myself| in)?)?|i(?: am|'m) (?:currently )?weighing)",
+  `(?: actual| de hoy| ${moment})?`,
+  "(?:,? (?:y estoy|and i(?: am|'m| weigh)))?",
+  String.raw`\s*[:,=.]?\s*(?:(?:en|de|es|es de|a|at|is|to|in at|of|was) )?$`,
+].join(''));
+const kilograms = /^\s*(?:kgs?|kilos?|kilograms?|kilogramos?)\b/;
 export function matchesWeight(text: string, value: unknown): boolean {
   if (/\b(?:peso (?:base|inicial|del perfil|objetivo)|(?:base|baseline|starting|profile|goal) weight|antes pesaba|used to weigh)\b/.test(text)) return false;
   const tokens = quantities(text);
   const readings = tokens.filter(({before}) => personal.test(before));
   if (readings.length !== 1) return false;
   const reading = readings[0];
+  // A bare load label after an activity (e.g. "Squats. Weight: 80 kg")
+  // requires clarification. A separate first-person measurement remains valid.
+  if (/\b(?:sentadillas?|peso muerto|mancuernas?|prensa|series|press|squats?|deadlift|dumbbells?|bench|sets)\b/.test(reading.before)
+      && /[.,;!]\s*(?:peso|weight)\s*[:=]?\s*$/.test(reading.before)) return false;
+  if (/\bwas $/.test(reading.before) && !/\b(?:today|this morning)\b/.test(text)) return false;
   // A second unqualified mass could be another measurement. Only ignore
   // it if the surrounding clause actually attributes it to something else.
   for (const other of tokens) {
-    if (reading === other || !mass.test(other.after)) continue;
+    if (reading === other) continue;
+    const unqualified = /^\s*(?:$|[.!?,;])/.test(other.after) && !stepsBefore.test(other.before);
+    if (!kilograms.test(other.after) && !/^\s*(?:lbs?|libras?|pounds?)\b/.test(other.after) && !unqualified) continue;
     const prefix = other.before.split(/\d+|[,;.!]/).at(-1) ?? '';
     if (!/\b(?:con|levante|sentadillas?|prensa|series?|mancuernas?|peso muerto|cargue|compre|comi|ate|lifted|squats?|squatted|bench|deadlift|dumbbells?|with|bought)\b/.test(prefix)) return false;
   }
-  const tail = reading.after.replace(mass,'');
+  const tail = reading.after.replace(kilograms,'');
   if (incompatibleUnit.test(tail) || /^ *[a-z]/.test(tail) &&
       !/^\s+(?:hoy|esta|ahora|today|this|now|por la|en ayunas|y|e|and|please|por favor|gracias|thanks|pero|but)\b/.test(tail)) return false;
   return unsigned(reading) && decimal(reading.raw) === value;

@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## V1.0 · IA.1A.1 · Confiabilidad conversacional
+
+El [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) continúa sobre IA.1A `d3b3e8d39eb04e3b0e96d98d0b48fb4c4a012fe5`. El Coach conserva las restricciones del registro durante las aclaraciones, distingue sumar de reemplazar, requiere comprobante para confirmar y reconoce el peso personal con la fecha antes o después del verbo. [Causas, evidencia y continuidad Mac/Windows](v1-ia1a1-continuity.md). Se mantiene intacta la propuesta SQL de IA.1. Sólo laboratorio, sin despliegues ni instalación remota. Preview en UX.4B.3A. IA.2 pendiente de revisión independiente.
+
 ## V1.0 · IA.1A · Validación contextual del Coach
 
 Actualización del [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) sobre IA.1 `45838968773a2fc701652398114ee92b2bb6c623`. Las confirmaciones dependen del estado de guardado. El servidor y el cliente contrastan acción, cantidad, unidad, intención y fecha, y rechazan los lotes incompatibles. [Resultados, alcance y continuidad Mac/Windows](v1-ia1a-context.md). La [propuesta SQL de IA.1](v1-ia1-sql.md) se conserva sin cambios ni instalación remota. La Preview sigue en UX.4B.3A. Sin inicio de IA.2.

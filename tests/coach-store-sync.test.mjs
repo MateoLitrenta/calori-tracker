@@ -2069,3 +2069,85 @@ for (const committed of [false,true]) {
     assert.doesNotMatch(history,committed?/Registro cancelado/:/Registrado hoy/);
   });
 }
+
+// Render the real client response even if an older server returns model
+// prose and a proposed operation without applying the new contextual checks.
+async function mountLegacyCoach(t) {
+  const state = await mountApp(t, [], false, current => {
+    current.getSession = async () => ({ data: { session: {
+      access_token: 'synthetic', user: { id: current.currentProfile.user_id },
+    } } });
+  });
+  const realAI = await import(await compile(path.join(rootDir, 'services/aiService.ts')));
+  state.ai = realAI.generateAIResponse;
+  state.requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/ai/chat');
+    state.requests.push(JSON.parse(options.body).messages);
+    return Response.json({ presentation: 'none', ...state.answer });
+  });
+  return state;
+}
+
+test('IA.1A.1 · ChatView never displays or stores a legacy step receipt without an operation', async t => {
+  const state = await mountLegacyCoach(t);
+  state.answer = { reply: 'Listo, tus 4.000 pasos ya figuran en el diario de hoy.', actions: [] };
+  await sendActions(state, false, 'Sumame 4000 pasos');
+  await click(state, 'Inicio');
+  await click(state, 'Coach');
+  const history = conversationMessages(state);
+  assert.equal(state.requests.length, 1);
+  assert.match(history.at(-1).text, /total final de pasos/);
+  assert.match(state.document.querySelector('.chat-messages').textContent, /total final de pasos/);
+  assert.doesNotMatch(state.document.body.textContent + JSON.stringify(history), /ya figuran|Registrado hoy/);
+  assert.equal(state.document.querySelector('.chat-record-proposal'), null);
+  assert.equal(state.logWrites, 0);
+});
+
+test('IA.1A.1 · historical water survives navigation and reconnect, never a new chat or another owner', async t => {
+  const state = await mountLegacyCoach(t);
+  const ask = { reply: '¿Cuánta agua tomaste?', actions: [] };
+  const water = { reply: 'Ya quedó incorporado.', actions: [
+    { type: 'add_water', estimated: false, payload: { water: 500, dateStr: today } },
+  ] };
+  state.answer = ask;
+  await sendActions(state, false, 'Ayer tomé agua');
+  assert.equal(conversationMessages(state).at(-1).text, ask.reply);
+  await click(state, 'Datos');
+  await act(async () => {
+    window.dispatchEvent(new window.Event('offline'));
+    window.dispatchEvent(new window.Event('online'));
+    await turn();
+  });
+  state.answer = water;
+  await sendActions(state, false, 'Tomé 500 ml');
+  assert.equal(state.requests.length, 2);
+  assert.equal(state.requests.at(-1).at(-3).text, 'Ayer tomé agua');
+  assert.match(state.document.querySelector('.chat-messages').textContent, /otra fecha.*Hábitos/);
+  assert.equal(state.document.querySelector('.chat-record-proposal'), null);
+  assert.equal(state.logWrites, 0);
+
+  await click(state, 'Nueva conversación');
+  await sendActions(state, true, 'Tomé 500 ml');
+  assert.doesNotMatch(JSON.stringify(state.requests.at(-1)), /Ayer tomé agua/);
+  await click(state, 'Cancelar');
+  const cancellation = conversationMessages(state).at(-1);
+  assert.equal(cancellation.text, 'Registro cancelado.');
+  assert.equal(cancellation.recordClosed, true);
+  state.answer = ask;
+  await sendActions(state, false, 'Ayer tomé agua');
+  assert.equal(state.requests.at(-1).at(-2).recordClosed, true);
+  state.currentProfile = { ...profile, id: 'other-profile', user_id: 'other-owner' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: state.currentProfile.user_id } });
+    await turn();
+  });
+  state.answer = water;
+  await sendActions(state, true, 'Tomé 500 ml');
+  assert.doesNotMatch(JSON.stringify(state.requests.at(-1)), /Ayer tomé agua|recordClosed/);
+  assert.doesNotMatch(state.document.body.textContent, /Ya quedó incorporado|Registro cancelado|Ayer tomé agua/);
+  await click(state, 'Cancelar');
+  assert.equal(state.requests.length, 5);
+  assert.equal(state.logWrites, 0);
+  assert.equal(state.persisted, null);
+});
