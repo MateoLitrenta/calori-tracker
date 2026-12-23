@@ -46,7 +46,10 @@ export function measurementRequest(q: string) {
   const command = /\b(?:suma\w*|anadi\w*|agrega\w*|anota\w*|poneme|pones?|carga\w*|actualiza\w*|modifica\w*|corr[ie]g\w*|asenta\w*|deja\w*|put|jot|log|add|record|enter|count|set|update)\b/.test(q);
   if (/[¿?]/.test(q) && !command) return false;
   const topic = subject(q);
-  return !!topic && (command || /\d|\b(?:medio|half|mil|thousand)\b/.test(q))
+  // Reporting an activity without a number is still compatible with
+  // starting a log. Missing details can only come from a later user turn.
+  const report = /^(?:(?:hoy|ayer|today|yesterday|esta manana|this morning)[, ]+)?(?:yo )?(?:camine|nade|corri|entrene|me pese|empece|termine|hice|tome|bebi|i (?:just )?(?:started|finished|went|walked|trained|ran|swam|weighed|drank))\b/.test(q);
+  return !!topic && (command || report || /\d|\b(?:medio|half|mil|thousand)\b/.test(q))
     || /^(?:fueron|eran|it was|tome|bebi|i drank)?\s*\d+(?:[., ]\d+)*\s*(?:ml|kg|l)\b/.test(q);
 }
 

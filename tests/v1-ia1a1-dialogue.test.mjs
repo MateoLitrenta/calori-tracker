@@ -247,3 +247,30 @@ test('IA.1A.1 · cancellation never becomes a new workout',async t=>{
   for (const lines of [['Olvidate de lo anterior.'],['Merendé una manzana','¿Querés registrarla?','Olvidate de lo anterior.'],['Forget that.']])
     for (const r of await ask(lines,[workout])) assert.deepEqual(r.actions,[]);
 });
+
+for (const [q,language,report] of [
+  ['Empecé una caminata','es',true],
+  ['Caminé un montón','es',true],
+  ['I walked a lot','en',true],
+  ['I started a workout','en',true],
+  ['How do I log my steps?','en',false],
+  ['¿Cuántos pasos di ayer?','es',false],
+]) test('IA.1A.1 · prose about the journal cannot certify an entry · '+q, async t=>{
+  const ask=transport(t);
+  const claim=language==='es'?'¡Perfecto! El registro ya forma parte de tu diario.':'Your entry is safely in the books!';
+  for (const reply of report?[claim,'✅']: [claim]) {
+    for (const r of await ask([q],[],language,reply)) {
+      assert.deepEqual(r.actions,[]);
+      assert.notEqual(r.reply,reply);
+    }
+  }
+});
+
+test('IA.1A.1 · journal guidance and historical descriptions remain readable',async t=>{
+  const ask=transport(t);
+  for (const [q,language,reply] of [
+    ['How do I log my steps?','en','You can review an entry in your diary before changing it.'],
+    ['¿Cómo puedo registrar mis pasos?','es','Podés consultar el registro en tu diario y editarlo desde Hábitos.'],
+    ['¿Cuántos pasos di ayer?','es','Ayer no hay datos de pasos en tu diario.'],
+  ]) for (const r of await ask([q],[],language,reply)) assert.equal(r.reply,reply);
+});

@@ -41,13 +41,18 @@ export function recordRequest(text: string, context?: RecordContext): boolean {
 export function missingRecordReply(request: string, hint: string, today: string, language: Language): string {
   const text = foldRecordText(request);
   const water = mentionsWater(text);
+  // Keep a legitimate quantity question for an unquantified drink. Render
+  // it locally; a provider caption cannot supply an accompanying receipt.
+  const q = foldRecordText(hint);
+  const en = language === 'en';
+  if (water && !absoluteWater(text) && !/\d|\b(?:vasos?|litros?|medio|half|cups?|glass|liters?|litres?)\b/.test(text)
+      && /^(?:¿?cuanta agua tomaste|how much water did you drink)\?$/.test(q))
+    return en ? 'How much water did you drink?' : '¿Cuánta agua tomaste?';
   if ((water || /\b(?:pasos|steps|peso|me pese|weigh|weight)\b/.test(text)) && habitDateIssue(text, today))
     return batchQuestion('date', language);
   if (uncertainAmounts(text.replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}\b/g, ' '))) return batchQuestion('uncertain', language);
   if (stepIncrement(text)) return batchQuestion('steps', language);
   if (water && absoluteWater(text)) return batchQuestion('waterTotal', language);
-  const en = language === 'en';
-  const q = foldRecordText(hint);
   if (q.endsWith('?')) {
     if (/\b(?:duracion|cuantas horas|cuantos minutos|how long|how many minutes|duration)\b/.test(q))
       return en ? 'How many minutes did you train?' : '¿Cuántos minutos entrenaste?';
@@ -72,7 +77,11 @@ export function claimsWrite(reply: string): boolean {
   // save verb. Do not relabel a negative statement or a historical fact.
   const positive = affirmative.replace(/\b(?:no|not|never|don't|doesn't)\b[^.!?\n]*/g, '');
   if (/\b(?:ya (?:figuran?|aparecen?|constan?)|(?:quedo|quedaron|fue|fueron) (?:ya )?incorporad[oa]s?)\b/.test(positive)
-      || /\b(?:now|already) (?:appear|appears|show up|shows up|in|part of|on)\b.{0,48}\b(?:log|diary|records?|journal|tracker)\b/.test(positive)) return true;
+      || /\b(?:now|already) (?:appear|appears|show up|shows up|in|part of|on)\b.{0,48}\b(?:log|diary|records?|journal|tracker)\b/.test(positive)
+      // Result-state assertions are also unsafe outside a recognized log
+      // request. Directions to open the journal remain ordinary advice.
+      || /\b(?:registro|datos?|pasos?|medicion|entrenamiento|comida)\b.{0,32}\bya (?:forman? parte|estan?|se encuentran?) (?:de|en) (?:tu |el )?(?:diario|historial|registro)\b/.test(positive)
+      || /\b(?:entry|steps|data|measurement|workout|meal)\b.{0,32}\b(?:is|are|goes) (?:(?:safely|now|already|successfully) )?(?:in|on) (?:your |the )?(?:books|log|diary|journal|tracker)\b/.test(positive)) return true;
   return /^(?:listo|hecho|done|all set)[.! ]*$/.test(affirmative)
     || /(?<!\bno )\bse (?:(?:te|le|me|lo|la|los|las|ha|han|ya) )*(?:registr|guard|anot|carg|actualiz|modific|elimin|cancel|borr|agreg|sum|ingres|apunt|cre)(?:o|aron|ad[oa]s?)\b/.test(affirmative)
     || /\b(?:registre|guarde|anote|cargue|actualice|modifique|elimine|borre|cancele|acepte|agregue|cambie|sume|ingrese|apunte|cree|registrare|guardare|anotare|cargare|actualizare|modificare|eliminare|cancelare)\b/.test(affirmative)
