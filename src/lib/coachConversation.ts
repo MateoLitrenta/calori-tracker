@@ -41,6 +41,9 @@ export interface PendingCoachRecord {
   dateStr: string;
   actions: DataAction[];
   registerAgain: number[];
+  requestText: string;
+  uncertain?: { operationId: string; included: boolean[]; discardRequested?: boolean };
+  checking?: boolean;
   commit: ActionCommitDraft;
   // UI state within this account's pending operation. Only messages are serialized.
   queryPhoto?: Blob;
@@ -104,7 +107,7 @@ export class CoachConversation {
   }
 
   restart() {
-    if (this.isBusy()) return;
+    if (this.isBusy() || this.state.pending || this.state.pendingGoals.length) return;
     this.goalConversationId = crypto.randomUUID();
     this.update({ messages: [], goalDecision: null, goalOfferIsCurrent: false });
   }
@@ -153,6 +156,20 @@ export class CoachConversationStore {
     this.conversations.forEach(conversation => conversation.invalidate());
     this.conversations.clear();
     this.owner = owner;
+  }
+
+  // A storage quota failure or another tab clearing local history must not
+  // hide yesterday's in-memory recovery controls after midnight.
+  pendingDates(owner: string) {
+    if (owner !== this.owner) return [];
+    return [...this.conversations].filter(([, chat]) => {
+      const turn = chat.getSnapshot();
+      return !!turn.pending || !!turn.operation || turn.pendingGoals.length > 0;
+    }).map(([day]) => day);
+  }
+
+  hasDraft() {
+    return !!this.owner && this.pendingDates(this.owner).length > 0;
   }
 
   // The lazy view uses the same history as Coach without opening or migrating it.

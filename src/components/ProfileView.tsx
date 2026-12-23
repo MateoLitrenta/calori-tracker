@@ -49,7 +49,7 @@ type PhotoAction = 'choose' | 'save' | 'remove';
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
-  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets, preferences } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets, preferences, unsettledDates, coachConversations } = useAppStore();
   const { theme, setTheme } = useTheme();
   const beta = getMobileEnvironment()?.channel === 'beta';
   const commercial = useCommercialExperience();
@@ -700,7 +700,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
             disabled={isEditing || editingGoal || !!draftAvatar || showPasswordForm || goalBusy} />
           <SignOutButton key={user.id} signOut={signOut} onPendingChange={setIsSigningOut} language={language}
             disabled={profileSaving || photoBusy || passwordBusy || isResetting}
-            hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword)}
+            hasDraft={!!(dirty || goalDirty || draftAvatar || newPassword || repeatPassword || unsettledDates?.length || coachConversations?.hasDraft?.())}
             className="profile-button profile-button-neutral profile-signout">
             <SignOut size={20} aria-hidden="true" />
             {isSigningOut ? signOutCopy.pending : signOutCopy.action}

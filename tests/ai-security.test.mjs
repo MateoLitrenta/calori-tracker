@@ -495,11 +495,11 @@ test('action business validation and presentation normalization do not produce p
     { ...action, payload: { ...action.payload, calories: '100' } }];
   assert.deepEqual(validActions(invalid, '2026-10-09'), []);
   mock.provider = async () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({
-    reply: 'Revisá la propuesta.', actions: [action], presentation: 'unexpected',
+    reply: 'Listo, ya registré tu almuerzo.', actions: [action], presentation: 'unexpected',
   }) }] } }] });
   const response = await mock.request();
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { reply: 'Revisá la propuesta.', actions: [action], presentation: 'none' });
+  assert.deepEqual(await response.json(), { reply: 'Preparé este registro para que lo confirmes.', actions: [action], presentation: 'none' });
   assert.equal(mock.calls, cases.length + 1);
   assert.equal(mock.reservations.length, cases.length + 1);
 });

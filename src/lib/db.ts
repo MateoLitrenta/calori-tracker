@@ -330,9 +330,12 @@ export class RecordPersistenceError extends Error {
   kind: RecordFailureKind;
   constructor(kind: RecordFailureKind, message: string) { super(message); this.name = 'RecordPersistenceError'; this.kind = kind; }
 }
-export interface RecordReceipt { operation_id: string; generation: string; day_id?: string; version?: string }
+export interface RecordReceipt { operation_id: string; generation: string; day_id?: string; version?: string; deleted_days?: number }
 export interface RecordIntent {
   mayHaveCommitted?: boolean;
+  proposalId?: string;
+  // After asking for a fence the only safe next steps are a read or that same fence.
+  discardRequested?: boolean;
   operationId: string;
   kind: 'save' | 'reset';
   generation: string;
@@ -414,13 +417,20 @@ export async function personalTargets(userId: string, change?: {
   return rows;
 }
 
-async function ownedRpc(userId: string, name: string, args: Record<string, unknown>) {
+type SessionGuard = () => boolean;
+function requireActiveSession(active?: SessionGuard) {
+  if (active && !active()) throw new RecordPersistenceError('session', 'La sesión cambió antes del envío.');
+}
+
+async function ownedRpc(userId: string, name: string, args: Record<string, unknown>, active?: SessionGuard) {
+  requireActiveSession(active);
   const { data: { session }, error: sessionError } = await supabase.auth.getSession();
   if (sessionError || !session?.access_token || session.user.id !== userId)
     throw new RecordPersistenceError('session', 'La sesión cambió o venció. Volvé a iniciar sesión antes de guardar.');
   const { data: { user }, error } = await supabase.auth.getUser(session.access_token);
   if (error || user?.id !== userId)
     throw new RecordPersistenceError('session', 'No pudimos validar tu sesión. Tus datos siguen en el formulario.');
+  requireActiveSession(active);
   return supabase.rpc(name, args).setHeader('Authorization', 'Bearer ' + session.access_token)
     .abortSignal(AbortSignal.timeout(20000));
 }
@@ -458,7 +468,10 @@ export async function fetchRecordSnapshot(userId: string, allowLegacyRead = fals
     }
     throw rpcFailure(response.error, response.status);
   }
-  const snapshot = response.data;
+  return parseRecordSnapshot(userId, response.data);
+}
+
+function parseRecordSnapshot(userId: string, snapshot: any): RecordSnapshot {
   if (!snapshot || !['prepared', 'atomic', 'read_only'].includes(snapshot.protocol) ||
       typeof snapshot.generation !== 'string' || !uuidPattern.test(snapshot.generation) || !Array.isArray(snapshot.records))
     throw new RecordPersistenceError('invalid', 'La respuesta del registro no es válida. No se confirmó ningún guardado.');
@@ -483,7 +496,7 @@ export function createRecordIntent(record: DailyRecord, mealMacrosWritable = fal
   const payload = recordPayload(record, mealMacrosWritable, estimatedMacrosWritable);
   return { kind: 'save', operationId: crypto.randomUUID(), date: record.dateStr,
     expectedVersion: record.version ?? null, generation: record.generation, payload,
-    fingerprint: JSON.stringify({ date: record.dateStr, payload }) };
+    fingerprint: JSON.stringify({ date: record.dateStr, generation: record.generation, expectedVersion: record.version ?? null, payload }) };
 }
 
 export function intentHasMealMacros(intent: RecordIntent): boolean {
@@ -495,8 +508,47 @@ export function createResetIntent(generation?: string): RecordIntent {
   return { kind: 'reset', operationId: crypto.randomUUID(), generation, fingerprint: 'reset' };
 }
 
+function validReceipt(intent: RecordIntent, receipt: RecordReceipt | null): receipt is RecordReceipt {
+  return !!receipt && receipt.operation_id === intent.operationId &&
+    typeof receipt.generation === 'string' && uuidPattern.test(receipt.generation) &&
+    receipt.generation !== intent.generation &&
+    (intent.kind === 'reset' ? Number.isSafeInteger(receipt.deleted_days) && receipt.deleted_days! >= 0
+      : (typeof receipt.day_id === 'string' && uuidPattern.test(receipt.day_id) &&
+      typeof receipt.version === 'string' && versionPattern.test(receipt.version)));
+}
+
+export type IntentOutcome =
+  | { status: 'confirmed'; receipt: RecordReceipt; generation: string; snapshot: RecordSnapshot }
+  | { status: 'unknown'; receipt: null; generation: string }
+  | { status: 'superseded'; receipt: null; generation: string; snapshot: RecordSnapshot };
+
+/** A missing receipt is inconclusive. Only an explicit discard may fence a late sender. */
+export async function resolveRecordIntent(owner: string, intent: RecordIntent, mode: 'verify' | 'discard', active?: SessionGuard): Promise<IntentOutcome> {
+  const { data, error, status } = await ownedRpc(owner, mode === 'discard'
+    ? 'calori_record_discard_v1' : 'calori_record_receipt_v1', {
+    p_operation_id: intent.operationId, p_generation: intent.generation, p_date: intent.date ?? null,
+    p_expected_version: intent.expectedVersion ?? null, p_day: intent.payload ?? null,
+  }, active);
+  if (error) throw rpcFailure(error, status);
+  if (data?.operation_id !== intent.operationId || typeof data.generation !== 'string' || !uuidPattern.test(data.generation) ||
+      (data.status === 'confirmed' ? !validReceipt(intent, data.receipt)
+        : !['superseded', 'unknown'].includes(data.status) || data.receipt !== null)) {
+    throw new RecordPersistenceError('ambiguous', 'No se pudo verificar el resultado del guardado.');
+  }
+  if (data.status === 'unknown') return data;
+  const snapshot = parseRecordSnapshot(owner, data.snapshot);
+  if (snapshot.protocol !== 'atomic' || snapshot.generation !== data.generation ||
+      (data.status === 'confirmed' && data.receipt.generation === snapshot.generation &&
+        (intent.kind === 'reset' ? Object.keys(snapshot.records).length !== 0 :
+          !data.snapshot.records.some((row: any) => row.date === intent.date && row.id === data.receipt.day_id && row.version === data.receipt.version)))) {
+    throw new RecordPersistenceError('ambiguous', 'El recibo y la versión del diario no coinciden.');
+  }
+  return { ...data, snapshot };
+}
+
 /** At most one automatic replay, always the identical durable operation ID and parameters. */
-export async function commitRecordIntent(userId: string, intent: RecordIntent): Promise<RecordReceipt> {
+export async function commitRecordIntent(userId: string, intent: RecordIntent, active?: SessionGuard): Promise<RecordReceipt> {
+  if (intent.discardRequested) throw new RecordPersistenceError('ambiguous', 'Verificá el descarte anterior.');
   let uncertain = intent.mayHaveCommitted === true;
   for (let attempt = 0; attempt < 2; attempt++) {
     let response;
@@ -504,9 +556,12 @@ export async function commitRecordIntent(userId: string, intent: RecordIntent): 
       response = await ownedRpc(userId, intent.kind === 'save' ? 'calori_save_daily_record_v1' : 'calori_reset_daily_records_v1',
         intent.kind === 'save' ? { p_operation_id: intent.operationId, p_date: intent.date,
           p_expected_version: intent.expectedVersion, p_generation: intent.generation, p_day: intent.payload }
-          : { p_operation_id: intent.operationId, p_generation: intent.generation });
+          : { p_operation_id: intent.operationId, p_generation: intent.generation }, active);
     } catch (error) {
-      if (error instanceof RecordPersistenceError && !uncertain) throw error;
+      if (error instanceof RecordPersistenceError) {
+        if (uncertain) throw rpcFailure(null);
+        throw error;
+      }
       uncertain = true;
       intent.mayHaveCommitted = true;
       if (attempt === 0) continue;
@@ -516,7 +571,7 @@ export async function commitRecordIntent(userId: string, intent: RecordIntent): 
       const failure = rpcFailure(response.error, response.status);
       // Auth rejection happens before ledger lookup; it cannot disprove a
       // previous attempt whose response was lost.
-      if (uncertain && (failure.kind === 'session' || response.error.code === 'PGRST202' || response.error.code === '42501'))
+      if (uncertain && failure.kind !== 'ambiguous' && response.error.code !== 'PT409')
         throw rpcFailure(null);
       if (failure.kind === 'ambiguous') { uncertain = true; intent.mayHaveCommitted = true; }
       if (failure.kind === 'ambiguous' && attempt === 0) continue;
@@ -524,9 +579,7 @@ export async function commitRecordIntent(userId: string, intent: RecordIntent): 
     }
     const receipt = response.data;
     intent.mayHaveCommitted = true;
-    if (!receipt || receipt.operation_id !== intent.operationId || typeof receipt.generation !== 'string' || !uuidPattern.test(receipt.generation) ||
-        (intent.kind === 'save' && (typeof receipt.day_id !== 'string' || !uuidPattern.test(receipt.day_id) ||
-          typeof receipt.version !== 'string' || !versionPattern.test(receipt.version))))
+    if (!validReceipt(intent, receipt))
       throw new RecordPersistenceError('ambiguous', 'El servidor no devolvió una confirmación válida. Reintentá el mismo guardado.');
     return receipt;
   }

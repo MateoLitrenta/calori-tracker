@@ -1,3 +1,4 @@
+import { matchesGoalReceipt } from '../src/lib/coachGoalReceipt.ts';
 import { randomUUID } from 'node:crypto';
 import { apiFetch, apiSupabase, mobileStagingContext } from './mobileStagingContext.ts';
 import { AIError } from './aiSecurity.ts';
@@ -151,6 +152,10 @@ export async function saveCoachGoal(request: Request, userId: string, value: unk
   const proposal = parseGoalProposal(value);
   if (!proposal || !isGoalId(proposal.id)) throw invalid();
   const { operation, id, type, activity, target, startDate, endDate, stepThreshold, expectedVersion } = proposal;
+  const receipt = (goal: CoachGoal) => {
+    if (!matchesGoalReceipt(goal,proposal)) throw conflict();
+    return goal;
+  };
   const values = { type, activity: activity ?? null, target, start_date: startDate, end_date: endDate, step_threshold: stepThreshold };
   const sameScope = (goal: CoachGoal) => goal.type === type && goal.activity === activity && goal.startDate === startDate && goal.endDate === endDate;
   if (operation === 'accept') {
@@ -158,24 +163,21 @@ export async function saveCoachGoal(request: Request, userId: string, value: unk
     if (allowed) {
       const rows = await requestGoals(request, `select=${select}&on_conflict=id`, { method: 'POST',
         headers: { Prefer: 'resolution=ignore-duplicates,return=representation' }, body: JSON.stringify({ ...values, id, user_id: userId }) });
-      if (rows.length === 1) return fromRow(rows[0], userId);
+      if (rows.length === 1) return receipt(fromRow(rows[0], userId));
     }
     const existing = await requestGoals(request, `select=${select}&user_id=eq.${userId}&id=eq.${id}&limit=1`);
     if (existing.length !== 1) throw allowed ? conflict() : invalid();
-    const saved = fromRow(existing[0], userId);
-    if (saved.status === 'cancelled' || !sameScope(saved) || saved.target !== target || saved.stepThreshold !== stepThreshold) throw conflict();
-    return saved;
+    return receipt(fromRow(existing[0], userId));
   }
   const match = `select=${select}&user_id=eq.${userId}&id=eq.${id}&status=eq.active&version=eq.${expectedVersion}`;
   const current = await requestGoals(request, match + '&limit=1');
   if (current.length !== 1) throw conflict();
   const before = fromRow(current[0], userId);
-  if (!sameScope(before)) throw invalid();
+  if (before.id !== id || before.status !== 'active' || before.version !== expectedVersion) throw conflict();
+  if (!sameScope(before) || (operation === 'cancel' && (target !== before.target || stepThreshold !== before.stepThreshold))) throw invalid();
   const rows = await requestGoals(request, match,
     { method: 'PATCH', body: JSON.stringify(operation === 'cancel' ? { status: 'cancelled' }
       : { target, step_threshold: stepThreshold }) });
   if (rows.length !== 1) throw conflict();
-  const saved = fromRow(rows[0], userId);
-  if (operation === 'update' && !sameScope(saved)) throw conflict();
-  return saved;
+  return receipt(fromRow(rows[0], userId));
 }

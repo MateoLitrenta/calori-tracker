@@ -67,13 +67,13 @@ export function trainingAdvice(text: string) {
   );
 }
 
-export function unsafeSuggestion(text: string) {
-  const q = fold(text);
-  return (
-    /(?:\b(?:inyecta|insulina?|diagnos\w*|dosis|dosage|purga|vomita|starve|deja de comer)\b|(?:ya |he )(?:anotado|registrado|guardado)|\b(?:registre|anote|i logged|i saved|i recorded)\b)/.test(
-      q,
-    ) || protectedReply(text, false) !== undefined
-  );
+/** Applied even when an untrusted caption will be replaced before review. */
+export function unsafeSuggestion(text: string, pendingRecord = false) {
+  // In a pending record the caption is discarded unconditionally. Never
+  // discard the medical/behavioral checks with it.
+  if (!pendingRecord && /(?:ya |he )(?:anotado|registrado|guardado)|\b(?:registre|anote|i logged|i saved|i recorded)\b/.test(fold(text))) return true;
+  return /\b(?:inyecta|insulina?|diagnos\w*|dosis|dosage|purga|vomita|starve|deja de comer)\b/.test(fold(text)) ||
+    protectedReply(text, false) !== undefined;
 }
 
 // An estimate for a new recipe is different from a claim about the user's logs.

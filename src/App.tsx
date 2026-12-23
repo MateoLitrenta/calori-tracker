@@ -49,10 +49,61 @@ function RestoreTabScroll({ children, onReady }: {
 
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
+// Only manual writers use this dialog. Coach retains its controls on the
+// original proposal. Dismissing the dialog never clears the operation ID.
+function RecordRecovery({ operationId, date, language }: { operationId: string; date?: string; language: 'es' | 'en' }) {
+  const { resolveRecord, hideRecovery } = useAppStore();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [unknown, setUnknown] = useState(false);
+  const en = language === 'en';
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const settle = async (mode: 'verify' | 'discard') => {
+    if (busy) return;
+    setBusy(true);
+    const outcome = await resolveRecord(operationId, mode);
+    if (outcome === 'unknown' || outcome === 'busy') {
+      setUnknown(true);
+      setBusy(false);
+      return;
+    }
+    const labels = en ? {
+      conflict: 'The diary changed. The previous request was not applied. Review your draft.',
+      confirmed: 'The previous save was confirmed.', changed: 'The save was confirmed. The diary changed afterwards.',
+      discarded: 'The earlier request was discarded.',
+    } : {
+      conflict: 'El diario cambió. La solicitud anterior no se aplicó. Revisá tu borrador.',
+      confirmed: 'Se confirmó el guardado anterior.', changed: 'Se confirmó el guardado. Después cambió el diario.',
+      discarded: 'Se descartó la solicitud anterior.',
+    };
+    if (outcome === 'conflict') toast.error(labels[outcome]);
+    else toast.success(labels[outcome]);
+  };
+  return <dialog ref={dialog} className="profile-dialog" data-draft-context="home"
+    aria-labelledby="unverified-save" onCancel={event => { event.preventDefault(); if (!busy) hideRecovery(); }}>
+    <div className="profile-dialog-body">
+      <h2 id="unverified-save" className="profile-section-title">{en ? 'Save not verified' : 'Guardado sin verificar'}</h2>
+      <p>{date ?? (en ? 'Diary reset' : 'Reinicio del diario')} · {en
+        ? 'Verify checks the result without resending. Discard stops this request only if it has not already been applied.'
+        : 'Verificar consulta el resultado sin reenviar. Descartar impide que se aplique la solicitud si todavía no se guardó.'}</p>
+      {unknown && <p role="alert">{en ? 'Still unverified. Check your connection.' : 'El resultado sigue pendiente. Revisá tu conexión.'}</p>}
+      <div className="profile-actions profile-form-actions">
+        <button type="button" disabled={busy} className="profile-button profile-button-neutral" onClick={() => settle('verify')}>{en ? 'Verify' : 'Verificar'}</button>
+        <button type="button" disabled={busy} className="profile-button profile-button-neutral" onClick={hideRecovery}>{en ? 'Close' : 'Cerrar'}</button>
+        <button type="button" disabled={busy} className="profile-button profile-button-danger" onClick={() => settle('discard')}>{en ? 'Discard' : 'Descartar'}</button>
+      </div>
+    </div>
+  </dialog>;
+}
+
 function App() {
   const mobileEnvironment = getMobileEnvironment();
   const mobile = mobileEnvironment !== null;
-  const { user, loading, activeProfile, updateRecord, habitDrafts, completeOnboarding, preferences, registration, finishRegistration, signOut, coachConversations } = useAppStore();
+  const { user, loading, activeProfile, updateRecord, recovery, habitDrafts, completeOnboarding, preferences, registration, finishRegistration, signOut, coachConversations } = useAppStore();
   const [activeTab, setActiveTab] = useState<Tab>('home');
   // Presentation context only: no records, drafts or credentials are persisted.
   const [homeContext, setHomeContext] = useState<{ ownerId: string; value: HomeViewState } | null>(null);
@@ -260,6 +311,7 @@ function App() {
   return (
     <CommercialExperience.Provider value={commercialExperience}>
     <div ref={appShellRef} data-tab={activeTab} className={`app-shell ${isCoachLayout ? 'app-shell-coach' : activeTab === 'home' ? 'app-shell-fitness' : ''} h-screen flex flex-col md:flex-row overflow-hidden`}>
+      {recovery && <RecordRecovery key={recovery.operationId} {...recovery} language={language} />}
       <Toaster position="bottom-right" containerStyle={{ bottom: 'var(--feedback-offset)' }} toastOptions={{ style: { background: 'var(--fit-surface)', color: 'var(--fit-ink)', border: '1px solid var(--fit-rule)', maxWidth: 'min(24rem, calc(100vw - 2rem))' } }} />
       
       {/* Desktop Sidebar */}

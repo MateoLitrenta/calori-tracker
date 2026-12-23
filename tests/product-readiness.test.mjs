@@ -89,13 +89,18 @@ test('a pending macro write waits for write capability without resending or losi
   assert.deepEqual(s.store.activeProfile.records[record.dateStr].meals, originalDraft.meals);
 });
 
-test('a changed draft first resolves the previous ambiguous intention, never claims the new content was saved',async t=>{
+test('a changed draft cannot resubmit a previous ambiguous intention, even before a cancellation',async t=>{
  const s=await mount(t),commit=s.db.commitRecordIntent;let id;
  s.db.commitRecordIntent=async(_owner,intent)=>{id=intent.operationId;throw failure('ambiguous');};
  await act(async()=>assert.equal(await s.store.updateRecord(record.dateStr,{...record,steps:100}),false));
  s.db.commitRecordIntent=async(owner,intent)=>{assert.equal(intent.operationId,id);return commit(owner,intent);};
  await act(async()=>assert.equal(await s.store.updateRecord(record.dateStr,{...record,steps:999}),false));
- assert.equal(s.store.activeProfile.records[record.dateStr].steps,100);assert.equal(s.mutationCount,1);
+ assert.equal(s.store.activeProfile.records[record.dateStr],undefined);assert.equal(s.mutationCount,0);
+ assert.equal(s.store.recovery.operationId,id);
+ await act(async()=>assert.equal(await s.store.resolveRecord(id,'discard'),'discarded'));
+ s.db.commitRecordIntent=commit;
+ await act(async()=>assert.equal(await s.store.updateRecord(record.dateStr,{...record,steps:999}),true));
+ assert.equal(s.store.activeProfile.records[record.dateStr].steps,999);assert.equal(s.mutationCount,1);
 });
 test('conflict re-reads server state without changing or silently rebasing the submitted draft',async t=>{
  const s=await mount(t),draft={...record,steps:100};

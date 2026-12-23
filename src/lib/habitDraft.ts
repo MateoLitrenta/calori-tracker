@@ -31,6 +31,7 @@ interface Draft {
   retry: DailyRecord | null;
   reversing?: Field;
   failure?: RecordWriteFailure;
+  operationId?: string;
   confirmation?: { id: number; confirmedAt: number };
 }
 export const sameHabitVersion = (a: DailyRecord, b: DailyRecord) =>
@@ -225,6 +226,7 @@ export class HabitDraftController {
     let failure: RecordWriteFailure | undefined;
     try {
       const saved = await this.save(date, candidate, { feedback: 'contextual',
+        onUncertain: id => { draft.operationId = id; },
         onFailure: value => { failure = value; },
         onConfirmed: (record, generation) => {
           acknowledgement.record = snapshotEntryRecord(record, generation);
@@ -260,6 +262,29 @@ export class HabitDraftController {
         if (!this.disposed) { this.changed(); this.schedule(); }
       }
     }
+  }
+
+  // Resolving a lost response must not schedule an inverse write or silently
+  // accept newer taps as part of the verified operation.
+  resolveIntent(date: string, id: string, outcome: 'confirmed' | 'discarded' | 'changed' | 'conflict', record?: DailyRecord) {
+    const draft = this.drafts.get(date);
+    if (draft?.operationId !== id || draft.status !== 'unconfirmed' || !draft.retry) return;
+    if (outcome === 'conflict') {
+      this.conflict(date, draft);
+      this.changed();
+      return;
+    }
+    for (const field of draft.dirty) {
+      if (draft.values[field] === draft.retry[field]) draft.dirty.delete(field);
+    }
+    if (!draft.dirty.size) {
+      this.drafts.delete(date);
+      if (outcome === 'confirmed' && record) this.confirmChange(record);
+      else if (this.change?.date === date) this.change = undefined;
+    } else {
+      this.conflict(date, draft);
+    }
+    this.changed();
   }
 
   retry(date: string) { if (this.drafts.get(date)?.status === 'unconfirmed') void this.flush(date, true); }

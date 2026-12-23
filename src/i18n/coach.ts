@@ -36,6 +36,10 @@ const es = {
     registeredWorkouts: { one: '{count} entrenamiento registrado', other: '{count} entrenamientos registrados' },
   },
   proposal: {
+    verify: 'Verificar', checking: 'Verificando…', retry: 'Reintentar', discard: 'Descartar',
+    uncertain: 'Guardado sin verificar',
+    unknown: 'Todavía no pudimos comprobar el resultado. Conservamos tu propuesta. Verificar no vuelve a enviarla.',
+    changed: 'El guardado se confirmó, pero el diario cambió después. Revisá la versión actual.',
     region: 'Propuesta de registros para revisar', confirming: 'Confirmando el guardado…', retryState: 'Guardado pendiente de reintento',
     editing: 'Edición de la propuesta', pending: 'Propuesta pendiente', day: 'Fecha',
     newCount: { one: 'Se guardará {count} registro nuevo.', other: 'Se guardarán {count} registros nuevos.' },
@@ -101,7 +105,7 @@ const es = {
   replies: {
     recordReady: 'Preparé este registro para que lo confirmes.', goalsReady: 'Revisá y confirmá cada objetivo por separado.',
     explicitRequest: 'Decime qué querés registrar y el valor correspondiente.', recordHelp: 'Puedo ayudarte a registrar esos datos.',
-    goalReady: 'Preparé esta propuesta de objetivo para que la revises y confirmes. Todavía no está guardada.',
+    goalReady: 'Revisá esta propuesta de objetivo y confirmala para guardarla. Todavía no está guardada.',
     goalCancelled: 'Objetivo cancelado. Tus registros no cambiaron.',
     goalUpdated: 'Objetivo actualizado y guardado. Lo usaré para evaluar tus registros del período.',
     goalAccepted: 'Objetivo aceptado y guardado.{activity} Podés consultarlo en otras conversaciones para revisar tus registros del período.',
@@ -150,6 +154,10 @@ const en = {
     registeredWorkouts: { one: '{count} workout logged', other: '{count} workouts logged' },
   },
   proposal: {
+    verify: 'Verify', checking: 'Checking…', retry: 'Retry', discard: 'Discard',
+    uncertain: 'Save not verified',
+    unknown: 'We could not verify the result yet. Your proposal is still here. Checking will not resubmit it.',
+    changed: 'The save was confirmed, but the diary changed afterwards. Review the current version.',
     region: 'Proposed records to review', confirming: 'Confirming the save…', retryState: 'Save pending retry',
     editing: 'Editing the proposal', pending: 'Pending proposal', day: 'Date',
     newCount: { one: '{count} new record will be saved.', other: '{count} new records will be saved.' },
@@ -215,7 +223,7 @@ const en = {
   replies: {
     recordReady: 'I prepared this record for you to confirm.', goalsReady: 'Review and confirm each goal separately.',
     explicitRequest: 'Tell me what you want to log and give me the amount.', recordHelp: 'I can help you log those details.',
-    goalReady: 'I prepared this goal proposal for you to review and confirm. It’s still pending.',
+    goalReady: 'Review this goal proposal and confirm to save it. It’s still pending.',
     goalCancelled: 'Goal canceled. Your records are unchanged.',
     goalUpdated: 'Goal updated and saved. I’ll use it to review your records for this period.',
     goalAccepted: 'Goal accepted and saved.{activity} You can refer to it in other conversations to review your records for this period.',

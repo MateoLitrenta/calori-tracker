@@ -6,7 +6,8 @@ import { sessionExclusion, memoryBoundary, declaration, conflicts, sessionFoods,
 import { coachFact, calendarQuestion, weeklySessionsQuestion } from '../../server/coachFacts.ts';
 import { mentionsFood, sameMealFoods, timesIn, mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
 import { mealOnlySchema, decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
-import { validActions, isValidDateStr } from '../../src/lib/coachActions.ts';
+import { parseActionBatch, batchIssue, batchQuestion, isValidDateStr } from '../../src/lib/coachActions.ts';
+import { claimsWrite, reviewReply } from '../../src/lib/coachReplyReview.ts';
 import { goalRequestActivity } from '../../server/coachGoalLanguage.ts';
 import { WORKOUT_GOAL_ACTIVITIES } from '../../src/utils/workoutCategories.ts';
 import { withholdsRecordConsent } from '../../src/utils/coachRecordIntent.ts';
@@ -820,13 +821,23 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           state.insufficient=true;
           return readOnly(portionQuestion);
         }
-        if(!(proactiveDiscussion&&currentObservation&&hasActions)&&!attachment&&!hasGoals&&unsafeSuggestion(result.reply)){
+        if(!(proactiveDiscussion&&currentObservation&&hasActions)&&!attachment&&!hasGoals&&unsafeSuggestion(result.reply, hasActions)){
           state.rejection='unverified_reply';state.insufficient=true;
           return readOnly(en?'I could not verify this suggestion. Please review your request.':'No pude verificar esa sugerencia. Revisá el pedido antes de continuar.');
         }
-        if(!proactiveDiscussion&&unverifiedClaim(result.reply)&&!result.goalProposal&&!result.goalProposals?.length){
+        if(hasActions && hasGoals){
+          state.insufficient = true;
+          return readOnly(en ? 'Do you want to prepare a log or review a goal first?'
+            : '¿Querés preparar un registro o revisar un objetivo primero?');
+        }
+        if(!hasActions&&!proactiveDiscussion&&unverifiedClaim(result.reply)&&!hasGoals){
           state.insufficient=true;
           return readOnly(en?'I could not verify a saved memory.':'No pude verificar que se haya guardado un recuerdo.');
+        }
+        if (!hasActions && claimsWrite(result.reply) && !explicitGoalOperation && !(actionableQuery && hasGoals)) {
+          state.rejection = 'unverified_reply';
+          state.insufficient = true;
+          return readOnly(copy.noWrite);
         }
         // An omitted list can only represent pure advice. Never infer an action.
         if (!Object.hasOwn(result, 'actions') && !attachment && !registrationRequest && !goalCreation && !goalCancellation &&
@@ -879,7 +890,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
             return readOnly(en?'Which items should be included in the meal?':'¿Qué ingredientes querés incluir en la comida?');
           }
         }
-        if (!attachment && result.actions.length && withholdsRecordConsent(lastMessage.text)) {
+        if (result.actions.length && withholdsRecordConsent(lastMessage.text)) {
           return json({ reply: copy.noWrite, actions: [], presentation: 'none' });
         }
         if (proactiveDiscussion && !explicitGoalOperation && currentObservation
@@ -907,7 +918,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
       }
       if (attachment?.kind === 'image' && ['📷 Foto de comida', '📷 Meal photo'].includes(lastMessage.text)) {
-        return json({ reply: result.reply, actions: [], presentation: 'none' });
+        return readOnly(claimsWrite(result.reply) ? copy.noWrite : result.reply);
       }
       if(timing?.times&&timing.followup&&result.actions.some((a:unknown)=>coachObject(a).type==='add_workout')&&
          result.actions.filter((a:unknown)=>coachObject(a).type==='add_meal').length===timing.times.length&&
@@ -990,16 +1001,14 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
       }
       if (result.actions.length) {
-        if(result.actions.some((a:unknown)=>{
-          const action=coachObject(a),p=coachObject(action.payload);
-          return action.type==='add_water'&&!Number.isSafeInteger(p.water);
-        }))throw formatError();
-        const actions = validActions(result.actions, body.today);
-        if (actions.length !== result.actions.length ||
-            new Set(actions.map(action => action.payload.dateStr)).size !== 1 ||
-            new Set(actions.map(action => JSON.stringify([action.type, Object.entries(action.payload).sort(([a], [b]) => a.localeCompare(b))]))).size !== actions.length ||
-            (actions.some(a => ['add_meal','add_workout'].includes(a.type)) && actions.some(a => !['add_meal','add_workout'].includes(a.type)))) {
-          throw formatError();
+        const actions = parseActionBatch(result.actions, body.today);
+        if (actions.length !== result.actions.length) throw formatError();
+        const issue = batchIssue(actions, lastMessage.text);
+        // A malformed or out-of-scope provider batch is still a protocol error.
+        if (issue === 'scope' || (issue === 'duplicate' && !registrationRequest && !attachment)) throw formatError();
+        if (issue) {
+          state.insufficient = true;
+          return readOnly(batchQuestion(issue, language));
         }
         if (timing?.times && missingMealItems(timing, actions)) {
           state.insufficient = true;
@@ -1022,6 +1031,15 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         && promisesGoalConfirmation(goalResult.reply)) {
         state.insufficient=true;state.rejection='unverified_reply';
         return json({ reply: copy.missingProposal, actions: [], presentation: 'none' });
+      }
+      // A valid proposal is still pending. It has no successful write receipt.
+      if (result.actions.length) {
+        goalResult.reply = reviewReply(result.reply, language, 'record');
+      } else if (!result.actions.length && !goalResult.goalProposal && !goalResult.goalProposals && !goalResult.goalDecision
+          && claimsWrite(goalResult.reply)) {
+        state.insufficient = true;
+        state.rejection = 'unverified_reply';
+        return readOnly(copy.noWrite);
       }
       const single=result.actions.length===1&&result.actions[0].type==='add_meal'?result.actions[0].payload:undefined;
       const draft=single&&body.goalConversationId&&single.dateStr===body.today?seal({name:single.name,kcal:single.calories,type:single.type,time:single.time,
