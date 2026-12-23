@@ -1,3 +1,4 @@
+import { usePreferences } from './usePreferences.ts';
 import { createContext, createElement, useContext, useState, useEffect, useRef, type ReactNode } from 'react';
 import type { UserProfile, DailyRecord } from '../types';
 import type { RegistrationPreferences } from '../lib/onboardingHandoff.ts';
@@ -370,7 +371,13 @@ const useAppStoreState = () => {
   }, [habitDrafts, userId, activeProfile?.user_id]);
   useEffect(() => () => habitDrafts.dispose(), [habitDrafts]);
 
+  // Wait for the committed onboarding profile. A legacy account needs no ONB.1 ticket.
+  const preferenceOwner = targetOwner && targetOwner === userId && activeProfile.onboarding_completed
+    ? targetOwner : '';
+  const preferences = usePreferences(preferenceOwner, db.requestPreferences);
+
   return {
+    preferences,
     user,
     activeProfile,
     avatarRevision,

@@ -49,7 +49,7 @@ type PhotoAction = 'choose' | 'save' | 'remove';
 declare const __CALORI_PREVIEW_COMMIT__: string;
 
 export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLeave?: RefObject<LeaveGuard | null>; language?: Language }) {
-  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets, registration } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateProfile, updateAvatarPath, resetData, signOut, saveTargets, preferences } = useAppStore();
   const { theme, setTheme } = useTheme();
   const beta = getMobileEnvironment()?.channel === 'beta';
   const commercial = useCommercialExperience();
@@ -73,6 +73,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
   const restoreEditFocus = useRef(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const preferenceGuard = useRef<LeaveGuard | null>(null);
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const isEditing = base !== null;
   const dirty = Object.keys(changes).length > 0 || (['height', 'weight'] as const).some(field =>
@@ -135,11 +136,15 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
   useLayoutEffect(() => {
     if (!beforeLeave) return;
     beforeLeave.current = leave => {
-      if (saveLock.current || photoBusy || passwordBusy || isResetting || isSigningOut) {
-        toast.error(shell.pendingOperation);
-      } else if (dirty || goalDirty || draftAvatar || newPassword || repeatPassword) {
-        setDiscard(() => leave);
-      } else leave();
+      const leaveProfile = () => {
+        if (saveLock.current || photoBusy || passwordBusy || isResetting || isSigningOut) {
+          toast.error(shell.pendingOperation);
+        } else if (dirty || goalDirty || draftAvatar || newPassword || repeatPassword) {
+          setDiscard(() => leave);
+        } else leave();
+      };
+      if (preferenceGuard.current) preferenceGuard.current(leaveProfile);
+      else leaveProfile();
     };
     return () => { beforeLeave.current = null; };
   }, [beforeLeave, dirty, goalDirty, draftAvatar, photoBusy, passwordBusy, isResetting, isSigningOut, newPassword, repeatPassword, shell.pendingOperation]);
@@ -620,7 +625,7 @@ export default function ProfileView({ beforeLeave, language = 'es' }: { beforeLe
         </div>
       </section>
 
-      <RegistrationSummary preferences={registration?.preferences} language={language} />
+      <RegistrationSummary key={user.id} resource={preferences} language={language} beforeLeave={preferenceGuard} />
       <MemoryPanel key={'memory-' + user.id} owner={user.id} language={language} />
       <ProfileAchievements key={user.id} userId={user.id} language={language} />
 

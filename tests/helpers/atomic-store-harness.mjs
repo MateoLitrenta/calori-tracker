@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { createRecordIntent, createResetIntent, RecordPersistenceError, recordIntentDbUrl } from './record-intent-db.mjs';
 const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const methods=['fetchUserData','syncProfile','syncAvatarPath','completeOnboarding','fetchRecordSnapshot','commitRecordIntent','createRecordIntent','createResetIntent'];
-const imports={react:import.meta.resolve('react'),'../utils/helpers':new URL('../../src/utils/helpers.ts',import.meta.url).href,
+const imports={'./usePreferences.ts':new URL('../../src/hooks/usePreferences.ts',import.meta.url).href,react:import.meta.resolve('react'),'../utils/helpers':new URL('../../src/utils/helpers.ts',import.meta.url).href,
  '../lib/habitDraft':new URL('../../src/lib/habitDraft.ts',import.meta.url).href,
  '../lib/coachConversation':new URL('../../src/lib/coachConversation.ts',import.meta.url).href,
  '../lib/supabase':url('export const supabase={auth:{getSession:()=>globalThis.__atomicStore.session(),onAuthStateChange:cb=>{globalThis.__atomicStore.emit=cb;return{data:{subscription:{unsubscribe(){}}}}}}};'),
