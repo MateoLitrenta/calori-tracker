@@ -426,8 +426,8 @@ async function ownedRpc(userId: string, name: string, args: Record<string, unkno
 }
 
 export async function requestPreferences(owner: string, command: PreferenceCommand): Promise<unknown> {
-  const { data, error } = await ownedRpc(owner, 'calori_preferences_v1', { p_owner: owner, p_command: command });
-  if (error) throw Error('Unconfirmed preferences');
+  const { data, error, status } = await ownedRpc(owner, 'calori_preferences_v1', { p_owner: owner, p_command: command });
+  if (error) throw Object.assign(Error('Unconfirmed preferences'), { status });
   return data;
 }
 

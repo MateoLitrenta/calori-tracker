@@ -1,8 +1,23 @@
-# UX.4B.1A · Mis preferencias
+# UX.4B.3 · Mis preferencias
 
-El [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187) continúa en la misma rama. La referencia aprobada es UX.4B.1 en `a05df923f61660966d3d7cc49e07f76d205470d3`. El laboratorio anterior comparaba UX.4B con UX.4B.1. Mantener separadas las instalaciones locales de la propuesta original y de la propuesta revisada.
+El [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187) continúa en `codex/ux4b-preferences`, sobre [#186](https://github.com/MateoLitrenta/calori-tracker/pull/186). La referencia instalada de UX.4B.2 es `3484338d643b6cacd333f3ed730142feaf441dbf`. El nuevo cliente solo se validó en laboratorio. No volver a aplicar el [SQL ya instalado en Staging](ux4b-sql.md).
 
-Rama `codex/ux4b-preferences` sobre [Draft #186](https://github.com/MateoLitrenta/calori-tracker/pull/186), commit `b9979b7ce0f41999309fc6e0a4b263b5ea71c707`. Entrega para revisión en laboratorio. La Preview de UX.4A.2 continúa en su versión anterior. Hace falta autorización separada para instalar la [propuesta SQL](../supabase/proposals/ux4b/001_preferences.sql) o publicar.
+## Actualizaciones entre sesiones
+
+Antes, una señal recibida después de enviar una lectura compartía su promesa y se perdía. Al guardar o verificar se ignoraba por completo. Por eso un resultado tomado antes del cambio de otro cliente podía quedar visible indefinidamente.
+
+- `usePreferences` escucha foco, visibilidad y conexión cuando el documento está visible. `App` solicita la misma lectura al entrar a Perfil o Coach. Sin una de estas señales no se promete actualización continua de una pestaña inactiva.
+- `preferenceSession` marca la necesidad de leer y consume esa marca al despachar la consulta. Las señales anteriores comparten una sola consulta. Si llega otra ráfaga mientras la respuesta está en vuelo, una sola lectura posterior toma una instantánea nueva. Al salir de Guardar o Verificar también se atiende la marca, incluso si se perdió la confirmación. No se agregan temporizadores, sondeo ni suscripciones remotas.
+- Ante un error de transporte, HTTP 408 o 5xx hay como máximo un reintento de lectura por ciclo. La RPC conserva el estado HTTP para distinguir los errores. Las respuestas inválidas, una sesión no confirmada, HTTP 403 o 429 no provocan ese reintento. Un fallo persistente conserva los últimos datos válidos y requiere una nueva señal. Sin datos iniciales queda disponible el control de recuperación existente.
+- Una escritura o verificación invalida las respuestas más antiguas. Se controlan titular, generación de la operación y revisión. Al desconectar el cliente se descartan también las señales pendientes. La recarga no consume el recibo de un guardado incierto, no cambia la base de edición ni guarda el borrador. Verificar conserva su consulta independiente y la comprobación por categoría.
+
+## Reproducción de UX.4B.3 en Mac y Windows
+
+1. Comparar el SHA de la rama con el Draft. Para repetir las pruebas desde un directorio aislado, usar Node 24 y npm 11. Instalar con `npm ci`. Ejecutar `node --test tests/ux4b-preferences-refresh.test.mjs tests/ux4b-navigation-refresh.test.mjs tests/ux4b-personal-preferences.test.mjs`. Para el ensayo con PostgreSQL y PostgREST usar la [guía de bases descartables](ux4b-sql.md).
+2. Para la prueba manual extraer el paquete privado `Laboratorio-UX4B3.zip`. Abrir `Laboratorio.html` con Chrome en macOS o Windows, Safari en macOS o Edge en Windows. No se requiere servidor, sesión real ni claves. Comprobar el SHA del candidato en el laboratorio.
+3. Pulsar **Reproducir todo** o seguir los pasos individuales. B congela una respuesta anterior, A guarda un cambio, B recupera el foco y luego recibe la respuesta retenida. El valor corregido coincide con A sin volver a pulsar ni recargar. Probar también visibilidad, reconexión, ráfaga y fallo temporal.
+4. Con dos clientes del mismo titular, en 100 carreras controladas hubo 200 lecturas de inicialización, 100 lecturas retenidas y 100 posteriores. A escribió una vez por carrera. B nunca escribió. Antes de la corrección faltaban las 100 lecturas posteriores. La prueba de navegación ejecuta el hook y el editor con React y un DOM de laboratorio. Los transportes y datos son sintéticos.
+5. El paquete de UX.4B.3 contiene ambos controladores. Las instrucciones de servidor local que siguen corresponden a paquetes anteriores.
 
 ## UX.4B.1A · Guardado incierto
 
@@ -55,7 +70,7 @@ El desplegable conserva su ubicación, cabecera e icono. Una cuenta sin respuest
 6. Ante una desconexión se ofrece Reintentar. Cada borrador conserva en memoria la revisión usada en el último envío incierto. Un reintento idéntico permite que el servidor confirme lo ya escrito aun si después cambió otra categoría. No se reintenta automáticamente por error de red. Se pierde el borrador al cerrar sesión, forzar recarga o terminar el proceso. El navegador recibe un aviso cuando hay cambios.
 7. Si falta la RPC o la respuesta carece de revisiones válidas, falla la primera lectura y se ofrece reintentar. Un refresco fallido conserva la última versión confirmada sin volver al alta. Instalar la propuesta revisada antes de habilitar el cliente nuevo en cualquier futura prueba autorizada.
 
-[Detalle de base de datos, permisos, pruebas, instalación futura y recuperación](ux4b-sql.md). El SQL se distribuye como propuesta independiente. No se incluye en el instalador INT.2 existente. Si hay que retirar la funcionalidad, restaurar primero el cliente anterior y conservar la tabla privada. El cliente anterior solo conoce las respuestas de alta. No borrar filas ni volver a completar el onboarding.
+[Detalle de base de datos, permisos, pruebas, instalación y recuperación](ux4b-sql.md). El SQL se distribuye como propuesta independiente. No se incluye en el instalador INT.2 existente. Si hay que retirar la funcionalidad, restaurar primero el cliente anterior y conservar la tabla privada. El cliente anterior solo conoce las respuestas de alta. No borrar filas ni volver a completar el onboarding.
 
 ## Verificación específica de UX.4B.1
 

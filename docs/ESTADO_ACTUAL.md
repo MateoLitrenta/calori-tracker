@@ -1,5 +1,15 @@
 # Estado actual de Calori
 
+## UX.4B.3 · Sincronización de Mis preferencias
+
+Candidato de laboratorio en el [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187), rama `codex/ux4b-preferences`. Cada sesión agrupa señales de actualización. Si ya se envió la consulta o hay un guardado o una verificación en curso, al terminar se vuelve a consultar una vez por lote. La reproducción con dos clientes y tiempos controlados pasó de 0/100 a 100/100 resúmenes vigentes. El cliente que se sincroniza no escribe. [Pruebas y laboratorio para Mac y Windows](ux4b.md). Pendientes la revisión del candidato y la autorización para cambiar la Preview. Consultar Actions sobre el SHA actual del Draft.
+
+### Referencia instalada de UX.4B.2
+
+La Preview privada sigue en `3484338d643b6cacd333f3ed730142feaf441dbf`, deployment `dpl_ArbTf9BcGPjBEZjuJfhG2f78SaTx` de `calori-int2`. En Staging ya se instaló la [propuesta de preferencias](ux4b-sql.md) en UX.4B.2. No repetir la instalación. La excepción de iOS Lab en esa revisión fue exclusiva para la web privada. Confirmar las validaciones del candidato antes de cualquier decisión de distribución.
+
+Las entradas siguientes describen el estado histórico al concluir cada etapa.
+
 ## UX.4B.1A · Verificación de guardado y aviso de preferencias
 
 Continuar en el [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187), rama `codex/ux4b-preferences`. Referencia aprobada de UX.4B.1 en `a05df923f61660966d3d7cc49e07f76d205470d3`. El editor distingue un envío incierto de un borrador sin cambios. Verificar consulta el estado de la cuenta y Guardar permite confirmar una nueva elección. Al entrar en un editor se retira solo el aviso de éxito de preferencias. [Recorridos Mac y Windows](ux4b.md) · [Propuesta SQL intacta](ux4b-sql.md). Pendiente de revisión personal. La Preview sigue en UX.4A.2. Sin instalación remota.
@@ -12,7 +22,7 @@ Continuar en el [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pul
 
 Base del [Draft #186](https://github.com/MateoLitrenta/calori-tracker/pull/186) en `b9979b7ce0f41999309fc6e0a4b263b5ea71c707`. UX.4B incorporó la consulta y edición de cinco categorías para cuentas nuevas y anteriores al onboarding. Aprobada visualmente. Para trabajar sobre preferencias usar la revisión UX.4B.1 indicada arriba.
 
-## UX.4A.2 · Preview privada vigente
+## UX.4A.2 · Preview privada anterior
 
 El alias de evaluación conserva UX.4A.1 en el SHA de #186. Web verificada con la excepción de infraestructura de iOS. No implica validación nativa. Pendiente de comunicación para Gratis con objetivos anteriores, donde se puede ver Nuevo objetivo pero la creación está bloqueada.
 

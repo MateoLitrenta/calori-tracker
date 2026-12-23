@@ -125,6 +125,7 @@ export function preferenceSession(owner: string, request: Request) {
   let active = false;
   let generation = 0;
   let reading: Promise<void> | undefined;
+  let refreshRequested = false;
   let saving = false;
   // Retain the actual revision used by this draft if the retry loses its reply.
   // A different draft (or session) must never reuse this receipt.
@@ -142,24 +143,52 @@ export function preferenceSession(owner: string, request: Request) {
   }
 
   function reload(): Promise<void> {
-    if (!active || !owner || saving) return Promise.resolve();
+    if (!active || !owner) return Promise.resolve();
+    refreshRequested = true;
+    // A save or explicit check owns the session until its finally block.
+    if (saving) return Promise.resolve();
     if (reading) return reading;
     const ticket = ++generation;
     reading = Promise.resolve().then(async () => {
-      if (ticket !== generation) return;
+      let retried = false;
       try {
-        const next = preferenceSnapshot(owner, await request(owner, { op: 'read' }));
-        if (ticket !== generation) return;
-        check(!next.conflict && next.revision >= state.revision);
-        applySnapshot(next);
-      } catch {
-        // A transient failure must not remove an open editor or resurrect original answers.
-        if (ticket === generation && state.status !== 'ready') publish({ status: 'error' });
+        while (ticket === generation && refreshRequested) {
+          // Consume all signals up to dispatch. A later signal needs a snapshot
+          // taken after it, even if this request happens to succeed.
+          refreshRequested = false;
+          let received = false;
+          try {
+            const raw = await request(owner, { op: 'read' });
+            if (ticket !== generation) return;
+            received = true;
+            const next = preferenceSnapshot(owner, raw);
+            check(!next.conflict && next.revision >= state.revision);
+            applySnapshot(next);
+          } catch (error) {
+            if (ticket !== generation) return;
+            if (refreshRequested) continue;
+            // One transport retry per batch. Never retry a rejected snapshot,
+            // an invalid session, rate limiting or another client error.
+            const status = object(error) ? error.status : undefined;
+            const transient = status === undefined || status === 0 || status === 408 ||
+              (typeof status === 'number' && status >= 500 && status < 600);
+            if (!received && !retried && transient && !(object(error) && error.kind === 'session')) {
+              retried = true;
+              refreshRequested = true;
+            } else if (state.status !== 'ready') publish({ status: 'error' });
+          }
+        }
       } finally {
         if (ticket === generation) reading = undefined;
       }
     });
     return reading;
+  }
+
+  function finishExclusive(ticket: number) {
+    if (ticket !== generation) return;
+    saving = false;
+    if (refreshRequested) void reload();
   }
 
   // A failed background reload deliberately leaves the cache intact. It cannot
@@ -187,7 +216,7 @@ export function preferenceSession(owner: string, request: Request) {
     } catch {
       return 'error';
     } finally {
-      if (ticket === generation) saving = false;
+      finishExclusive(ticket);
     }
   }
 
@@ -237,7 +266,7 @@ export function preferenceSession(owner: string, request: Request) {
     } catch {
       return 'error';
     } finally {
-      if (ticket === generation) saving = false;
+      finishExclusive(ticket);
     }
   }
   return {
@@ -249,6 +278,7 @@ export function preferenceSession(owner: string, request: Request) {
         active = false;
         notify = () => {};
         generation++;
+        refreshRequested = false;
         reading = undefined;
         saving = false;
       };

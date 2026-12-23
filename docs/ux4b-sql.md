@@ -1,4 +1,6 @@
-# UX.4B.1 · Persistencia de Mis preferencias
+# UX.4B · Persistencia de Mis preferencias
+
+**Estado en UX.4B.3.** La versión revisada se instaló una sola vez en Staging durante UX.4B.2 como `20261223072044 ux4b_preferences_187`. Se comprobó la huella del SQL registrado y se conservaron las 31 huellas previas al terminar las pruebas. UX.4B.3 solo cambia la sincronización del cliente. No requiere SQL adicional. No repetir la instalación en Staging. Los procedimientos de instalación siguientes se conservan como referencia para bases vacías y ensayos aislados.
 
 [Propuesta incremental](../supabase/proposals/ux4b/001_preferences.sql) y [ensayo reproducible](../tests/ux4b-preferences-postgres.test.mjs). UX.4B.1 se validó en dos instalaciones locales descartables sin una instalación previa de UX.4B. La propuesta queda fuera de `supabase/migrations` y requiere autorización independiente antes de instalarla en cualquier servicio remoto.
 
@@ -6,7 +8,7 @@
 
 El cliente utiliza las operaciones de lectura y guardado ya disponibles. El archivo de la propuesta conserva la huella SHA-256 `36330d68dc479cc652f0f53cf3f17d2db463360614cfd456f877e43e30748c24` de UX.4B.1. En macOS usar `shasum -a 256 supabase/proposals/ux4b/001_preferences.sql`. En PowerShell usar `Get-FileHash supabase/proposals/ux4b/001_preferences.sql -Algorithm SHA256`.
 
-El nuevo ensayo compara la versión física de una fila mediante `xmin` en el clúster descartable. Simula un fallo antes del envío y otro después de confirmar la transacción. Verificar conserva la fila en ambos casos. Solo la restauración explícita avanza la revisión. Si otra sesión ya revirtió el cambio, la lectura informa conflicto. El conjunto específico pasa de 14 a 15 resultados, incluidos los dos grupos. La instalación remota sigue pendiente.
+El nuevo ensayo compara la versión física de una fila mediante `xmin` en el clúster descartable. Simula un fallo antes del envío y otro después de confirmar la transacción. Verificar conserva la fila en ambos casos. Solo la restauración explícita avanza la revisión. Si otra sesión ya revirtió el cambio, la lectura informa conflicto. El conjunto específico pasa de 14 a 15 resultados, incluidos los dos grupos. Esta prueba precedió a la instalación de UX.4B.2.
 
 ## Contrato y privacidad
 
@@ -31,7 +33,7 @@ Los valores y las listas se validan en el servidor. Las listas presentes deben c
 
 Al guardar una pausa, el servidor toma los deportes activos de la última versión confirmada de Entrenamiento. Solo consulta las respuestas iniciales si la categoría nunca se reemplazó. Guarda la lista en `paused_sports` en la misma fila y transacción. Durante una pausa con deportes recuperables, la RPC añade `pausedSports` al nivel superior de la respuesta. Los comandos de entrada siguen siendo los de la versión anterior. Reanudar o guardar una limpieza de la categoría elimina la lista. Un reenvío idéntico o el cambio de otra categoría la conserva.
 
-UX.4B.1 modifica la propuesta original, todavía pendiente de instalación remota. El script se instala una sola vez en una base sin UX.4B. Si el esquema ya existe, detener la instalación y preparar por separado una actualización incremental sin perder datos.
+UX.4B.1 modificó la propuesta original antes de su instalación en Staging. El script se instala una sola vez en una base sin UX.4B. Si el esquema ya existe, detener la instalación y preparar por separado una actualización incremental sin perder datos.
 
 Existe una sola fila por titular. Se serializan los guardados en `READ COMMITTED` incluso en la primera escritura. La revisión global avanza una vez ante cada cambio efectivo. El servidor registra en `category_revisions` la última revisión global de cada categoría editada, incluso vacía. Se exigen claves idénticas a las de `overrides`, enteros positivos distintos y máximo igual a la revisión global. El cliente no puede especificar ni las marcas ni la lista inactiva.
 
