@@ -5,8 +5,9 @@ import { seal, openDraft, revise, estimatedDraft, preview, type Draft } from '..
 import { sessionExclusion, memoryBoundary, declaration, conflicts, sessionFoods, unverifiedClaim } from '../../server/coachMemory.ts';
 import { coachFact, calendarQuestion, weeklySessionsQuestion } from '../../server/coachFacts.ts';
 import { mentionsFood, sameMealFoods, timesIn, mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
-import { hasPhotoQuantity, quantifiesMeal } from '../../server/photoEvidence.ts';
-import { mealOnlySchema, decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
+import { consumptionTiming, portionText, portionFollowup, priorServing, reviewPortions } from '../../src/utils/mealPortions.ts';
+import { contradictoryPortion, hasPhotoQuantity, quantifiesMeal } from '../../server/photoEvidence.ts';
+import { visualEvidence, mealOnlySchema, decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
 import { parseActionBatch, batchIssue, batchQuestion, isValidDateStr } from '../../src/lib/coachActions.ts';
 import { claimsWrite, explicitRecordRequest, habitFollowupIssue, missingRecordReply, recordContext, recordRequest, reviewReply } from '../../src/lib/coachReplyReview.ts';
 import { goalRequestActivity } from '../../server/coachGoalLanguage.ts';
@@ -46,6 +47,7 @@ interface ChatMessage {
   role: 'user' | 'bot';
   text: string;
   localTime?: string;
+  recordClosed?: boolean;
 }
 
 interface RequestBody {
@@ -274,8 +276,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     }
     const copy = coachChatCopy[language];
     const en=language==='en';
-    const photoRule=' Para fotos devolvé quantityEvidence visible, supplied o uncertain. Si el usuario aporta una cantidad explícita, usá supplied. Si dependés de la imagen y el encuadre no muestra toda la porción o falta escala, usá uncertain. No asumas pesos exactos ni porciones estándar.';
-    const portionQuestion=en?'What ingredients and how much did you eat? You can retry the photo or enter it manually.':'¿Qué ingredientes y qué cantidad comiste? Podés repetir la foto o anotarlo manualmente.';
+    const photoRule=' Para fotos devolvé quantityEvidence. Usá supplied para la cantidad que declara haber consumido el usuario. Conservá cada cantidad con su alimento en description o details. Separá envase, preparado, servido, terceros y correcciones. Para visible incluí visualEvidence con alimento identificado, porción completa, confianza suficiente y escala por unidades contables o referencia conocida (describila en reference, hasta 160 caracteres). Una cuchara sola no determina el peso. Indicá toda estimación visual como aproximada. Ante dudas usá uncertain y preguntá solo lo que falte.';
+    const portionQuestion=en?'Could you tell me how much you ate? You can use cups or servings.':'¿Me decís qué cantidad comiste? Podés indicar tazas o porciones.';
+    const inconsistent = en ? 'The estimate does not match your portion. Could you confirm how much you ate?'
+      : 'La estimación no coincide con tu porción. ¿Me confirmás qué cantidad comiste?';
+    const clarifyAmount = (source:string) => reviewPortions(source,[]).status==='supported' ? inconsistent : portionQuestion;
     if (body.mode !== undefined && body.mode !== 'chat' && body.mode !== 'transcribe' && body.mode !== 'estimate') {
       return json({ error: 'Modo de solicitud inválido.' }, 400);
     }
@@ -337,7 +342,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           body: JSON.stringify({ systemInstruction: { parts: [{ text: instruction + (attachment?photoRule:'') + '\n' + responseLanguageInstruction[language] }] },
             contents: [{ role: 'user', parts: [{ text: input }, ...(attachment ? [{ inlineData: { mimeType: attachment.mimeType, data: attachment.data } }] : [])] }],
             generationConfig: structured(meal && attachment ? {anyOf:outputSchemas.meal.anyOf.map(branch =>
-              branch.required.includes('description') ? {...branch,required:[...branch.required,'quantityEvidence']} : branch)}
+              branch.required.includes('description') ? {...branch,properties:{...branch.properties,visualEvidence},required:[...branch.required,'quantityEvidence']} : branch)}
               : meal ? outputSchemas.meal : outputSchemas.workout) })
         });
         const data = await response.json() as any;
@@ -348,10 +353,12 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           return json({ status: state.rejection });
         }
         if (result.error !== undefined) throw formatError();
-        if (meal && attachment && !hasPhotoQuantity(result, text + ' ' + details, 'estimate')) {
+        const mealText = [text,details].filter(Boolean).join('. ');
+        if (meal && (attachment ? !hasPhotoQuantity(result, mealText, 'estimate')
+          : (result.estimated === true || exactMealEstimate(result,text)) && contradictoryPortion(result, mealText, 'estimate'))) {
           state.insufficient = true;
           state.rejection = 'insufficient_quantity';
-          return json({ status: state.rejection, reply: portionQuestion });
+          return json({ status: state.rejection, reply: clarifyAmount(mealText) });
         }
         const label = meal ? result.description : result.activity;
         const calories = typeof result.calories === 'number' ? Math.round(result.calories) : NaN;
@@ -446,7 +453,17 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     const recordTurns = body.messages.every(isValidMessage) ? body.messages : recentMessages;
     const constraints = recordContext(recordTurns, body.today);
     const followup = habitFollowupIssue(recordTurns, [], body.today, constraints);
-    const recordCue = recordRequest(lastMessage.text, constraints) || !!followup;
+    const question = recentMessages.at(-2);
+    const original = recentMessages.at(-3);
+    const openMeal = question?.role === 'bot' && !question.recordClosed && original?.role === 'user'
+      && explicitRecordRequest(original.text) && !withholdsRecordConsent(original.text)
+      && !withholdsRecordConsent(lastMessage.text);
+    const continuedPortion = openMeal && (question.text === portionQuestion || question.text === inconsistent)
+      ? portionFollowup(original.text,lastMessage.text) : undefined;
+    const previousAmount = openMeal && !explicitRecordRequest(lastMessage.text)
+      ? priorServing(original.text,question.text,lastMessage.text) : undefined;
+    const portionInput = continuedPortion ?? previousAmount ?? lastMessage.text;
+    const recordCue = !!continuedPortion || !!previousAmount || recordRequest(lastMessage.text, constraints) || !!followup;
     const notice = (reply: string) => json({ reply, actions: [], presentation: 'none', ...(recordCue ? { recordNotice: true } : {}) });
     const protection=protectedReply(lastMessage.text,en);
     if(protection)return notice(protection);
@@ -507,7 +524,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     // request into advice or discard its existing confirmation flow.
     const timing = !attachment && !goalCreation && !body.goalDecision && !withholdsRecordConsent(lastMessage.text)
       ? mealTiming(validMessages, body.today, language === 'en') : undefined;
-    const registrationRequest = !!timing || !goalCreation && explicitRecordRequest(lastMessage.text);
+    const registrationRequest = !!timing || !goalCreation && (!!continuedPortion || explicitRecordRequest(lastMessage.text));
     const proactiveDiscussion = typeof body.proactiveInsightId === 'string' && !attachment && !registrationRequest;
     const goalCancellation = !attachment && isGoalCancellationRequest(lastMessage.text);
     const intent=route(validMessages);
@@ -734,7 +751,9 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
 
       const payload: Record<string, unknown> = {
         contents,
-        generationConfig: goalCreation ? gemini.generationConfig : structured(timing?.times?mealOnlySchema:outputSchemas.chat)
+        generationConfig: goalCreation ? gemini.generationConfig : structured(attachment?.kind === 'image'
+          ? {...outputSchemas.chat,properties:{...outputSchemas.chat.properties,visualEvidence}}
+          : timing?.times ? mealOnlySchema : outputSchemas.chat)
       };
 
       const [beforeYesterday, yesterday, today] = coachDates(body.today, 3);
@@ -834,11 +853,25 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           if(!resolved?.reply||resolved.unavailable){state.insufficient=true;state.rejection='unverified_reply';}
           return readOnly(resolved?.reply??(en?'Cannot verify this period.':'No puedo verificar este período.'));
         }
-        if (attachment?.kind === 'image' && (hasActions || quantifiesMeal(result.reply)) &&
-            !hasPhotoQuantity(result, lastMessage.text, 'chat')) {
+        if (!attachment && !timing?.times && hasActions && (contradictoryPortion(result, portionInput, 'chat')
+            || (continuedPortion || previousAmount) && !result.actions.every((a:unknown) => coachObject(a).type==='add_meal'))) {
           state.insufficient = true;
           state.rejection = 'insufficient_quantity';
-          return notice(portionQuestion);
+          return notice(clarifyAmount(portionInput));
+        }
+        if (attachment?.kind === 'image' && (!hasPhotoQuantity(result, portionInput, 'chat') ||
+            (previousAmount || continuedPortion) && hasActions && !result.actions.every((a:unknown)=>coachObject(a).type==='add_meal'))) {
+          const quantified = quantifiesMeal(result.reply);
+          const asksAmount = /\b(?:cu[aá]nt[oa]s?|cantidad|how much|how many|portion size)\b[^?]*\?/iu.test(result.reply);
+          // A clarification that releases commercial quota may preserve the user's language, never
+          // an action, a success claim or an unsupported numeric estimate.
+          if (hasActions || hasGoals || quantified || asksAmount || result.quantityEvidence !== undefined || recordCue) {
+            state.insufficient = true;
+            state.rejection = 'insufficient_quantity';
+            const clarification = asksAmount && !hasActions && !hasGoals && !quantified && !recordCue
+              && !claimsWrite(result.reply) && !/\d/.test(result.reply);
+            return notice(clarification ? result.reply : clarifyAmount(portionInput));
+          }
         }
         if(!(proactiveDiscussion&&currentObservation&&hasActions)&&!attachment&&!hasGoals&&unsafeSuggestion(result.reply, hasActions)){
           state.rejection='unverified_reply';state.insufficient=true;
@@ -969,11 +1002,19 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         return notice(en ? 'Which should we review first? Send meals and workouts separately.'
           : '¿Qué querés revisar primero? Enviá las comidas y el entrenamiento por separado.');
       }
+      const originalReply = result.reply;
       if(timing?.times&&result.actions.length===timing.times.length&&result.actions.every((a:unknown)=>coachObject(a).type==='add_meal')){
         for(const [i,a] of result.actions.entries()){
           const p=a.payload;
           if(!p||typeof p!=='object'||Array.isArray(p))throw formatError();
-          if(p.dateStr!==timing.date)throw formatError();
+          if(p.dateStr!==timing.date) {
+            if (consumptionTiming(lastMessage.text)!==portionText(lastMessage.text)) {
+              state.insufficient=true;
+              state.rejection='record_clarification';
+              return notice(batchQuestion('entryDate',language));
+            }
+            throw formatError();
+          }
           if(timing.parts.length!==timing.times.length&&p.time!==timing.times[i])throw formatError();
           p.time=timing.times[i];
           if(!p.details&&typeof p.name==='string'&&sameMealFoods(timing.parts[i]??'',p.name)&&/\b(?:dos|tres|cuatro|two|three|four|punado|handful|\d+\s*(?:ml|g|gramos|grams))\b/.test(timing.parts[i]??'')&&timing.parts.length===timing.times.length&&timing.parts[i].length<=400)
@@ -998,7 +1039,16 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       // Also protect explicit clocks on captions and dishes outside the local food vocabulary.
       if (!timing && result.actions.length === 1 && result.actions[0]?.type === 'add_meal' &&
           !/entren|gym|workout|trained/i.test(lastMessage.text)) {
-        const clocks = timesIn(lastMessage.text);
+        const source = (continuedPortion || previousAmount) && original && !timesIn(lastMessage.text).length
+          ? original.text : lastMessage.text;
+        const clocks = [...new Set(timesIn(consumptionTiming(source)))];
+        // An arbitrary provider clock cannot decide between competing
+        // events, or fill a gap with the time of preparation.
+        if (clocks.length > 1 || !clocks.length && timesIn(source).length) {
+          state.insufficient=true;
+          state.rejection='record_clarification';
+          return notice(en ? 'What time did you have this meal?' : '¿A qué hora fue el consumo?');
+        }
         if (clocks.length === 1 && result.actions[0].payload && typeof result.actions[0].payload === 'object') {
           if (result.actions[0].payload.time !== clocks[0]) {
             result.actions[0].payload.time = clocks[0];
@@ -1042,7 +1092,15 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       if (result.actions.length) {
         const actions = parseActionBatch(result.actions, body.today);
         if (actions.length !== result.actions.length) throw formatError();
-        const issue = habitFollowupIssue(recordTurns, actions, body.today) ?? batchIssue(actions, lastMessage.text, body.today);
+        const missingItems = timing?.times && missingMealItems(timing, actions);
+        if (timing?.times?.length===1 && !timing.followup && !missingItems
+            && contradictoryPortion({...result, reply:originalReply}, portionInput, 'chat')) {
+          state.insufficient=true;
+          state.rejection='insufficient_quantity';
+          return notice(clarifyAmount(portionInput));
+        }
+        const issue = habitFollowupIssue(recordTurns, actions, body.today) ?? batchIssue(actions, lastMessage.text, body.today)
+          ?? ((continuedPortion || previousAmount) && original ? batchIssue(actions,original.text,body.today) : undefined);
         // A malformed or out-of-scope provider batch is still a protocol error.
         if ((issue === 'scope' || issue === 'duplicate') && !registrationRequest && !attachment) throw formatError();
         if (issue) {
@@ -1050,7 +1108,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           state.rejection = 'record_clarification';
           return notice(batchQuestion(issue, language));
         }
-        if (timing?.times && missingMealItems(timing, actions)) {
+        if (missingItems) {
           state.insufficient = true;
           return notice(language === 'en' ? 'I could not include every food. Please review the items together before submitting again.'
             : 'No pude incluir todos los alimentos. Revisá la lista completa antes de volver a enviarla.');

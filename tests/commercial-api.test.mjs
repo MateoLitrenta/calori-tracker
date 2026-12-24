@@ -17,8 +17,9 @@ const conversation = (text, language = 'es') => ({ today: day, language, message
 const unauthorizedPlan = { userId: randomUUID(), plan: 'ultra', user_metadata: { plan: 'ultra' } };
 const estimate = { calories: 200, description: 'Arroz', assumptions: ['Una porción'], estimated: true };
 const answer = result => Response.json({
+  modelVersion: 'gemini-3.5-flash-lite',
   candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
-  usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10, thoughtsTokenCount: 2, totalTokenCount: 112 },
+  usageMetadata: { promptTokenCount: 100, cachedContentTokenCount: 0, candidatesTokenCount: 10, thoughtsTokenCount: 2, totalTokenCount: 112 },
 });
 
 function setup(t) {
@@ -263,6 +264,7 @@ test('the paid voice continuation respects owner, replay and per-attempt telemet
 });
 
 test('insufficient food is a recoverable non-chargeable result with measured provider cost', async t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-24T00:00:00Z'));
   const mock = setup(t);
   mock.provider = () => answer({error:'Información insuficiente'});
   assert.deepEqual(await (await mock.request({...meal,attachment:{kind:'image',mimeType:'image/jpeg',data:'YWJj'}})).json(),
@@ -326,6 +328,7 @@ for (const plan of catalog) test('IA.1A.1 · no usable record from a success cap
 });
 
 test('IA.2A.1 · insufficient activity releases the commercial charge once and retains attempt usage', async t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-24T00:00:00Z'));
   const mock = setup(t);
   mock.entitlements = pro;
   mock.provider = () => answer({ error: 'Información insuficiente' });

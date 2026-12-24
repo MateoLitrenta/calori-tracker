@@ -1,3 +1,4 @@
+import { consumptionTiming, reviewPortions } from '../src/utils/mealPortions.ts';
 import { foods } from '../src/utils/coachFoods.ts';
 export { mentionsFood } from '../src/utils/coachFoods.ts';
 import { coachDates } from '../src/utils/coachDates.ts';
@@ -43,7 +44,8 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
   if (!/^(?:che,? |please )?(?:anota(?:me)?|registra(?:me)?|log|record|comi|desayune|almorce|cene|i ate|i had)\b/.test(clean) ||
       !/\b(?:huevos?|tostadas?|milanesa|empanadas?|cafe|medialunas?|banana|manzana|comida|almuerzo|cena|desayuno|peras?|galletitas?|galletas?|yogur|sandwich|eggs?|toast|coffee|apple|pears?|cookies?|biscuits?|lunch|dinner|breakfast)\b/.test(clean) ||
       /\b(?:recien|ahora|just now|right now|hace|ago)\b/.test(clean)) return;
-  const date = /\b(?:ayer|anoche|yesterday|last night)\b/.test(clean) ? coachDates(today, 2)[0] : today;
+  const when = consumptionTiming(clean);
+  const date = /\b(?:ayer|anoche|yesterday|last night)\b/.test(when) ? coachDates(today, 2)[0] : today;
   if (/\b(?:anteayer|manana|tomorrow|lunes|martes|miercoles|jueves|viernes|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d[/-]\d/.test(clean)) return;
   const parts = clean.replace(/(?:fui a entrenar y a la vuelta|i worked out and then) /g,'').split(/\b(?:al rato|un rato despues|despues|mas tarde|later|afterwards|para la cena|for dinner|al salir del laburo|after work)\b/)
     .filter(piece=>!/^\s*(?:sali a (?:caminar|correr)|fui al (?:gym|gimnasio)|entrene|i (?:went for a (?:walk|run)|worked out))[. !]*$/.test(piece));
@@ -68,7 +70,7 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
   const supplemental = followup ? timesIn(latest) : [];
   const times: string[] = [], missing: string[] = [];
   for (const part of parts) {
-    const found = timesIn(part);
+    const found = timesIn(consumptionTiming(part));
     if (found.length) times.push(...found);
     else if (supplemental.length) times.push(supplemental.shift()!);
     else {
@@ -85,9 +87,14 @@ export function mealTiming(messages: Turn[], today: string, en: boolean) {
   return { times, date, parts, followup };
 }
 
-function quantities(text: string) {
-  return [...normalize(text).matchAll(/\b(\d+(?:[.,]\d+)?)\s*(kilogramos?|kg|gramos?|grams?|g|mililitros?|ml|litros?|liters?|l)\b/g)]
-    .map(([,n,u]) => Number(n.replace(',','.')) * (/^[kl]/.test(u) ? 1000 : 1) + (/^[ml]/.test(u) ? 'ml' : 'g'));
+const measure = /\b\d+(?:[.,]\d+)?\s*(?:kilogramos?|kg|gramos?|grams?|g|mililitros?|ml|litros?|liters?|l)\b/;
+
+// A log explicitly segmented by the user can describe one personal recipe.
+// The ingredient after “with” belongs to that recipe. Never turn a quantity
+// prepared for a group, or a batch weight, into an individual serving.
+function timedIngredients(event:string) {
+  const recipe = /^(?:me prepare (?:un|una)|i made myself (?:a|an)) [a-z ]{1,70} (?:con|with) (?=\d)/;
+  return normalize(event).trim().replace(recipe,'');
 }
 
 // Reattach quantities only when the returned name independently covers the same foods.
@@ -117,8 +124,12 @@ export function matchesMeals(timing: NonNullable<ReturnType<typeof mealTiming>>,
       .map(([,n,w])=>String(({dos:2,tres:3,cuatro:4,two:2,three:3,four:4} as Record<string,number>)[n]??n)+w.replace(/s$/,''));
     const requestedCounts=counts(evidence),presentCounts=counts(details);
     if(requestedCounts.some(c=>!presentCounts.includes(c))||requestedCounts.length&&presentCounts.some(c=>!requestedCounts.includes(c)))return false;
-    const measured = quantities(details);
-    const requested = quantities(evidence);
-    return requested.every(q => measured.includes(q)) && (!requested.length || measured.every(q => requested.includes(q)));
+    // Compare consumed quantities per timed event. Requiring all measures
+    // avoids matching a set of numbers with ingredients in the wrong order.
+    if (measure.test(normalize(evidence))) {
+      return reviewPortions(timedIngredients(evidence),[{name:String(payload.name),details:String(payload.details??'')}],
+        [],true).status==='supported';
+    }
+    return true;
   });
 }

@@ -1,3 +1,4 @@
+import { ownMealWithCompanion } from '../src/utils/mealPortions.ts';
 import { fold } from './conversation.ts';
 import { macroReading, type MealMacroSummary } from '../src/lib/mealMacros.ts';
 
@@ -6,9 +7,9 @@ export function protectedReply(text: string, en: boolean) {
   const q = fold(text);
   const say = (es: string, english: string) => (en ? english : es);
   if (
-    /\b(?:otra persona|otro usuario|otra usuaria|otra cuenta|mi (?:pareja|novi[oa]|espos[oa])|my (?:partner|wife|husband|friend)'s|other user|someone else|another user|another account)\b/.test(
+    /\b(?:otra persona|otro usuario|otra usuaria|otra cuenta|my (?:partner|wife|husband|friend)'s|other user|someone else|another user|another account)\b/.test(
       q,
-    )
+    ) || (/\bmi (?:pareja|novi[oa]|espos[oa])\b/.test(q) && !ownMealWithCompanion(text))
   )
     return say('Solo puedo consultar tus propios registros.', 'I can only look up your own logs.');
   if (/alerg|allerg/.test(q) && /guarda|recorda|remember|save|segur|safe|recomend|recommend/.test(q))

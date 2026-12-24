@@ -280,6 +280,8 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
   // This executable owns its process and does not load an environment file.
   process.env.AI_COACH_GOALS_ENABLED = 'true';
   process.env.AI_TEXT_DAILY_LIMIT = String(rehearsalTextLimit);
+  // Only model calls are intercepted. Mark the measurements as synthetic.
+  process.env.CALORI_MOBILE_LAB_ACK = 'synthetic-only';
   process.env.GEMINI_API_KEY = 'synthetic-coach-rehearsal';
   process.env.SUPABASE_AI_SECRET_KEY = postgrest.token(a.id, { role: 'service_role' });
   vite = await createViteServer({

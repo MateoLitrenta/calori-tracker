@@ -19,6 +19,16 @@ const action = { type: 'object', required: ['type', 'payload', 'estimated'], pro
   } },
 } };
 
+// Optional for older transports. Only request this observation on images.
+export const visualEvidence = {
+  type: 'object', required: ['foodIdentified','wholePortion','scale','confidence'],
+  properties: {
+    foodIdentified: boolean, wholePortion: boolean,
+    scale: {type:'string',enum:['known_reference','countable','none','uncertain']},
+    confidence: {type:'string',enum:['sufficient','low']}, reference:string,
+  },
+};
+
 // Only constrain the wire format. Authorization, goal resolution and write validation stay local.
 export const outputSchemas = {
   chat: { type: 'object', required: ['reply', 'actions'], properties: {

@@ -1,3 +1,4 @@
+import { liquidFood } from '../utils/coachFoods.ts';
 import { coach } from '../i18n/coach.ts';
 import { absoluteWater, stepIncrement } from '../utils/coachHabitAmounts.ts';
 import { entryDateMismatch, habitDateIssue } from '../utils/coachHabitDate.ts';
@@ -11,7 +12,7 @@ type Constraint = 'date' | 'waterTotal' | 'steps' | 'load' | 'entry' | 'entryDat
 export function mentionsWater(text: string) {
   return /\b(?:agua|water)\b/.test(text) ||
     /(?:\d|\b(?:medio|un|dos|tres|half a|one|two|three))\s*(?:ml|mililitros?|litros?|litres?|liters?|l)\b/.test(text)
-    && !/\b(?:leche|milk|jugo|juice|cafe|coffee|cerveza|beer)\b/.test(text);
+    && !liquidFood(text);
 }
 
 const trainingLoad = /\b(?:sentadillas?|pesas|peso muerto|mancuernas?|squats?|deadlift|dumbbells?|press|levante|lifted)\b/;

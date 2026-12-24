@@ -7,6 +7,12 @@ export function foods(text: string) {
   return (foldRecordText(text).match(foodNames) ?? []).map(word => word.replace(/s$/, ''));
 }
 
+// A volume is a dimension, not a record type. Share this distinction
+// between context tracking, meal checks and hydration validation.
+export function liquidFood(text:string) {
+  return /\b(?:caldos?|broths?|sopas?|soups?|leche|milk|jugos?|juice|zumo|cafe|coffee|cerveza|beer|soda|vino|wine|gaseosa|te helado|yogur|yogurt|aceite|oil|licuados?|smoothies?|batidos?|shakes?|limonada|lemonade)\b/.test(text);
+}
+
 export function mentionsFood(text:string) {
-  return foods(text).length>0 || /\b(?:arroz|rice|pollo|chicken|sandwich)\b/.test(foldRecordText(text));
+  return foods(text).length>0 || liquidFood(foldRecordText(text)) || /\b(?:arroz|rice|pollo|chicken|sandwich)\b/.test(foldRecordText(text));
 }

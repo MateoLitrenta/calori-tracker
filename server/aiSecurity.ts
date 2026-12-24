@@ -1,6 +1,6 @@
 import { apiFetch, apiServiceKey, apiSupabase, mobileStagingContext, simulatedAIEnvironment } from './mobileStagingContext.ts';
 import type { GeminiModel } from './geminiConfig.ts';
-import { measureGeminiUsage, totalAttemptCost, type GeminiUsageMeasurement } from './aiCost.ts';
+import { measureGeminiAttempt, partialAttemptCost, totalAttemptCost } from './aiCost.ts';
 
 export type AIModality = 'text' | 'image' | 'audio';
 export interface AIRequestState {
@@ -18,7 +18,7 @@ export interface AIRequestState {
   thoughtsTokens?: number;
   usageReportedCalls: number;
   commercial?: 'continuation' | 'reserved' | 'consumed' | 'released' | 'uncertain';
-  providerAttempts?: (GeminiUsageMeasurement & { latencyMs: number; status: number | null; outcome: string })[];
+  providerAttempts?: (ReturnType<typeof measureGeminiAttempt> & { latencyMs: number; status: number | null; outcome: string })[];
 }
 
 export class AIError extends Error {
@@ -143,21 +143,24 @@ export async function fetchGemini(userId: string, modality: AIModality, state: A
     'El asistente tardó demasiado. Intentá nuevamente.', 30);
   state.providerCalls++;
   const started = Date.now();
-  let attemptStatus: number | null = null, usage: unknown, technicalOutcome = 'unavailable';
+  let attemptStatus: number | null = null, envelope: unknown, technicalOutcome = 'unavailable';
   const { response, data } = await (async () => {
     try {
       const result = await timedJSON(url, options,
         Math.max(1, Math.min(timeoutMs, deadline - (Date.now() - state.startedAt))), 'provider');
       attemptStatus = result.response.status;
       technicalOutcome = result.response.ok ? 'response' : 'http_error';
-      usage = result.data?.usageMetadata;
+      envelope = result.data;
       return result;
     } catch (error) {
       if (error instanceof AIError) technicalOutcome = error.code;
       throw error;
     } finally {
       (state.providerAttempts ??= []).push({ latencyMs: Math.max(0, Date.now() - started), status: attemptStatus,
-        outcome: technicalOutcome, ...measureGeminiUsage(state.model ?? '', usage) });
+        outcome: technicalOutcome, ...measureGeminiAttempt({
+          model: state.model ?? '', date: new Date(started).toISOString().slice(0, 10), modality, response: envelope,
+          source: simulatedAIEnvironment() ? 'synthetic' : 'captured',
+        }) });
     }
   })();
   if (!response.ok) {
@@ -177,8 +180,7 @@ export async function fetchGemini(userId: string, modality: AIModality, state: A
   if (Number.isSafeInteger(thoughtsTokens) && thoughtsTokens >= 0) {
     state.thoughtsTokens = (state.thoughtsTokens ?? 0) + thoughtsTokens;
   }
-  if (['promptTokenCount', 'candidatesTokenCount', 'totalTokenCount'].every(field =>
-    Number.isSafeInteger(data?.usageMetadata?.[field]) && data.usageMetadata[field] >= 0)) state.usageReportedCalls++;
+  if (state.providerAttempts?.at(-1)?.tokensReconciled) state.usageReportedCalls++;
   // The existing handler still validates the model-specific payload/schema.
   return Response.json(data);
 }
@@ -216,12 +218,17 @@ export function logAIRequest(state: AIRequestState, response: Response, code?: s
   const attempts = state.providerAttempts ?? [];
   // Keep simulated usage for diagnostics, but never report it as spend.
   const providerAttempts = environment
-    ? attempts.map(attempt => ({ ...attempt, estimatedCostNanoUsd: null, costVersion: null })) : attempts;
+    ? attempts.map(attempt => ({ ...attempt, estimatedCostNanoUsd: null, costVersion: null, costUnavailable: 'synthetic' })) : attempts;
   // No identity, bearer/key, prompt, history, nutrition data or raw exceptions.
   console.info(JSON.stringify({ event: 'ai_request', endpoint: '/api/ai/chat', status: response.status,
-    ...(environment ? { environment, providerSource: 'synthetic' } : {}),
+    providerSource: environment ? 'synthetic' : state.providerCalls ? 'captured' : null,
+    ...(environment ? { environment } : {}),
     provider: state.providerCalls ? 'gemini' : null, model: state.model ?? null,
     estimatedCostNanoUsd: environment ? null : totalAttemptCost(state.providerCalls, attempts),
+    partialCostNanoUsd: environment ? null : partialAttemptCost(attempts),
+    providerRetries: Math.max(0, state.providerCalls - 1),
+    pricedAttempts: providerAttempts.filter(a => a.estimatedCostNanoUsd !== null).length,
+    usableResult: response.ok && !state.insufficient, error: response.ok ? null : code ?? 'invalid_response',
     durationMs: Math.max(0, Date.now() - state.startedAt), mode: state.mode || 'unknown', modality: state.modality || 'unknown',
     result: response.ok ? 'ok' : 'error', category: code || (response.ok ? 'success' : 'invalid_response'),
     providerCalls: state.providerCalls, tokens: { prompt: state.promptTokens, output: state.outputTokens, total: state.totalTokens,
