@@ -4,7 +4,7 @@ import {JSDOM} from 'jsdom';
 import ts from 'typescript';
 import { createRecordIntent, createResetIntent, RecordPersistenceError, recordIntentDbUrl } from './record-intent-db.mjs';
 const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const methods=['fetchUserData','syncProfile','syncAvatarPath','completeOnboarding','fetchRecordSnapshot','commitRecordIntent','createRecordIntent','createResetIntent'];
+const methods=['fetchUserData','syncProfile','syncAvatarPath','completeOnboarding','fetchRecordSnapshot','commitRecordIntent','resolveRecordIntent','createRecordIntent','createResetIntent'];
 const imports={'./usePreferences.ts':new URL('../../src/hooks/usePreferences.ts',import.meta.url).href,react:import.meta.resolve('react'),'../utils/helpers':new URL('../../src/utils/helpers.ts',import.meta.url).href,
  '../lib/habitDraft':new URL('../../src/lib/habitDraft.ts',import.meta.url).href,
  '../lib/coachConversation':new URL('../../src/lib/coachConversation.ts',import.meta.url).href,
@@ -39,6 +39,11 @@ export async function mount(t,session=async()=>({data:{session:{user:{id:'A'}}}}
   fetchRecordSnapshot:async()=>structuredClone(state.server),
   createRecordIntent:(record,...args)=>({...createRecordIntent(record,...args),record:structuredClone(record)}),
   createResetIntent,
+  resolveRecordIntent:async(owner,intent,mode)=>{
+   const receipt=state.receipts.get(intent.operationId)??null;
+   const status=receipt?'confirmed':mode==='discard'||state.server.generation!==intent.generation?'superseded':'unknown';
+   return {status,receipt,generation:state.server.generation,snapshot:structuredClone(state.server)};
+  },
   commitRecordIntent:async(owner,intent)=>{
    state.calls.push({owner,intent:structuredClone(intent)});
    if(state.receipts.has(intent.operationId))return state.receipts.get(intent.operationId);

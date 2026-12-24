@@ -264,3 +264,36 @@ test('Insights observes only pending days in scope without flushing or retrying 
   assert.equal(c.rangeState(date, date), 'review');
   assert.equal(s.calls.length, 1);
 });
+
+test('IA.1 · manual verification cannot reapply an increment or suppress subsequent taps', async t => {
+  const s = setup(t), c = s.controller;
+  c.add(date,'water',250); s.flush();
+  s.calls[0].options.onUncertain('id');
+  await s.finish(0,false);
+  c.add(date,'steps',500);
+  s.latest = {...s.latest, water:250, version:'2', generation:'generation-2'};
+  c.resolveIntent(date,'different','confirmed',s.latest);
+  assert.equal(c.view(date).status,'unconfirmed');
+  c.resolveIntent(date,'id','confirmed',s.latest);
+  s.flush();
+  assert.equal(s.calls.length,1);
+  assert.equal(c.view(date).steps,500);
+  assert.equal(c.view(date).water,250);
+  assert.equal(c.view(date).status,'conflict');
+  assert.equal(c.review(date,s.latest),true); s.flush();
+  assert.equal(s.calls[1].record.water,250);
+  assert.equal(s.calls[1].record.steps,500);
+  await s.finish(1,true);
+});
+test('IA.1 · only explicit discard clears a fenced habit draft', async t => {
+  const s = setup(t), c = s.controller;
+  c.add(date,'water',250); s.flush();
+  s.calls[0].options.onUncertain('id');
+  await s.finish(0,false);
+  c.resolveIntent(date,'id','conflict',s.latest);
+  assert.equal(c.view(date).status,'conflict');
+  assert.equal(c.view(date).water,250);
+  c.discard(date); s.flush();
+  assert.equal(c.view(date).water,0);
+  assert.equal(s.calls.length,1);
+});

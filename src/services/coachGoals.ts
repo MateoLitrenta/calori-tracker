@@ -1,3 +1,4 @@
+import { matchesGoalReceipt } from '../lib/coachGoalReceipt.ts';
 import { supabase } from '../lib/supabase.ts';
 import { commercialCopy } from '../i18n/commercial.ts';
 import { parseCoachGoal, parseGoalProposal, type CoachGoalProposal } from '../utils/coachGoals.ts';
@@ -55,13 +56,13 @@ export async function fetchCoachGoalHistory(expectedUserId: string, filter: Coac
   return { ...page, completedCount: page.completedCount };
 }
 
-export async function confirmCoachGoal(proposal: CoachGoalProposal, today: string, expectedUserId: string) {
+export async function confirmCoachGoal(proposal: CoachGoalProposal, today: string, expectedUserId: string, active?: () => boolean) {
   const safe = parseGoalProposal(proposal);
   if (!safe) throw new Error('Revisá el objetivo antes de confirmar.');
   let accessToken: string;
   try {
     const { data, error } = await supabase.auth.getSession();
-    if (error || !data.session?.access_token || data.session.user?.id !== expectedUserId) throw new Error();
+    if (error || (active && !active()) || !data.session?.access_token || data.session.user?.id !== expectedUserId) throw new Error();
     accessToken = data.session.access_token;
   } catch { throw new Error('Tu sesión cambió o no pudo verificarse. Volvé a consultar el objetivo antes de confirmar.'); }
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30000);
@@ -79,11 +80,10 @@ export async function confirmCoachGoal(proposal: CoachGoalProposal, today: strin
         : 'No se pudo guardar el objetivo. No se confirmó ningún cambio; intentá nuevamente.',
       response.status === 409 ? 'goal_conflict' : response.status === 401 ? 'unauthorized' : 'goals_unavailable');
     const goal = parseCoachGoal(payload?.goal);
-    if (!goal || goal.id !== safe.id || goal.activity !== safe.activity || (safe.expectedVersion !== undefined && goal.version !== safe.expectedVersion + 1)
-      || (safe.operation === 'cancel' ? goal.status !== 'cancelled'
-      : (goal.status !== 'active' && (safe.operation !== 'accept' || goal.status !== 'closed'))
-        || goal.type !== safe.type || goal.target !== safe.target || goal.stepThreshold !== safe.stepThreshold
-        || goal.startDate !== safe.startDate || goal.endDate !== safe.endDate)) throw new Error('El servidor no confirmó el objetivo. Consultalo antes de reintentar.');
+    if (!goal || !matchesGoalReceipt(goal, safe)) throw new Error('El servidor no confirmó el objetivo. Consultalo antes de reintentar.');
+    const current = await supabase.auth.getSession();
+    if (current.error || current.data.session?.user.id !== expectedUserId)
+      throw new Error('Tu sesión cambió. Consultá los objetivos de tu cuenta antes de reintentar.');
     return goal;
   } catch (error) {
     if (error instanceof CoachGoalsError) throw error;

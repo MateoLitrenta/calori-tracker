@@ -63,7 +63,7 @@ const boundaries = {
     ...['mealFavorites', 'workoutFavorites', 'fetchUserData', 'ensureDailyLog', 'syncAddMeal', 'syncAddWorkout', 'fetchDailyLog',
       'syncDeleteMeal', 'syncDeleteWorkout', 'syncUpdateMeal', 'syncUpdateWorkout', 'syncProfile',
       'syncAvatarPath', 'completeOnboarding', 'deleteUserRecords', 'createRecordIntent', 'createResetIntent',
-      'commitRecordIntent', 'fetchRecordSnapshot'].map(name =>
+      'commitRecordIntent', 'resolveRecordIntent', 'fetchRecordSnapshot'].map(name =>
       `export const ${name} = (...args) => globalThis.__syncHarness.db.${name}(...args);`),
   ].join('\n'),
   'services/coachGoals.ts': `export class CoachGoalsError extends Error { constructor(message, code) { super(message); this.code=code; } }
@@ -822,6 +822,11 @@ test('an incomplete pending proposal remains read-only in yesterday’s conversa
       await turn();
     });
   };
+  // A second tab may have removed the cached messages. In-memory drafts
+  // must remain reachable and must still refer to the previous day.
+  const stored=Object.keys(localStorage).find(key=>key.endsWith(':'+today) && key.includes('assistant:messages'));
+  assert.ok(stored);
+  localStorage.removeItem(stored);
   await openYesterday();
   assert.equal(state.document.querySelector('.chat-proposal-date').textContent, originalTarget);
   assert.equal(proposalField(state, 0, 'Nombre de la comida').value, 'Borrador de ayer');
@@ -1126,11 +1131,14 @@ test('steps and water drafts survive Home unmount and finish queued increments a
   assert.equal(state.mealWrites, 0); assert.equal(state.workoutWrites, 0); assert.equal(state.aiCalls, 0);
 });
 
-test('declining a direct Coach change never calls the record writer', async t => {
+test('declining a pending habit on the shared card never calls the record writer', async t => {
   const state = await mountApp(t,[{type:'set_steps',estimated:false,payload:{dateStr:today,steps:1234}}]);
   const confirm = t.mock.method(window,'confirm',()=>false);
-  await sendActions(state,false);
-  assert.equal(confirm.mock.callCount(),1);
+  await sendActions(state,true,'Registrá mi total de 1234 pasos');
+  assert.equal(confirm.mock.callCount(),0);
+  assert.ok(state.document.querySelector('.chat-record-proposal'));
+  await click(state, 'Cancelar');
+  assert.equal(state.document.querySelector('.chat-record-proposal'), null);
   assert.equal(state.logWrites,0);
 });
 
@@ -1138,8 +1146,10 @@ for (const [type, field, value] of [['add_water', 'water', 500], ['set_steps', '
   test(`Coach ${type} preserves its current registration flow and publishes the saved ${field} without reloading`, async t => {
     const state = await mountApp(t, [{ type, estimated: false, payload: { dateStr: today, [field]: value } }]);
     const confirmation = t.mock.method(window,'confirm',() => true);
-    await sendActions(state, false);
-    assert.equal(confirmation.mock.callCount(), 1);
+    await sendActions(state, true, {water:'Registrá 500 ml de agua', steps:'Anotá un total de 7000 pasos', weight:'Registrá mi peso de 71 kg'}[field]);
+    assert.equal(confirmation.mock.callCount(), 0);
+    assert.equal(state.logWrites, 0);
+    await click(state, 'Confirmar');
     assert.equal(state.logWrites, 1);
     assert.ok(!state.document.querySelector('.chat-messages').textContent.includes('Registrado hoy'));
     await act(async () => { state.release(); await turn(); });
@@ -1973,3 +1983,171 @@ for (const scenario of [
     assert.equal(state.aiCalls, 1, 'Editing and confirming/cancelling must not ask the model again');
   });
 }
+
+for (const [type, field, amount, request, screen] of [
+  ['set_weight','weight',72.5,'Registrá un peso de 72,5 kg', 'Datos'],
+  ['set_steps','steps',3100,'Actualizá mi total a 3100 pasos', 'Inicio'],
+  ['add_water','water',250,'Tomé 250 ml de agua. Anotalos.', 'Perfil'],
+]) {
+  test('IA.1 · a late ' + field + ' proposal, navigation, focus and double confirmation',async t=>{
+    let deliver;
+    const state=await mountApp(t,[],false,current=>{
+      current.ai=()=>{current.aiCalls++;return new Promise(resolve=>{deliver=resolve;});};
+    });
+    await sendActions(state,false,request);
+    await click(state,screen);
+    await act(async()=>{
+      deliver({reply:'Actualicé tus pasos.',actions:[{type,estimated:false,payload:{dateStr:today,[field]:amount}}]});
+      await turn();
+      window.dispatchEvent(new window.Event('focus'));
+      document.dispatchEvent(new window.Event('visibilitychange'));
+      await turn();
+    });
+    await click(state,'Coach');
+    assert.ok(state.document.querySelector('.chat-record-proposal'));
+    assert.doesNotMatch(state.document.body.textContent,/Actualicé tus pasos|Registrado hoy/);
+    assert.equal(state.logWrites,0);
+    const button=confirmationButton(state);
+    await act(async()=>{button.click();button.click();await turn();});
+    await click(state,'Inicio');
+    await act(async()=>{state.release();await turn();});
+    await click(state,'Coach');
+    assert.equal(state.aiCalls,1);
+    assert.equal(state.logWrites,1);
+    assert.equal(state.persisted[field],amount);
+    assert.equal(state.document.querySelector('.chat-record-proposal'),null);
+    assert.match(state.document.body.textContent,/Registrado hoy/);
+    assert.doesNotMatch(JSON.stringify(conversationMessages(state)),/Actualicé tus pasos/);
+  });
+}
+
+for (const committed of [false,true]) {
+  test('IA.1 · uncertain Coach card stays frozen and owner-scoped until resolution, committed=' + committed, async t=>{
+    const state=await mountApp(t,[meal]);
+    const commit=state.db.commitRecordIntent;
+    let receipt,id,reads=0,fences=0;
+    state.skipWriteGate=true;
+    state.db.commitRecordIntent=async (owner,intent)=>{
+      id=intent.operationId;
+      if(committed) receipt=await commit(owner,intent);
+      else state.logWrites++;
+      throw Object.assign(new Error('lost'),{kind:'ambiguous'});
+    };
+    state.db.resolveRecordIntent=async(owner,intent,mode)=>{
+      assert.equal(owner,state.currentProfile.user_id);
+      assert.equal(intent.operationId,id);
+      if(mode==='verify') reads++;else fences++;
+      if(reads===1 && mode==='verify')throw new Error('offline');
+      return {status:receipt?'confirmed':mode==='verify'?'unknown':'superseded',receipt:receipt??null,snapshot:await state.db.fetchRecordSnapshot(owner)};
+    };
+    await sendActions(state);
+    await click(state,'Confirmar');
+    assert.equal(state.logWrites,1);
+    const card=()=>state.document.querySelector('.chat-record-proposal');
+    assert.ok(card().querySelector('.chat-proposal-verify'));
+    assert.ok(!card().querySelector('.chat-proposal-edit'));
+    assert.doesNotMatch(card().textContent,/Cancelar|Editar/);
+    await click(state,'Verificar');
+    await click(state,'Datos');
+    await click(state,'Coach');
+    assert.ok(card());
+    assert.doesNotMatch(state.document.body.textContent,/Registrado hoy|Registro cancelado/);
+    await click(state,'Verificar');
+    if (!committed) {
+      assert.ok(card());
+      assert.equal(fences,0);
+      await click(state,'Descartar');
+    }
+    assert.equal(card(),null);
+    assert.equal(state.logWrites,1);
+    assert.equal(reads,2);
+    assert.equal(fences,committed?0:1);
+    assert.equal(state.aiCalls,1);
+    assert.equal(state.persisted?.meals.length??0,Number(committed));
+    const history=JSON.stringify(conversationMessages(state));
+    assert.match(history,committed?/Registrado hoy/:/Registro cancelado/);
+    assert.doesNotMatch(history,committed?/Registro cancelado/:/Registrado hoy/);
+  });
+}
+
+// Render the real client response even if an older server returns model
+// prose and a proposed operation without applying the new contextual checks.
+async function mountLegacyCoach(t) {
+  const state = await mountApp(t, [], false, current => {
+    current.getSession = async () => ({ data: { session: {
+      access_token: 'synthetic', user: { id: current.currentProfile.user_id },
+    } } });
+  });
+  const realAI = await import(await compile(path.join(rootDir, 'services/aiService.ts')));
+  state.ai = realAI.generateAIResponse;
+  state.requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/ai/chat');
+    state.requests.push(JSON.parse(options.body).messages);
+    return Response.json({ presentation: 'none', ...state.answer });
+  });
+  return state;
+}
+
+test('IA.1A.1 · ChatView never displays or stores a legacy step receipt without an operation', async t => {
+  const state = await mountLegacyCoach(t);
+  state.answer = { reply: 'Listo, tus 4.000 pasos ya figuran en el diario de hoy.', actions: [] };
+  await sendActions(state, false, 'Sumame 4000 pasos');
+  await click(state, 'Inicio');
+  await click(state, 'Coach');
+  const history = conversationMessages(state);
+  assert.equal(state.requests.length, 1);
+  assert.match(history.at(-1).text, /total final de pasos/);
+  assert.match(state.document.querySelector('.chat-messages').textContent, /total final de pasos/);
+  assert.doesNotMatch(state.document.body.textContent + JSON.stringify(history), /ya figuran|Registrado hoy/);
+  assert.equal(state.document.querySelector('.chat-record-proposal'), null);
+  assert.equal(state.logWrites, 0);
+});
+
+test('IA.1A.1 · historical water survives navigation and reconnect, never a new chat or another owner', async t => {
+  const state = await mountLegacyCoach(t);
+  const ask = { reply: '¿Cuánta agua tomaste?', actions: [] };
+  const water = { reply: 'Ya quedó incorporado.', actions: [
+    { type: 'add_water', estimated: false, payload: { water: 500, dateStr: today } },
+  ] };
+  state.answer = ask;
+  await sendActions(state, false, 'Ayer tomé agua');
+  assert.equal(conversationMessages(state).at(-1).text, ask.reply);
+  await click(state, 'Datos');
+  await act(async () => {
+    window.dispatchEvent(new window.Event('offline'));
+    window.dispatchEvent(new window.Event('online'));
+    await turn();
+  });
+  state.answer = water;
+  await sendActions(state, false, 'Tomé 500 ml');
+  assert.equal(state.requests.length, 2);
+  assert.equal(state.requests.at(-1).at(-3).text, 'Ayer tomé agua');
+  assert.match(state.document.querySelector('.chat-messages').textContent, /otra fecha.*Hábitos/);
+  assert.equal(state.document.querySelector('.chat-record-proposal'), null);
+  assert.equal(state.logWrites, 0);
+
+  await click(state, 'Nueva conversación');
+  await sendActions(state, true, 'Tomé 500 ml');
+  assert.doesNotMatch(JSON.stringify(state.requests.at(-1)), /Ayer tomé agua/);
+  await click(state, 'Cancelar');
+  const cancellation = conversationMessages(state).at(-1);
+  assert.equal(cancellation.text, 'Registro cancelado.');
+  assert.equal(cancellation.recordClosed, true);
+  state.answer = ask;
+  await sendActions(state, false, 'Ayer tomé agua');
+  assert.equal(state.requests.at(-1).at(-2).recordClosed, true);
+  state.currentProfile = { ...profile, id: 'other-profile', user_id: 'other-owner' };
+  await act(async () => {
+    for (const listener of state.listeners) listener('SIGNED_IN', { user: { id: state.currentProfile.user_id } });
+    await turn();
+  });
+  state.answer = water;
+  await sendActions(state, true, 'Tomé 500 ml');
+  assert.doesNotMatch(JSON.stringify(state.requests.at(-1)), /Ayer tomé agua|recordClosed/);
+  assert.doesNotMatch(state.document.body.textContent, /Ya quedó incorporado|Registro cancelado|Ayer tomé agua/);
+  await click(state, 'Cancelar');
+  assert.equal(state.requests.length, 5);
+  assert.equal(state.logWrites, 0);
+  assert.equal(state.persisted, null);
+});

@@ -42,7 +42,8 @@ import { orderCoachStarters } from '../utils/coachStarters.ts';
 import { formatDateStr, generateUUID } from '../utils/helpers';
 import type { UserProfile, MealType } from '../types';
 import { reviewEntryBase, snapshotEntryRecord } from '../lib/entrySubmission';
-import type { RecordWriter } from '../lib/recordFeedback';
+import { reviewReply } from '../lib/coachReplyReview';
+import type { RecordWriter, ResolveRecord } from '../lib/recordFeedback';
 import { findRecordedCoachAction, mealActionHasMacros, parseRecordedCoachActions, prepareCoachActionsForRecordWriter, type RecordedCoachAction } from '../lib/coachActionReview';
 import { prepareCoachMealAction } from '../lib/coachMealNames';
 import { coachHistoryKey, readStoredCoachMessages, type ActionCommitDraft, type CoachConversationStore, type CoachMessage as Message, type PendingCoachRecord } from '../lib/coachConversation';
@@ -59,25 +60,30 @@ import { generateAIResponse, transcribeAudio, validActions, isValidDateStr, type
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
 
-function readHistory(key: string): Message[] {
+function readHistory(key: string, language: Language): Message[] {
   return readStoredCoachMessages(key).map(message => {
     const { coachCard, goalProgress, recordedActions, ...textMessage } = message;
     const card = message.role === 'bot' ? parseCoachCard(coachCard) : undefined;
     const recorded = message.role === 'bot' ? parseRecordedCoachActions(recordedActions) : undefined;
+    // Legacy provider turns used a timestamp ID. Client receipts and local
+    // status messages have UUIDs and must not be relabelled as model claims.
+    if (message.role === 'bot' && !recorded && /^\d+$/.test(message.id)) {
+      textMessage.text = reviewReply(message.text, language);
+    }
     return { ...textMessage, ...(card ? { coachCard: card } : {}),
       ...(recorded ? { recordedActions: recorded } : {}),
       ...(message.role === 'bot' && typeof goalProgress === 'string' && ['all', 'workout_sessions', 'step_days'].includes(goalProgress) ? { goalProgress } : {}) };
   });
 }
 
-function readDailyHistory(userId: string, dateStr: string, today: string): Message[] {
+function readDailyHistory(userId: string, dateStr: string, today: string, language: Language): Message[] {
   const legacyKey = coachHistoryKey(userId);
   const key = coachHistoryKey(userId, dateStr);
-  const current = readHistory(key);
+  const current = readHistory(key, language);
   if (dateStr !== today) return current;
   try {
     if (localStorage.getItem(`${legacyKey}:migrated`)) return current;
-    const legacy = readHistory(legacyKey);
+    const legacy = readHistory(legacyKey, language);
     const currentIds = new Set(current.map(message => message.id));
     const merged = [...legacy.filter(message => !currentIds.has(message.id)), ...current];
     if (merged.length) localStorage.setItem(key, JSON.stringify(merged));
@@ -85,27 +91,23 @@ function readDailyHistory(userId: string, dateStr: string, today: string): Messa
     return merged;
   } catch {
     // Preserve the original key if storage is unavailable or full.
-    return current.length ? current : readHistory(legacyKey);
+    return current.length ? current : readHistory(legacyKey, language);
   }
 }
 
-function conversationDates(userId: string, today: string): string[] {
+function conversationDates(userId: string, today: string, inMemory: string[]): string[] {
   const prefix = coachHistoryKey(userId) + ':';
   try {
-    return [...new Set([today, ...Object.keys(localStorage)
-      .filter(key => key.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}$/.test(key.slice(prefix.length)) && readHistory(key).length)
+    return [...new Set([today, ...inMemory, ...Object.keys(localStorage)
+      .filter(key => key.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}$/.test(key.slice(prefix.length)) && readStoredCoachMessages(key).length)
       .map(key => key.slice(prefix.length))])].sort().reverse();
   } catch {
-    return [today];
+    return [...new Set([today, ...inMemory])].sort().reverse();
   }
 }
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-
-const englishWriteClaim = /\bI(?:['’]ve|['’]ll| have| will)?\s+(?:(?:already|just|now|successfully)\s+)*(?:logged|saved|recorded|updated|cancel(?:l)?ed|accepted|log|save|record|update|cancel|accept)\b/iu;
-const englishRecordClaim = /\b(?:meal|workout|record|lunch|steps|water|weight) (?:is|was|has been|will be) (?:already )?(?:logged|saved|recorded|updated)\b/iu;
-const englishGoalClaim = /\bgoal (?:is |was |has been )?(?:saved|updated|accepted|cancel(?:l)?ed)\b/iu;
 
 async function prepareImage(file: Blob, language: Language): Promise<Blob> {
   const copy = coach[language].error;
@@ -255,7 +257,7 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   composerDraft?: CoachDraftAccess;
   language?: Language;
 }) {
-  const { user, activeProfile, avatarRevision, updateRecord, coachConversations, preferences } = useAppStore();
+  const { user, activeProfile, avatarRevision, updateRecord, resolveRecord, coachConversations, preferences } = useAppStore();
   const [today, setToday] = useState(() => formatDateStr(new Date()));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const historyTrigger = useRef<HTMLButtonElement>(null);
@@ -297,17 +299,18 @@ export default function ChatView({ scrollContainer, readingPositions, composerDr
   const dateStr = selectedDate ?? today;
   return <UserChat key={`${user.id}:${today}:${dateStr}`} userId={user.id} activeProfile={activeProfile} avatarRevision={avatarRevision}
     coachInterests={preferences?.values.coach}
-    updateRecord={updateRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
+    updateRecord={updateRecord} resolveRecord={resolveRecord} coachConversations={coachConversations} dateStr={dateStr} today={today} historyTrigger={historyTrigger}
     onSelectDate={date => { restoreHistoryFocusFor.current = user.id; setSelectedDate(date); }}
     scrollContainer={scrollContainer} readingPositions={readingPositions} composerDraft={composerDraft} goals={goals} language={language} />;
 }
 
-function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals, coachInterests, language }: {
+function UserChat({ userId, activeProfile, avatarRevision, updateRecord, resolveRecord, coachConversations, dateStr, today, onSelectDate, historyTrigger, scrollContainer, readingPositions, composerDraft, goals, coachInterests, language }: {
   coachInterests?: readonly string[];
   userId: string; activeProfile: UserProfile | null;
   historyTrigger: RefObject<HTMLButtonElement | null>;
   avatarRevision: number;
   updateRecord: RecordWriter;
+  resolveRecord: ResolveRecord;
   coachConversations: CoachConversationStore;
   dateStr: string; today: string; onSelectDate: (date: string) => void;
   scrollContainer: RefObject<HTMLElement | null>;
@@ -330,7 +333,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const [commercialIssue, setCommercialIssue] = useState<CommercialIssue | null>(null);
   const visibleCommercialIssue = commercialIssue ?? coachRestricted;
   const conversation = useMemo(() => coachConversations.open(userId, dateStr,
-    () => readDailyHistory(userId, dateStr, today)), [coachConversations, userId, dateStr, today]);
+    () => readDailyHistory(userId, dateStr, today, language)), [coachConversations, userId, dateStr, today, language]);
   const messagesScrollRef = useRef<HTMLElement | null>(null);
   const messagesContentRef = useRef<HTMLDivElement | null>(null);
   const confirmationViewport = useRef<ReturnType<typeof createCoachConfirmationViewport> | null>(null);
@@ -389,10 +392,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
   const [proactiveExpanded, setProactiveExpanded] = useState(!hasMessages);
   const proactiveReference = useRef<string | undefined>(undefined);
   const isPastConversation = dateStr !== today;
+  const pendingDates = coachConversations.pendingDates(userId);
   const pro = commercialStatus?.entitlements.catalog.find(summary => summary.plan === 'pro');
   const showCoachWelcome = Boolean(commercialExperience && commercialStatus?.entitlements.plan === 'free'
     && coachRestricted && pro?.capabilities.coach && !hasMessages && !isPastConversation
-    && conversationDates(userId, today).length === 1);
+    && conversationDates(userId, today, pendingDates).length === 1);
   const coachWelcome = commercialContextCopy[language].coachWelcome;
   const [showHistory, setShowHistory] = useState(false);
   const historySelect = useRef<HTMLSelectElement>(null);
@@ -708,18 +712,21 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
 
   const editProposal = (index: number, field: string, value: string | number | null | undefined,
     draft?: { distance?: string; macros?: MealMacroDrafts }) => {
-    if (conversation.isBusy()) return;
+    if (conversation.isBusy() || conversation.getSnapshot().pending?.uncertain) return;
     setPending(prev => prev && ({ ...prev, needsValidation: false, actions: prev.actions.map((action, i) =>
       i === index ? { ...action, payload: { ...action.payload, [field]: value } } : action),
       ...(draft?.distance !== undefined && { distanceDrafts: { ...prev.distanceDrafts, [index]: draft.distance } }),
       ...(draft?.macros && { macroDrafts: { ...prev.macroDrafts, [index]: { ...prev.macroDrafts?.[index], ...draft.macros } } }),
+      ...(['duration','calories','distance'].includes(field) && !prev.editedMeasurements?.includes(field) &&
+        { editedMeasurements: [...(prev.editedMeasurements ?? []), field] }),
       editedEntries: prev.editedEntries?.includes(index) ? prev.editedEntries : [...(prev.editedEntries ?? []), index] }));
   };
 
-  const appendReply = (text: string, recordedActions: RecordedCoachAction[] = []) => {
+  const appendReply = (text: string, recordedActions: RecordedCoachAction[] = [], recordClosed = false) => {
     const id = generateUUID();
     if (mounted.current) rememberReplyAnchor(id);
     setMessages(prev => [...prev, { id, role: 'bot', text,
+      ...(recordClosed ? { recordClosed:true } : {}),
       ...(recordedActions.length ? { recordedActions } : {}) }]);
     return id;
   };
@@ -747,8 +754,53 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     };
   };
 
-  const applyActions = async (token: symbol, actions: DataAction[], actionDate: string, draft?: ActionCommitDraft,
-    included?: boolean[], macroEdits?: Partial<Record<number, MealMacroDrafts>>) => {
+  const appendReceipt = (proposal: PendingCoachRecord, included: boolean[]) => {
+    const { actions, dateStr: day, commit } = proposal;
+    const recorded: RecordedCoachAction[] = [];
+    actions.forEach((action, i) => {
+      if (included[i] && (action.type === 'add_meal' || action.type === 'add_workout'))
+        recorded.push({ type: action.type, dateStr: day, entryId: commit.entryIds[i] });
+    });
+    const prefix = day === formatDateStr(new Date()) ? copy.receipt.savedToday
+      : interpolate(copy.receipt.savedDate, { date: recordDate(day, language) });
+    appendReply(prefix + actions.filter((_, i) => included[i]).map(describeAction).join('; ') + '.', recorded, true);
+  };
+
+  const settleProposal = async (mode: 'verify' | 'discard') => {
+    const proposal = conversation.getSnapshot().pending;
+    if (!proposal?.uncertain || proposal !== pending) return;
+    const token = conversation.begin('record');
+    if (!token) return;
+    const uncertain = proposal.uncertain;
+    setPending({ ...proposal, checking: true, uncertain: { ...uncertain,
+      discardRequested: uncertain.discardRequested || mode === 'discard' } });
+    let settled = false;
+    try {
+      const result = await resolveRecord(uncertain.operationId, mode);
+      if (!conversation.isCurrent(token)) return;
+      if (result === 'confirmed') appendReceipt(proposal, uncertain.included);
+      else if (result === 'changed') appendReply(copy.proposal.changed, [], true);
+      else if (result === 'conflict') {
+        // A different generation prevents this request ever committing, but
+        // a read is not permission to discard the user's proposal.
+        const failureMessageId = appendReply(copy.error.reviewCurrent);
+        setPending({ ...proposal, uncertain: undefined, checking: false, failureMessageId });
+        return;
+      }
+      else if (result === 'discarded') appendReply(copy.proposal.cancelled, [], true);
+      else return;
+      settled = true;
+    } finally {
+      if (!settled && conversation.isCurrent(token) && conversation.getSnapshot().pending?.uncertain) {
+        const failureMessageId = appendReply(copy.proposal.unknown);
+        setPending(current => current && { ...current, checking: false, failureMessageId });
+      }
+      conversation.finish(token, settled ? { pending: null, isEditingProposal: false } : {});
+    }
+  };
+
+  const applyActions = async (token: symbol, proposal: PendingCoachRecord, included: boolean[]) => {
+    const { actions, dateStr: actionDate, commit: intent, macroDrafts: macroEdits } = proposal;
     const currentToday = formatDateStr(new Date());
     const profile = conversation.getProfile();
     if (!conversation.isCurrent(token) || !profile || isPastConversation || dateStr !== currentToday ||
@@ -759,7 +811,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       (!included || included[index]) && mealActionHasMacros(action))) {
       throw new Error(mealMacrosCopy[language].writePaused);
     }
-    if (validActions(actions, currentToday).length !== actions.length ||
+    if (validActions(actions, currentToday, proposal.requestText, proposal.editedMeasurements).length !== actions.length ||
       actions.some(action => action.payload.dateStr !== actionDate)) {
       throw new Error(copy.error.required);
     }
@@ -767,15 +819,13 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       dateStr: actionDate, date: new Date(`${actionDate}T12:00:00`), meals: [], workouts: [], steps: 0, water: 0,
       version: null, generation: profile.recordGeneration,
     };
-    const intent = draft ?? newActionDraft(actions, actionDate);
     if (intent.dateStr !== actionDate || intent.types.length !== actions.length || actions.some((action, index) => action.type !== intent.types[index])) {
       throw new Error(copy.error.reviewCurrent);
     }
-    const base = reviewEntryBase(intent.base, latest, profile.recordGeneration, () => window.confirm(recordsCopy[language].entry.changedDay));
+    const base = proposal.uncertain ? intent.base : reviewEntryBase(intent.base, latest, profile.recordGeneration, () => window.confirm(recordsCopy[language].entry.changedDay));
     if (!base) throw new Error(copy.error.stillPending);
     intent.base = base;
-    const record = snapshotEntryRecord(base, profile.recordGeneration);
-    const recorded: RecordedCoachAction[] = [];
+    const record = snapshotEntryRecord(base, proposal.uncertain ? base.generation : profile.recordGeneration);
     for (const [index, a] of actions.entries()) {
       if (included && !included[index]) continue;
       const p = a.payload;
@@ -798,24 +848,30 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
         case 'add_water': record.water += p.water as number; break;
         case 'set_weight': record.weight = p.weight as number; break;
       }
-      if (a.type === 'add_meal' || a.type === 'add_workout') recorded.push({ type: a.type, dateStr: actionDate, entryId: intent.entryIds[index] });
     }
     let failureMessage: string | undefined;
-    if (!await updateRecord(actionDate, record, { feedback: 'contextual', onFailure: failure => { failureMessage = recordFailureLabel(language, failure); } })) {
-      throw new Error(failureMessage || copy.error.write);
-    }
-    if (conversation.isCurrent(token)) {
-      const prefix = actionDate === currentToday ? copy.receipt.savedToday : interpolate(copy.receipt.savedDate, { date: recordDate(actionDate, language) });
-      appendReply(`${prefix}${actions.filter((_, index) => !included || included[index]).map(describeAction).join('; ')}.`, recorded);
-    }
+    let changed = false;
+    const saved = await updateRecord(actionDate, record, {
+      feedback: 'contextual', proposalId: intent.entryIds[0],
+      onFailure: failure => { failureMessage = recordFailureLabel(language, failure); },
+      onChangedAfterCommit: () => { changed = true; },
+      onUncertain: operationId => {
+        if (!conversation.isCurrent(token)) return;
+        conversation.update({ pending: { ...proposal, uncertain: { operationId, included } }, isEditingProposal: false });
+      },
+    });
+    if (!conversation.isCurrent(token)) return;
+    if (changed) appendReply(copy.proposal.changed, [], true);
+    else if (saved) appendReceipt(proposal, included);
+    else throw new Error(conversation.getSnapshot().pending?.uncertain ? copy.proposal.unknown : failureMessage || copy.error.write);
   };
 
   const confirmActions = async (retainedTouchFocus = false) => {
     const proposal = conversation.getSnapshot().pending;
-    if (!proposal || conversation.isBusy()) return;
-    const included = proposal.actions.map((action, index) => !recordedAction(action) || proposal.registerAgain.includes(index));
+    if (!proposal || proposal !== pending || proposal.uncertain?.discardRequested || conversation.isBusy()) return;
+    const included = proposal.uncertain?.included ?? proposal.actions.map((action, index) => !recordedAction(action) || proposal.registerAgain.includes(index));
     if (!included.some(Boolean)) return;
-    if (validActions(proposal.actions, formatDateStr(new Date())).length !== proposal.actions.length ||
+    if (validActions(proposal.actions, formatDateStr(new Date()), proposal.requestText, proposal.editedMeasurements).length !== proposal.actions.length ||
       proposal.actions.some(action => action.payload.dateStr !== proposal.dateStr)) {
       conversation.update({ pending: { ...proposal, needsValidation: true }, isEditingProposal: true });
       if (messagesContentRef.current) requestAnimationFrame(() => {
@@ -828,7 +884,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     if (!token) return;
     let confirmed = false;
     try {
-      await applyActions(token, proposal.actions, proposal.dateStr, proposal.commit, included, proposal.macroDrafts);
+      await applyActions(token, proposal, included);
       confirmed = true;
     } catch (error) {
       if (conversation.isCurrent(token)) {
@@ -847,7 +903,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
     const token = conversation.begin('goal');
     if (!token) return;
     try {
-      const saved = await confirmCoachGoal(proposal, goalEffectiveToday(), userId);
+      const saved = await confirmCoachGoal(proposal, goalEffectiveToday(), userId, () => conversation.isCurrent(token));
       if (!conversation.isCurrent(token)) return;
       dismissGoal(id);
       appendReply(saved.status === 'cancelled' ? copy.replies.goalCancelled
@@ -1186,7 +1242,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       const response = await generateAIResponse(newHistory, '', todayStr, attachment, coachContext, observationId,
         { conversationId: conversation.getGoalConversationId(), decision }, language, dictationId, userId, mealDraft);
       receivedResponse = true;
-      if (!conversation.isCurrent(token) || dateStr !== formatDateStr(new Date())) return;
+      if (!conversation.isCurrent(token)) return;
       if (dictationId && response.pendingDictation) dictationTurn.current = { ownerDay: storageKey, id: dictationId };
       // Prepare model-supplied titles only once. Edits and retries must retain
       // the exact name the person reviewed, including an intentionally short one.
@@ -1197,39 +1253,24 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       const latestProfile = conversation.getProfile();
       const latestRecords = latestProfile?.records ?? {};
       const proposedActions = prepareCoachActionsForRecordWriter(response.actions, latestProfile?.mealMacrosWritable === true);
-      const actions = validActions(proposedActions, todayStr).map(action =>
+      const actions = validActions(proposedActions, todayStr, text).map(action =>
         findRecordedCoachAction(action, latestRecords, latestConfirmed) ? action : prepareCoachMealAction(action));
       const requestedActions = Array.isArray(response.actions) && response.actions.length > 0;
       const nextDecision = attachment ? current.goalDecision : requestedActions ? null : response.goalDecision ?? null;
       const goalProposals = requestedActions || nextDecision ? [] : response.goalProposals ?? (response.goalProposal ? [response.goalProposal] : []);
-      const proposals = actions.filter(a => a.type === 'add_meal' || a.type === 'add_workout');
-      const directCandidates = actions.filter(a => a.type !== 'add_meal' && a.type !== 'add_workout');
-      const needsExplicitRequest = !attachment && withholdsRecordConsent(text) && directCandidates.length > 0;
-      const direct = needsExplicitRequest ? [] : directCandidates;
+      const needsExplicitRequest = withholdsRecordConsent(text) && requestedActions;
+      const proposals = needsExplicitRequest ? [] : actions;
       const rejected = requestedActions ? response.actions as DataAction[] : [];
-      let replyText = requestedActions && !actions.length
+      const replyText = needsExplicitRequest ? copy.replies.explicitRequest : requestedActions && !actions.length
         ? rejected.some(a => isValidDateStr(a?.payload?.dateStr) && a.payload.dateStr > todayStr)
           ? copy.error.futureRecord
           : rejected.some(a => isValidDateStr(a?.payload?.dateStr) && a.payload.dateStr < todayStr &&
             (a.type === 'set_steps' || a.type === 'add_water' || a.type === 'set_weight'))
             ? copy.error.habitsToday
             : copy.error.invalidRecord
-        : language === 'es' ? response.reply.replace(/\b(registré|guardé|cargué|anoté|actualicé)\b/gi, 'puedo ayudarte a registrar') : response.reply;
-      const writeClaim = language === 'en' ? englishWriteClaim.test(response.reply) || englishRecordClaim.test(response.reply)
-        : /\b(?:registrar[eé]|(?:lo\s+)?voy\s+a\s+(?:registrar(?:lo)?|cargar(?:lo)?))(?!\w)/iu.test(replyText);
-      if (proposals.length && writeClaim) {
-        replyText = copy.replies.recordReady;
-      }
-      const goalClaim = language === 'en' ? writeClaim || englishGoalClaim.test(response.reply)
-        : /\b(?:guard[eé]|registr[eé]|cancel[eé]|modifiqu[eé]|acept[eé]|actualic[eé])\b|objetivo (?:guardado|aceptado|cancelado|actualizado)/iu.test(response.reply);
-      if (goalProposals.length && goalClaim) {
-        replyText = goalProposals.length > 1
-          ? copy.replies.goalsReady
-          : copy.replies.goalReady;
-      }
-      if (needsExplicitRequest && !proposals.length) replyText = copy.replies.explicitRequest;
-      else if (language === 'en' && writeClaim && !goalProposals.length && !proposals.length && (!requestedActions || actions.length)) replyText = copy.replies.recordHelp;
-      
+        : reviewReply(response.reply, language, proposals.length ? 'record'
+          : goalProposals.length > 1 ? 'goals' : goalProposals.length ? 'goal' : 'none');
+
       const botMsg: Message = {
         id: (Date.now() + 1).toString(),
         role: 'bot',
@@ -1245,19 +1286,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
       if (decisionChoice && goalProposals.length && mounted.current) revealGoalOffer.current = true;
       conversation.update(prev => ({ messages: [...prev.messages, botMsg], goalDecision: nextDecision,
         ...(goalProposals.length ? { pendingGoals: goalProposals, goalOfferIsCurrent: true } : {}) }));
-      if (direct.length && mounted.current && conversation.isCurrent(token)) {
-        const changes = direct.map(({ type, payload }) => type === 'add_water'
-          ? (language === 'en' ? 'Water +' : 'Agua +') + payload.water + ' ml'
-          : type === 'set_steps' ? (language === 'en' ? 'Total steps · ' : 'Pasos totales · ') + payload.steps
-          : (language === 'en' ? 'Weight · ' : 'Peso · ') + payload.weight + ' kg');
-        if (window.confirm([language === 'en' ? 'Save for today?' : '¿Guardar para hoy?', ...changes].join('\n')))
-          await applyActions(token, direct, todayStr);
-      }
       if (conversation.isCurrent(token) && proposals.length) {
         const proposalDate = proposals[0].payload.dateStr as string;
         if (proposals.every(action => action.payload.dateStr === proposalDate)) {
           setIsEditingProposal(proposals.some(action => action.type === 'add_meal' && !String(action.payload.name).trim()));
-          setPending({ dateStr: proposalDate, actions: proposals, registerAgain: [], commit: newActionDraft(proposals, proposalDate),
+          setPending({ dateStr: proposalDate, actions: proposals, requestText: text, registerAgain: [], commit: newActionDraft(proposals, proposalDate),
             ...(proposals.length === 1 && proposals[0].type === 'add_meal' && submittedDraft?.image ? { queryPhoto: submittedDraft.image } : {}) });
         } else {
           appendReply(copy.error.oneDate);
@@ -1515,7 +1548,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
             aria-label={copy.header.goals} aria-haspopup="dialog" aria-expanded={showGoals} title={copy.header.goals}>
             <Target className="chat-action-icon" size={19} aria-hidden="true" /><span>{copy.header.goals}</span>
           </button>
-          <button type="button" onClick={() => setShowHistory(prev => !prev)} disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || hasPending}
+          <button type="button" onClick={() => setShowHistory(prev => !prev)} disabled={isTyping || isRequestingAudio || isRecording || isProcessingAudio || isProcessingImage || isCameraOpen || (hasPending && !pendingDates.some(day => day !== dateStr))}
             ref={historyTrigger} aria-label={copy.header.history} aria-expanded={showHistory}
             aria-controls={showHistory ? 'coach-history-date' : undefined} title={copy.header.history}>
             <ClockCounterClockwise className="chat-action-icon" size={19} aria-hidden="true" /><span>{copy.header.history}</span>
@@ -1542,7 +1575,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
                     historyTrigger.current?.focus({ preventScroll: true });
                   }
                 }}>
-                {conversationDates(userId, today).map(date => (
+                {conversationDates(userId, today, pendingDates).map(date => (
                   <option key={date} value={date}>{date === today ? copy.thread.today : recordDate(date, language)}</option>
                 ))}
               </select>
@@ -1557,7 +1590,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
               </p>
               <button type="button" onClick={() => onSelectDate(today)} className="chat-return-today">{copy.thread.returnToday}</button>
             </div>
-            {hasPending && <p className="chat-history-notice">{copy.thread.pendingPast}</p>}
+            {hasPending && !pending?.uncertain && <p className="chat-history-notice">{copy.thread.pendingPast}</p>}
           </>}
         </div>
       )}
@@ -1588,7 +1621,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
           <div className="chat-confirmation chat-record-proposal order-last" role="region" aria-label={copy.proposal.region}
             aria-busy={isConfirming} aria-describedby={pending.failureMessageId ? 'coach-error-' + pending.failureMessageId : undefined}>
             <div className="chat-proposal-heading">
-              <h3 className="chat-proposal-state"><span role="status">{isConfirming ? copy.proposal.confirming
+              <h3 className="chat-proposal-state"><span role="status">{pending.checking ? copy.proposal.checking : isConfirming ? copy.proposal.confirming
+                : pending.uncertain ? copy.proposal.uncertain
                 : pending.failureMessageId ? copy.proposal.retryState : isEditingProposal ? copy.proposal.editing : copy.proposal.pending}</span></h3>
               <time className="chat-proposal-date" dateTime={pending.dateStr}>{recordDate(pending.dateStr, language)}</time>
             </div>
@@ -1600,7 +1634,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
                 {repeatedActions[index] && <div className="chat-already-recorded">
                   <p>{copy.proposal.alreadySaved}</p>
                   <label>
-                    <input type="checkbox" checked={pending.registerAgain.includes(index)} disabled={isTyping || isPastConversation}
+                    <input type="checkbox" checked={pending.registerAgain.includes(index)} disabled={isTyping || isPastConversation || !!pending.uncertain}
                       onChange={event => { const checked = event.target.checked; setPending(previous => previous && ({ ...previous,
                         registerAgain: checked ? [...previous.registerAgain.filter(value => value !== index), index]
                           : previous.registerAgain.filter(value => value !== index) })); }}
@@ -1609,7 +1643,8 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
                   </label>
                 </div>}
                 {pending.queryPhoto && <ProposalPhoto language={language} photo={pending.queryPhoto} />}
-                {isEditingProposal ? (
+                {action.type !== 'add_meal' && action.type !== 'add_workout'
+                  ? <p>{describeAction(action)}</p> : isEditingProposal ? (
                   <div className="chat-proposal-edit grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {(action.type === 'add_meal'
                       ? [{ field: 'name', label: copy.proposal.mealName, type: 'text' },
@@ -1673,7 +1708,7 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
             {pending.needsValidation && !isPastConversation && <p className="chat-proposal-validation" role="alert">
               {copy.proposal.reviewFields}
             </p>}
-            {isPastConversation && <p className="chat-proposal-footnote">{copy.proposal.past}</p>}
+            {isPastConversation && !pending.uncertain && <p className="chat-proposal-footnote">{copy.proposal.past}</p>}
             <div className="chat-proposal-actions" onPointerDown={event => {
               const reader = messagesScrollRef.current;
               const shell = reader?.closest<HTMLElement>('.app-shell-coach');
@@ -1684,6 +1719,9 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
                 event.preventDefault();
               }
             }}>
+              {pending.uncertain && <button type="button" className="chat-secondary chat-proposal-verify"
+                disabled={isTyping} onClick={() => settleProposal('verify')}>{copy.proposal.verify}</button>}
+              {!pending.uncertain?.discardRequested && (!pending.uncertain || !isPastConversation) &&
               <button type="button" disabled={isTyping || isPastConversation || !actionsToSave.length}
                 onPointerDown={event => {
                   // WebKit can blur a proposal field between touchend and click.
@@ -1696,14 +1734,15 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
                   touchStartedInEditor.current = false;
                   return confirmActions(retained);
                 }}
-                className="chat-proposal-confirm">{copy.proposal.confirm}</button>
+                className="chat-proposal-confirm">{pending.uncertain ? copy.proposal.retry : copy.proposal.confirm}</button>}
+              {!pending.uncertain && pending.actions.some(a => a.type === 'add_meal' || a.type === 'add_workout') &&
               <button type="button" disabled={isTyping || isPastConversation} onClick={() => {
                 const invalid = messagesContentRef.current?.querySelector<HTMLElement>('.chat-proposal-edit [aria-invalid="true"]');
                 if (isEditingProposal && invalid) { invalid.focus(); return; }
                 mealDraftRef.current = null;
                 setRevisableMessage(undefined);
                 setIsEditingProposal(!isEditingProposal);
-              }} className="chat-secondary">{isEditingProposal && !isPastConversation ? copy.proposal.review : copy.proposal.edit}</button>
+              }} className="chat-secondary">{isEditingProposal && !isPastConversation ? copy.proposal.review : copy.proposal.edit}</button>}
               {!isEditingProposal && !isPastConversation && !pending.failureMessageId &&
                 revisableMessage && revisableMessage === messages.at(-1)?.id && pending.actions.length === 1 &&
                 pending.actions[0].type === 'add_meal' && (
@@ -1714,10 +1753,11 @@ function UserChat({ userId, activeProfile, avatarRevision, updateRecord, coachCo
                   }}>{language === 'en' ? 'Revise in chat' : 'Corregir por chat'}</button>
                 )}
               <button type="button" disabled={isTyping} onClick={() => {
-                if (conversation.isBusy()) return;
-                conversation.update({ pending: null, isEditingProposal: false }); appendReply(copy.proposal.cancelled);
+                if (conversation.isBusy() || conversation.getSnapshot().pending !== pending) return;
+                if (pending.uncertain) return settleProposal('discard');
+                conversation.update({ pending: null, isEditingProposal: false }); appendReply(copy.proposal.cancelled, [], true);
               }}
-                className="chat-secondary chat-proposal-discard">{copy.proposal.cancel}</button>
+                className="chat-secondary chat-proposal-discard">{pending.uncertain ? copy.proposal.discard : copy.proposal.cancel}</button>
             </div>
           </div>
         )}

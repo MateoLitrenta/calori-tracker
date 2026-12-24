@@ -6,7 +6,8 @@ import { sessionExclusion, memoryBoundary, declaration, conflicts, sessionFoods,
 import { coachFact, calendarQuestion, weeklySessionsQuestion } from '../../server/coachFacts.ts';
 import { mentionsFood, sameMealFoods, timesIn, mealTiming, matchesMeals, missingMealItems } from '../../server/mealTiming.ts';
 import { mealOnlySchema, decodeAnswer, exactMealEstimate, formatError, outputSchemas } from '../../server/aiOutput.ts';
-import { validActions, isValidDateStr } from '../../src/lib/coachActions.ts';
+import { parseActionBatch, batchIssue, batchQuestion, isValidDateStr } from '../../src/lib/coachActions.ts';
+import { claimsWrite, explicitRecordRequest, habitFollowupIssue, missingRecordReply, recordContext, recordRequest, reviewReply } from '../../src/lib/coachReplyReview.ts';
 import { goalRequestActivity } from '../../server/coachGoalLanguage.ts';
 import { WORKOUT_GOAL_ACTIVITIES } from '../../src/utils/workoutCategories.ts';
 import { withholdsRecordConsent } from '../../src/utils/coachRecordIntent.ts';
@@ -434,11 +435,18 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       return json({ error: 'El archivo no tiene un formato válido o supera el tamaño permitido.' }, 400);
     }
 
-    // Gemini conversations should begin with a user turn. The UI starts with a
-    // local bot greeting, so discard any leading bot-only messages before sending
-    // history to the API.
+    // Only server-authored notices carry this marker. It grants no permission
+    // to write and is never copied from a model response.
+    // Preserve restrictions across clarifications beyond the model's ten
+    // messages. Do not append older turns to the provider request.
+    const recordTurns = body.messages.every(isValidMessage) ? body.messages : recentMessages;
+    const constraints = recordContext(recordTurns, body.today);
+    const followup = habitFollowupIssue(recordTurns, [], body.today, constraints);
+    const recordCue = recordRequest(lastMessage.text, constraints) || !!followup;
+    const notice = (reply: string) => json({ reply, actions: [], presentation: 'none', ...(recordCue ? { recordNotice: true } : {}) });
     const protection=protectedReply(lastMessage.text,en);
-    if(protection)return json({reply:protection,actions:[],presentation:'none'});
+    if(protection)return notice(protection);
+    // Exclude the local bot greeting so the provider history starts with a user turn.
     const firstUserIndex = recentMessages.findIndex((message) => message.role === 'user');
     const validMessages = firstUserIndex >= 0 ? recentMessages.slice(firstUserIndex) : [];
 
@@ -495,8 +503,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     // request into advice or discard its existing confirmation flow.
     const timing = !attachment && !goalCreation && !body.goalDecision && !withholdsRecordConsent(lastMessage.text)
       ? mealTiming(validMessages, body.today, language === 'en') : undefined;
-    const registrationRequest = !!timing || !goalCreation && !/\badd up\b/i.test(lastMessage.text) && (englishRecordRequest(lastMessage.text) || /\b(?:registra(?:me|lo|la|los|las)?|anota(?:me|lo|la|los|las)?|carga(?:me|lo|la|los|las)?|agrega(?:me|lo|la|los|las)?|guarda(?:me|lo|la|los|las)?)\b|\b(?:quiero|necesito|podes|puedes|podrias|ayudame a)\b.*\b(?:registrar|anotar|cargar|agregar|guardar)\b/iu.test(lastMessage.text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
-      || /^(?:recien\b|acabo de\b|comi\b|cene\b|almorce\b|desayune\b|merende\b|tome\b|bebi\b|entrene\b|jugue\b|hice\b|termine\b|me pese\b)/iu.test(lastMessage.text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
+    const registrationRequest = !!timing || !goalCreation && explicitRecordRequest(lastMessage.text);
     const proactiveDiscussion = typeof body.proactiveInsightId === 'string' && !attachment && !registrationRequest;
     const goalCancellation = !attachment && isGoalCancellationRequest(lastMessage.text);
     const intent=route(validMessages);
@@ -514,14 +521,17 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     if(capabilities&&!capabilities.coach&&!attachment&&!registrationRequest&&
       /\b(?:training|workout|entrenamiento|deportivo)\b/i.test(lastMessage.text)&&
       /\b(?:plan|schedule|program\w*|rutina|calendario)\b/i.test(lastMessage.text))
-      return json({reply:en?'Your plan does not include personalized coaching.':'Tu plan no incluye planificación personalizada.',actions:[],presentation:'none'});
+      return notice(en?'Your plan does not include personalized coaching.':'Tu plan no incluye planificación personalizada.');
     const denyLog=/\b(?:no (?:(?:quiero|deseo) que )?(?:lo |la |me )?(?:registres|anotes|cargues)|no (?:quiero|deseo) que (?:lo |la |me )?guardes|(?:don't|do not|never) (?:log|record|add)|solo (?:te )?(?:cuento|comento)|just (?:mentioning|telling)|for (?:your )?information only)\b/i;
     if(denyLog.test(lastMessage.text.replace(/’/g,"'")))
-      return json({reply:en?'Understood. I did not record it.':'Entendido. No lo registré.',actions:[],presentation:'none'});
+      return notice(en?'Understood. I did not record it.':'Entendido. No lo registré.');
+    if (!attachment && constraints.cancelled && !body.goalDecision)
+      return notice(en ? 'Okay. I’ll set that request aside.' : 'De acuerdo, dejo de lado ese pedido.');
     const memory = (!attachment || privateTurn(lastMessage.text)) && !body.goalDecision
       ? await runMemory(request,userId,validMessages,language==='en',body.today,body.timeZone) : {};
     const scope=JSON.stringify([userId,body.today,body.goalConversationId??'']);
     const readOnly=(reply:string,draft?:Draft)=>json({reply,actions:[],presentation:'none',
+      ...(recordCue && (!state.providerCalls || draft) ? { recordNotice:true } : {}),
       ...(draft?{mealDraft:seal(draft,scope)}:{}),...(draft&&body.dictationId&&!state.providerCalls?{pendingDictation:true}:{})});
     const clarify=en?'Which meal, quantity and time do you mean?':'¿Qué comida, cantidad y hora querés usar?';
     if(!attachment&&/^(?:anot[aá]|registr[aá]|log|record)(?:me)? (?:eso|that)(?: mismo| again)?[.!]?$/i.test(lastMessage.text.trim())&&validMessages.length===1)
@@ -617,7 +627,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       ? await retrieve(request, userId, intent.text, body.timeZone, body.today,
         capabilities && (!capabilities.coach || !capabilities.analysisDays.includes(7)) ? 'free' : entitlements?.plan,
         language === 'en', coachContext, capabilities?.analysisDays,undefined,adviceOnly,anchor?.role==='user'?anchor.text:undefined) : undefined;
-    if (verified?.reply) return json({ reply: verified.reply, actions: [], presentation: 'none' });
+    if (verified?.reply) return notice(verified.reply);
     if(verified?.meal){
       const seed=verified.meal;
       const clause=lastMessage.text.split(/,\s*(?:pero |but )?/i).at(1);
@@ -673,9 +683,9 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
     if (!attachment && !proactiveDiscussion && !goalCreation && !goalCancellation && !body.goalDecision) {
       const reply = adviceOnly?undefined:coachFact(intent.text||lastMessage.text, language, coachContext,
         goalAvailability === 'available' ? coachingContext?.acceptedGoals : undefined, goalsTruncated);
-      if (reply) return json({ reply: reply + (verified?.note ?? ''), actions: [], presentation: 'none' });
+      if (reply) return notice(reply + (verified?.note ?? ''));
     }
-    if (timing?.question) return json({ reply: timing.question, actions: [], presentation: 'none',
+    if (timing?.question) return json({ reply: timing.question, actions: [], presentation: 'none', recordNotice:true,
       ...(body.dictationId ? { pendingDictation: true } : {}) });
     const observationContext = coachContext && !historicalComparisons
       ? { ...coachContext, historyDays: coachContext.historyDays.filter(day => coachContext.recentDays.some(recent => recent.date === day.date)) }
@@ -775,7 +785,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
 
         if(data?.candidates?.[0]?.finishReason==='MAX_TOKENS'&&/"water"\s*:\s*\d+\.\d{7,}$/.test(extractGeminiResponseText(data))){
           state.rejection='truncated_output';state.insufficient=true;
-          return readOnly(en?'The answer was cut short. Nothing was saved. Split the request or enter it manually.':'La respuesta quedó incompleta. No guardé nada. Podés dividir el pedido o anotarlo manualmente.');
+          return notice(en?'The answer was cut short. Nothing was saved. Split the request or enter it manually.':'La respuesta quedó incompleta. No guardé nada. Podés dividir el pedido o anotarlo manualmente.');
         }
         result = decodeAnswer(data);
         if (typeof result.reply !== 'string' || !result.reply.trim()) throw formatError();
@@ -793,7 +803,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           if(hasGoals||hasActions&&(!registrationRequest&&!timing||reading||
               (!timing&&modelIntent!=='record'&&modelIntent!=='correct'))){
             state.insufficient=true;
-            return readOnly(en?'Do you want a summary or a new entry?':'¿Querés consultar tus datos o preparar un registro nuevo?');
+            return notice(en?'Do you want a summary or a new entry?':'¿Querés consultar tus datos o preparar un registro nuevo?');
           }
           if(!hasActions&&!reading&&(!Array.isArray(result.actions)||conflicts(result.reply,optionalData)||promisesGoalConfirmation(result.reply))){
             state.insufficient=true;
@@ -802,7 +812,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
         if(!attachment&&reading&&registrationRequest){
           state.insufficient=true;
-          return readOnly(en?'Do you want to check your logs or add an entry?':'¿Querés revisar tus registros o agregar uno nuevo?');
+          return notice(en?'Do you want to check your logs or add an entry?':'¿Querés revisar tus registros o agregar uno nuevo?');
         }
         if (!attachment && reading && !registrationRequest && !timing && !adviceOnly && !coaching && !explicitGoalOperation){
           const selected=interpret(result.interpretation,lastMessage.text,body.today,anchor?.role==='user'?anchor.text:undefined);
@@ -818,15 +828,43 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         if(attachment?.kind==='image'&&result.actions?.length&&
           result.quantityEvidence!=='visible'&&!((result.quantityEvidence==='supplied'||result.quantityEvidence===undefined)&&suppliedAmount(lastMessage.text))){
           state.insufficient=true;
-          return readOnly(portionQuestion);
+          return notice(portionQuestion);
         }
-        if(!(proactiveDiscussion&&currentObservation&&hasActions)&&!attachment&&!hasGoals&&unsafeSuggestion(result.reply)){
+        if(!(proactiveDiscussion&&currentObservation&&hasActions)&&!attachment&&!hasGoals&&unsafeSuggestion(result.reply, hasActions)){
           state.rejection='unverified_reply';state.insufficient=true;
-          return readOnly(en?'I could not verify this suggestion. Please review your request.':'No pude verificar esa sugerencia. Revisá el pedido antes de continuar.');
+          return notice(en?'I could not verify this suggestion. Please review your request.':'No pude verificar esa sugerencia. Revisá el pedido antes de continuar.');
         }
-        if(!proactiveDiscussion&&unverifiedClaim(result.reply)&&!result.goalProposal&&!result.goalProposals?.length){
+        if(hasActions && hasGoals){
+          state.insufficient = true;
+          return notice(en ? 'Do you want to prepare a log or review a goal first?'
+            : '¿Querés preparar un registro o revisar un objetivo primero?');
+        }
+        // No proposal means no record. Use a local status or a question about
+        // a missing field even if the caption contains no detectable write verb.
+        if (recordCue && !Array.isArray(result.actions) && !explicitGoalOperation) throw formatError();
+        if (Array.isArray(result.actions) && !hasActions && !explicitGoalOperation &&
+            (registrationRequest || recordCue || modelIntent === 'record' && !adviceOnly && !coaching && !actionableQuery)) {
+          state.insufficient = true;
+          if (followup) return notice(batchQuestion(followup, language));
+          if (immediateTime && asksForRecordTime(result.reply)) {
+            state.rejection = 'redundant_time';
+            return notice(interpolate(copy.timeKnown, { time: immediateTime }));
+          }
+          if (timing?.times && /hora|what time|when did|entrenamiento|workout/i.test(result.reply)) {
+            return notice((en ? 'I have the meal times ' : 'Ya tengo los horarios ') + timing.times.join(', ') +
+              (en ? '. Check the foods before continuing.' : '. Revisá los alimentos antes de continuar.'));
+          }
+          state.rejection = 'unverified_reply';
+          return notice(missingRecordReply(lastMessage.text, result.reply, body.today, language));
+        }
+        if(!hasActions&&!proactiveDiscussion&&unverifiedClaim(result.reply)&&!hasGoals){
           state.insufficient=true;
           return readOnly(en?'I could not verify a saved memory.':'No pude verificar que se haya guardado un recuerdo.');
+        }
+        if (!hasActions && claimsWrite(result.reply) && !explicitGoalOperation && !(actionableQuery && hasGoals)) {
+          state.rejection = 'unverified_reply';
+          state.insufficient = true;
+          return readOnly(copy.noWrite);
         }
         // An omitted list can only represent pure advice. Never infer an action.
         if (!Object.hasOwn(result, 'actions') && !attachment && !registrationRequest && !goalCreation && !goalCancellation &&
@@ -876,11 +914,11 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
           const food=mentionsFood(lastMessage.text);
           if(food&&result.actions.some((a:unknown)=>coachObject(a).type!=='add_meal')){
             state.insufficient=true;
-            return readOnly(en?'Which items should be included in the meal?':'¿Qué ingredientes querés incluir en la comida?');
+            return notice(en?'Which items should be included in the meal?':'¿Qué ingredientes querés incluir en la comida?');
           }
         }
-        if (!attachment && result.actions.length && withholdsRecordConsent(lastMessage.text)) {
-          return json({ reply: copy.noWrite, actions: [], presentation: 'none' });
+        if (result.actions.length && withholdsRecordConsent(lastMessage.text)) {
+          return notice(copy.noWrite);
         }
         if (proactiveDiscussion && !explicitGoalOperation && currentObservation
           && (result.actions.length > 0 || result.goalProposal != null || result.goalProposals != null)) {
@@ -907,20 +945,16 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
       }
       if (attachment?.kind === 'image' && ['📷 Foto de comida', '📷 Meal photo'].includes(lastMessage.text)) {
-        return json({ reply: result.reply, actions: [], presentation: 'none' });
+        return readOnly(claimsWrite(result.reply) ? copy.noWrite : result.reply);
       }
-      if(timing?.times&&timing.followup&&result.actions.some((a:unknown)=>coachObject(a).type==='add_workout')&&
-         result.actions.filter((a:unknown)=>coachObject(a).type==='add_meal').length===timing.times.length&&
-         result.actions.every((a:unknown)=>['add_workout','add_meal'].includes(String(coachObject(a).type)))&&
-         /entren|work(?:ed)? out/i.test(validMessages.at(-3)?.text??'')){
-        // Exercise was incidental to this meal-only clarification. Never execute it.
-        result.actions=result.actions.filter((a:unknown)=>coachObject(a).type==='add_meal');
-      }
-      if (timing && result.actions.some((a: unknown) => coachObject(a).type !== 'add_meal')) throw formatError();
-      // Match each meal to its explicit clock in source order. Never rewrite dates.
-      if(timing?.times&&!result.actions.length&&/hora|what time|when did|entrenamiento|workout/i.test(result.reply)){
-        state.insufficient=true;
-        return readOnly((en?'I have the meal times ':'Ya tengo los horarios ')+timing.times.join(', ')+(en?'. Check the foods before continuing.':'. Revisá los alimentos antes de continuar.'));
+      if (timing && result.actions.some((a: unknown) => coachObject(a).type !== 'add_meal')) {
+        if (!timing.followup || !result.actions.some((a: unknown) => coachObject(a).type === 'add_workout') ||
+            !result.actions.every((a: unknown) => ['add_meal', 'add_workout'].includes(String(coachObject(a).type)))) throw formatError();
+        // A time clarification for meals does not authorize narrowing a mixed
+        // response to just the food items, or accepting the workout silently.
+        state.insufficient = true;
+        return notice(en ? 'Which should we review first? Send meals and workouts separately.'
+          : '¿Qué querés revisar primero? Enviá las comidas y el entrenamiento por separado.');
       }
       if(timing?.times&&result.actions.length===timing.times.length&&result.actions.every((a:unknown)=>coachObject(a).type==='add_meal')){
         for(const [i,a] of result.actions.entries()){
@@ -938,11 +972,14 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       for (const action of result.actions) {
         if (!action || typeof action !== 'object' || !['add_meal', 'add_workout', 'set_steps', 'add_water', 'set_weight'].includes(action.type)) continue;
         const actionDate = action.payload?.dateStr;
-        if (!isValidDateStr(actionDate) || actionDate > body.today) {
-          state.rejection='invalid_date';state.insufficient=true;return json({ reply: copy.future, actions: [], presentation: 'none' });
+        if (isValidDateStr(actionDate) && actionDate !== body.today &&
+            action.type !== 'add_meal' && action.type !== 'add_workout') {
+          state.rejection = 'invalid_date';
+          state.insufficient = true;
+          return notice(batchQuestion('date', language));
         }
-        if (actionDate !== body.today && action.type !== 'add_meal' && action.type !== 'add_workout') {
-          state.rejection='invalid_date';state.insufficient=true;return json({ reply: copy.todayOnly, actions: [], presentation: 'none' });
+        if (!isValidDateStr(actionDate) || actionDate > body.today) {
+          state.rejection='invalid_date';state.insufficient=true;return notice(copy.future);
         }
       }
       // Also protect explicit clocks on captions and dishes outside the local food vocabulary.
@@ -978,7 +1015,7 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
       }
       if (missing.length) {
         state.rejection='missing_fields';state.insufficient=true;
-        return json({ reply: interpolate(copy.question, { fields: missing.join('; ') }), actions: [], presentation: 'none' });
+        return notice(interpolate(copy.question, { fields: missing.join('; ') }));
       }
       if (attachment?.kind === 'image') {
         for (const action of result.actions) {
@@ -990,21 +1027,19 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         }
       }
       if (result.actions.length) {
-        if(result.actions.some((a:unknown)=>{
-          const action=coachObject(a),p=coachObject(action.payload);
-          return action.type==='add_water'&&!Number.isSafeInteger(p.water);
-        }))throw formatError();
-        const actions = validActions(result.actions, body.today);
-        if (actions.length !== result.actions.length ||
-            new Set(actions.map(action => action.payload.dateStr)).size !== 1 ||
-            new Set(actions.map(action => JSON.stringify([action.type, Object.entries(action.payload).sort(([a], [b]) => a.localeCompare(b))]))).size !== actions.length ||
-            (actions.some(a => ['add_meal','add_workout'].includes(a.type)) && actions.some(a => !['add_meal','add_workout'].includes(a.type)))) {
-          throw formatError();
+        const actions = parseActionBatch(result.actions, body.today);
+        if (actions.length !== result.actions.length) throw formatError();
+        const issue = habitFollowupIssue(recordTurns, actions, body.today) ?? batchIssue(actions, lastMessage.text, body.today);
+        // A malformed or out-of-scope provider batch is still a protocol error.
+        if ((issue === 'scope' || issue === 'duplicate') && !registrationRequest && !attachment) throw formatError();
+        if (issue) {
+          state.insufficient = true;
+          return notice(batchQuestion(issue, language));
         }
         if (timing?.times && missingMealItems(timing, actions)) {
           state.insufficient = true;
-          return json({ reply: language === 'en' ? 'I could not include every food. Please review the items together before submitting again.'
-            : 'No pude incluir todos los alimentos. Revisá la lista completa antes de volver a enviarla.', actions: [], presentation: 'none' });
+          return notice(language === 'en' ? 'I could not include every food. Please review the items together before submitting again.'
+            : 'No pude incluir todos los alimentos. Revisá la lista completa antes de volver a enviarla.');
         }
         if (timing?.times && !matchesMeals(timing, actions)) {
           throw formatError();
@@ -1022,6 +1057,15 @@ async function handleAIRequest(request: Request, userId: string, state: AIReques
         && promisesGoalConfirmation(goalResult.reply)) {
         state.insufficient=true;state.rejection='unverified_reply';
         return json({ reply: copy.missingProposal, actions: [], presentation: 'none' });
+      }
+      // A valid proposal is still pending. It has no successful write receipt.
+      if (result.actions.length) {
+        goalResult.reply = reviewReply(result.reply, language, 'record');
+      } else if (!result.actions.length && !goalResult.goalProposal && !goalResult.goalProposals && !goalResult.goalDecision
+          && claimsWrite(goalResult.reply)) {
+        state.insufficient = true;
+        state.rejection = 'unverified_reply';
+        return readOnly(copy.noWrite);
       }
       const single=result.actions.length===1&&result.actions[0].type==='add_meal'?result.actions[0].payload:undefined;
       const draft=single&&body.goalConversationId&&single.dateStr===body.today?seal({name:single.name,kcal:single.calories,type:single.type,time:single.time,

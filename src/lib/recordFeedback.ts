@@ -5,7 +5,14 @@ export interface RecordWriteFailure {
   message: string;
 }
 
+export type RecordResolution = 'confirmed' | 'changed' | 'conflict' | 'discarded' | 'unknown' | 'busy';
+export type ResolveRecord = (operationId: string, mode: 'verify' | 'discard') => Promise<RecordResolution>;
+
 export interface RecordWriteOptions {
+  /** Stable across retries of one reviewed Coach card, never shared with manual entry. */
+  proposalId?: string;
+  onUncertain?: (operationId: string) => void;
+  onChangedAfterCommit?: () => void;
   feedback?: 'contextual';
   onFailure?: (failure: RecordWriteFailure) => void;
   /** Canonical data only, after the receipt and reread have both been verified. */

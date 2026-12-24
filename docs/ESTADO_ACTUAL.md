@@ -1,5 +1,29 @@
 # Estado actual de Calori
 
+## V1.0 · IA.1A.2 · Cancelación por texto en el Coach
+
+El [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) continúa sobre IA.1A.1 `df387e001ca9bce4f3a39ab61490782628107a64`. Durante una aclaración de hábitos, «Cancelar», «No lo guardes» y «Mejor cancelalo» cierran el pedido sin consultar al proveedor ni reservar cuota. Un nuevo consumo de agua requiere su propia confirmación y queda libre de la fecha o la corrección del total anterior. Se conserva el tratamiento de operaciones con guardado incierto.
+
+Para repetir los 14 casos desde Mac o Windows, ejecutar `node --test --test-name-pattern="IA[.]1A[.]2" tests/v1-ia1a1-dialogue.test.mjs tests/commercial-api.test.mjs`. Se mantienen la [guía de continuidad](v1-ia1a1-continuity.md) y la [propuesta SQL](v1-ia1-sql.md). La instalación en Staging y la actualización de la Preview siguen pendientes de autorización independiente.
+
+## V1.0 · IA.1A.1 · Confiabilidad conversacional
+
+El [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) continúa sobre IA.1A `d3b3e8d39eb04e3b0e96d98d0b48fb4c4a012fe5`. El Coach conserva las restricciones del registro durante las aclaraciones, distingue sumar de reemplazar, requiere comprobante para confirmar y reconoce el peso personal con la fecha antes o después del verbo. [Causas, evidencia y continuidad Mac/Windows](v1-ia1a1-continuity.md). Se mantiene intacta la propuesta SQL de IA.1. Sólo laboratorio, sin despliegues ni instalación remota. Preview en UX.4B.3A. IA.2 pendiente de revisión independiente.
+
+## V1.0 · IA.1A · Validación contextual del Coach
+
+Actualización del [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) sobre IA.1 `45838968773a2fc701652398114ee92b2bb6c623`. Las confirmaciones dependen del estado de guardado. El servidor y el cliente contrastan acción, cantidad, unidad, intención y fecha, y rechazan los lotes incompatibles. [Resultados, alcance y continuidad Mac/Windows](v1-ia1a-context.md). La [propuesta SQL de IA.1](v1-ia1-sql.md) se conserva sin cambios ni instalación remota. La Preview sigue en UX.4B.3A. Sin inicio de IA.2.
+
+## V1.0 · IA.1 · Registros del Coach
+
+Candidato de laboratorio en `codex/v1-ia1-record-reliability`, derivado del [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187) en `606c932a2dec050f1bc703449893fc3fd3fe35b2`. El controlador ya no usa un guardado nuevo para reenviar uno incierto. Las propuestas de hábitos permanecen en la conversación de origen. La verificación y el descarte requieren la [propuesta SQL independiente](v1-ia1-sql.md), ensayada sólo en bases locales descartables. No instalar en remoto ni publicar el cliente sin autorización independiente. Ver [recorrido, matriz, Mac y Windows](v1-ia1-record-reliability.md).
+
+## Referencia de recuperación · UX.4B.3A
+
+La [Preview privada](https://calori-int2-evaluacion.vercel.app/app) corresponde a UX.4B.3A, deployment `dpl_EPjDKU3eBjJyAEGjk9KxCAwjQdd6` del proyecto aislado `calori-int2`. Se conservan las preferencias de UX.4B.2 ya instaladas y la salvedad de iOS para la evaluación web anterior. La actualización de la Preview y la siguiente fase siguen fuera de alcance.
+
+Las entradas que siguen reflejan el estado histórico de cada candidato.
+
 ## UX.4B.3 · Sincronización de Mis preferencias
 
 Candidato de laboratorio en el [Draft #187](https://github.com/MateoLitrenta/calori-tracker/pull/187), rama `codex/ux4b-preferences`. Cada sesión agrupa señales de actualización. Si ya se envió la consulta o hay un guardado o una verificación en curso, al terminar se vuelve a consultar una vez por lote. La reproducción con dos clientes y tiempos controlados pasó de 0/100 a 100/100 resúmenes vigentes. El cliente que se sincroniza no escribe. [Pruebas y laboratorio para Mac y Windows](ux4b.md). Pendientes la revisión del candidato y la autorización para cambiar la Preview. Consultar Actions sobre el SHA actual del Draft.

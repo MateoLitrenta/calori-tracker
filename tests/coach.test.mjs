@@ -336,7 +336,7 @@ test('chat API normalizes presentation without altering actions, photo analysis 
   try {
     const context = buildCoachContext(fixture, today);
     const action = { type: 'set_steps', payload: { dateStr: today, steps: 8500 }, estimated: false };
-    for (const [hint, actions, coachContext, attachment, expected] of [
+    for (const [hint, actions, coachContext, attachment, expected, requestText] of [
       ['today_summary', [], context, undefined, 'today_summary'],
       ['nutrition_recent', [], context, undefined, 'nutrition_recent'],
       ['training_recent', [], context, undefined, 'training_recent'],
@@ -344,18 +344,24 @@ test('chat API normalizes presentation without altering actions, photo analysis 
       [undefined, [], context, undefined, 'none'],
       [{ type: 'today_summary', calories: 99999 }, [], context, undefined, 'none'],
       ['today_summary', [action], context, undefined, 'none'],
+      ['today_summary', [action], context, undefined, 'none', 'Registrá 8500 pasos'],
       ['today_summary', [], undefined, undefined, 'none'],
       ['today_summary', [], context, { kind: 'image', mimeType: 'image/jpeg', data: 'YWJj' }, 'none'],
     ]) {
       result = { reply: 'Interpretación breve.', actions, presentation: hint };
       const response = await handler.fetch(new Request('http://localhost/api/ai/chat', { method: 'POST', body: JSON.stringify({
-        today, messages: [{ role: 'user', text: attachment ? '📷 Foto de comida' : '¿Cómo vengo hoy?' }], coachContext, attachment,
+        today, messages: [{ role: 'user', text: attachment ? '📷 Foto de comida' : requestText ?? '¿Cómo vengo hoy?' }], coachContext, attachment,
       }) }));
       assert.equal(response.status, 200);
       const body = await response.json();
       assert.equal(body.presentation, expected);
-      assert.equal(body.reply, result.reply);
-      assert.deepEqual(body.actions, actions);
+      if (actions.length && !requestText) {
+        assert.match(body.reply, /total final de pasos/);
+        assert.deepEqual(body.actions, []);
+      } else {
+        assert.equal(body.reply, actions.length ? 'Preparé este registro para que lo confirmes.' : result.reply);
+        assert.deepEqual(body.actions, actions);
+      }
       assert.match(sent.systemInstruction.parts[0].text, /presentation es solo una sugerencia de UI/);
       assert.match(sent.systemInstruction.parts[0].text, /rutinas, planes, recetas/);
     }

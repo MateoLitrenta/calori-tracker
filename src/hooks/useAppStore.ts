@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase';
 import { canSaveTargets, normalizeActivityLevel } from '../utils/helpers';
 import toast from 'react-hot-toast';
 import type { User } from '@supabase/supabase-js';
-import type { RecordWriteFailure, RecordWriteOptions } from '../lib/recordFeedback';
+import type { RecordWriteFailure, RecordWriteOptions, ResolveRecord } from '../lib/recordFeedback';
 import { HabitDraftController } from '../lib/habitDraft';
 import { CoachConversationStore } from '../lib/coachConversation';
 
@@ -24,8 +24,14 @@ const useAppStoreState = () => {
   const pendingIntents = useRef(new Map<string, db.RecordIntent>());
   // Publish dates only. A timed-out intent stays uncertain until the server acknowledges it.
   const [unsettledDates, setUnsettledDates] = useState<string[]>([]);
-  const publishUnsettled = () => setUnsettledDates(Array.from(pendingIntents.current.values(),
-    intent => intent.kind === 'reset' ? '*' : intent.date!));
+  const [recovery, setRecovery] = useState<{ operationId: string; date?: string } | null>(null);
+  const publishUnsettled = () => {
+    const intents = [...pendingIntents.current.values()];
+    setUnsettledDates(intents.map(intent => intent.kind === 'reset' ? '*' : intent.date!));
+    // Coach owns its card. Other writers recover in a contextual prompt.
+    const manual = intents.find(i => i.mayHaveCommitted && !i.proposalId);
+    setRecovery(manual ? { operationId: manual.operationId, date: manual.date } : null);
+  };
   const identity = useRef({ userId: null as string | null, epoch: 0 });
   const profileRef = useRef(activeProfile);
   const [habitDrafts] = useState(() => new HabitDraftController(day => ({ dateStr: day,
@@ -34,6 +40,16 @@ const useAppStoreState = () => {
     () => toast.error('No se pudo guardar la conversación en este dispositivo.')));
   const [registration, setRegistration] = useState<{ owner: string; preferences?: RegistrationPreferences; welcome: boolean } | null>(null);
   useEffect(() => { profileRef.current = activeProfile; }, [activeProfile]);
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!pendingIntents.current.size && !coachConversations.hasDraft()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [coachConversations]);
 
   // Auth & Initial Data Load
   useEffect(() => {
@@ -47,6 +63,7 @@ const useAppStoreState = () => {
         setRegistration(null);
         pendingIntents.current.clear();
         setUnsettledDates([]);
+        setRecovery(null);
         habitDrafts.resetOwner();
         coachConversations.resetOwner(nextUser?.id ?? null);
       }
@@ -252,6 +269,39 @@ const useAppStoreState = () => {
     if (options?.feedback !== 'contextual') toast.error(failure.message, { id: 'record-write-' + key });
   };
 
+  const renderEpoch = identity.current.epoch;
+  const resolveRecord: ResolveRecord = async (operationId, mode) => {
+    const owner = user?.id, epoch = renderEpoch;
+    if (!owner || !sameSession(owner, epoch)) return 'unknown';
+    const key = owner + ':' + epoch, intent = pendingIntents.current.get(key);
+    if (!intent || intent.operationId !== operationId || !intent.mayHaveCommitted) return 'unknown';
+    if (pendingRecordWrites.current.has(key)) return 'busy';
+    pendingRecordWrites.current.add(key);
+    try {
+      if (mode === 'discard') intent.discardRequested = true;
+      const result = await db.resolveRecordIntent(owner, intent, mode, () => sameSession(owner, epoch));
+      if (!sameSession(owner, epoch) || result.status === 'unknown') return 'unknown';
+      // The server returns the receipt and canonical diary in one snapshot.
+      // The older standalone snapshot RPC is not SQL READ ONLY.
+      const snapshot = result.snapshot;
+      if (snapshot.protocol !== 'atomic' || !snapshot.generation ||
+          !publishSnapshot(owner, epoch, snapshot)) return 'unknown';
+      pendingIntents.current.delete(key);
+      publishUnsettled();
+      const outcome = result.status === 'superseded' ? (intent.discardRequested ? 'discarded' : 'conflict')
+        : result.receipt.generation === snapshot.generation &&
+          (intent.kind === 'reset' || result.receipt.version === snapshot.records[intent.date!]?.version)
+          ? 'confirmed' : 'changed';
+      if (intent.date && !intent.proposalId) {
+        habitDrafts.resolveIntent(intent.date, operationId, outcome, snapshot.records[intent.date]);
+      }
+      return outcome;
+    } catch {
+      // A failed check (including a missing RPC) cannot be interpreted as a negative receipt.
+      return 'unknown';
+    } finally { pendingRecordWrites.current.delete(key); }
+  };
+
   const persistIntent = async (owner: string, epoch: number, key: string, intent: db.RecordIntent, options?: RecordWriteOptions) => {
     if (profileRef.current?.mealMacrosWritable !== true && db.intentHasMealMacros(intent)) {
       reportRecordFailure(key, { kind: 'inactive', message: db.mealMacrosUnavailableMessage }, options);
@@ -259,8 +309,9 @@ const useAppStoreState = () => {
     }
     let acknowledged = false;
     try {
-      const receipt = await db.commitRecordIntent(owner, intent);
+      const receipt = await db.commitRecordIntent(owner, intent, () => sameSession(owner, epoch));
       acknowledged = true;
+      if (!sameSession(owner, epoch)) return false;
       const snapshot = await db.fetchRecordSnapshot(owner);
       if (!publishSnapshot(owner, epoch, snapshot)) return false;
       pendingIntents.current.delete(key);
@@ -269,6 +320,7 @@ const useAppStoreState = () => {
       // changed/reset that day afterwards. Never resurrect its old snapshot.
       if ((intent.kind === 'save' && (snapshot.records[intent.date!]?.version !== String(receipt.version) || snapshot.generation !== receipt.generation)) ||
           (intent.kind === 'reset' && snapshot.generation !== receipt.generation)) {
+        options?.onChangedAfterCommit?.();
         reportRecordFailure(key, { kind: 'conflict', message: 'El guardado anterior se confirmó, pero los registros cambiaron después. Revisá los datos actualizados antes de continuar.' }, options);
         return false;
       }
@@ -277,9 +329,11 @@ const useAppStoreState = () => {
     } catch (error) {
       if (!sameSession(owner, epoch)) return false;
       const failure = error as { kind?: db.RecordFailureKind; message?: string };
-      const keepIntent = acknowledged || failure.kind === 'ambiguous' ||
-        (intent.mayHaveCommitted && (failure.kind === 'session' || failure.kind === 'inactive'));
-      if (keepIntent) intent.mayHaveCommitted = true;
+      const keepIntent = acknowledged || failure.kind === 'ambiguous' || intent.mayHaveCommitted;
+      if (keepIntent) {
+        intent.mayHaveCommitted = true;
+        options?.onUncertain?.(intent.operationId);
+      }
       else pendingIntents.current.delete(key);
       publishUnsettled();
       if (failure.kind === 'conflict' || (db.intentHasMealMacros(intent) && (failure.kind === 'inactive' || failure.kind === 'invalid'))) {
@@ -293,7 +347,7 @@ const useAppStoreState = () => {
 
   const updateRecord = async (dateStr: string, record: DailyRecord, options?: RecordWriteOptions) => {
     const profile = profileRef.current, owner = identity.current.userId, epoch = identity.current.epoch;
-    if (!owner || user?.id !== owner || profile?.user_id !== owner || record.dateStr !== dateStr) return false;
+    if (!owner || epoch !== renderEpoch || user?.id !== owner || profile?.user_id !== owner || record.dateStr !== dateStr) return false;
     const key = owner + ':' + epoch;
     // Generation also protects reset and other days. Only one local intention
     // is in flight per account; other devices are checked by the server CAS.
@@ -311,9 +365,18 @@ const useAppStoreState = () => {
       const candidate = db.createRecordIntent(record, profile.mealMacrosWritable === true, profile.records[dateStr]?.meals,
         profile.estimatedMacrosWritable === true);
       const pending = pendingIntents.current.get(key);
-      if (pending && (pending.kind !== 'save' || pending.fingerprint !== candidate.fingerprint)) {
-        if (await persistIntent(owner, epoch, key, pending, { ...options, onConfirmed: undefined }))
-          reportRecordFailure(key, { kind: 'conflict', message: 'Se confirmó el intento anterior. Tu cambio nuevo todavía no se guardó; revisalo antes de volver a enviarlo.' }, options);
+      candidate.proposalId = options?.proposalId;
+      if (pending && (pending.kind !== 'save' || pending.discardRequested ||
+          pending.proposalId !== candidate.proposalId || pending.fingerprint !== candidate.fingerprint ||
+          pending.generation !== candidate.generation || pending.expectedVersion !== candidate.expectedVersion)) {
+        // A different draft is never authorization to send the earlier request.
+        // Keep both the uncertain UUID and the caller's form until explicit resolution.
+        publishUnsettled();
+        reportRecordFailure(key, profile.mealMacrosWritable !== true && db.intentHasMealMacros(pending)
+          ? { kind: 'inactive', message: db.mealMacrosUnavailableMessage }
+          : { kind: 'busy', message: pending.proposalId
+            ? 'Revisá el guardado pendiente en el Coach antes de guardar este cambio. Tu borrador se conserva.'
+            : 'Verificá el guardado pendiente antes de guardar este cambio. Tu borrador se conserva.' }, options);
         return false;
       }
       const intent = pending ?? candidate;
@@ -329,7 +392,7 @@ const useAppStoreState = () => {
 
   const resetData = async () => {
     const owner = identity.current.userId, epoch = identity.current.epoch, profile = profileRef.current;
-    if (!owner || user?.id !== owner || profile?.user_id !== owner) throw new Error('No hay una sesión activa');
+    if (!owner || epoch !== renderEpoch || user?.id !== owner || profile?.user_id !== owner) throw new Error('No hay una sesión activa');
     const key = owner + ':' + epoch;
     if (pendingRecordWrites.current.has(key)) throw new Error('Hay un guardado en curso. Esperá antes de reiniciar los registros.');
     pendingRecordWrites.current.add(key);
@@ -339,8 +402,8 @@ const useAppStoreState = () => {
         throw new Error('El guardado seguro no estaba habilitado. Revisá los datos actualizados antes de confirmar el reinicio.');
       }
       const pending = pendingIntents.current.get(key);
-      if (pending && pending.kind !== 'reset') {
-        await persistIntent(owner, epoch, key, pending, { feedback: 'contextual' });
+      if (pending && (pending.kind !== 'reset' || pending.discardRequested || pending.generation !== profile.recordGeneration)) {
+        publishUnsettled();
         throw new Error('Revisá el guardado anterior antes de confirmar el reinicio.');
       }
       const intent = pending ?? db.createResetIntent(profile.recordGeneration);
@@ -392,6 +455,9 @@ const useAppStoreState = () => {
     updateRecord,
     habitDrafts,
     unsettledDates,
+    resolveRecord,
+    recovery,
+    hideRecovery: () => setRecovery(null),
     coachConversations,
     resetData,
     signOut

@@ -79,7 +79,9 @@ test('snapshot validates ownership and maps versions and generation without losi
  row.meals[0].user_id='foreign';await assert.rejects(db.fetchRecordSnapshot(owner),e=>e.kind==='invalid');
 });
 test('reset has its own durable intention and does not use the legacy delete RPC',async()=>{
- reset();const intent=db.createResetIntent(generation);await db.commitRecordIntent(owner,intent);
+ reset();const intent=db.createResetIntent(generation);
+ state.respond=()=>({status:200,data:{operation_id:intent.operationId,generation:nextGeneration,deleted_days:0}});
+ await db.commitRecordIntent(owner,intent);
  assert.equal(state.calls[0].name,'calori_reset_daily_records_v1');assert.deepEqual(state.calls[0].args,{p_operation_id:intent.operationId,p_generation:generation});
 });
 test('modern RPC versions must be decimal strings, never already-rounded JavaScript numbers or arrays',async()=>{
@@ -170,4 +172,57 @@ test('a stale macro form gets a definite contract rejection without legacy fallb
  await assert.rejects(db.commitRecordIntent(owner,intent),e=>e.kind==='inactive'&&e.message===db.mealMacrosUnavailableMessage);
  assert.equal(state.calls.length,1);
  assert.equal(state.calls[0].args.p_day.meals[0].protein_g,0);
+});
+
+test('IA.1 · verification and discard use separate authenticated endpoints with the exact original parameters', async()=>{
+ reset(); const intent=db.createRecordIntent(draft());
+ const snapshot={protocol:'atomic',generation:nextGeneration,records:[{id,user_id:owner,date:intent.date,version:'9007199254740994',meals:[],workouts:[]}]};
+ const reply=(status,receipt=null)=>({status:200,data:{operation_id:intent.operationId,generation:nextGeneration,status,receipt,snapshot}});
+ const receipt=state.respond({args:{p_operation_id:intent.operationId}}).data;
+ state.respond=()=>reply('confirmed',receipt);
+ assert.deepEqual((await db.resolveRecordIntent(owner,intent,'verify')).receipt,receipt);
+ state.respond=()=>reply('superseded');
+ assert.equal((await db.resolveRecordIntent(owner,intent,'discard')).status,'superseded');
+ assert.deepEqual(state.calls.map(c=>c.name),['calori_record_receipt_v1','calori_record_discard_v1']);
+ assert.deepEqual(state.calls[0].args,state.calls[1].args);
+ assert.deepEqual(state.calls[0].args.p_day,intent.payload);
+ assert.equal(state.calls[0].Authorization,'Bearer synthetic-token-A');
+ for(const bad of [reply('confirmed',null),reply('confirmed',{...receipt,operation_id:id}),
+  reply('unknown',receipt),reply('not_found'),reply('confirmed',{...receipt,generation}),{data:null,status:204}]){
+  state.respond=()=>bad;
+  await assert.rejects(db.resolveRecordIntent(owner,intent,'verify'),e=>e.kind==='ambiguous');
+ }
+ for(const wrong of [{...snapshot,generation},{...snapshot,records:[]},{...snapshot,records:[{...snapshot.records[0],id:owner}]}]){
+  state.respond=()=>({status:200,data:{...reply('confirmed',receipt).data,snapshot:wrong}});
+  await assert.rejects(db.resolveRecordIntent(owner,intent,'verify'),e=>e.kind==='ambiguous');
+ }
+ const before=state.calls.length;
+ state.owner=id;
+ await assert.rejects(db.resolveRecordIntent(owner,intent,'discard'));
+ assert.equal(state.calls.length,before);
+});
+test('IA.1 · a reset needs a new generation and a valid deleted day count',async()=>{
+ reset();const intent=db.createResetIntent(generation);
+ for(const deleted_days of [undefined,null,1.25,-1,'0']){
+  state.respond=()=>({status:200,data:{operation_id:intent.operationId,generation:nextGeneration,deleted_days}});
+  await assert.rejects(db.commitRecordIntent(owner,intent),e=>e.kind==='ambiguous');
+ }
+});
+
+test('IA.1 · logging back into the same account cannot authorize a retry from a previous epoch', async()=>{
+ reset();let epoch=1;
+ state.respond=()=>{epoch++;state.token='new-epoch';return {status:0,error:{code:''}};};
+ const intent=db.createRecordIntent(draft());
+ await assert.rejects(db.commitRecordIntent(owner,intent,()=>epoch===1),e=>e.kind==='ambiguous');
+ assert.equal(state.calls.length,1);
+ await assert.rejects(db.resolveRecordIntent(owner,intent,'discard',()=>epoch===1),e=>e.kind==='session');
+ assert.equal(state.calls.length,1);
+});
+test('IA.1 · an epoch invalidated while validating identity cannot send a write or a fence',async t=>{
+ reset();let epoch=1;
+ t.mock.method(globalThis.__atomicDb.auth,'getUser',async()=>{epoch++;return {data:{user:{id:owner}}};});
+ const intent=db.createRecordIntent(draft());
+ await assert.rejects(db.commitRecordIntent(owner,intent,()=>epoch===1),e=>e.kind==='session');
+ await assert.rejects(db.resolveRecordIntent(owner,intent,'discard',()=>epoch===2),e=>e.kind==='session');
+ assert.equal(state.calls.length,0);
 });
