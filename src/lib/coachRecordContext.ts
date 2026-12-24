@@ -18,7 +18,16 @@ const trainingLoad = /\b(?:sentadillas?|pesas|peso muerto|mancuernas?|squats?|de
 const personalWeight = /\b(?:me pese|mi peso|hoy peso|estoy pesando|i weigh|i weighed|my (?:current )?weight)\b/;
 const dayToday = /\b(?:hoy|today|esta manana|this morning|ahora (?:si|tome|bebi|me pese|corri)|acabo de|i just|just now)\b/;
 const newDrink = /\b(?:suma(?:me|le)?|agrega(?:me)?|anadi(?:me)?|add|another|additional|extra|otr[oa]s?|mas(?! o menos)|more|nuevo consumo|new drink)\b/;
-const endRequest = /^(?:olvidate de (?:eso|lo anterior)|olvida (?:eso|lo anterior)|(?:dejalo|cancelalo|cancela|descarta|dejemoslo)(?: el registro| lo anterior)?|forget (?:that|it|the previous request)|never mind|nevermind|cancel(?: it| that| the entry)?|discard (?:that|it)|ignore (?:that|my last message|what i said)|ya no importa|(?:do not|don't) (?:save|log|record) (?:this|that|it)|no (?:guardes|anotes|registres|quiero (?:registrar|guardar|anotar))(?: nada| eso| esto)?)[.! ]*$/;
+
+// Only a standalone instruction ends the draft. A question or a request
+// to cancel a specific goal still belongs to its own conversation flow.
+function endsRecordRequest(q: string): boolean {
+  return /^(?:(?:mejor,? )?cancela(?:r|lo|la)?|dejalo|descarta|dejemoslo)(?: el registro| lo anterior)?[.! ]*$/.test(q)
+    || /^no (?:(?:lo |la )?(?:guardes|anotes|registres)|quiero (?:registrar|guardar|anotar))(?: nada| eso| esto)?[.! ]*$/.test(q)
+    || /^(?:olvidate de (?:eso|lo anterior)|olvida (?:eso|lo anterior)|ya no importa)[.! ]*$/.test(q)
+    || /^(?:forget (?:that|it|the previous request)|never mind|nevermind|cancel(?: it| that| the entry)?|discard (?:that|it)|ignore (?:that|my last message|what i said)|(?:do not|don't) (?:save|log|record) (?:this|that|it))[.! ]*$/.test(q);
+}
+
 const changeSubject = /\b(?:cambio de tema|cambiemos de tema|otra cosa|nuevo registro|empecemos de nuevo|cambiando de tema|new topic|new entry|start over|something else|unrelated)\b/;
 
 // A read containing a quantity must not become a request to change it.
@@ -72,7 +81,7 @@ export function recordContext(messages: readonly Turn[], today: string, workoutD
       continue;
     }
     const q = foldRecordText(turn.text);
-    if (endRequest.test(q)) {
+    if (endsRecordRequest(q)) {
       state = state.topic ? {cancelled:true} : {};
       continue;
     }
@@ -118,7 +127,7 @@ export function recordContext(messages: readonly Turn[], today: string, workoutD
 
 export function habitFollowupIssue(messages: readonly Turn[], actions: DataAction[], today: string,
   context = recordContext(messages,today,actions.find(a => a.type === 'add_workout')?.payload.dateStr as string | undefined)): Constraint | undefined {
-  if (context.cancelled || actions.length && endRequest.test(foldRecordText(messages.at(-1)?.text ?? ''))) return 'consent';
+  if (context.cancelled || actions.length && endsRecordRequest(foldRecordText(messages.at(-1)?.text ?? ''))) return 'consent';
   if (!context.continuing && !(context.otherDay && !context.topic && actions.length)) return;
   if (context.topic === 'workout' && actions.some(a => a.type === 'add_workout')) {
     const answer = foldRecordText(messages.at(-1)?.text ?? '');

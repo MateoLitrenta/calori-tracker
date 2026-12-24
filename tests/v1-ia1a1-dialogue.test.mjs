@@ -4,7 +4,7 @@ import api from '../api/ai/chat.ts';
 import { authorizedAIHandler } from './fixtures/ai-auth-mock.mjs';
 import { generateAIResponse } from '../src/services/aiService.ts';
 import { validActions } from '../src/lib/coachActions.ts';
-import { reviewReply } from '../src/lib/coachReplyReview.ts';
+import { recordContext, reviewReply } from '../src/lib/coachReplyReview.ts';
 import { buildCoachContext } from '../src/utils/coachContext.ts';
 
 const today = '2026-12-23';
@@ -225,6 +225,31 @@ test('IA.1A.1 · dropping a pending record needs neither a provider nor a memory
   assert.deepEqual(server.actions,[]);
   assert.match(server.reply,/dejo de lado/);
   assert.equal(client.reply,server.reply);
+});
+
+for (const prior of [yesterday, full]) {
+  for (const cancel of ['Cancelar', 'No lo guardes', 'Mejor cancelalo', 'Mejor, cancélalo.', 'Cancelá', 'Cancelalo']) {
+    test('IA.1A.2 · '+prior+' → '+cancel+' → fresh water entry', async t => {
+      const ask = transport(t);
+      const lines = [prior, question, cancel];
+      const [server, client, legacy] = await ask(lines, [water], 'es', simulated, { calls: 0 });
+      assert.match(server.reply, /dejo de lado/);
+      assert.equal(client.reply, server.reply);
+      for (const result of [server, client, legacy]) assert.deepEqual(result.actions, []);
+
+      const next = [...lines, client.reply, 'Tomé 500 ml de agua'];
+      for (const result of await ask(next, [water])) {
+        assert.deepEqual(result.actions, [water]);
+        assert.match(result.reply, /confirm/i);
+      }
+    });
+  }
+}
+
+test('IA.1A.2 · questions, negations and goal changes do not cancel a record', () => {
+  for (const text of ['¿Cancelar?', 'No canceles', 'No lo guardes todavía', 'Cancelar mi objetivo de entrenamiento']) {
+    assert.ok(!recordContext(chat([yesterday, question, text]), today).cancelled, text);
+  }
 });
 
 test('IA.1A.1 · a corrected day is not the duration of a new workout',async t=>{

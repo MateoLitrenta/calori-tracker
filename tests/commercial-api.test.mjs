@@ -286,6 +286,24 @@ test('a rejected recommendation releases exactly once and keeps provider usage',
   assert.equal(m.calls.length,1);
 });
 
+test('IA.1A.2 · cancelling a clarification does not reserve AI usage', async t => {
+  const mock = setup(t);
+  mock.entitlements = pro;
+  for (const text of ['Cancelar', 'No lo guardes', 'Mejor cancelalo']) {
+    const body = conversation('Ayer tomé agua');
+    body.messages.push({ role: 'bot', text: '¿Cuánta agua tomaste?' }, { role: 'user', text });
+    const response = await mock.request(body);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.actions, []);
+    assert.match(result.reply, /dejo de lado/);
+  }
+  assert.equal(mock.calls.length, 0);
+  assert.equal(mock.technicalAttempts, 0);
+  assert.equal(mock.reserves.length, 0);
+  assert.equal(mock.settlements.length, 0);
+});
+
 for (const plan of catalog) test('IA.1A.1 · no usable record from a success caption · '+plan.plan,async t=>{
   const mock=setup(t);
   mock.entitlements={...free,...plan};
