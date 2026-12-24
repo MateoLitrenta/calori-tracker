@@ -56,10 +56,18 @@ const personal = new RegExp([
   String.raw`\s*[:,=.]?\s*(?:(?:en|de|es|es de|a|at|is|to|in at|of|was) )?$`,
 ].join(''));
 const kilograms = /^\s*(?:kgs?|kilos?|kilograms?|kilogramos?)\b/;
+// A separate imperative may refer back to an explicit first-person weigh-in
+// today. Require the entire request to describe just that one mass in kg.
+const weighInCommand = /^(?:(?:hoy me pese|me pese hoy)[.,;!] *(?:anota|registra)|(?:today i weighed myself|i weighed myself today)[.,;!] *(?:log|record)) $/;
+function commandedWeight({before, after}: Amount): boolean {
+  if (!weighInCommand.test(before)) return false;
+  const unit = kilograms.exec(after);
+  return unit !== null && /^[.!]?$/.test(after.slice(unit[0].length));
+}
 export function matchesWeight(text: string, value: unknown): boolean {
   if (/\b(?:peso (?:base|inicial|del perfil|objetivo)|(?:base|baseline|starting|profile|goal) weight|antes pesaba|used to weigh)\b/.test(text)) return false;
   const tokens = quantities(text);
-  const readings = tokens.filter(({before}) => personal.test(before));
+  const readings = tokens.filter(token => personal.test(token.before) || (tokens.length === 1 && commandedWeight(token)));
   if (readings.length !== 1) return false;
   const reading = readings[0];
   // A bare load label after an activity (e.g. "Squats. Weight: 80 kg")

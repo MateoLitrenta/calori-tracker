@@ -1,5 +1,9 @@
 # Estado actual de Calori
 
+## V1.0 · IA.2A.1 · Preparación para comparar proveedores
+
+Candidato de laboratorio sobre el [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) en `505ce568111cd1265dd96835411d8e6f839b3934`. Evidencia de porciones en fotos, aclaración de ejercicio, pesaje personal y propuestas locales de objetivos completos. Se añadió medición por intento y un comparador de costos sin transporte. [Verificación, límites y continuidad](v1-ia2a1.md). No se realizaron llamadas reales, migraciones ni despliegues en esta etapa. Los estados de las fases previas son referencias históricas. Verificar el entorno efectivo por separado.
+
 ## V1.0 · IA.1A.2 · Cancelación por texto en el Coach
 
 El [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) continúa sobre IA.1A.1 `df387e001ca9bce4f3a39ab61490782628107a64`. Durante una aclaración de hábitos, «Cancelar», «No lo guardes» y «Mejor cancelalo» cierran el pedido sin consultar al proveedor ni reservar cuota. Un nuevo consumo de agua requiere su propia confirmación y queda libre de la fecha o la corrección del total anterior. Se conserva el tratamiento de operaciones con guardado incierto.

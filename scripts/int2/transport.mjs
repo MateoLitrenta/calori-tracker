@@ -3,6 +3,7 @@ import {syntheticGeminiResponse} from '../../server/syntheticMobileProviders.ts'
 import {supabasePublishableKey} from '../../src/lib/supabaseConfig.ts';
 
 export const mobileStagingContext=()=>undefined;
+export const simulatedAIEnvironment=()=> 'int2_preview';
 export const apiSupabase=()=>({supabaseUrl:staging,publishableKey:supabasePublishableKey});
 export const apiServiceKey=()=>process.env.INT2_SERVICE_KEY;
 export async function apiFetch(input,init) {

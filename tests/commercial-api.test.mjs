@@ -324,3 +324,20 @@ for (const plan of catalog) test('IA.1A.1 · no usable record from a success cap
   assert.equal(mock.settlements.length,1);
   assert.equal(mock.settlements[0].p_usable_result,false);
 });
+
+test('IA.2A.1 · insufficient activity releases the commercial charge once and retains attempt usage', async t => {
+  const mock = setup(t);
+  mock.entitlements = pro;
+  mock.provider = () => answer({ error: 'Información insuficiente' });
+  const body = { mode: 'estimate', estimateType: 'workout', text: 'Actividad', duration: 30, profile: { weight: 75 } };
+  const res = await mock.request(body);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: 'insufficient_activity' });
+  assert.equal(mock.reserves.length, 1);
+  assert.equal(mock.technicalAttempts, 1);
+  assert.equal(mock.calls.length, 1);
+  assert.deepEqual(mock.settlements.map(x => x.p_usable_result), [false]);
+  assert.equal(mock.logs[0].category, 'insufficient_activity');
+  assert.equal(mock.logs[0].commercialConsumption, 'released');
+  assert.equal(mock.logs[0].providerAttempts[0].estimatedCostNanoUsd, 60000);
+});

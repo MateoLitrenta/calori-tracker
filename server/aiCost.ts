@@ -59,3 +59,16 @@ export function measureGeminiUsage(model: string, usageMetadata: unknown): Gemin
   if (Number.isSafeInteger(estimated)) result.estimatedCostNanoUsd = estimated;
   return result;
 }
+
+// Count attempts, including failed ones. A missing price is never a free retry.
+// Use integer nanoUSD until display. An entirely local turn has no provider cost.
+export function totalAttemptCost(calls: number, attempts: readonly { estimatedCostNanoUsd: number | null }[]) {
+  if (attempts.length !== calls) return null;
+  let total = 0;
+  for (const attempt of attempts) {
+    const value = tokenCount(attempt.estimatedCostNanoUsd);
+    if (value === null || !Number.isSafeInteger(total + value)) return null;
+    total += value;
+  }
+  return total;
+}

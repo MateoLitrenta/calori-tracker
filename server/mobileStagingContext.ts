@@ -15,6 +15,13 @@ const active = new AsyncLocalStorage<MobileStagingContext>();
 export const mobileStagingContext = () => active.getStore();
 export const inMobileStaging = <T>(context: MobileStagingContext, work: () => T) => active.run(context, work);
 
+// Server-owned transport metadata. No request body, bearer or browser flag can select it.
+export function simulatedAIEnvironment() {
+  if (mobileStagingContext()) return 'mobile_staging';
+  if (process.env.CALORI_MOBILE_LAB_ACK === 'synthetic-only' && !process.env.VERCEL && !process.env.VERCEL_ENV) return 'mobile_lab';
+  return undefined;
+}
+
 export function apiSupabase() {
   const staging = mobileStagingContext();
   return staging ?? { supabaseUrl, publishableKey: supabasePublishableKey };

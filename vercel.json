@@ -39,6 +39,7 @@
       "codex/ux4a-profile": false,
       "codex/ux4b-preferences": false,
       "codex/v1-ia1-record-reliability": false,
+      "codex/v1-ia2a1-provider-readiness": false,
       "codex/ux3d-data-refinement": false,
       "codex/ux3c-weight-evolution": false,
       "codex/ux3b-energy-insights": false,

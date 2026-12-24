@@ -6,6 +6,7 @@ import { extractGeminiResponseText } from './geminiConfig.ts';
 const string = { type: 'string' };
 const number = { type: 'number' };
 const boolean = { type: 'boolean' };
+const insufficient = { type: 'object', required: ['error'], properties: { error: { ...string, enum: ['Información insuficiente'] } } };
 const grams = { type: ['number', 'null'] };
 const macros = { proteinG: grams, carbsG: grams, fatG: grams };
 const goal = { type: 'object', properties: { operation: string, id: string, type: string,
@@ -26,12 +27,15 @@ export const outputSchemas = {
   } },
   transcribe: { type: 'object', properties: { transcript: string }, required: ['transcript'] },
   meal: { anyOf: [
-    { type: 'object', required: ['error'], properties: { error: { ...string, enum: ['Información insuficiente'] } } },
+    insufficient,
     { type: 'object', required: ['description', 'calories', 'estimated', 'assumptions', ...MEAL_MACRO_KEYS],
       properties: { quantityEvidence: {type:'string',enum:['visible','supplied','uncertain']}, description: string, calories: number, estimated: boolean, assumptions: { type: 'array', items: string }, ...macros } },
   ] },
-  workout: { type: 'object', required: ['activity', 'calories', 'estimated', 'assumptions'],
-    properties: { activity: string, calories: number, estimated: boolean, assumptions: { type: 'array', items: string } } },
+  workout: { anyOf: [
+    insufficient,
+    { type: 'object', required: ['activity', 'calories', 'estimated', 'assumptions'],
+      properties: { activity: string, calories: number, estimated: boolean, assumptions: { type: 'array', items: string } } },
+  ] },
 };
 
 // Never request irrelevant workout, weight or hydration numbers for a meal batch.

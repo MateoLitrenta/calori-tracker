@@ -1,11 +1,12 @@
-import { apiFetch, apiServiceKey, apiSupabase, mobileStagingContext } from './mobileStagingContext.ts';
+import { apiFetch, apiServiceKey, apiSupabase, mobileStagingContext, simulatedAIEnvironment } from './mobileStagingContext.ts';
 import type { GeminiModel } from './geminiConfig.ts';
-import { measureGeminiUsage, type GeminiUsageMeasurement } from './aiCost.ts';
+import { measureGeminiUsage, totalAttemptCost, type GeminiUsageMeasurement } from './aiCost.ts';
 
 export type AIModality = 'text' | 'image' | 'audio';
 export interface AIRequestState {
   insufficient?: boolean;
-  rejection?: 'invalid_date'|'missing_fields'|'truncated_output'|'redundant_time'|'dish_mismatch'|'unverified_reply';
+  rejection?: 'invalid_date'|'missing_fields'|'truncated_output'|'redundant_time'|'dish_mismatch'|'unverified_reply'
+    |'insufficient_activity'|'insufficient_food'|'insufficient_quantity'|'record_clarification';
   startedAt: number;
   mode?: 'chat' | 'estimate' | 'transcribe';
   model?: GeminiModel;
@@ -211,15 +212,21 @@ export async function readAIRequest(
 }
 
 export function logAIRequest(state: AIRequestState, response: Response, code?: string): void {
+  const environment = simulatedAIEnvironment();
+  const attempts = state.providerAttempts ?? [];
+  // Keep simulated usage for diagnostics, but never report it as spend.
+  const providerAttempts = environment
+    ? attempts.map(attempt => ({ ...attempt, estimatedCostNanoUsd: null, costVersion: null })) : attempts;
   // No identity, bearer/key, prompt, history, nutrition data or raw exceptions.
   console.info(JSON.stringify({ event: 'ai_request', endpoint: '/api/ai/chat', status: response.status,
-    ...(mobileStagingContext() ? { environment: 'mobile_staging', providerSource: 'synthetic' } : {}),
-    model: state.model ?? null,
+    ...(environment ? { environment, providerSource: 'synthetic' } : {}),
+    provider: state.providerCalls ? 'gemini' : null, model: state.model ?? null,
+    estimatedCostNanoUsd: environment ? null : totalAttemptCost(state.providerCalls, attempts),
     durationMs: Math.max(0, Date.now() - state.startedAt), mode: state.mode || 'unknown', modality: state.modality || 'unknown',
     result: response.ok ? 'ok' : 'error', category: code || (response.ok ? 'success' : 'invalid_response'),
     providerCalls: state.providerCalls, tokens: { prompt: state.promptTokens, output: state.outputTokens, total: state.totalTokens,
       ...(state.thoughtsTokens === undefined ? {} : { thoughts: state.thoughtsTokens }) },
     commercialRequests: state.commercial && state.commercial !== 'continuation' ? 1 : 0, commercialConsumption: state.commercial ?? 'legacy_or_local',
-    providerAttempts: state.providerAttempts ?? [],
+    providerAttempts,
     tokenCoverage: state.usageReportedCalls === 0 ? 'unavailable' : state.usageReportedCalls === state.providerCalls ? 'complete' : 'partial' }));
 }

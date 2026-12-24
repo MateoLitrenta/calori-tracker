@@ -25,6 +25,7 @@ type EstimateResult = { calories: number; assumptions: string[]; estimated: true
 async function estimate(body: Record<string, unknown>, language: Language): Promise<EstimateResult & { description?: string; activity?: string }> {
   const result = await requestAI({ mode: 'estimate', ...body, language });
   if (result.status === 'insufficient_quantity') throw new AIRequestError(aiMessages[language].estimate, 422, 'insufficient_quantity');
+  if (result.status === 'insufficient_activity') throw new AIRequestError(aiMessages[language].estimate, 422, 'insufficient_activity');
   if (result.status === 'insufficient_food') throw new AIRequestError(aiMessages[language].estimate, 422, 'insufficient_food');
   if (result.estimated !== true || !Number.isFinite(result.calories) || result.calories <= 0) {
     throw new Error(aiMessages[language].estimate);

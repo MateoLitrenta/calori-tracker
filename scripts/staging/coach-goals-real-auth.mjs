@@ -398,19 +398,19 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
         'Recalling pending cards does not send a request or write a goal');
     };
 
-    assert.deepEqual(specs(await ask('Este mes me gustaría ir 10 veces al gimnasio y salir a correr otras 8 veces')),
+    assert.deepEqual(specs(await ask('Este mes me gustaría ir 10 veces al gimnasio y salir a correr otras 8 veces', 0)),
       [['gym', 10, startDate, endDate], ['running', 8, startDate, endDate]]);
     await button(gym, 'Descartar propuesta').click();
     await button(running, 'Descartar propuesta').click();
     await running.waitFor({ state: 'detached' });
-    assert.deepEqual(specs(await ask('Quiero ponerme como meta ir al gimnasio 15 veces antes de fin de mes')),
+    assert.deepEqual(specs(await ask('Quiero ponerme como meta ir al gimnasio 15 veces antes de fin de mes', 0)),
       [['gym', 15, sql('select coach_private.today()'), endDate]]);
     await button(gym, 'Descartar propuesta').click();
     await gym.waitFor({ state: 'detached' });
     assert.equal(await active(), 1);
 
     assert.deepEqual(specs(await ask('Quiero crear un nuevo objetivo')), []);
-    assert.deepEqual(specs(await ask(`Mi objetivo sería que en ${month} quiero ir 12 veces al gimnasio`)),
+    assert.deepEqual(specs(await ask(`Mi objetivo sería que en ${month} quiero ir 12 veces al gimnasio`, 0)),
       [['gym', 12, startDate, endDate]]);
     await gym.waitFor();
     await button(gym, 'Descartar propuesta').click();
@@ -418,7 +418,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal(await active(), 1, 'Declining a proposal does not write');
 
     const firstMonth = month === 'diciembre' ? 'dicimebre' : month;
-    const multiple = await ask(`quiero cargar 2 nuevos objetivos, una que sea ir 12 veces al gimansio durante ${firstMonth} y otro que sea hacer 12 sesiones de runing durante ${month}`);
+    const multiple = await ask(`quiero cargar 2 nuevos objetivos, una que sea ir 12 veces al gimansio durante ${firstMonth} y otro que sea hacer 12 sesiones de runing durante ${month}`, 0);
     assert.deepEqual(specs(multiple), [['gym', 12, startDate, endDate], ['running', 12, startDate, endDate]]);
     await gym.waitFor();
     await running.waitFor();
@@ -458,7 +458,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     await sheet.getByRole('article', { name: '12 entrenamientos', exact: true }).filter({ hasText: 'Correr' }).waitFor();
     await button(sheet, 'Cerrar formulario').click();
 
-    const conflict = await ask('Quiero 7 sesiones de gimnasio y 9 de running este mes');
+    const conflict = await ask('Quiero 7 sesiones de gimnasio y 9 de running este mes', 0);
     assert.deepEqual(specs(conflict), []);
     assert.equal(conflict.goalDecision?.matches.length, 2);
     assert.deepEqual(specs(await ask('Crear uno nuevo', 0)),
@@ -473,7 +473,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     await running.waitFor({ state: 'detached' });
     await recall('No quedan propuestas de objetivos pendientes en esta conversación.', 0);
     assert.equal(await active(), 3, 'Discarding either proposal leaves both accepted goals intact');
-    const revision = await ask('Quiero modificar mi objetivo de gimnasio a 15 sesiones este mes');
+    const revision = await ask('Quiero modificar mi objetivo de gimnasio a 15 sesiones este mes', 0);
     assert.equal(revision.goalProposal?.operation, 'update');
     assert.equal(revision.goalProposal?.id, multiple.goalProposals[0].id);
     assert.equal(revision.goalProposal?.target, 15);
@@ -484,7 +484,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.match(incomplete.reply, /\S/);
     assert.doesNotMatch(incomplete.reply, /preparé los objetivos|podés confirmar cada uno/iu);
     assert.equal(await proposals.count(), 0, 'A model promise without evidence must not create cards');
-    assert.equal(modelCalls, independentConfirmationRequests, 'The structured decision does not use the simulated provider');
+    assert.equal(modelCalls, 2, 'Only the two incomplete goal requests require the simulated provider');
     assert.equal(chatRequests, independentConfirmationRequests + 1);
     assert.equal(goalWrites, 3);
     await button(page, 'Perfil').click();
@@ -549,7 +549,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     };
     const prompt = 'Quiero ponerme como meta ir al gimnasio 15 veces antes de fin de mes';
     const startDecision = async (target = 15) => {
-      const response = await type(target === 15 ? prompt : `Quiero ponerme como meta ir al gimnasio ${target} veces antes de fin de mes`, 1);
+      const response = await type(target === 15 ? prompt : `Quiero ponerme como meta ir al gimnasio ${target} veces antes de fin de mes`, 0);
       assert.deepEqual(specs(response.body), []);
       assert.equal(response.body.goalDecision?.matches.length, 1);
       const [{ existing, requested }] = response.body.goalDecision.matches;
@@ -638,7 +638,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal(reset.body.goalDecision, undefined);
     assert.deepEqual(specs(reset.body), []);
     await startDecision();
-    const replacement = await type('Quiero hacer 6 sesiones de fútbol este mes', 1);
+    const replacement = await type('Quiero hacer 6 sesiones de fútbol este mes', 0);
     assert.equal(replacement.body.goalProposal?.activity, 'football');
     assert.equal(replacement.body.goalDecision, undefined);
     await decision.waitFor({ state: 'detached' });
@@ -687,10 +687,10 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
     assert.equal(resolved.goalDecision, undefined);
     assert.equal(modelCalls, callsBeforeReplay);
     assert.deepEqual(await read(), [{ id: original.id, target: 14, version: 4 }, { id: created.goalProposal.id, target: 15, version: 1 }]);
-    const duplicate = (await type(prompt, 1)).body;
+    const duplicate = (await type(prompt, 0)).body;
     assert.deepEqual(specs(duplicate), []);
     assert.equal(duplicate.goalDecision, undefined);
-    const multiple = (await type('Quiero ponerme como meta ir al gimnasio 18 veces antes de fin de mes', 1)).body;
+    const multiple = (await type('Quiero ponerme como meta ir al gimnasio 18 veces antes de fin de mes', 0)).body;
     assert.equal(multiple.goalDecision?.canModify, false);
     await decision.waitFor();
     assert.equal(await button(decision, 'Modificar objetivo').isEnabled(), false);
@@ -742,7 +742,7 @@ test('Coach 3F.1 with real GoTrue, PostgREST, PostgreSQL, RLS and Chromium', { t
 
     const before = modelCalls;
     const proposed = await chat([prompt]);
-    assert.equal(modelCalls - before, 1);
+    assert.equal(modelCalls - before, 0);
     assert.deepEqual(specs(proposed), [['gym', 12, start, end], ['running', 8, start, end]]);
     assert.match(proposed.reply, /I prepared 2 separate goals.*confirm them individually/);
     assert.deepEqual(proposed.actions, []);
