@@ -210,7 +210,7 @@ export function estimatedDraft(d: Draft, value: Record<string, unknown>) {
     MEAL_MACRO_KEYS.some((k) => macros[k] == null)
   )
     return;
-  const review=reviewPortions(d.name,[{name:value.description}],value.assumptions.filter(a=>typeof a==='string'));
+  const review=reviewPortions(d.name,[{name:value.description,nutrition:value}],value.assumptions.filter(a=>typeof a==='string'));
   if (review.status==='conflict' || review.status==='unresolved') return;
   if (!compatibleDish(d.name, value.description)) {
     // Only a unique, exact mass explicitly tied to this single food can fill a missing mass.

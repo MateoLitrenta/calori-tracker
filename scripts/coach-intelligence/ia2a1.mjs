@@ -1,17 +1,45 @@
 // Offline boundary for the IA.2A lab. No keys, network, model selection, prompts or write tools.
 // Only the lab consumes this module. The private application continues to use its Gemini contract.
-import { measureGeminiAttempt, modelIdentifier, partialAttemptCost, totalAttemptCost, validUsageDate } from '../../server/aiCost.ts';
+import { attachmentKinds, invalidCounters, measureGeminiAttempt, mediaKind, modelIdentifier, partialAttemptCost, promptBreakdown, requestBody,
+  totalAttemptCost, validUsageDate } from '../../server/aiCost.ts';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const validModality = s => ['text', 'image', 'audio'].includes(s);
 const validStatus = s => s === null || Number.isInteger(s) && s >= 100 && s <= 599;
 const unknown = { estimatedCostNanoUsd: null, costVersion: null };
 
+function sentResponsesKinds(request) {
+  const { input } = requestBody(request);
+  const message = Array.isArray(input) ? input.at(-1) : null;
+  if (message?.role !== undefined && message.role !== 'user') return null;
+  const content = typeof input === 'string' ? input : message?.content;
+  const nonempty = value => typeof value === 'string' && value.trim();
+  if (typeof content === 'string') return nonempty(content) ? ['text'] : [];
+  if (!Array.isArray(content)) return null;
+  const kinds = new Set();
+  for (const part of content) {
+    if (part?.type === 'input_text' && nonempty(part.text)) kinds.add('text');
+    if (part?.type === 'input_image' && (nonempty(part.image_url) || nonempty(part.file_id))) {
+      kinds.add('image');
+      // A data URL also exposes its media type. Never dereference an
+      // external URL or infer image contents from its filename.
+      const inline = typeof part.image_url === 'string' && /^\s*data:([^;,]*)/i.exec(part.image_url);
+      if (inline) kinds.add(mediaKind(inline[1]));
+    }
+    if (part?.type === 'input_audio' && nonempty(part.input_audio?.data)) kinds.add('audio');
+  }
+  return [...kinds];
+}
+
 // Responses totals already include cache and reasoning. Tool services and
 // secondary streams can add charges outside the supplied rate card.
-function responsesUsage({ model, date, modality, response, source }, rate) {
+function responsesUsage(row, rate) {
+  const { model, date, modality, response, source } = row;
   const u = response?.usage;
   const prompt = u?.input_tokens, output = u?.output_tokens, cached = u?.input_tokens_details?.cached_tokens;
+  const details = ['text', 'image', 'audio'].map(kind => ({
+    modality: kind.toUpperCase(), tokenCount: u?.input_tokens_details?.[kind + '_tokens'],
+  })).filter(detail => detail.tokenCount !== undefined);
   const thoughts = u?.output_tokens_details?.reasoning_tokens;
   const effectiveModel = modelIdentifier(response?.model);
   const tools = Boolean(response?.tool_usage || response?.tools?.length ||
@@ -22,6 +50,9 @@ function responsesUsage({ model, date, modality, response, source }, rate) {
     promptTokens: count(prompt) ? prompt : null, outputTokens: count(output) ? output : null,
     totalTokens: count(u?.total_tokens) ? u.total_tokens : null,
     cachedPromptTokens: count(cached) ? cached : null, thoughtsTokens: count(thoughts) ? thoughts : null,
+    inputEvidence: { sent: sentResponsesKinds(row.request), attachments: attachmentKinds(row),
+      ...(invalidCounters(prompt, output, cached, thoughts, u?.total_tokens) ? { invalidCounters: true } : {}),
+      usage: promptBreakdown(details, count(prompt) ? prompt : null) },
     requestedModel: model, effectiveModel, tools, date: validUsageDate(date) ? date : null, modality, ...unknown,
   };
   const unavailable = reason => ({ ...metrics, costUnavailable: reason });
@@ -116,8 +147,19 @@ const unavailableReasons = new Set(['synthetic', 'transport_error', 'missing_mod
   'invalid_date', 'outside_rate_window', 'unsupported_modality', 'unsupported_tools', 'unsupported_tier',
   'incomplete_usage', 'overflow']);
 
+const inputKinds = ['text', 'image', 'audio', 'other'];
+function validInputEvidence(evidence) {
+  if (evidence === undefined) return true; // Legacy measurement without an input trace.
+  const validKinds = kinds => kinds === null || Array.isArray(kinds) && kinds.every(k => inputKinds.includes(k));
+  return evidence && validKinds(evidence.sent) && validKinds(evidence.attachments)
+    && (evidence.invalidCounters === undefined || typeof evidence.invalidCounters === 'boolean')
+    && (evidence.usage === null || typeof evidence.usage?.complete === 'boolean'
+      && (evidence.usage.contradictory === undefined || typeof evidence.usage.contradictory === 'boolean')
+      && inputKinds.every(k => evidence.usage[k] === null || count(evidence.usage[k])));
+}
+
 function validAttempt(a) {
-  if (!a || !validStatus(a.status) || !outcomes.has(a.outcome)
+  if (!a || !validStatus(a.status) || !outcomes.has(a.outcome) || !validInputEvidence(a.inputEvidence)
       || (a.effectiveModel !== null && !modelIdentifier(a.effectiveModel))
       || (a.status === null) !== (a.outcome === 'transport_error')
       || (a.status !== null && (a.status < 200 || a.status >= 300)) !== (a.outcome === 'http_error')) return false;
@@ -156,6 +198,40 @@ function checkCoverage(cases, plan) {
   }
 }
 
+// Recheck normalized evidence too. Older traces have no contradiction flag.
+// Cache is a subset of input. Reasoning is part of output for Responses but
+// is reported separately for Gemini. A missing subtotal is only a lower bound.
+function impossibleUsage(attempt, usage) {
+  const { provider, promptTokens, totalTokens, outputTokens, cachedPromptTokens, thoughtsTokens } = attempt;
+  const subtotal = inputKinds.reduce((sum, k) => sum + (usage?.[k] ?? 0), 0);
+  if (attempt.inputEvidence?.invalidCounters || usage?.contradictory || !count(subtotal)) return true;
+  if (count(promptTokens) && (subtotal > promptTokens || (usage?.complete && subtotal !== promptTokens)
+      || (count(cachedPromptTokens) && cachedPromptTokens > promptTokens))) return true;
+  if (provider === 'openai' && count(thoughtsTokens) && count(outputTokens) && thoughtsTokens > outputTokens) return true;
+  if (!count(totalTokens)) return false;
+  const minPrompt = Math.max(subtotal, promptTokens ?? 0, cachedPromptTokens ?? 0);
+  const minOutput = provider === 'gemini' ? (outputTokens ?? 0) + (thoughtsTokens ?? 0)
+    : Math.max(outputTokens ?? 0, thoughtsTokens ?? 0);
+  return minPrompt + minOutput > totalTokens || (count(promptTokens) && count(outputTokens)
+    && (provider === 'openai' || (count(thoughtsTokens) && !attempt.tools)) && minPrompt + minOutput !== totalTokens);
+}
+
+function reviewInput(attempt) {
+  const { modality, inputEvidence } = attempt;
+  const { sent, attachments, usage } = inputEvidence ?? {};
+  const conflicts = [];
+  const unexpected = kind => kind !== 'text' && kind !== modality;
+  if (sent && (!sent.includes(modality) || sent.some(unexpected))) conflicts.push('sent');
+  // A matching attachment alone cannot prove delivery. A different medium
+  // or a positive incompatible prompt count is a conflict.
+  if (attachments?.some(unexpected)) conflicts.push('attachments');
+  const contradictory = impossibleUsage(attempt, usage) || (usage && (usage[modality] === 0
+    || (usage.complete && !usage[modality]) || inputKinds.some(kind => unexpected(kind) && usage[kind] > 0)));
+  if (contradictory) conflicts.push('usage');
+  const usageStatus = contradictory ? 'contradictory' : !usage ? 'missing' : usage[modality] > 0 ? modality : 'incomplete';
+  return { conflicts, usageStatus };
+}
+
 // Economic totals include failures and excluded pairs. A mismatch in either
 // arm (including a retry) excludes BOTH arms of that round from quality.
 export function compareTasks(tasks, plan) {
@@ -187,18 +263,26 @@ export function compareTasks(tasks, plan) {
   if (sources.size !== 1 || [...pairs.values()].some(p => !p.gemini || !p.openai)) throw Error('Incomplete or mixed comparison');
   checkCoverage(cases, plan);
   const excluded = [], eligible = [];
+  // Count prompt evidence per visual attempt, including failures and retries.
+  // Pair eligibility alone never certifies that a provider processed pixels.
+  const usageCounts = () => ({ image: 0, contradictory: 0, incomplete: 0, missing: 0 });
+  const visualUsage = { gemini: usageCounts(), openai: usageCounts() };
   for (const [key, pair] of pairs) {
     const reasons = [];
     for (const [provider, row] of Object.entries(pair)) {
-      row.attempts.forEach(({ model, effectiveModel }, index) => {
+      row.attempts.forEach((attempt, index) => {
+        const { model, effectiveModel, modality } = attempt;
         if (effectiveModel !== model) reasons.push({ provider, attempt: index + 1, requestedModel: model, effectiveModel });
+        const { conflicts, usageStatus } = reviewInput(attempt);
+        if (modality === 'image') visualUsage[provider][usageStatus]++;
+        if (conflicts.length) reasons.push({ provider, attempt: index + 1, reason: 'modality_mismatch', modality, conflicts });
       });
     }
     if (reasons.length) excluded.push({ key, reasons });
     else eligible.push(pair);
   }
   return {
-    source: tasks[0].attempts[0].source, pairs: pairs.size, manifestVerified: plan !== undefined, excluded,
+    source: tasks[0].attempts[0].source, pairs: pairs.size, manifestVerified: plan !== undefined, excluded, visualUsage,
     quality: plan === undefined ? null : { pairs: eligible.length,
       geminiUseful: eligible.filter(p => p.gemini.usable).length, openaiUseful: eligible.filter(p => p.openai.usable).length },
     gemini: summarize(groups.gemini), openai: summarize(groups.openai),

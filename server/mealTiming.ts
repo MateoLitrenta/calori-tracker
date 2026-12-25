@@ -122,13 +122,14 @@ export function matchesMeals(timing: NonNullable<ReturnType<typeof mealTiming>>,
     const details = String(payload.name) + ' ' + String(payload.details ?? '');
     const counts=(s:string)=>[...normalize(s).matchAll(/\b(\d+|dos|tres|cuatro|two|three|four) (huevos?|eggs?|tostadas?|toast|empanadas?|medialunas?|peras?|galletitas?|galletas?|pears?|cookies?|biscuits?)\b/g)]
       .map(([,n,w])=>String(({dos:2,tres:3,cuatro:4,two:2,three:3,four:4} as Record<string,number>)[n]??n)+w.replace(/s$/,''));
+    const portion=reviewPortions(timedIngredients(evidence),[{name:String(payload.name),details:String(payload.details??''),nutrition:payload}],[],true);
+    if (portion.share) return portion.status==='supported';
     const requestedCounts=counts(evidence),presentCounts=counts(details);
     if(requestedCounts.some(c=>!presentCounts.includes(c))||requestedCounts.length&&presentCounts.some(c=>!requestedCounts.includes(c)))return false;
     // Compare consumed quantities per timed event. Requiring all measures
     // avoids matching a set of numbers with ingredients in the wrong order.
     if (measure.test(normalize(evidence))) {
-      return reviewPortions(timedIngredients(evidence),[{name:String(payload.name),details:String(payload.details??'')}],
-        [],true).status==='supported';
+      return portion.status==='supported';
     }
     return true;
   });

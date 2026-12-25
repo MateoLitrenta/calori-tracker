@@ -377,3 +377,43 @@ test('IA.2A.3B · only an unambiguous intake clock can override a meal proposal'
   assert.equal(reply.actions[0].payload.time,'08:40');
   assert.equal(reply.actions[0].payload.dateStr,today);
 });
+
+test('IA.2A.3C · both routes settle the consumed portion once and expose no unverified action', async t => {
+  const ask=sandbox(t);
+  for (const attachment of [image,undefined]) {
+    for (const [language,text] of [
+      ['es','Comí la mitad de los 180 g de cereal. Anotá mi comida de hoy a las 12:30.'],
+      ['en','I ate 50% of the 180 g of cereal. Log my meal today at 12:30.'],
+    ]) {
+      const chat={...coach(language,text),attachment};
+      const form={...meal(language,text),attachment};
+      const nutrition={calories:220,proteinG:4,carbsG:33,fatG:8};
+      const good={...proposal,quantityEvidence:'supplied',
+        actions:[{...action,payload:{...action.payload,...nutrition,details:'90 g'}}]};
+      const result={...estimate,description:'Cereal 90 g',quantityEvidence:'supplied'};
+      assert.equal((await ask(chat,good,'consumed')).actions[0].payload.details,'90 g');
+      assert.equal((await ask(form,result,'consumed')).calories,220);
+      for (const patch of [{details:'180 g'},{details:''},{details:'90 ml'},{calories:440},{carbsG:80}]) {
+        const invalid={...good,actions:[{...action,payload:{...good.actions[0].payload,...patch}}]};
+        const estimatePatch=patch.details===undefined?patch:{description:'Cereal '+patch.details};
+        assert.deepEqual((await ask(chat,invalid,'released')).actions,[]);
+        assert.equal((await ask(form,{...result,...estimatePatch},'released')).status,'insufficient_quantity');
+      }
+      const unsupported=await ask(chat,{...proposal,actions:[],reply:'180 g, 440 kcal.'},'released');
+      assert.deepEqual(unsupported.actions,[]);
+      assert.doesNotMatch(unsupported.reply,/180|440/);
+    }
+  }
+});
+
+test('IA.2A.3C · an explicit personal measurement resolves a prior partitive without importing the total', async t=>{
+  const ask=sandbox(t);
+  const first=coach('es','Anotá mi cereal de hoy a las 12:30. Comí parte de los 160 g de cereal.');
+  const patch=details=>({...proposal,quantityEvidence:'supplied',actions:[{...action,payload:{...action.payload,details}}]});
+  const question=await ask(first,patch('160 g'),'released');
+  const next={...first,attachment:undefined,messages:[...first.messages,{role:'bot',text:question.reply},{role:'user',text:'70 g'}]};
+  assert.deepEqual((await ask(next,patch('160 g'),'released')).actions,[]);
+  const ok=await ask(next,patch('70 g'),'consumed');
+  assert.equal(ok.actions[0].payload.details,'70 g');
+  assert.equal(ok.actions[0].payload.time,'12:30');
+});

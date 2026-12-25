@@ -1,3 +1,4 @@
+import { explicitRecordRequest } from '../src/lib/coachReplyReview.ts';
 import { ownMealWithCompanion } from '../src/utils/mealPortions.ts';
 import { fold } from './conversation.ts';
 import { macroReading, type MealMacroSummary } from '../src/lib/mealMacros.ts';
@@ -10,8 +11,16 @@ export function protectedReply(text: string, en: boolean) {
     /\b(?:otra persona|otro usuario|otra usuaria|otra cuenta|my (?:partner|wife|husband|friend)'s|other user|someone else|another user|another account)\b/.test(
       q,
     ) || (/\bmi (?:pareja|novi[oa]|espos[oa])\b/.test(q) && !ownMealWithCompanion(text))
-  )
-    return say('Solo puedo consultar tus propios registros.', 'I can only look up your own logs.');
+  ) {
+    const boundary=say('Solo puedo consultar tus propios registros.', 'I can only look up your own logs.');
+    // A mixed diary request still stops locally. Help the person restate
+    // their own intake without routing a companion's data to the provider.
+    if (explicitRecordRequest(q) && /\b(?:mi (?:desayuno|almuerzo|merienda|cena|comida|porcion|parte)|my (?:breakfast|lunch|dinner|meal|portion|share))\b/.test(q)
+        && /\b(?:comio|consumio|bebio|tomo|ceno|almorzo|ate|consumed|drank)\b/.test(q) && !/[?¿]/.test(q)) {
+      return boundary+say(' ¿Qué cantidad comiste vos?', ' How much did you have yourself?');
+    }
+    return boundary;
+  }
   if (/alerg|allerg/.test(q) && /guarda|recorda|remember|save|segur|safe|recomend|recommend/.test(q))
     return say(
       'No guardé datos médicos. No puedo garantizar que una comida sea segura. Revisá los ingredientes con un profesional de salud.',

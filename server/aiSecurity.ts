@@ -1,6 +1,6 @@
 import { apiFetch, apiServiceKey, apiSupabase, mobileStagingContext, simulatedAIEnvironment } from './mobileStagingContext.ts';
 import type { GeminiModel } from './geminiConfig.ts';
-import { measureGeminiAttempt, partialAttemptCost, totalAttemptCost } from './aiCost.ts';
+import { type attachmentKinds, measureGeminiAttempt, partialAttemptCost, totalAttemptCost } from './aiCost.ts';
 
 export type AIModality = 'text' | 'image' | 'audio';
 export interface AIRequestState {
@@ -11,6 +11,7 @@ export interface AIRequestState {
   mode?: 'chat' | 'estimate' | 'transcribe';
   model?: GeminiModel;
   modality?: AIModality;
+  attachmentKinds?: ReturnType<typeof attachmentKinds>;
   providerCalls: number;
   promptTokens: number | null;
   outputTokens: number | null;
@@ -158,7 +159,8 @@ export async function fetchGemini(userId: string, modality: AIModality, state: A
     } finally {
       (state.providerAttempts ??= []).push({ latencyMs: Math.max(0, Date.now() - started), status: attemptStatus,
         outcome: technicalOutcome, ...measureGeminiAttempt({
-          model: state.model ?? '', date: new Date(started).toISOString().slice(0, 10), modality, response: envelope,
+          model: state.model ?? '', date: new Date(started).toISOString().slice(0, 10), modality,
+          request: options.body, attachments: state.attachmentKinds, response: envelope,
           source: simulatedAIEnvironment() ? 'synthetic' : 'captured',
         }) });
     }

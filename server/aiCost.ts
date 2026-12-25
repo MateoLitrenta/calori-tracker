@@ -23,6 +23,12 @@ function tokenCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+// Retain the difference between an absent counter and an impossible numeric
+// value even after normalizing both to null. Never keep raw input values.
+export function invalidCounters(...values: unknown[]) {
+  return values.some(value => typeof value === 'number' && tokenCount(value) === null);
+}
+
 export function measureGeminiUsage(model: string, usageMetadata: unknown): GeminiUsageMeasurement {
   const usage = usageMetadata && typeof usageMetadata === 'object' && !Array.isArray(usageMetadata)
     ? usageMetadata as Record<string, unknown> : {};
@@ -76,6 +82,83 @@ export function modelIdentifier(value: unknown): string | null {
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
+// Retain only allowlisted kinds and token counts. A client attachment can be
+// available without being sent, and sent media need not appear in usage.
+type InputKind = 'text' | 'image' | 'audio' | 'other';
+
+export function mediaKind(mime: unknown): InputKind {
+  // Same normalization as parseMediaAttachment. Parameters and outer spaces
+  // don't change a media type. Never retain a MIME string or a data URI.
+  const type = typeof mime === 'string' ? mime.split(';', 1)[0].trim().toLowerCase() : '';
+  const kind = /^(image|audio)\/[a-z0-9!#$&^_.+-]+$/.exec(type)?.[1];
+  return kind === 'image' || kind === 'audio' ? kind : 'other';
+}
+
+export function attachmentKinds({ attachment, attachments }: { attachment?: unknown; attachments?: unknown }) {
+  if (attachment === undefined && attachments === undefined) return null;
+  const kinds = new Set<InputKind>();
+  for (const item of [attachment, ...(Array.isArray(attachments) ? attachments : [])]) {
+    const { kind, mimeType, mime_type } = typeof item === 'string' ? { kind: item } : record(item);
+    if (kind === 'image' || kind === 'audio' || kind === 'other') kinds.add(kind);
+    for (const mime of [mimeType, mime_type]) if (typeof mime === 'string') kinds.add(mediaKind(mime));
+  }
+  return [...kinds];
+}
+
+export function requestBody(request: unknown) {
+  if (typeof request !== 'string') return record(request);
+  try { return record(JSON.parse(request)); } catch { return {}; }
+}
+
+function sentGeminiKinds(request: unknown) {
+  const { contents } = requestBody(request);
+  // A photo in an earlier turn does not establish what the current turn sent.
+  const { role, parts } = record(Array.isArray(contents) ? contents.at(-1) : contents);
+  if ((role !== undefined && role !== 'user') || !Array.isArray(parts)) return null;
+  const kinds = new Set<InputKind>();
+  for (const part of parts) {
+    const p = record(part);
+    if (typeof p.text === 'string' && p.text.trim()) kinds.add('text');
+    const media = record(p.inlineData ?? p.inline_data ?? p.fileData ?? p.file_data);
+    const data = media.data ?? media.fileUri ?? media.file_uri;
+    if (typeof data === 'string' && data.trim()) kinds.add(mediaKind(media.mimeType ?? media.mime_type));
+  }
+  return [...kinds];
+}
+
+// Only a reconciled prompt breakdown can establish absence by omission.
+// Cache and candidate details describe different subsets of the exchange.
+export function promptBreakdown(details: unknown, promptTokens: number | null) {
+  if (!Array.isArray(details) || !details.length) return null;
+  const tokens: Record<InputKind, number | null> = { text: null, image: null, audio: null, other: null };
+  let subtotal = 0;
+  let valid = true;
+  let contradictory = false;
+  for (const row of details) {
+    const { modality, tokenCount: raw } = record(row);
+    const n = tokenCount(raw);
+    if (n === null) {
+      // Missing or unreadable data cannot prove a class was absent. An
+      // explicit negative, fractional or unsafe count cannot be a token count.
+      if (typeof raw === 'number') contradictory = true;
+      valid = false;
+      continue;
+    }
+    // Even unclassified rows consume part of the same prompt budget.
+    subtotal += n;
+    if (!Number.isSafeInteger(subtotal) || (promptTokens !== null && subtotal > promptTokens)) contradictory = true;
+    if (typeof modality !== 'string' || !['TEXT', 'IMAGE', 'AUDIO', 'VIDEO', 'DOCUMENT'].includes(modality)) {
+      valid = false;
+      continue;
+    }
+    const kind = modality === 'TEXT' ? 'text' : modality === 'IMAGE' ? 'image' : modality === 'AUDIO' ? 'audio' : 'other';
+    const combined = (tokens[kind] ?? 0) + n;
+    if (Number.isSafeInteger(combined)) tokens[kind] = combined;
+  }
+  return { ...tokens, complete: valid && !contradictory && subtotal === promptTokens,
+    ...(contradictory ? { contradictory: true } : {}) };
+}
+
 function toolUse(response: Record<string, unknown>, usage: Record<string, unknown>) {
   if ((usage.toolUsePromptTokenCount !== undefined && usage.toolUsePromptTokenCount !== 0)
       || (Array.isArray(usage.toolUsePromptTokensDetails) && usage.toolUsePromptTokensDetails.length)
@@ -109,6 +192,7 @@ function coveredBreakdown(details: unknown, total: number | null, image: boolean
 // offline comparator must pass the entire envelope through this pricing gate.
 export function measureGeminiAttempt(input: {
   model: string; date: unknown; modality: string; response: unknown; source: 'captured' | 'synthetic';
+  request?: unknown; attachment?: unknown; attachments?: unknown;
 }) {
   const { model, date, modality, source } = input;
   const response = record(input.response);
@@ -142,7 +226,16 @@ export function measureGeminiAttempt(input: {
     return null;
   }
   const costUnavailable = unavailable();
+  // Cache and candidate subtotals must fit their own budgets. Their presence
+  // cannot establish that a particular input modality was actually processed.
+  const invalid = invalidCounters(usage.promptTokenCount, usage.cachedContentTokenCount, usage.candidatesTokenCount,
+    usage.thoughtsTokenCount, usage.totalTokenCount, usage.toolUsePromptTokenCount)
+    || promptBreakdown(usage.cacheTokensDetails, cachedPromptTokens)?.contradictory
+    || promptBreakdown(usage.candidatesTokensDetails, outputTokens)?.contradictory;
   return { ...measurement, requestedModel: modelIdentifier(model), effectiveModel, tools, tokensReconciled,
+    inputEvidence: { sent: sentGeminiKinds(input.request), attachments: attachmentKinds(input),
+      ...(invalid ? { invalidCounters: true } : {}),
+      usage: promptBreakdown(usage.promptTokensDetails, promptTokens) },
     date: validUsageDate(date) ? date : null, modality, costUnavailable,
     ...(costUnavailable ? { estimatedCostNanoUsd: null, costVersion: null } : {}) };
 }

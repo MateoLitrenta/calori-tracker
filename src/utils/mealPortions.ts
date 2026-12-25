@@ -1,16 +1,19 @@
+import { resolveShares, type Measure } from './mealShare.ts';
+import { consistentShareNutrition } from './mealShareNutrition.ts';
 import { differentSubject, foldRecordText } from './coachRecordIntent.ts';
 
 // Quantities are evidence about one food and one event. Do not carry
 // permission to register or nutritional values through this representation.
 type Quantity = { dimension: string; value: number; food?: string };
-type Role = 'eaten' | 'caption' | 'other' | 'prepared' | 'label' | 'denied' | 'unknown' | 'unrelated';
-type Fact = Quantity & { role: Role; indefinite?: boolean };
-export type PortionTarget = { name: string; details?: string };
+type Role = Measure['role'];
+type Fact = Measure & { indefinite?: boolean };
+export type PortionTarget = { name: string; details?: string; nutrition?: Record<string,unknown> };
 export type PortionReview = {
   status: 'absent' | 'supported' | 'conflict' | 'unresolved';
   personal: boolean;
   corrected: boolean;
   mixed: boolean;
+  share?: true;
 };
 
 export function portionText(s: string): string {
@@ -76,7 +79,9 @@ const countedFood = [...units].filter(([,u])=>u.food).map(([word])=>word).join('
 const countedPhrase = new RegExp('\\b(\\d+|'+[...cardinal.keys()].join('|')+
   ') ((?:fish|chicken|beef|pork|bean|shrimp|veggie|vegetable|cheese|corn|rice|potato|flour|small|large|medium) )('+countedFood+')\\b','g');
 function measuredPhrases(text:string) {
-  return text.replace(/\b(half|\d+\/\d+|\d+(?:[.,]\d+)?) (?:a|an) /g,'$1 ')
+  return text
+    .replace(/\b(?:medi[oa] (?:porcion|racion)|half (?:a )?(?:portion|serving)) (?:de|of) (?=\d)/g,'half of ')
+    .replace(/\b(half|\d+\/\d+|\d+(?:[.,]\d+)?) (?:a|an) /g,'$1 ')
     .replace(/\b(?:a|an) (?=cup\b|tablespoon\b|teaspoon\b|slice\b|glass\b)/g,'one ')
     .replace(countedPhrase,'$1 $3 of $2');
 }
@@ -98,7 +103,7 @@ const heading = new RegExp('\\b('+[...units].filter(([,u])=>['mass','volume'].in
   .map(([word])=>word).join('|')+')\\b\\s*\\)?\\s*[:=|]\\s*('+number+')(?![\\w.,]\\d)','g');
 // Possessors and recipients are relations, not a closed list of relatives.
 const belongsElsewhere = /\b(?:(?:era[n]?|fue(?:ron)?|son|es|del plato|para) (?:de )?(?:mi|su|otra?|el|ella) (?!parte|plato|porcion|racion|desayuno|almuerzo|merienda|cena)|(?:belong(?:s|ed)? to|for|from) (?:my (?!plate|serving|portion|share|lunch|meal|breakfast|dinner)|his |her |their |him\b|someone\b))\b/;
-const shared = /\b(?:compart\w*|repart\w*|entre (?:dos|tres|varios)|para (?:dos|tres|varios)|family.style|shar(?:e|ing|ed)|between us|for (?:two|three|everyone))\b/;
+const shared = /\b(?:compart\w*|repart\w*|entre (?:dos|tres|varios)|para (?:dos|tres|varios)|family.style|shar(?:e|ing|ed)|split|between us|for (?:two|three|everyone))\b/;
 const consumedAll = /\b(?:me (?:lo |la )?termine|comi|me comi|i (?:finished|ate|had)) (?:todo|toda|el plato entero|all|it all|the whole|the entire)\b/;
 const contextBreak = /[;!?¡¿+]|[.,](?!\d)|\b(?:pero|sino|but|instead|however|y|and|luego|then)\b/;
 const personal = /\b(?:comi+|consumi|tome|bebi|desayune|almorce|merende|cene|ingere|ingeri|mi (?:porcion|racion|parte)|i (?:(?:\w+ly|just|only|also|did) ){0,3}(?:ate|eat|had|drank|consumed|finished)|my (?:portion|share|serving))\b/;
@@ -109,8 +114,8 @@ function preparationVerbs(text:string) {
   // Past perfect and present perfect describe the same non-intake event.
   return text.replace(/\b(?:he|has|ha|hemos|han|habia|habias|habiamos|habian) (?:preparado|cocinado|horneado|hervido|servido|exprimido|licuado|hecho|puesto|traido)\b/g,'prepared');
 }
-const preparation = /\b(?:prepare|cocine|cocinamos|preparamos|hornee|hervi|hice|exprimi|licue|mezcle|servi|sirvieron|puse|cooked|prepared|made|baked|squeezed|blended|juiced|brewed|served|poured|put|plated|trajo|trajeron|brought|delivered|received)\b/;
-const prep = /\b(?:servi|servimos|sirvio|sirvieron|pusieron|dieron|prepare|preparamos|cocine|cocinamos|hice|reparti|puse|pese|compre|exprimi|licue|sobro|sobraron|leftovers?|served|made|prepared|cooked|baked|roasted|boiled|bought|gave|poured|plated|put|squeezed|juiced|blended|brewed|shared|packed|weighed|left|trajeron|trajo|traje|recibi|recibimos|recibio|brought|received|delivered|got|came with|there (?:was|were))\b/;
+const preparation = /\b(?:quedaban?|sobraron|sobro|leftovers?|remained|prepare|cocine|cocinamos|preparamos|hornee|hervi|hice|exprimi|licue|mezcle|servi|sirvieron|puse|cooked|prepared|made|baked|squeezed|blended|juiced|brewed|served|poured|put|plated|trajo|trajeron|brought|delivered|received)\b/;
+const prep = /\b(?:quedaban?|remained|servi|servimos|sirvio|sirvieron|pusieron|dieron|prepare|preparamos|cocine|cocinamos|hice|reparti|puse|pese|compre|exprimi|licue|sobro|sobraron|leftovers?|served|made|prepared|cooked|baked|roasted|boiled|bought|gave|poured|plated|put|squeezed|juiced|blended|brewed|shared|packed|weighed|left|trajeron|trajo|traje|recibi|recibimos|recibio|brought|received|delivered|got|came with|there (?:was|were))\b/;
 const packaging = /\b(?:frasco|envase|paquete|bolsa|caja|botella|etiqueta|rotulo|contenido neto|peso neto|sugerid[oa]s?|recomendad[oa]s?|sugiere|fabricante|recomienda|declara|net (?:wt|weight)|label|package|pack|packet|bag|bottle|box|jar|contains|serving size|recommended|suggested|per serving|por porcion|cada|per|suggestion|recommendation|recommends?)\b/;
 const body = /\b(?:me pese|mi peso|estoy en|peso corporal|peso hoy|pesaba|my weight|i weigh|i'm(?: at)?|i am(?: at)?|meta|objetivo|goal|target|pesas?|peso muerto|deadlift|weighs?)\b/;
 const nutrient = /\b(?:proteinas?|proteins?|grasas?|fats?|carbs?|carbohidratos?|carbohydrates?|azucar|sugar|fibra|fiber|sodio|sodium)\b/;
@@ -176,7 +181,11 @@ function foodKey(before:string, after:string, unitFood?:string):string|undefined
   // A trailing measure after a compound dish must use the same head as
   // a leading measure. Start anew after an explicit ingredient boundary.
   const phrase=before.split(/\b(?:con|with|mas|plus)\b/).at(-1)!;
-  const preceding=phrase.split(/[^a-z]+/).find(w=>foods.has(w));
+  // A subject can share a spelling with a food after case/accent folding.
+  // Only look for dish names in the object of an intake verb.
+  const object=phrase.split(/\b(?:comio|comieron|comi|bebi|bebio|tome|tomo|consumi|consumio|ate|drank|had|consumed)\b/).at(-1)!;
+  const topic=/^(?:de |del |of |from )/.test(phrase)?phrase:object;
+  const preceding=topic.split(/[^a-z]+/).find(w=>foods.has(w));
   return preceding && foods.get(preceding);
 }
 
@@ -236,13 +245,21 @@ function scan(text:string, output=false) {
   // Split independent events before interpreting numbers. A coordinator may
   // carry a subject only from a matching event, never a quantity.
   const normalized=preparationVerbs(portionText(text));
-  const parts=diarySubjects(measuredPhrases(normalized).replace(heading,' $2 $1'))
+  const narration=normalized
+    .replace(/\b(?:he|habia) (comido|bebido|tomado|consumido)\b/g,(_,v:string)=>({comido:'comi',bebido:'bebi',tomado:'tome',consumido:'consumi'}[v]??v))
+    .replace(/\bi(?:'ve| have| had) (eaten|drunk|consumed|finished)\b/g,(_,v:string)=>'i '+(v==='eaten'?'ate':v==='drunk'?'drank':v));
+  const parts=diarySubjects(measuredPhrases(narration).replace(heading,' $2 $1'))
+    .replace(/\bsetenta y cinco por ciento\b/g,'75 por ciento')
     .replace(/\b(?:sino|instead)\b/g,'; correction ')
     .replace(/\b(\d)\s*(?:x|×)\s*(?=\d)/g,'$1 × ')
     .replace(/\b(?:came with|venia con) (?=\d)/g,'served ')
     .replace(/\b(?:con|with) (?=\d)/g,' + ').split(contextBreak);
+  const stream=parts.map(p=>p.trim()).join(';');
+  let offset=-1;
   for (const part of parts) {
     const clause=part.trim();
+    const start=offset+1;
+    offset=start+clause.length;
     if (!clause) continue;
     const matches=[...clause.matchAll(amount)];
     if (!matches.length) {
@@ -268,7 +285,7 @@ function scan(text:string, output=false) {
         continue;
       }
       // A factor, denominator, or remainder is not the quantity consumed.
-      if (/(?:\d\s*[×x]|\b(?:half|mitad|parte|third|tercio|\d+\/\d+) (?:of|de)|\d+\s*% (?:of|de))$/.test(before)
+      if (/\d\s*[×x]$/.test(before)
           || /^(?:[x×]\s*\d|(?:cada un[oa]|each)\b)/.test(after)) invalid=true;
       const value=parseValue(m[1])*u.scale;
       if (!(value>0&&Number.isFinite(value)) || /[-−–/]$/.test(before)) {invalid=true;continue;}
@@ -297,7 +314,8 @@ function scan(text:string, output=false) {
       }
       const indefinite=output && /^(?:un|una)$/.test(m[1]) && !!u.food &&
         /\b(?:asume|assume[ds]?|supone|assumption)\b/.test(before);
-      facts.push({dimension:u.dimension,value,food,role,indefinite});
+      const at=start+m.index!;
+      facts.push({dimension:u.dimension,value,food,role,indefinite,start:at,end:at+m[0].length});
       prior=role;lastFood=food;correcting=false;
     }
   }
@@ -305,7 +323,11 @@ function scan(text:string, output=false) {
   if (!output && facts.length===1 && facts[0].role==='prepared' &&
       /\b(?:me servi|i served myself)\b/.test(normalized) && consumedAll.test(normalized)
       && !denied.test(normalized) && !shared.test(normalized) && !differentSubject(normalized)) facts[0].role='eaten';
-  return {facts,corrected,invalid};
+  const relation=resolveShares(stream,facts,shared.test(normalized),output,foods);
+  const share=!relation.valid || facts.some(f=>f.ratio!==undefined);
+  // A returned denominator is not an explicit personal amount. Require the
+  // model to identify the final measure in the destination, not in a reply.
+  return {facts,corrected:corrected||relation.corrected,invalid:invalid||!relation.valid||output&&share,share};
 }
 
 // Permit only a clearly delimited self-log. Do not exempt a question,
@@ -351,14 +373,15 @@ function matchesClaim(claim:Quantity, candidates:Quantity[]) {
 // action. Cross-check every destination and each quantity in the public text.
 export function reviewPortions(text:string, targets:PortionTarget[], annotations:string[]=[], requireMeasures=false):PortionReview {
   const normalized=portionText(text);
-  const {facts,corrected,invalid}=scan(normalized);
+  const {facts,corrected,invalid,share}=scan(normalized);
   const personalFacts=facts.filter(isPersonal);
   const mixed=facts.some(f=>f.role==='other'||f.role==='prepared');
   const verdict=(status:PortionReview['status']):PortionReview=>({
-    status,personal:personalFacts.some(f=>f.role==='eaten'),mixed,corrected,
+    status,personal:personalFacts.some(f=>f.role==='eaten'),mixed,corrected,...(share?{share:true as const}:{}),
   });
   // A photograph of shared food establishes nothing about an individual's share.
-  if (!personalFacts.some(q=>q.role==='eaten') && shared.test(normalized)) return verdict('unresolved');
+  if (share && unknown.test(normalized) && !corrected) return verdict('unresolved');
+  if (shared.test(normalized) && !personalFacts.some(q=>q.role==='eaten')) return verdict('unresolved');
   if (!facts.length && !invalid) return verdict('absent');
   const range=/\b(?:entre|between) \d+(?:[.,]\d+)? (?:y|and) \d/.test(normalized);
   if (range || invalid || !personalFacts.length || facts.some(f=>f.role==='unknown')) return verdict('unresolved');
@@ -378,10 +401,18 @@ export function reviewPortions(text:string, targets:PortionTarget[], annotations
     for (const q of eligible) bound.add(q);
     const fields=[t.name,t.details??''];
     if (!consistent(fields,eligible)) return verdict('conflict');
-    if (requireMeasures) {
+    if (requireMeasures || share) {
       const claims=fields.flatMap(field=>scan(field,true).facts);
-      if (eligible.some(q=>(q.dimension==='mass'||q.dimension==='volume') &&
-          !claims.some(claim=>matchesClaim(claim,[q])))) return verdict('conflict');
+      if (eligible.some(q=>(q.ratio!==undefined || requireMeasures && (q.dimension==='mass'||q.dimension==='volume')) &&
+          !claims.some(claim=>!claim.indefinite && matchesClaim(claim,[q])))) return verdict('conflict');
+      const ratio=eligible.find(q=>q.ratio!==undefined)?.ratio;
+      if (ratio!==undefined && t.nutrition) {
+        // Only a single denominator can supply a nutritional reference.
+        // Multi-item dishes still require consistent fields and energy.
+        const single=targets.length===1 && eligible.length===1;
+        if (!consistentShareNutrition(single?text:'',ratio,t.nutrition,
+          targets.length===1?[...fields,...annotations]:fields)) return verdict('conflict');
+      }
     }
   }
   if (!consistent(annotations,personalFacts)) return verdict('conflict');
@@ -420,8 +451,8 @@ export function portionFollowup(source:string, answer:string):string | undefined
   const unique=new Set(portionText(source).split(/[^a-z]+/).map(w=>foods.get(w)).filter(Boolean));
   if (unique.size!==1) return;
   const [food]=unique;
-  const {facts}=scan(text);
-  if (facts.length!==1 || !isPersonal(facts[0]) || facts[0].food && facts[0].food!==food) return;
+  const {facts,invalid}=scan(text);
+  if (invalid || facts.length!==1 || !isPersonal(facts[0]) || facts[0].food && facts[0].food!==food) return;
   return facts[0].food ? answer : food+' '+answer;
 }
 

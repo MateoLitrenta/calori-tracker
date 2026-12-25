@@ -1,5 +1,13 @@
 # Estado actual de Calori
 
+## V1.0 · IA.2A.3C.2 · Candidato local para revisión
+
+[Diseño técnico, resultados y continuidad Mac y Windows](v1-ia2a3c2.md). Copia aislada sobre el candidato de IA.2A.3C y el Draft #189 en `c7a199a3c6e0162a1e585cbfd45bc6f33148f75a`. Atribución de porciones, conservación de cuotas y control de contradicciones del comparador. Pasaron 2.398 pruebas locales. Muestra independiente de 72 mensajes por cuatro vías, 266/288 en la primera evaluación y 286/288 en la repetición. Dos denegaciones preventivas locales quedan fuera del protocolo comercial simulado. Sin commit, publicación, IA real ni cambios remotos. Las 37 intervenciones reservadas siguen intactas.
+
+## V1.0 · IA.2A.3C · Revisión local previa
+
+[Informe técnico, validación y continuidad Mac y Windows](v1-ia2a3c.md). Copia aislada sobre el Draft #189 en `c7a199a3c6e0162a1e585cbfd45bc6f33148f75a`. Porciones parciales y trazabilidad de la modalidad visual. Suite local 2.385/2.385. Primeras mediciones independientes 35/40 y 15/16. Repeticiones finales 40/40 y 16/16. El candidato sigue local sin commit ni publicación. Reserva de 37 intacta, sin IA real ni cambios remotos.
+
 ## V1.0 · IA.2A.3B · Consolidación para el Draft #189
 
 [Informe técnico y continuidad Mac y Windows](v1-ia2a3b.md). El consolidado reúne IA.2A.2A, IA.2A.3A e IA.2A.3B sobre `11f8880cf64ef5159adf4fefe4e9ace068c47eaf`. Para sincronizar, verificar el SHA del [Draft #189](https://github.com/MateoLitrenta/calori-tracker/pull/189) en `codex/v1-ia2a1-provider-readiness`. Evitar reaplicar los parches de los cortes anteriores. Con simulación, 144/144 y 112/112 tras verificar el criterio horario. La evaluación ciega y las repeticiones dirigidas se informan por separado. Los bancos privados y las 37 intervenciones reservadas quedan fuera del control de versiones. Sin cambios de infraestructura, despliegues ni llamadas externas de IA. IA.2B sigue pendiente.

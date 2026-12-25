@@ -21,9 +21,9 @@ const string = (value: unknown) => typeof value === 'string' ? value : '';
 function mealClaims(result: Record<string, unknown>, mode: 'chat' | 'estimate') {
   const actions = Array.isArray(result.actions) ? result.actions : [];
   const targets = mode === 'estimate' && string(result.description)
-    ? [{name:string(result.description),details:''}]
+    ? [{name:string(result.description).slice(0,200),details:'',nutrition:result}]
     : actions.filter(a => a?.type === 'add_meal').map(a =>
-      ({name:string(a.payload?.name),details:string(a.payload?.details)}));
+      ({name:string(a.payload?.name),details:string(a.payload?.details),nutrition:a.payload}));
   const annotations = [string(result.reply), string(result.assumptions),
     ...(Array.isArray(result.assumptions) ? result.assumptions.map(string) : [])];
   return {targets,annotations};
