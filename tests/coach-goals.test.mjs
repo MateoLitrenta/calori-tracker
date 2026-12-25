@@ -340,8 +340,8 @@ test('HTTP confirmation ignores a forged client date and snapshots only independ
   assert.equal((await state.goals({ proposal: gym })).status, 200);
   assert.equal((await state.goals({ proposal: gym })).status, 200);
   assert.equal((await (await state.goals()).json()).goals.length, 2);
-  assert.equal(state.modelCalls, 1);
-  assert.equal(state.quotas, 1);
+  assert.equal(state.modelCalls, 0);
+  assert.equal(state.quotas, 0);
   assert.equal((await state.goals({ proposal: { ...running, operation: 'update', expectedVersion: 1, target: 4, activity: 'gym' } })).status, 400);
   await db.exec('reset role');
   await db.query(`insert into public.workouts values
@@ -456,18 +456,72 @@ test('contextual goal progress queries give Gemini the same official accepted go
   }
   assert.equal(state.modelCalls,3); assert.equal(state.quotas,3); assert.equal(state.writes,1);
 });
-test('suggestions remain unaccepted; invalid/foreign proposals and unavailable persistence cannot create goals', async t => {
-  const state=infrastructure(t), suggested=values(); state.result.goalProposal={...suggested,operation:'accept'};
-  const response=await state.chat(users(['Quiero entrenar tres veces esta semana']),context({}));
-  assert.equal(response.status,200); const body=await response.json(); assert.equal(body.goalProposal.target,3);
-  assert.equal(state.writes,0); await login(); assert.equal((await db.query('select * from public.coach_goals')).rows.length,0);
-  state.result.goalProposal={...suggested,id:randomUUID(),operation:'cancel'};
-  assert.equal((await (await state.chat(users(['Quiero cancelar un objetivo']),context({}))).json()).goalProposal,undefined);
-  state.goalsDown=true; state.result.goalProposal={...suggested,operation:'accept'};
-  const degraded=await state.chat(users(['Organizame la semana']),context({})); assert.equal(degraded.status,200);
-  assert.equal((await degraded.json()).goalProposal,undefined); assert.equal(coaching(state.prompts.at(-1)).availability,'unavailable');
-  assert.equal(state.writes,0); assert.equal(state.modelCalls,3);
+const goalCounters = state => [state.modelCalls, state.quotas, state.writes];
+
+test('complete local proposals, foreign cancellations and unavailable storage leave goals unchanged', async t => {
+  const state = infrastructure(t), foreign = await insert(other);
+  const ask = async (text, counts) => {
+    const response = await state.chat(users([text]), context({}));
+    assert.equal(response.status, 200);
+    assert.deepEqual(goalCounters(state), counts, text);
+    const body = await response.json();
+    assert.deepEqual(body.actions, []);
+    assert.equal(body.goalProposals, undefined);
+    assert.equal(body.goalDecision, undefined);
+    await login();
+    assert.deepEqual((await db.query('select id from public.coach_goals')).rows, []);
+    return body;
+  };
+
+  // Deliberately inconsistent fixture. The complete request must be resolved locally.
+  state.result.goalProposal = { ...values({ target: 5 }), operation: 'accept' };
+  const local = await ask('Quiero entrenar tres veces esta semana', [0, 0, 0]);
+  assert.equal(local.goalProposal.operation, 'accept');
+  assert.equal(local.goalProposal.target, 3);
+  assert.match(local.reply, /todavía no está guardada/);
+
+  state.result.goalProposal = { ...values(), id: foreign.id, operation: 'cancel' };
+  const blocked = await ask('Quiero cancelar un objetivo', [1, 1, 0]);
+  assert.equal(blocked.goalProposal, undefined);
+  assert.deepEqual(coaching(state.prompts.at(-1)).acceptedGoals, []);
+  assert.ok(!JSON.stringify(blocked).includes(foreign.id));
+
+  state.goalsDown = true;
+  state.result.goalProposal = { ...values(), operation: 'accept' };
+  const degraded = await ask('Organizame la semana', [2, 2, 0]);
+  assert.equal(degraded.goalProposal, undefined);
+  assert.match(degraded.reply, /No pude consultar tus objetivos/);
+  assert.equal(coaching(state.prompts.at(-1)).availability, 'unavailable');
+  await login(other);
+  assert.deepEqual((await db.query('select * from public.coach_goals')).rows, [foreign]);
 });
+
+test('a provider accept suggestion during planning cannot authorize a goal or a write', async t => {
+  const state = infrastructure(t);
+  const plan = 'Organizame la semana';
+  const ask = async () => {
+    const response = await state.chat(users([plan]), context({}));
+    assert.equal(response.status, 200);
+    assert.equal(state.prompts.at(-1).contents.at(-1).parts[0].text, plan);
+    assert.equal(coaching(state.prompts.at(-1)).availability, 'available');
+    const body = await response.json();
+    assert.deepEqual(body.actions, []);
+    assert.equal(body.goalProposal, undefined);
+    assert.equal(body.goalProposals, undefined);
+    assert.equal(body.goalDecision, undefined);
+    return body.reply;
+  };
+  // A control turn proves the actual provider response is read. Only the
+  // unsolicited operation differs on the second turn.
+  assert.equal(await ask(), state.result.reply);
+  assert.deepEqual(goalCounters(state), [1, 1, 0]);
+  state.result.goalProposal = { ...values(), operation: 'accept' };
+  assert.match(await ask(), /No se guardó ningún cambio/);
+  assert.deepEqual(goalCounters(state), [2, 2, 0]);
+  await login();
+  assert.deepEqual((await db.query('select id from public.coach_goals')).rows, []);
+});
+
 test('actionable planning and changes preserve declared constraints, official evidence and empty record actions in one call', async t => {
   const state=infrastructure(t);
   for(const texts of [
@@ -506,17 +560,17 @@ test('bounded goal context has measurable overhead and preserves existing messag
   await state.chat(users(Array.from({length:20},()=> '¿Cómo me fue con mi objetivo?')),ctx);
   assert.equal(state.prompts.at(-1).contents.length,10);assert.equal(state.modelCalls,3);assert.equal(state.quotas,3);
 });
-test('exact seven-day goal is confirmable when Gemini only replies with text, with no write before acceptance',async t=>{
+test('exact seven-day goal is confirmable without a provider request, with no write before acceptance',async t=>{
   const state=infrastructure(t);
   state.result={reply:'Te propongo establecer un objetivo de 3 sesiones. ¿Quieres confirmarlo?',actions:[],presentation:'none'};
   const response=await state.chat(users(['Quiero establecer un objetivo de 3 sesiones de entrenamiento durante los próximos 7 días. Quiero guardarlo en Calori para que puedas hacer seguimiento de mi progreso.']),context({}));
   assert.equal(response.status,200);const body=await response.json();
   assert.equal(body.goalProposal.target,3);assert.equal(body.goalProposal.startDate,today);
   assert.equal(body.goalProposal.endDate,coachDates(today,1,-6)[0]);assert.match(body.reply,/todavía no está guardada/);
-  assert.equal(state.writes,0);assert.equal(state.modelCalls,1);assert.equal(state.quotas,1);
+  assert.equal(state.writes,0);assert.equal(state.modelCalls,0);assert.equal(state.quotas,0);
   state.quotaDenied=true;
   assert.equal((await state.goals({proposal:body.goalProposal})).status,200);
-  assert.equal(state.writes,1);assert.equal(state.modelCalls,1);assert.equal(state.quotas,1);
+  assert.equal(state.writes,1);assert.equal(state.modelCalls,0);assert.equal(state.quotas,0);
   state.result={reply:'Progreso registrado.',actions:[],presentation:'none'};state.quotaDenied=false;
   assert.equal((await state.chat(users(['¿Cómo me fue con mi objetivo?']),context({}))).status,200);
   assert.equal(coaching(state.prompts.at(-1)).acceptedGoals[0].id,body.goalProposal.id);
@@ -534,14 +588,14 @@ test('invalid, ambiguous and disabled goal responses cannot promise nonexistent 
   assert.equal(disabled.goalProposal,undefined);assert.match(disabled.reply,/no están habilitados/);
   assert.equal(state.writes,0);
 });
-test('429 on a goal request reserves quota once without provider calls or unconfirmed writes',async t=>{
+test('429 on a semantic goal request reserves quota once without provider calls or unconfirmed writes',async t=>{
   const state=infrastructure(t);state.quotaDenied=true;
-  const response=await state.chat(users(['Quiero establecer un objetivo de tres entrenamientos durante los próximos siete días y guardarlo en Calori']),context({}));
+  const response=await state.chat(users(['Quiero crear un nuevo objetivo']),context({}));
   assert.equal(response.status,429);assert.equal(state.quotas,1);assert.equal(state.modelCalls,0);assert.equal(state.writes,0);
   const body=await response.json();assert.equal(body.goalProposal,undefined);assert.ok(body.error);
 });
 
-test('full observed conversation routes month corrections and save references through the goal contract with one call per turn', async t => {
+test('full observed conversation routes month corrections and save references through the goal contract without a provider call for the final choice', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-21T15:00:00Z') });
   const state = infrastructure(t), messages = [];
   state.result = { reply: 'Tu meta será ir al gimnasio tres veces por semana. Te ayudaré a seguir tu progreso.', actions: [],
@@ -563,7 +617,7 @@ test('full observed conversation routes month corrections and save references th
   messages.push({ role: 'user', text: 'Prefiero la opción semanal' });
   const selected = await (await state.chat(messages, undefined, own, '2026-10-21')).json();
   assert.equal(selected.goalProposal.target, 3); assert.equal(selected.goalProposal.endDate, '2026-10-27');
-  assert.ok(state.prompts.at(-1).contents.length <= 10); assert.equal(state.modelCalls, 6); assert.equal(state.quotas, 6);
+  assert.ok(state.prompts.at(-1).contents.length <= 10); assert.equal(state.modelCalls, 5); assert.equal(state.quotas, 5);
   assert.equal(state.writes, 0);
 });
 
@@ -580,19 +634,23 @@ test('a clarified weekly alternative can be confirmed idempotently and recovered
   assert.equal((await (await state.goals()).json()).goals.length, 1);
   await state.chat(users(['¿Cuál es mi objetivo?']), context({}));
   assert.equal(coaching(state.prompts.at(-1)).acceptedGoals[0].id, body.goalProposal.id);
-  assert.equal(state.modelCalls, 2); assert.equal(state.quotas, 2);
+  assert.equal(state.modelCalls, 1); assert.equal(state.quotas, 1);
 });
 
 test('clarified goals retain quota and database-failure guards without writes or invented persistence', async t => {
   const state = infrastructure(t), messages = users(['Quiero entrenar 3 veces', 'los próximos 7 días']);
   state.quotaDenied = true;
-  assert.equal((await state.chat(messages, context({}))).status, 429);
+  assert.equal((await state.chat(messages.slice(0, 1), context({}))).status, 429);
+  assert.equal(state.modelCalls, 0); assert.equal(state.quotas, 1);
+  const complete = await state.chat(messages, context({}));
+  assert.equal(complete.status, 200);
+  assert.equal((await complete.json()).goalProposal.target, 3);
   assert.equal(state.modelCalls, 0); assert.equal(state.quotas, 1);
   state.quotaDenied = false; state.goalsDown = true;
   state.result = { reply: 'Tu meta ya está guardada.', actions: [], goalProposal: { operation: 'accept', ...values() } };
   const body = await (await state.chat(messages, context({}))).json();
   assert.equal(body.goalProposal, undefined); assert.match(body.reply, /No pude consultar tus objetivos/);
-  assert.equal(state.writes, 0); assert.equal(state.modelCalls, 1); assert.equal(state.quotas, 2);
+  assert.equal(state.writes, 0); assert.equal(state.modelCalls, 0); assert.equal(state.quotas, 1);
 });
 
 test('the reviewed December conversation prepares verified proposals even if the existing provider response is invalid', async t => {
@@ -626,8 +684,8 @@ test('the reviewed December conversation prepares verified proposals even if the
   ]);
   assert.notEqual(paired.goalProposals[0].id, paired.goalProposals[1].id);
   assert.deepEqual(coaching(state.prompts.at(-1)).acceptedGoals, []);
-  assert.equal(state.modelCalls, 3);
-  assert.equal(state.quotas, 3);
+  assert.equal(state.modelCalls, 1);
+  assert.equal(state.quotas, 1);
   assert.equal(state.writes, 0);
   for (const text of [opening, single, double, '¿Podés crear un objetivo de gimnasio?']) {
     assert.equal(goalProgressQuery(text), undefined, text);
@@ -642,8 +700,8 @@ test('the reviewed December conversation prepares verified proposals even if the
   assert.equal(advice.goalProposal, undefined);
   assert.equal(advice.goalProposals, undefined);
   assert.equal(state.writes, 0);
-  assert.equal(state.modelCalls, 4);
-  assert.equal(state.quotas, 4);
+  assert.equal(state.modelCalls, 2);
+  assert.equal(state.quotas, 2);
 });
 
 test('goal creation takes priority over activity logging and a recall cannot regenerate pending IDs on the server', async t => {
@@ -660,11 +718,11 @@ test('goal creation takes priority over activity logging and a recall cannot reg
     ['running', 12, '2026-12-01', '2026-12-31'],
   ]);
   assert.deepEqual(prepared.actions, []);
-  assert.equal(state.modelCalls, 1);
+  assert.equal(state.modelCalls, 0);
   const recall = await ask([original, 'me los pasas']);
   assert.match(recall.reply, /no hay propuestas pendientes/);
   assert.equal(recall.goalProposals, undefined);
-  assert.equal(state.modelCalls, 1);
+  assert.equal(state.modelCalls, 0);
   assert.equal(state.writes, 0);
 
   const withoutContext = await ask(['me los pasas']);
@@ -675,8 +733,8 @@ test('goal creation takes priority over activity logging and a recall cannot reg
   const logged = await ask(['Quiero cargar el entrenamiento de gimnasio que hice hoy a las 18:00 para mi objetivo']);
   assert.deepEqual(logged.actions, state.result.actions);
   assert.equal(logged.goalProposal, undefined);
-  assert.equal(state.modelCalls, 3);
-  assert.equal(state.quotas, 3);
+  assert.equal(state.modelCalls, 2);
+  assert.equal(state.quotas, 2);
   assert.equal((await state.goals({ proposal: prepared.goalProposals[0] })).status, 200);
   const repeat = await ask([original]);
   assert.equal(repeat.goalProposal.activity, 'running');
@@ -699,6 +757,8 @@ test('structured model candidates require grounded user clauses, consistent date
   };
   const prepared = await ask(text, [candidate]);
   assert.match(state.prompts.at(-1).systemInstruction.parts[0].text, /goalCandidates para metas verificables/);
+  assert.deepEqual(goalCounters(state), [1, 1, 0]);
+  assert.equal(prepared.goalProposal.operation, 'accept');
   assert.equal(prepared.goalProposal.target, 14);
   assert.equal(prepared.goalProposal.activity, 'gym');
   assert.equal(prepared.goalProposal.startDate, '2026-12-01');
@@ -772,8 +832,8 @@ test('goal decisions keep their evidence across ambiguous replies and use the sa
   assert.equal(cancelled.goalDecision, undefined);
   assert.equal(cancelled.goalProposal, undefined);
   assert.match(cancelled.reply, /Cancelé la decisión/);
-  assert.equal(state.quotas, 2);
-  assert.equal(state.modelCalls, 2);
+  assert.equal(state.quotas, 0);
+  assert.equal(state.modelCalls, 0);
   assert.equal(state.writes, 1);
   state.quotaDenied = false;
   const fresh = await ask('Quiero crear un nuevo objetivo', pending);

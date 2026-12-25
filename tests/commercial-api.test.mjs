@@ -17,8 +17,9 @@ const conversation = (text, language = 'es') => ({ today: day, language, message
 const unauthorizedPlan = { userId: randomUUID(), plan: 'ultra', user_metadata: { plan: 'ultra' } };
 const estimate = { calories: 200, description: 'Arroz', assumptions: ['Una porción'], estimated: true };
 const answer = result => Response.json({
+  modelVersion: 'gemini-3.5-flash-lite',
   candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
-  usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10, thoughtsTokenCount: 2, totalTokenCount: 112 },
+  usageMetadata: { promptTokenCount: 100, cachedContentTokenCount: 0, candidatesTokenCount: 10, thoughtsTokenCount: 2, totalTokenCount: 112 },
 });
 
 function setup(t) {
@@ -263,6 +264,7 @@ test('the paid voice continuation respects owner, replay and per-attempt telemet
 });
 
 test('insufficient food is a recoverable non-chargeable result with measured provider cost', async t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-24T00:00:00Z'));
   const mock = setup(t);
   mock.provider = () => answer({error:'Información insuficiente'});
   assert.deepEqual(await (await mock.request({...meal,attachment:{kind:'image',mimeType:'image/jpeg',data:'YWJj'}})).json(),
@@ -323,4 +325,22 @@ for (const plan of catalog) test('IA.1A.1 · no usable record from a success cap
   assert.equal(mock.reserves.length,1);
   assert.equal(mock.settlements.length,1);
   assert.equal(mock.settlements[0].p_usable_result,false);
+});
+
+test('IA.2A.1 · insufficient activity releases the commercial charge once and retains attempt usage', async t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-24T00:00:00Z'));
+  const mock = setup(t);
+  mock.entitlements = pro;
+  mock.provider = () => answer({ error: 'Información insuficiente' });
+  const body = { mode: 'estimate', estimateType: 'workout', text: 'Actividad', duration: 30, profile: { weight: 75 } };
+  const res = await mock.request(body);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: 'insufficient_activity' });
+  assert.equal(mock.reserves.length, 1);
+  assert.equal(mock.technicalAttempts, 1);
+  assert.equal(mock.calls.length, 1);
+  assert.deepEqual(mock.settlements.map(x => x.p_usable_result), [false]);
+  assert.equal(mock.logs[0].category, 'insufficient_activity');
+  assert.equal(mock.logs[0].commercialConsumption, 'released');
+  assert.equal(mock.logs[0].providerAttempts[0].estimatedCostNanoUsd, 60000);
 });

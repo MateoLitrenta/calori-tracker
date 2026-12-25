@@ -1,5 +1,29 @@
 # Estado actual de Calori
 
+## V1.0 · IA.2A.3C.2 · Candidato local para revisión
+
+[Diseño técnico, resultados y continuidad Mac y Windows](v1-ia2a3c2.md). Copia aislada sobre el candidato de IA.2A.3C y el Draft #189 en `c7a199a3c6e0162a1e585cbfd45bc6f33148f75a`. Atribución de porciones, conservación de cuotas y control de contradicciones del comparador. Pasaron 2.398 pruebas locales. Muestra independiente de 72 mensajes por cuatro vías, 266/288 en la primera evaluación y 286/288 en la repetición. Dos denegaciones preventivas locales quedan fuera del protocolo comercial simulado. Sin commit, publicación, IA real ni cambios remotos. Las 37 intervenciones reservadas siguen intactas.
+
+## V1.0 · IA.2A.3C · Revisión local previa
+
+[Informe técnico, validación y continuidad Mac y Windows](v1-ia2a3c.md). Copia aislada sobre el Draft #189 en `c7a199a3c6e0162a1e585cbfd45bc6f33148f75a`. Porciones parciales y trazabilidad de la modalidad visual. Suite local 2.385/2.385. Primeras mediciones independientes 35/40 y 15/16. Repeticiones finales 40/40 y 16/16. El candidato sigue local sin commit ni publicación. Reserva de 37 intacta, sin IA real ni cambios remotos.
+
+## V1.0 · IA.2A.3B · Consolidación para el Draft #189
+
+[Informe técnico y continuidad Mac y Windows](v1-ia2a3b.md). El consolidado reúne IA.2A.2A, IA.2A.3A e IA.2A.3B sobre `11f8880cf64ef5159adf4fefe4e9ace068c47eaf`. Para sincronizar, verificar el SHA del [Draft #189](https://github.com/MateoLitrenta/calori-tracker/pull/189) en `codex/v1-ia2a1-provider-readiness`. Evitar reaplicar los parches de los cortes anteriores. Con simulación, 144/144 y 112/112 tras verificar el criterio horario. La evaluación ciega y las repeticiones dirigidas se informan por separado. Los bancos privados y las 37 intervenciones reservadas quedan fuera del control de versiones. Sin cambios de infraestructura, despliegues ni llamadas externas de IA. IA.2B sigue pendiente.
+
+## V1.0 · IA.2A.3A · Porciones en revisión local
+
+[Informe y continuidad Mac y Windows](v1-ia2a3a.md). Copia local de IA.2A.2A preservada sobre el Draft #189 en `11f8880cf64ef5159adf4fefe4e9ace068c47eaf`. Suite 2.351/2.351 y segunda muestra independiente 102/112 con respuestas simuladas. Quedan siete aclaraciones innecesarias, cuatro de ellas regresiones, y una intermitencia en la prueba de autenticación. Sin commit, push ni publicación. CI móvil pendiente de una etapa autorizada. Se conservaron las 37 intervenciones reservadas.
+
+## V1.0 · IA.2A.2A · Revisión local de porciones, peso y medición
+
+Copia aislada `codex/v1-ia2a2a` del [Draft #189](https://github.com/MateoLitrenta/calori-tracker/pull/189) en `11f8880cf64ef5159adf4fefe4e9ace068c47eaf`. Se verificaron 98 decisiones de laboratorio, 2331 pruebas y 64 recorridos de navegador corregidos. Se reprodujo la estructura de 186 pares con entradas sintéticas independientes. Falta contrastar las huellas del lote privado original. [Criterios, resultados, limitaciones y continuidad Mac/Windows](v1-ia2a2a.md). Cambios sólo locales para revisión, sin publicar ni iniciar IA.2B. No se tocaron servicios remotos, proveedores ni la reserva de 37 intervenciones.
+
+## V1.0 · IA.2A.1 · Preparación para comparar proveedores
+
+Candidato de laboratorio sobre el [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) en `505ce568111cd1265dd96835411d8e6f839b3934`. Evidencia de porciones en fotos, aclaración de ejercicio, pesaje personal y propuestas locales de objetivos completos. Se añadió medición por intento y un comparador de costos sin transporte. [Verificación, límites y continuidad](v1-ia2a1.md). No se realizaron llamadas reales, migraciones ni despliegues en esta etapa. Los estados de las fases previas son referencias históricas. Verificar el entorno efectivo por separado.
+
 ## V1.0 · IA.1A.2 · Cancelación por texto en el Coach
 
 El [Draft #188](https://github.com/MateoLitrenta/calori-tracker/pull/188) continúa sobre IA.1A.1 `df387e001ca9bce4f3a39ab61490782628107a64`. Durante una aclaración de hábitos, «Cancelar», «No lo guardes» y «Mejor cancelalo» cierran el pedido sin consultar al proveedor ni reservar cuota. Un nuevo consumo de agua requiere su propia confirmación y queda libre de la fecha o la corrección del total anterior. Se conserva el tratamiento de operaciones con guardado incierto.

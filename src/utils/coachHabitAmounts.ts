@@ -1,3 +1,5 @@
+import { liquidFood } from './coachFoods.ts';
+
 // Read the whole numeric token before deciding which interpretation its
 // unit permits. In particular a separator is never a place to restart.
 type Amount = { raw: string; before: string; after: string };
@@ -56,10 +58,29 @@ const personal = new RegExp([
   String.raw`\s*[:,=.]?\s*(?:(?:en|de|es|es de|a|at|is|to|in at|of|was) )?$`,
 ].join(''));
 const kilograms = /^\s*(?:kgs?|kilos?|kilograms?|kilogramos?)\b/;
+// A separate imperative may refer back to an explicit first-person weigh-in
+// today. Require the entire request to describe just that one mass in kg.
+const weighedToday = /^(?:(?:hoy|esta manana),? me pese|me pese (?:hoy|esta manana)|(?:today|this morning),? i weighed myself|i weighed myself (?:today|this morning))(?:[.,;:!] *| (?:y|and) )/;
+const weightCommand = /^(?:(?:anota|registra|guarda|carga)(?:me)?|log|record|save) $/;
+const weightRequest = /^(?:¿?(?:podes|puedes|podrias) (?:anotar|registrar|guardar|cargar)|(?:can|could) you (?:please )?(?:log|record|save)) $/;
+function commandedWeight({before, after}: Amount): boolean {
+  const declaration = weighedToday.exec(before);
+  const unit = kilograms.exec(after);
+  if (!declaration || !unit) return false;
+  // Courtesy can surround the command, never mask a negation, change the
+  // owner or hide trailing instructions. Only the request form permits '?'.
+  const command = before.slice(declaration[0].length).replace(/^(?:por favor|porfa|please),? /, '');
+  const end = after.slice(unit[0].length).replace(/^,? (?:por favor|porfa|please|gracias|thanks|thank you)\b/, '');
+  return weightCommand.test(command) && /^[.!]?$/.test(end)
+    || weightRequest.test(command) && /^[.!?]?$/.test(end);
+}
 export function matchesWeight(text: string, value: unknown): boolean {
   if (/\b(?:peso (?:base|inicial|del perfil|objetivo)|(?:base|baseline|starting|profile|goal) weight|antes pesaba|used to weigh)\b/.test(text)) return false;
   const tokens = quantities(text);
-  const readings = tokens.filter(({before}) => personal.test(before));
+  if (tokens.length === 1 && commandedWeight(tokens[0])) {
+    return unsigned(tokens[0]) && decimal(tokens[0].raw) === value;
+  }
+  const readings = tokens.filter(token => personal.test(token.before));
   if (readings.length !== 1) return false;
   const reading = readings[0];
   // A bare load label after an activity (e.g. "Squats. Weight: 80 kg")
@@ -96,7 +117,7 @@ export function waterMatches(text: string, proposed: number[]): boolean {
   const normalized = text.replace(/\b(?:medio litro|half (?:a |one )?lit(?:er|re))\b/g, '0.5 l')
     .replace(/\b(?:un|one|a|dos|two|tres|three|cuatro|four) (?:litros?|liters?|litres?)\b/g,
       match => (multipliers[match.split(' ')[0]] ?? 1) + ' l');
-  if (/\b(?:compre|bought|comprar|buy|derrame|spilled|prepare|recipe|receta|contiene|contains|capacity|capacidad|cafe|coffee|milk|leche|jugo|juice|cerveza|beer|zumo|soda|vino|wine|gaseosa|te helado|yogur|aceite|oil)\b/.test(normalized)) return false;
+  if (/\b(?:compre|bought|comprar|buy|derrame|spilled|prepare|recipe|receta|contiene|contains|capacity|capacidad)\b/.test(normalized) || liquidFood(normalized)) return false;
   // A container size, recipe or third person's drink isn't a new
   // consumption. Permit shorthand amounts as well as explicit log requests.
   if (!/\b(?:tome|bebi|consumi|hidrate|tomar|beber|drank|drunk|had|anota\w*|registra\w*|carga\w*|suma\w*|agrega\w*|anadi\w*|log|add|record|track)\b/.test(normalized) &&

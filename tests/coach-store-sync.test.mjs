@@ -1604,15 +1604,15 @@ test('conversational weekly choice passes real API/client validation into confir
   }
   await sendActions(state,true,'Prefiero la opción semanal');
   assert.match(state.document.querySelector('.chat-confirmation').textContent,/3 sesiones de Gimnasio/);
-  assert.equal(state.goalWrites,0);assert.equal(state.modelCalls,6);assert.equal(state.quotaCalls,6);
+  assert.equal(state.goalWrites,0);assert.equal(state.modelCalls,5);assert.equal(state.quotaCalls,5);
   state.quotaDenied=true;await click(state,'Aceptar objetivo');
   assert.match(state.document.querySelector('.chat-messages').textContent,/Objetivo aceptado y guardado/);
-  assert.equal(state.goalWrites,1);assert.equal(state.modelCalls,6);assert.equal(state.quotaCalls,6);
+  assert.equal(state.goalWrites,1);assert.equal(state.modelCalls,5);assert.equal(state.quotaCalls,5);
   assert.equal(persisted.user_id,owner);assert.equal(persisted.activity,'gym');assert.equal(state.logWrites,0);assert.equal(state.workoutWrites,0);
   await click(state,'Mis objetivos');assert.match(state.document.querySelector('.coach-goal-card').textContent,/0\/3/);
   await click(state,'Cerrar formulario');await click(state,'Nueva conversación');
   await click(state,'Mis objetivos');assert.match(state.document.querySelector('.coach-goal-card').textContent,/0\/3/);
-  assert.equal(state.goalWrites,1);assert.equal(state.modelCalls,6);
+  assert.equal(state.goalWrites,1);assert.equal(state.modelCalls,5);
 });
 test('discarding an unaccepted goal proposal never calls persistence',async t=>{
   const state=await mountApp(t,[]);prepareGoal(state);await sendActions(state);

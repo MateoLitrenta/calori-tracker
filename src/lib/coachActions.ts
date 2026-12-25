@@ -1,3 +1,6 @@
+import { caloriesReferToWhole } from '../utils/mealShareNutrition.ts';
+import { shareCalendarText } from '../utils/mealShare.ts';
+import { consumptionTiming, missingConsumptionDate, portionFollowup, reviewPortions } from '../utils/mealPortions.ts';
 import { mentionsFood } from '../utils/coachFoods.ts';
 import { habitDateIssue, entryDateMismatch } from '../utils/coachHabitDate.ts';
 import { absoluteWater, groupedInteger, matchesSteps, matchesWeight, waterMatches } from '../utils/coachHabitAmounts.ts';
@@ -103,7 +106,7 @@ function explicitCopies(text: string, type: DataAction['type'], count: number): 
 
 // Preserve contextual follow-ups (a time alone, a previous plate or an
 // attachment), but reject a proposal that contradicts an explicit category.
-function entryMismatch(entries: DataAction[], text: string, edited: readonly string[]) {
+function entryMismatch(entries: DataAction[], text: string, edited: readonly string[], verifiedShare: boolean) {
   const food = mentionsFood(text) || /\b(?:comi|almorce|cene|desayune|merende|plato|comidas?|desayuno|almuerzo|cena|merienda|snack|meal|meals|lunch|dinner|breakfast|ate)\b/.test(text);
   const exercise = /\b(?:entren\w*|sesiones?|ejercicios?|gimnasio|futbol|gym|corri|camine|jugue|natacion|sentadilla\w*|training|workouts?|football|soccer|played|ran|walked|swam|running)\b/.test(text);
   const habit = /\b(?:pasos|steps|peso|pese|weight|weigh|weighed|agua|water)\b/.test(text);
@@ -114,7 +117,7 @@ function entryMismatch(entries: DataAction[], text: string, edited: readonly str
   if (exercise && !food && workouts.length !== entries.length) return true;
   // Check user-supplied measurements independently of the model's
   // estimates. Only a deliberate edit in the local card replaces a field.
-  if (entries.length === 1 && !edited.includes('calories')) {
+  if (entries.length === 1 && !edited.includes('calories') && !(verifiedShare && caloriesReferToWhole(text))) {
     const kcal = [...text.matchAll(/\b(\d+(?:[., ]\d+)*)\s*(?:kcal|calorias?|calories?)\b/g)];
     if (kcal.length === 1 && groupedInteger(kcal[0][1]) !== entries[0].payload.calories) return true;
   }
@@ -141,21 +144,38 @@ function entryMismatch(entries: DataAction[], text: string, edited: readonly str
 
 /** Only compatible, complete proposals reach review. Never deduplicate by
  * silently retaining a subset, or infer user intent from the model's caption. */
-export function batchIssue(actions: DataAction[], requestText?: string, today?: string, edited: readonly string[] = []): BatchIssue | undefined {
+export function batchIssue(actions: DataAction[], requestText?: string, today?: string, edited: readonly string[] = [], clarification?: string): BatchIssue | undefined {
   if (!actions.length) return;
-  if (withholdsRecordConsent(requestText ?? '')) return 'consent';
   const request = foldRecordText(requestText ?? '');
   const entries = actions.filter(a => a.type === 'add_meal' || a.type === 'add_workout');
   if ((entries.length && entries.length !== actions.length) || new Set(actions.map(a => a.payload.dateStr)).size > 1) return 'scope';
 
-  if (differentSubject(request)) return 'consent';
+  // In a mixed account only a positively identified personal intake can
+  // qualify. Never relax refusal to record, cancellation or receipt checks.
+  const targets = actions.every(a => a.type === 'add_meal') ? actions.map(a =>
+    ({name:String(a.payload.name),details:String(a.payload.details ?? ''),nutrition:edited.length?undefined:a.payload})) : undefined;
+  const portions = targets && reviewPortions(request,targets);
+  const personal = portions?.status === 'supported' && portions.personal;
+  if (withholdsRecordConsent(request) || (differentSubject(request) && !(personal && portions.mixed))) return 'consent';
+  if (portions?.share && portions.status!=='supported' && !edited.length) {
+    // A later explicit serving may resolve the quantity only. Still check
+    // consent, owner, calendar, category and conflicts in the source turn.
+    const answer=clarification && portionFollowup(request,clarification);
+    if (!answer || !targets || reviewPortions(answer,targets,[],true).status!=='supported') return 'uncertain';
+  }
+  const scope=portions?.status==='supported' && (portions.share || portions.corrected) ? shareCalendarText(request.replace(/⁄/g,'/')) : request;
   const target = actions[0].payload.dateStr as string;
   if (!entries.length && habitDateIssue(request, today ?? target)) return 'date';
-  if (entries.length && today && entryDateMismatch(request, target, today)) return 'entryDate';
+  if (entries.length && today) {
+    const when = personal ? consumptionTiming(scope) : scope;
+    if (missingConsumptionDate(scope,when) || entryDateMismatch(when, target, today)) return 'entryDate';
+  }
   // Calendar and clock fields are not quantities. Resolve dates before masking.
-  const text = request.replace(/\b\d{4}-\d{2}-\d{2}\b|\b(?:(?:a las?|at) )?\d{1,2}:\d{2}\b/g,' ').replace(/\s+/g,' ');
-  if (uncertainAmounts(text)) return 'uncertain';
-  if (entries.length && entryMismatch(entries,text,edited)) return 'entry';
+  const text = scope.replace(/\b\d{4}-\d{2}-\d{2}\b|\b(?:(?:a las?|at) )?\d{1,2}:\d{2}\b/g,' ').replace(/\s+/g,' ');
+  // Retain range and uncertainty checks after resolving a correction.
+  const resolved = personal && (portions.corrected || portions.mixed);
+  if (uncertainAmounts(text, resolved)) return 'uncertain';
+  if (entries.length && entryMismatch(entries,text,edited,!!portions?.share && portions.status==='supported' && !edited.length)) return 'entry';
 
   const steps = actions.filter(a => a.type === 'set_steps');
   const weights = actions.filter(a => a.type === 'set_weight');

@@ -4,7 +4,7 @@ export const foldRecordText = (text: string) => text.toLowerCase().normalize('NF
 /** A conversational reply alone cannot authorize a direct record write. */
 export function withholdsRecordConsent(text: string): boolean {
   const normalized = foldRecordText(text).replace(/^[¿¡\s]+/, '');
-  const priorReceipt = /\b(?:ya (?:tengo |tenia |he )?(?:registr|anot|carg|guard|sum|agreg)(?:e|ue|ad[oa]s?)|already (?:logged|recorded|added|saved|entered))\b/;
+  const priorReceipt = /\b(?:ya (?:(?:lo|la|los|las) )?(?:tengo |tenia |he )?(?:registr|anot|carg|guard|sum|agreg)(?:e|ue|ad[oa]s?)|already (?:logged|recorded|added|saved|entered))\b/;
   if (priorReceipt.test(normalized)) return true;
   if (/\b(?:no (?:tome|bebi|comi|almorce|cene|entrene|hice|corri|camine|pese|me pese|fueron|fue)|(?:did not|didn't|never) (?:have|do|eat|drink|weigh|play|run|walk|exercise|train)|(?:si (?:yo )?|if i )(?:tomo|peso|hago|camino|como|entreno|log|weigh|drink)|no (?:quiero que |me )?(?:registres|anotes|guardes|cargues|sumes|agregues|actualices)|(?:no|sin) (?:guardar|anotar|sumar|agregar|cargar|registrar))\b/.test(normalized)) return true;
   return /^(?:si|dale|de acuerdo|claro|confirmo|ok(?:ay)?|yes|yep|yeah|sure|go ahead|do it|confirm(?: it)?|no(?: thanks)?)(?:\s*,?\s*(?:please|por favor))?[\s!.,?]*$/.test(normalized)
@@ -15,8 +15,10 @@ export function withholdsRecordConsent(text: string): boolean {
 
 // Ambiguity belongs to the entire turn. An alternative can span two units,
 // two clauses, or two different action types.
-export function uncertainAmounts(text: string): boolean {
+export function uncertainAmounts(text: string, resolvedCorrection = false): boolean {
   if (!/\d|\b(?:medio|un|dos|tres|half|one|two|three)\b/.test(text)) return false;
+  // The “o” of English shorthand does not offer a choice of amounts.
+  text = text.replace(/\bw\/o(?=\s|\d)/g,'without ');
   // Mask standalone fractional servings, preserving alternatives such as
   // 250/500 ml. Fractions in habits will still need exact quantity support.
   text = text.replace(/\b[1-3]\/[2348] (?=(?:cups?|tazas?|porciones?|porcion|servings?|platos?|pieces?|rebanadas?)\b)/g, ' ');
@@ -24,7 +26,7 @@ export function uncertainAmounts(text: string): boolean {
   return /\b(?:o|u|or|either|quizas?|tal vez|no se si|no recuerdo|creo|calculo|estimo|habre|puede que|may have|might have|aprox|aproximadamente|mas o menos|maybe|perhaps|not sure|around|about|roughly|i think|possibly)\b/.test(text)
     || /\b(?:entre|between)\b.{0,48}\b(?:y|and)\b/.test(text)
     || /\d\s*(?:ml|kg|l|min|pasos|steps)?\s*(?:[–—/-]|a|to)\s*\d/.test(text)
-    || /\d.*\b(?:perdon|quise decir|me equivoque|en realidad|mejor dicho|en vez de|actually|sorry|i meant|instead of|rather)\b.*\d/.test(text);
+    || !resolvedCorrection && /\d.*\b(?:perdon|quise decir|me equivoque|en realidad|mejor dicho|en vez de|actually|sorry|i meant|instead of|rather)\b.*\d/.test(text);
 }
 
 export function differentSubject(text: string): boolean {

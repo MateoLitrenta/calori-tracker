@@ -66,11 +66,15 @@ function newMealSchedule() {
   return { time: format(now, 'HH:mm'), type: mealTypeAtHour(now.getHours()), manualType: false };
 }
 
-type EstimateFailureKey = 'format' | 'insufficientQuantity' | 'insufficientFood' | 'failed' | 'invalid' | 'session' | 'quota' | 'unavailable' | 'missingActivity' | 'missingMeal' | 'missingDuration';
+type EstimateFailureKey = 'format' | 'insufficientQuantity' | 'insufficientFood' | 'insufficientActivity' | 'failed' | 'invalid' | 'session' | 'quota' | 'unavailable' | 'missingActivity' | 'missingMeal' | 'missingDuration';
 function estimateRecovery(error: unknown): { key: EstimateFailureKey; status?: number; retryAt?: number } {
   if (!(error instanceof AIRequestError)) return { key: 'failed' };
   const retryAt = error.retryAfterSeconds ? Date.now() + error.retryAfterSeconds * 1000 : undefined;
-  const key = error.code === 'provider_invalid_response' ? 'format' : error.code === 'insufficient_quantity' ? 'insufficientQuantity' : error.code === 'insufficient_food' ? 'insufficientFood' : error.status === 401 ? 'session' : error.status === 429 ? 'quota' : error.status === 400 ? 'invalid' : 'unavailable';
+  const key = error.code === 'provider_invalid_response' ? 'format'
+    : error.code === 'insufficient_quantity' ? 'insufficientQuantity'
+    : error.code === 'insufficient_food' ? 'insufficientFood'
+    : error.code === 'insufficient_activity' ? 'insufficientActivity'
+    : error.status === 401 ? 'session' : error.status === 429 ? 'quota' : error.status === 400 ? 'invalid' : 'unavailable';
   return { key, status: error.status, retryAt };
 }
 
@@ -841,7 +845,9 @@ const DailyPanel: React.FC<DailyPanelProps> = (props) => {
         setReviewEnergy(false);
       }
     } catch (error) {
-      if (session === estimateSessionRef.current) estimationFailed(error, 'workoutEstimate', 'text');
+      const staleClarification = error instanceof AIRequestError && error.code === 'insufficient_activity' &&
+        (inputVersion !== workInputVersion.current || calorieVersion !== workCalorieVersion.current);
+      if (session === estimateSessionRef.current && !staleClarification) estimationFailed(error, 'workoutEstimate', 'text');
     } finally { estimateBusyRef.current = false; setEstimating(false); }
   };
 
